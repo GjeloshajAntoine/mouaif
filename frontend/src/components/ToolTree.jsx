@@ -100,13 +100,18 @@ export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedBy
       const isCollapsed = collapsible && collapsed.has(group.id);
       const showChildren = kids.length > 0 && !isCollapsed && (hasChildren || groupAlwaysExpanded);
       const onCount = kids.filter((t) => t.checked).length;
-      // Half-check the group when some (but not all) of its tools are on.
+      const enabledKids = kids.filter((t) => !t.disabled);
+      const enabledOnCount = enabledKids.filter((t) => t.checked).length;
+      // Half-check the group when some (but not all) of its selectable tools
+      // are on. Using enabledKids prevents a project-disabled child (e.g. a
+      // locked skill) from keeping the group checkbox permanently indeterminate
+      // when every selectable child is already checked.
       // `indeterminate` is a DOM-only property, not an attribute. It is
       // passed as a vnode prop: Preact sets it as a DOM property on every
       // render (it is on the HTMLInputElement prototype), which keeps the
       // visual in sync without fighting Preact's commit order or leaving a
       // stale half-check behind after every child becomes fully on.
-      const halfChecked = kids.length > 0 && onCount > 0 && onCount < kids.length;
+      const halfChecked = enabledKids.length > 0 && enabledOnCount > 0 && enabledOnCount < enabledKids.length;
 
       return h('li', { key: group.id, class: 'tool-tree__group', role: 'treeitem', 'aria-expanded': collapsible ? String(!isCollapsed) : undefined },
         h('div', { class: 'tool-tree__row' + (group.disabled ? ' is-disabled' : ''), title: group.title || (group.disabled && group.disabledReason ? group.disabledReason : undefined) },

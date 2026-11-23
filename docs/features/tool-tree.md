@@ -18,7 +18,7 @@ The tree sits below the system prompt. One list, [Tool groups](tool-groups.md) (
 
 Each group row has:
 
-- a **checkbox** that toggles every child tool at once — it shows a **half-check (indeterminate)** state when some but not all of the group's child tools are on, so a partial selection is visible at a glance
+- a **checkbox** that toggles every child tool at once — it shows a **half-check (indeterminate)** state when some but not all of the group's child tools are on, so a partial selection is visible at a glance. Only *selectable* children count: a project-disabled child (a locked skill, a tool the project switched off) is left out of both counts, so a group whose every available child is on reads fully checked instead of a dash no tap could ever clear.
 - the group name
 - a short one-line description (truncated, with a tooltip for the full text)
 - a **collapse chevron** (only when there is more than one child)

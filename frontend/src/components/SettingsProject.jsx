@@ -661,10 +661,16 @@ setPreviewPromptOpen(true);
     const sharedMode = (mcpAuth && mcpAuth.mode) || 'ask';
     const serverEntry = mcpAuth && mcpAuth.servers && mcpAuth.servers[slug];
     const allowlist = serverEntry && Array.isArray(serverEntry.allowlist) ? serverEntry.allowlist : [];
-    const patch = {
-      servers: { [slug]: sharedMode === 'off' ? { mode: 'ask', allowlist } : null }
-    };
+    const patch = {};
+    // Only touch the server override if the server is currently Off; if the
+    // server is already Ask or Allow (e.g. indeterminate because some child
+    // tools are Off), preserve the server's mode and only clear the Off leaves.
+    const effMode = (serverEntry && serverEntry.mode) ? serverEntry.mode : sharedMode;
+    if (effMode === 'off') {
+      patch.servers = { [slug]: sharedMode === 'off' ? { mode: 'ask', allowlist } : null };
+    }
     if (Object.keys(tools).length) patch.tools = tools;
+    if (!Object.keys(patch).length) return Promise.resolve(true);
     return saveMcpAuthorization(patch);
   }
 

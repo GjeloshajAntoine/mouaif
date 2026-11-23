@@ -37,6 +37,14 @@ function Fixture() {
         onToggleGroup: (group, checked) => toggle(catalog.map(tool => tool.name), checked) }))));
 }
 render(h(Fixture), document.getElementById('fixture'));
+// A group with one project-disabled child next to an available one, in its own
+// fixture: every selectable child is on, so the group must read fully checked
+// instead of a half-check that no tap can ever clear.
+const skillGroups = [{ id: 'skills', name: 'Skills', checked: true, alwaysExpanded: true, tools: [
+  { id: 'locked', name: 'locked', description: 'Disabled in Settings → Project', checked: false, disabled: true },
+  { id: 'open', name: 'open', description: 'Available', checked: true }
+] }];
+render(h(ToolTree, { groups: skillGroups, collapsedByDefault: false }), document.getElementById('skills-fixture'));
 window.ready = true;
 `;
 const bundle = await build({ stdin: { contents, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false,
@@ -48,7 +56,7 @@ const server = http.createServer((req, res) => {
     res.end(files[req.url]);
   } else {
     res.writeHead(200, { 'Content-Type': 'text/html' });
-    res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body><div id="fixture"></div><script type="module" src="/app.js"></script></body></html>');
+    res.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/app.css"></head><body><div id="fixture"></div><div id="skills-fixture"></div><script type="module" src="/app.js"></script></body></html>');
   }
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -83,12 +91,25 @@ try {
   await settle();
   await evaluate('document.querySelector(".tool-popup__tree .tool-tree__chev").click()');
   await settle();
+  // A group with one project-disabled child next to an available one, when
+  // every selectable child is on, is fully checked: the half-check is computed
+  // over selectable children only, so a locked skill can never pin the row on a
+  // dash no tap can clear (frontend/src/components/ToolTree.jsx).
+  const skillsState = await evaluate(`(() => {
+    const row = document.querySelector('#skills-fixture .tool-tree__group > .tool-tree__row');
+    const box = row && row.querySelector('.checkbox');
+    return box ? { checked: box.checked, indeterminate: box.indeterminate, disabled: box.disabled } : null;
+  })()`);
+  assert.ok(skillsState, 'the isolated skills group renders');
+  assert.equal(skillsState.checked, true, 'every selectable skill on checks the group');
+  assert.equal(skillsState.indeterminate, false, 'a project-disabled skill never leaves the group half-checked');
+  assert.equal(skillsState.disabled, false, 'an available skill keeps the group selectable');
   for (const width of [360, 390, 430, 768, 1280]) {
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 768 });
     for (const fontSize of [16, 20]) {
       await evaluate(`document.documentElement.style.fontSize = '${fontSize}px'`);
       await settle();
-      const trees = await evaluate(`Array.from(document.querySelectorAll('.tool-tree')).map(tree => {
+      const trees = await evaluate(`Array.from(document.querySelectorAll('#fixture .tool-tree')).map(tree => {
         const parent = tree.querySelector('.tool-tree__group > .tool-tree__row');
         const childRows = Array.from(tree.querySelectorAll('.tool-tree__row--leaf'));
         const left = (row, selector) => row.querySelector(selector).getBoundingClientRect().left;

@@ -119,11 +119,18 @@ export function ToolViewEditor({ view, groups = [], loading = false, status = ''
             (t.description && t.description.toLowerCase().includes(q))
           );
       return {
-        id: g.id, name: g.name, description: g.description, title: g.title,
-        checked: tools.length > 0 && tools.every((t) => t.checked),
-        alwaysExpanded: !!q || tools.length === 1,
-        tools
-      };
+            id: g.id, name: g.name, description: g.description, title: g.title,
+            checked: tools.length > 0 && tools.every((t) => t.checked),
+            alwaysExpanded: !!q || tools.length === 1,
+            // The group checkbox acts on `tools`, which is the FILTERED list while a
+            // search is active. `allTools` keeps the group's real membership so the
+            // toggle handler can apply the tap to every tool the group holds: with
+            // only the visible rows, checking "Chats" under the query "file" added
+            // just `list_artifacts` and left the other 19 chats tools unpicked, while
+            // the group flipped to fully checked.
+            allTools,
+            tools
+          };
     }).filter((g) => g.tools.length);
   }
 
@@ -230,8 +237,11 @@ export function ToolViewEditor({ view, groups = [], loading = false, status = ''
                         groups: filteredGroups,
                         collapsedByDefault: !pickerQuery,
                         onToggleGroup: (groupId, checked) => {
-                          const group = filteredGroups.find((g) => g.id === groupId) || groups.find((g) => g.id === groupId);
-                          if (group) setTools(index, (group.tools || []).map((t) => t.id), checked);
+                        const group = filteredGroups.find((g) => g.id === groupId) || groups.find((g) => g.id === groupId);
+                        // Every tool the group holds, not only the rows the
+                        // search filter is showing: a group checkbox promises
+                        // the whole group.
+                        if (group) setTools(index, (group.allTools || group.tools || []).map((t) => t.id), checked);
                         },
                         onToggleTool: (groupId, toolId, checked) => setTools(index, [toolId], checked)
                       })

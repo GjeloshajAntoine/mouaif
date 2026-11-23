@@ -24,6 +24,7 @@ When the view is on and at least one category has a tool, the Tools card and the
 - A segmented **Simplified (N) | All (M)** pill in the card and popup header shows which view is active and how many tools each view lists. Tap **All (M)** to switch to the full default tree, or **Simplified (N)** to return to your categories.
 - When simplified categories hide some catalog tools, a subtle note below the header reminds you (`+K more tools stay active for the AI · Show all M →`) so it is always clear that unpinned tools are still available to the model.
 - A category checkbox switches all of its tools on or off for the chat, and shows a half-check when only some are on.
+- In the settings picker, a group checkbox always applies to **every** tool the group holds, even while the search field is narrowing the rows it shows: checking `Chats` under the query `file` picks all twenty chats tools, not just the one row the filter left visible.
 - Each tool row keeps its own checkbox and Off / Ask / Allow segment. Category rows have no segment, because a category can mix tools from different groups.
 - Agent files and Skills in the popup are not affected.
 

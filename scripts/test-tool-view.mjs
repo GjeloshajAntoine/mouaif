@@ -194,6 +194,26 @@ check('ToolViewEditor renders mode cards, presets, search filter, and live previ
   const pickerTree = find(tree, (n) => n.tag === 'ToolTree');
   assert.equal(pickerTree.props.groups.length, 1);
   assert.equal(pickerTree.props.groups[0].tools[0].id, 'mcp__git__git_log');
+
+  // The group checkbox promises the WHOLE group. While a search narrows the
+  // rows, it must still apply to every tool the group holds — otherwise a tap
+  // on "File tools" under a query that shows one file tool picked only that
+  // one and left its siblings unpicked, with the group reading fully checked.
+  searchInput.props.onInput({ currentTarget: { value: 'read' } });
+  tree = render();
+  const filteredTree = find(tree, (n) => n.tag === 'ToolTree');
+  const filesGroup = filteredTree.props.groups.find((g) => g.id === 'files');
+  assert.ok(filesGroup, 'the File tools group still renders under a filter');
+  assert.equal(filesGroup.tools.length, 1, 'the filter narrows the visible rows to read_file');
+  assert.equal(filesGroup.allTools.length, 2, 'the group still knows both of its tools');
+  const before = savedView.categories[0].tools.slice();
+  filteredTree.props.onToggleGroup('files', true);
+  for (const id of ['read_file', 'write_file']) {
+    assert.ok(savedView.categories[0].tools.includes(id),
+      'a filtered group tap picks ' + id + ', not only the visible row: ' + savedView.categories[0].tools);
+  }
+  assert.deepEqual(before.filter((id) => !savedView.categories[0].tools.includes(id)), [],
+    'a filtered group tap never drops a tool that was already picked');
 });
 
 console.log(passed + ' passed');
