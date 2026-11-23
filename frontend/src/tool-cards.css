@@ -11,12 +11,13 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  background: transparent;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   font-size: 0.72rem;
+  transition: background var(--dur-fast) ease;
 }
-.tool-card--call .tool-card__name { color: var(--fg-soft); }
+.tool-card--call .tool-card__name { color: var(--fg); }
 .tool-card--result { cursor: default; }
 .tool-card--subagent { border-color: transparent; }
 .tool-card--authorization {
@@ -27,9 +28,9 @@
 }
 
 .tool-card.is-expanded {
-  background: transparent;
+  background: var(--surface);
   border-color: transparent;
-  padding-bottom: 2px;
+  padding-bottom: 4px;
 }
 .tool-card.is-expanded .tool-card__head {
   margin: 0;
@@ -90,6 +91,7 @@
 }
 .tool-card__args {
   flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   padding: 0;
   font-family: var(--font-mono);
@@ -121,11 +123,14 @@
 }
 
 .tool-card__result-summary {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   font-family: var(--font-mono);
   font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
   color: var(--muted);
   margin: 0 2px;
+  white-space: nowrap;
 }
 /* Delegated cost of one subagent run, drawn on that card's head. The
    chat-wide "Total" pill already grows from the same `usage_update` frames,
@@ -193,14 +198,14 @@
 .tool-card.is-expanded .tool-card__body,
 .tool-card--authorization .tool-card__body {
   margin: 0;
-  padding: 2px 0 0 17px;
+  padding: 4px 2px 0 17px;
   display: block;
   overflow-y: auto;
   max-height: 40dvh;
-background: transparent;
-border: 0;
-border-radius: 0;
-color: var(--fg-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--fg-soft);
   font-size: 0.72rem;
   line-height: 1.42;
   white-space: pre-wrap;
@@ -211,9 +216,10 @@ color: var(--fg-soft);
 }
 
 @media (hover: hover) {
+  .tool-card:not(.tool-card--authorization):hover {
+    background: var(--surface);
+  }
   .tool-card__head:hover .tool-card__name { color: var(--fg); }
-}
-@media (hover: hover) {
   .tool-card__head:hover .tool-card__chev { color: var(--fg-soft); }
 }
 .tool-card__head:active { background: var(--surface-3); border-radius: var(--r-sm); }
