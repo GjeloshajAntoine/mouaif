@@ -6,15 +6,17 @@
 // All/<provider> filter, one section per provider, pinned + recent
 // sections, and a header refresh button.
 //
-// Pinned models are persisted app-wide in localStorage, and recently used
-// models are stored app-wide in the app SQLite DB. Neither is scoped to a
+// Pinned models are stored app-wide in the app SQLite DB with a localStorage
+// copy the picker paints from, and recently used models are stored app-wide
+// in the app SQLite DB. Neither is scoped to a
 // project: a model id is an app-level resource (its provider connection lives
 // in app settings and the slug means the same thing everywhere), so one
 // bookmark list follows the user across every project. The old per-project
 // storage is folded onto the shared lists by `migrateProjectScopedBookmarks`
 // below.
 
-import { fetchJson, fetchLiveModels, invalidateModelsCache, touchRecentModel, loadRecentModels, connectionType, providerLabel } from '../../api.js';
+import { fetchJson, fetchLiveModels, invalidateModelsCache, touchRecentModel, loadRecentModels,
+  loadPinnedModels, setPinnedModel, mergePinnedModels, connectionType, providerLabel } from '../../api.js';
 import { reconcileThinkingLevel } from './thinking.js';
 
 // ---- Model bookmarks (pinned + recent) -------------------------------
@@ -77,20 +79,65 @@ export function loadRecent(state) {
   return Array.isArray(state.recentModels) ? state.recentModels : [];
 }
 
-// loadRecentFromServer(state) — fetch recent models from the server DB and cache them on state.
+// loadRecentFromServer(state) — fetch recent models from the server DB and
+// cache them on state, and bring the localStorage pin list in step with the
+// server's (see syncPinnedWithServer). Every picker calls this when it opens,
+// so the caller re-reads both `loadRecent(state)` and `loadPinned()` on true.
 export async function loadRecentFromServer(state) {
   const request = (state._recentLoadRequest || 0) + 1;
   state._recentLoadRequest = request;
-  let recent;
-  try {
-    recent = await loadRecentModels();
-  } catch {
-    recent = [];
-  }
+  const [recent] = await Promise.all([
+    loadRecentModels().catch(() => []),
+    syncPinnedWithServer().catch(() => false)
+  ]);
   // Ignore an older response when open requests overlap: the newest request owns
   // the cache. There is no project to compare against — the list is app-wide.
   if (request !== state._recentLoadRequest) return false;
   state.recentModels = recent;
+  return true;
+}
+
+// ---- Pins on the server ------------------------------------------------
+//
+// The server's `model_pinned` table is the shared record: the search_models
+// tool reads it, and another browser sees the same ★s. localStorage stays the
+// synchronous copy the pickers paint from on their first frame.
+//
+// The first sync in a browser uploads its existing local pins (a union, so a
+// pin set before this existed is not lost); after that the server's list wins.
+// A toggle made while a sync is in flight wins over that sync's stale answer.
+
+const PINNED_SYNCED_KEY = 'mouaif_models_pinned_server';
+let pinWrites = Promise.resolve();
+let pinEpoch = 0;
+
+const pinKey = (provider, id) => provider + '\u0000' + id;
+
+// syncPinnedWithServer() -> true when the local pin list changed
+export async function syncPinnedWithServer() {
+  await pinWrites;
+  const epoch = pinEpoch;
+  let server = await loadPinnedModels();
+  if (!server) return false;
+  const local = loadPinned();
+  let firstSync = false;
+  try { firstSync = !localStorage.getItem(PINNED_SYNCED_KEY); } catch { /* storage unavailable */ }
+  if (firstSync) {
+    const known = new Set(server.map((m) => pinKey(m.provider, m.id)));
+    const missing = [...local].filter((key) => !known.has(key)).map((key) => {
+      const [provider, modelId] = key.split('\u0000');
+      return { provider, modelId };
+    }).filter((m) => m.provider && m.modelId);
+    if (missing.length) {
+      server = await mergePinnedModels(missing);
+      if (!server) return false; // retried on the next open
+    }
+    try { localStorage.setItem(PINNED_SYNCED_KEY, '1'); } catch { /* ignore */ }
+  }
+  if (epoch !== pinEpoch) return false;
+  const next = new Set(server.map((m) => pinKey(m.provider, m.id)));
+  if (next.size === local.size && [...next].every((key) => local.has(key))) return false;
+  savePinned(next);
   return true;
 }
 
@@ -111,11 +158,17 @@ export function touchRecent(state, providerId, modelId) {
 }
 
 // togglePin(providerId, modelId) — add or remove a pin. Returns the new state (true = pinned).
+// The localStorage copy changes at once; the server write is queued so a
+// later sync never reads the server before it lands.
 export function togglePin(providerId, modelId) {
   const pinned = loadPinned();
   const key = providerId + '\u0000' + modelId;
-  if (pinned.has(key)) { pinned.delete(key); savePinned(pinned); return false; }
-  pinned.add(key); savePinned(pinned); return true;
+  const nowPinned = !pinned.has(key);
+  if (nowPinned) pinned.add(key); else pinned.delete(key);
+  savePinned(pinned);
+  pinEpoch++;
+  pinWrites = pinWrites.then(() => setPinnedModel(providerId, modelId, nowPinned)).catch(() => {});
+  return nowPinned;
 }
 
 // isPinned(providerId, modelId) -> bool

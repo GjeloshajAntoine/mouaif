@@ -290,6 +290,37 @@ async function handleSettings(req, res, parsed) {
     return sendJSON(res, 200, { ok: true });
   }
 
+  // GET /api/settings/models/pinned
+  // The app-wide pinned (★) models, newest pin first. Like the recent list it
+  // is not project-scoped.
+  if (urlPath === '/api/settings/models/pinned' && method === 'GET') {
+    return sendJSON(res, 200, { pinned: settings.getPinnedModels() });
+  }
+
+  // POST /api/settings/models/pinned  body: { provider, modelId, pinned }
+  // Pins (`pinned` true or omitted) or unpins one model.
+  if (urlPath === '/api/settings/models/pinned' && method === 'POST') {
+    const body = await readJsonOr400(req, res);
+    if (!body) return;
+    const { provider, modelId, pinned } = body || {};
+    if (typeof provider !== 'string' || !provider || typeof modelId !== 'string' || !modelId) {
+      return sendJSON(res, 400, { error: 'provider and modelId are required' });
+    }
+    settings.setPinnedModel(provider, modelId, pinned !== false);
+    return sendJSON(res, 200, { ok: true });
+  }
+
+  // POST /api/settings/models/pinned/merge  body: { models: [{ provider, modelId }] }
+  // Unions a browser's localStorage pins into the shared list (its one-time
+  // upload). Never removes a pin.
+  if (urlPath === '/api/settings/models/pinned/merge' && method === 'POST') {
+    const body = await readJsonOr400(req, res);
+    if (!body) return;
+    if (!Array.isArray(body.models)) return sendJSON(res, 400, { error: 'models must be an array' });
+    settings.addPinnedModels(body.models);
+    return sendJSON(res, 200, { ok: true, pinned: settings.getPinnedModels() });
+  }
+
   // POST /api/settings/app/reset  body: { keys: ['models', 'flags'] }
   // Clears the listed app-level keys, restoring them to defaults.
   // Delete only the listed keys from the latest app document.

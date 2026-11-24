@@ -62,6 +62,33 @@ async function main() {
   for (const args of [{ providerId: 'ghost' }, { limit: 101 }, { offset: -1 }, { includeLive: 'yes' }]) {
     assert.equal((await call('search_models', args)).result.code, 'EBADINPUT');
   }
+  // Bookmarks: ★ pins and the recently used list, as the picker shows them.
+  settings.setPinnedModel('openai-compatible', 'gamma', true);
+  settings.setPinnedModel('anthropic', 'claude-pinned', true); // its catalog is offline
+  settings.setPinnedModel('removed-provider', 'old', true); // no longer configured
+  settings.setPinnedModel('ollama', 'beta', true);
+  settings.setPinnedModel('ollama', 'beta', false);
+  settings.touchRecentModel('ollama', 'beta');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  settings.touchRecentModel('openai-compatible', 'alpha');
+  out = await call('search_models', { only: 'pinned' });
+  assert.equal(out.result.only, 'pinned');
+  assert.deepEqual(out.result.models.map((m) => [m.providerId, m.modelId, m.source]), [
+    ['anthropic', 'claude-pinned', 'bookmark'],
+    ['openai-compatible', 'gamma', 'live']
+  ], 'pins survive an offline catalog; an unconfigured provider and an unpin drop out');
+  assert.ok(out.result.models.every((m) => m.pinned === true));
+  out = await call('search_models', { only: 'recent' });
+  assert.deepEqual(out.result.models.map((m) => m.modelId), ['alpha', 'beta'], 'recent is newest first');
+  assert.ok(out.result.models[0].lastUsed > out.result.models[1].lastUsed);
+  assert.equal(out.result.models[0].label, 'Alpha saved', 'a bookmark keeps its catalog label');
+  out = await call('search_models', { only: 'recent', providerId: 'ollama' });
+  assert.deepEqual(out.result.models.map((m) => m.modelId), ['beta']);
+  out = await call('search_models', { query: 'gamma' });
+  assert.equal(out.result.models[0].pinned, true, 'an ordinary search flags pins too');
+  assert.equal(out.result.only, undefined);
+  assert.equal((await call('search_models', { only: 'favorites' })).result.code, 'EBADINPUT');
+
   const found = (await call('search_models', { query: 'gamma' })).result.models[0];
   out = await call('create_chat', { title: 'Selected', providerId: found.providerId, modelId: found.modelId });
   assert.equal(out.ok, true);

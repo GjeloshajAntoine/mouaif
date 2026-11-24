@@ -11,6 +11,7 @@ Ask in a normal sentence:
 ```text
 Find the available Gemini models, create a chat using one, and start it with “Review the project’s tests”.
 Switch this chat to the saved model called beta for the next turn.
+Start a chat on my favorite model, or the one I used last.
 ```
 
 The model can follow this sequence:
@@ -24,6 +25,10 @@ Example arguments (each block is a separate tool call):
 
 ```json
 { "query": "gemini", "providerId": "openrouter", "limit": 20 }
+```
+
+```json
+{ "only": "pinned" }
 ```
 
 ```json
@@ -41,8 +46,9 @@ Use actual model identities from the search results; example availability depend
 - `query` matches model ids and labels case-insensitively; omit it to list models.
 - `providerId` restricts the search to one provider connection.
 - `includeLive` defaults to `true`. Set it to `false` to search only saved project models without contacting providers.
+- `only` narrows the list to the model picker's [bookmarks](./model-bookmarks.md): `"pinned"` returns the models you starred (★) as favorites, and `"recent"` returns the models you used most recently, newest first (the last 20). `query`, `providerId` and paging still apply.
 - `limit` defaults to 20 and accepts 1–100. Pass a numeric `nextOffset` back as `offset` for another page; `null` means the end.
-- Results include `providerId`, `modelId`, `label`, and `source` (`project` or `live`). Exact provider/model pairs are deduplicated, with saved project records preferred.
+- Results include `providerId`, `modelId`, `label`, and `source` (`project`, `live`, or `bookmark` for a pinned or recent model that neither list holds right now, such as one whose provider's catalog is offline). A pinned model also carries `pinned: true`, and a recently used one `lastUsed` (a millisecond timestamp), on every search, not only with `only`. Exact provider/model pairs are deduplicated, with saved project records preferred. A bookmark whose provider connection has been removed is left out.
 - A failed live provider is reported in `failures`; other providers and saved models still contribute results. Credentials and hydrated connections are never returned.
 
 ### Choosing and starting

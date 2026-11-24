@@ -4,7 +4,7 @@
 
 ## Storage
 
-- **Pinned models**: stored in `localStorage` under the single key `mouaif_models_pinned`, as a JSON array of `"providerId\0modelId"` strings. App-wide, not per project.
+- **Pinned models**: stored server-side in the app SQLite DB (`model_pinned` table, `(provider, model_id, ts)`, primary key `(provider, model_id)`, capped at 500), with a copy in `localStorage` under the single key `mouaif_models_pinned` as a JSON array of `"providerId\0modelId"` strings. The pickers read the `localStorage` copy synchronously; the table is the shared record that `search_models` reads. App-wide, not per project.
 - **Recent models**: stored server-side in the app SQLite DB (`~/.mouaif/store.sqlite`, `model_recent` table). Each row is `(provider, model_id, ts)` with a composite primary key on `(provider, model_id)`. App-wide, capped at 20 entries.
 
 Both lists are app-wide on purpose: a model is an app-level resource (its provider connection lives in app settings, and a slug means the same thing everywhere), so one bookmark list follows the user across every project. Older builds partitioned both by project directory; see the migration section below.
@@ -16,6 +16,9 @@ Both lists are app-wide on purpose: a model is an app-level resource (its provid
 | GET    | `/api/settings/models/recent` | Fetch the app-wide recent models (newest first, capped at 20) |
 | POST   | `/api/settings/models/recent` | Record a model as used (`{ provider, modelId }`) |
 | DELETE | `/api/settings/models/recent` | Clear the app-wide recent models list |
+| GET    | `/api/settings/models/pinned` | Fetch the app-wide pinned models (newest pin first) |
+| POST   | `/api/settings/models/pinned` | Pin or unpin one model (`{ provider, modelId, pinned }`; `pinned` defaults to true) |
+| POST   | `/api/settings/models/pinned/merge` | Union a browser's pins into the table (`{ models: [{ provider, modelId }] }`); never removes; returns the merged list |
 
 The endpoint takes no `projectDir`. It is accepted and ignored on the way in, so an older client keeps working rather than 400ing.
 
@@ -27,6 +30,9 @@ The endpoint takes no `projectDir`. It is accepted and ignored on the way in, so
 - The Recent section shows up to 5 unpinned models. A row whose catalog entry has not arrived yet is rendered anyway from the stored `(provider, id)`, with the provider id in place of a label — the picker's first paint can precede the live catalogs, and dropping the row there left the user's just-used model missing. See `rowFromKey`/`pinnedRows`/`renderRecentSection` in `ModelPickerField.jsx`.
 - A sheet that shows bookmarked rows does not render the empty-state card, and its title is `No other models` rather than `No models yet`.
 - Pinning and unpinning re-render the entire picker so newly pinned models appear in the Pinned section immediately.
+- `togglePin` writes `localStorage` at once and queues a `POST /api/settings/models/pinned` on a module-level promise chain (`pinWrites`), bumping `pinEpoch`.
+- `loadRecentFromServer` also runs `syncPinnedWithServer()`, so every picker that refreshes recents on open syncs pins too, and callers re-read `loadPinned()` when it resolves true. The sync waits for queued pin writes, reads the server list, and on a browser's first sync (no `mouaif_models_pinned_server` flag) merges the local-only pins up with `/merge` before setting the flag; afterwards the server list replaces the local copy. If a toggle happened while the read was in flight (`pinEpoch` changed), the stale answer is dropped. A failed read or merge leaves the local copy alone and retries on the next open.
+- `search_models` (`src/tools/mouaif.js`, action `model_search`) reads `getPinnedModels()` and `getRecentModels()`, flags rows with `pinned` / `lastUsed`, adds bookmarks missing from the saved and live lists as `source: "bookmark"` (only for a still-configured provider), and filters on `only: "pinned" | "recent"`; `recent` sorts by `lastUsed` descending. Covered by `scripts/test-chat-model-tools.js`.
 - Recent models are fetched from the server on every chat picker open request and cached on `state.recentModels`. `useChatState.js` keeps the declarative sheet closed until that fetch settles, then applies the fresh recent rows and `open: true` atomically. Request counters in `useChatState.js` and `modelPicker.js` prevent superseded, cancelled, or previous-project fetches from reopening the sheet or overwriting newer data.
 
 The chat picker keeps its sheet closed while `GET /api/settings/models/recent` is in flight. Once the request settles, the refreshed recent rows and open state are applied together. Closing or superseding an open request invalidates the pending result.

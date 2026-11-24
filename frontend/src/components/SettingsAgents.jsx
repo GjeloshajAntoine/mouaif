@@ -563,7 +563,7 @@ catalog: toolsCatalog
               },
               onOpen: () => {
                 loadRecentFromServer(bookmarks.current).then((fresh) => {
-                  if (fresh) setRecent(loadRecent(bookmarks.current));
+                  if (fresh) { setRecent(loadRecent(bookmarks.current)); setPinned(loadPinned()); }
                 });
               },
               refresh: async () => {

@@ -21,10 +21,14 @@ Both lists are app-level state, because a model is an app-level resource: its pr
 
 | List | Storage | Scope |
 | --- | --- | --- |
-| Pinned | `localStorage` key `mouaif_models_pinned` | app-wide |
+| Pinned | `model_pinned` table in `~/.mouaif/store.sqlite`, with a copy in `localStorage` key `mouaif_models_pinned` | app-wide |
 | Recent | `model_recent` table in `~/.mouaif/store.sqlite` | app-wide, capped at 20 |
 
-The Recent list is a dedicated table so the web UI can read and update it without touching the whole app settings object. The pinned list is a `localStorage` set of `providerId\0modelId` keys, so it needs no network round-trip and is there on the very first paint.
+The Recent list is a dedicated table so the web UI can read and update it without touching the whole app settings object. The pinned list lives on the server too, so the model can see your favorites (below) and another browser shows the same stars. The picker still paints from its `localStorage` copy of `providerId\0modelId` keys, so pins need no network round-trip and are there on the very first paint; each time a picker opens, that copy is brought in step with the server's list. The first time a browser syncs, it uploads the pins it already had, so none are lost.
+
+## The model can use them
+
+The [`search_models`](./chat-model-tools.md#search-options) tool marks each model you pinned (`pinned: true`) and each one you used recently (`lastUsed`), and its `only` argument returns just the pinned (`"pinned"`) or just the recent (`"recent"`, newest first) models. So "start a chat on my favorite model" or "switch to the model I used last" works without the model guessing from the whole catalog.
 
 ## Sharing across projects
 
@@ -55,6 +59,10 @@ The endpoint is deliberately project-independent; `projectDir` is accepted and i
 GET    /api/settings/models/recent            -> { recent: [{ provider, id, ts }] }
 POST   /api/settings/models/recent            body: { provider, modelId }
 DELETE /api/settings/models/recent
+
+GET    /api/settings/models/pinned            -> { pinned: [{ provider, id, ts }] }
+POST   /api/settings/models/pinned            body: { provider, modelId, pinned }
+POST   /api/settings/models/pinned/merge      body: { models: [{ provider, modelId }] }
 ```
 
 ## Related

@@ -282,7 +282,7 @@ export function DictationView() {
     setPinned(loadPinned());
     setRecent(loadRecent(bookmarkState()));
     loadRecentFromServer(bookmarkState()).then((ok) => {
-      if (!cancelled && ok) setRecent(loadRecent(bookmarkState()));
+      if (!cancelled && ok) { setRecent(loadRecent(bookmarkState())); setPinned(loadPinned()); }
     });
     return () => { cancelled = true; };
   }, [projectDir]);

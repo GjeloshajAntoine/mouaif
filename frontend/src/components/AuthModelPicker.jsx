@@ -62,7 +62,7 @@ const [pinned, setPinned] = useState(() => loadPinned());
 const refreshRecent = useCallback(() => {
 let alive = true;
 loadRecentFromServer(bookmarks).then((refreshed) => {
-if (alive && refreshed) setRecent(loadRecent(bookmarks));
+if (alive && refreshed) { setRecent(loadRecent(bookmarks)); setPinned(loadPinned()); }
 });
 return () => { alive = false; };
 }, [bookmarks]);
@@ -104,6 +104,9 @@ setRecent(loadRecent(bookmarks));
 }, [bookmarks]);
 const effective = value || initialValue;
 const identity = (m) => m ? providerLabel(m.providerId) + ' / ' + m.modelId : 'the chat model';
+// Server sources read as-is ("agent", "chat default"…) except `call`: the
+// model asked for this model in its subagent call.
+const sourceLabel = modelSource === 'call' ? 'chosen by the model' : modelSource;
 const clearLabel = 'Use default: ' + identity(initialValue);
 const pickedModel = effective && models.find((m) => m.id === effective.modelId && m.provider === effective.providerId);
 const differs = effective && chatValue && (effective.modelId !== chatValue.modelId || effective.providerId !== chatValue.providerId);
@@ -111,7 +114,7 @@ return h('div', { class: 'auth-model-picker' },
 h('p', { class: 'hint hint--compact', 'aria-live': 'polite' },
   !value && modelError ? 'Default unavailable: ' + modelError + '. Choose a model for this run.'
   : 'Runs on ' + identity(effective) + (differs ? ' instead of ' + identity(chatValue) : '')
-    + ' (' + (value ? 'this run only' : modelSource || 'chat model') + ').'),
+    + ' (' + (value ? 'this run only' : sourceLabel || 'chat model') + ').'),
 h('div', { class: 'model-row' },
 h(ModelPickerField, {
 models,

@@ -706,6 +706,7 @@ providers: state.providers.map((p) => p && p.id).filter(Boolean),
 value: (c2 && c2.providerId && c2.modelId)
 ? { providerId: c2.providerId, modelId: c2.modelId }
 : current.value,
+pinned: loadPinned(),
 recent: loadRecent(state)
 };
 });

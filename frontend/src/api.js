@@ -199,6 +199,39 @@ export async function clearRecentModels() {
   await fetchJson('/api/settings/models/recent', { method: 'DELETE' });
 }
 
+// ---- Model pinned (server-side, SQLite) -----------------------------
+//
+// The app-wide ★ list. The picker paints from its localStorage copy; these
+// keep the server's record (which the search_models tool reads) in step.
+
+// loadPinnedModels() -> [{ provider, id, ts }] or null when the read failed
+export async function loadPinnedModels() {
+  const r = await fetchJson('/api/settings/models/pinned');
+  if (r.status !== 200) return null;
+  return Array.isArray(r.body && r.body.pinned) ? r.body.pinned : null;
+}
+
+export async function setPinnedModel(provider, modelId, pinned) {
+  if (!provider || !modelId) return false;
+  const r = await fetchJson('/api/settings/models/pinned', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider, modelId, pinned: !!pinned })
+  });
+  return r.status === 200;
+}
+
+// mergePinnedModels(models) -> [{ provider, id, ts }] or null on failure
+export async function mergePinnedModels(models) {
+  const r = await fetchJson('/api/settings/models/pinned/merge', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ models })
+  });
+  if (r.status !== 200) return null;
+  return Array.isArray(r.body && r.body.pinned) ? r.body.pinned : null;
+}
+
 // ---- Project settings storage (file vs DB) ---------------------------
 export async function getProjectStorage(projectDir) {
   if (!projectDir) return { dbBacked: false };

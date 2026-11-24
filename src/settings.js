@@ -113,6 +113,73 @@ function clearRecentModels() {
   db().prepare(`DELETE FROM ${MODEL_RECENT_TABLE}`).run();
 }
 
+// ---- Model pinned (app-wide, SQLite) ------------------------------------
+//
+// The picker's ★ list. The browser keeps a localStorage copy so pins are there
+// on the first paint; this table is the shared record, so the server — the
+// `search_models` tool in particular — can read the user's favorites, and a
+// second browser sees the same pins.
+
+const MODEL_PINNED_TABLE = 'model_pinned';
+const MODEL_PINNED_CAP = 500;
+
+function ensureModelPinnedTable() {
+  db().exec(
+    `CREATE TABLE IF NOT EXISTS ${MODEL_PINNED_TABLE} (
+       provider TEXT NOT NULL,
+       model_id TEXT NOT NULL,
+       ts       INTEGER NOT NULL,
+       PRIMARY KEY (provider, model_id)
+     );`
+  );
+}
+
+// getPinnedModels() -> [{ provider, id, ts }], newest pin first
+function getPinnedModels() {
+  ensureModelPinnedTable();
+  return db()
+    .prepare(
+      `SELECT provider, model_id AS id, ts
+       FROM ${MODEL_PINNED_TABLE}
+       ORDER BY ts DESC, provider, model_id
+       LIMIT ?`
+    )
+    .all(MODEL_PINNED_CAP);
+}
+
+// setPinnedModel(provider, modelId, pinned) — pin (keeping the first pin's
+// time) or unpin one model.
+function setPinnedModel(provider, modelId, pinned) {
+  if (!provider || !modelId) return;
+  ensureModelPinnedTable();
+  if (!pinned) {
+    db().prepare(`DELETE FROM ${MODEL_PINNED_TABLE} WHERE provider = ? AND model_id = ?`).run(provider, modelId);
+    return;
+  }
+  db()
+    .prepare(`INSERT OR IGNORE INTO ${MODEL_PINNED_TABLE} (provider, model_id, ts) VALUES (?, ?, ?)`)
+    .run(provider, modelId, Date.now());
+  db()
+    .prepare(
+      `DELETE FROM ${MODEL_PINNED_TABLE} WHERE rowid NOT IN (
+         SELECT rowid FROM ${MODEL_PINNED_TABLE} ORDER BY ts DESC LIMIT ?
+       )`
+    )
+    .run(MODEL_PINNED_CAP);
+}
+
+// addPinnedModels(list) — union a browser's existing pins into the table
+// (its one-time upload of the localStorage list). Never removes a pin.
+function addPinnedModels(list) {
+  ensureModelPinnedTable();
+  const rows = (Array.isArray(list) ? list : [])
+    .filter((m) => m && typeof m.provider === 'string' && m.provider && typeof m.modelId === 'string' && m.modelId)
+    .slice(0, MODEL_PINNED_CAP);
+  const insert = db().prepare(`INSERT OR IGNORE INTO ${MODEL_PINNED_TABLE} (provider, model_id, ts) VALUES (?, ?, ?)`);
+  const now = Date.now();
+  db().transaction(() => { for (const m of rows) insert.run(m.provider, m.modelId, now); })();
+}
+
 // ---- Legacy key normalization -------------------------------------------
 //
 // Rows written before the canonicalization fix can hold `/a/b/`, `/a/./b`
@@ -744,6 +811,9 @@ module.exports = {
   getRecentModels,
   touchRecentModel,
   clearRecentModels,
+  getPinnedModels,
+  setPinnedModel,
+  addPinnedModels,
   // migrations
   runMigrations,
   // project-dir canonicalization (exported for the migration + tests)

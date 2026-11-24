@@ -56,7 +56,7 @@ export function ShellReviewPageView({ projectDir = '', from = '', chatId = '' } 
   function refreshRecent() {
     let cancelled = false;
     loadRecentFromServer(bookmarks.current).then(updated => {
-      if (!cancelled && updated) setRecent(loadRecent(bookmarks.current));
+      if (!cancelled && updated) { setRecent(loadRecent(bookmarks.current)); setPinned(loadPinned()); }
     });
     return () => { cancelled = true; };
   }
