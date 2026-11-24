@@ -67,6 +67,13 @@ function ownsTab(el) {
   return !!(el && typeof el.closest === 'function' && el.closest('[data-own-tab]'));
 }
 
+// ownsEscape(el) — whether a focused control sends Escape somewhere itself (the
+// CLI modal's direct terminal, where Esc must reach `vim` or `less`), so the
+// sheet must not close on it. The sheet's close button still closes it.
+function ownsEscape(el) {
+  return !!(el && typeof el.closest === 'function' && el.closest('[data-own-escape]'));
+}
+
 export function useModal(options) {
   const opt = options || {};
   const { onClose, active = true, escape = true, back = true, trapFocus = true, restoreFocus = true, initialFocus = 'none' } = opt;
@@ -101,7 +108,7 @@ export function useModal(options) {
       // A sheet under the top one must stay silent: the same Escape is the
       // top sheet's, and its Tab cycle is the one that should run.
       if (!isTopModal(token)) return;
-      if (escape && event.key === 'Escape') {
+      if (escape && event.key === 'Escape' && !ownsEscape(event.target)) {
         event.stopPropagation();
         if (closeRef.current) closeRef.current();
         return;

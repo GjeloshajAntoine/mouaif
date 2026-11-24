@@ -36,12 +36,27 @@
 //
 // A pty echoes the shell's command line itself, so the modal writes its own
 // `❯ cmd` echo line only for a piped session, which echoes nothing.
+//
+// Two ways to type (the header's textbox toggle picks one, remembered per
+// browser):
+//
+//   * **direct** (the default on a pty) — you type into the terminal itself.
+//     Each keystroke is written to the shell as it happens and the shell's own
+//     line editor echoes, edits, completes and recalls, with a caret drawn where
+//     the shell's cursor is. An invisible shadow field holds the keyboard (see
+//     directInput / directKeyFor in ./cliKeys.js), and the key rows send raw
+//     bytes.
+//   * **textbox** — the line is composed in a field under the output and only
+//     reaches the shell on Enter, with the suggestion row and in-field Tab/↑/↓
+//     described above. A piped session (no pty, so nothing echoes a keystroke)
+//     always uses it.
 
 import { h } from 'preact';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks';
 import { fetchJson, shareUrl } from '../../api.js';
 import { useModal } from '../../hooks/useModal.js';
-import { CLI_KEYS, applyModifiers, cursorKeyMode, keepEditorFocus, keyForEvent, keyPayload, lineEditorState, splitTypedTab } from './cliKeys.js';
+import { useVisualViewport } from '../../hooks/useVisualViewport.js';
+import { CLI_KEYS, DIRECT_SENTINEL, applyModifiers, cursorKeyMode, directInput, directKeyFor, keepEditorFocus, keyForEvent, keyPayload, lineEditorState, splitTypedTab } from './cliKeys.js';
 import { rememberCommand, suggestionsFor, completeLocally, cycleStep, completionReport, listDirFor, listingFor, stepHistory } from './cliSuggest.js';
 import { CliScreen } from './utils.js';
 
@@ -53,6 +68,35 @@ import { CliScreen } from './utils.js';
 // which one it is. Saying "no match" also documents the rule the row follows —
 // only an already-listed directory is searched, so a path into one that was
 // never opened is expected to say so rather than look dead.
+// The textbox preference, per browser. Direct is the default, so only the
+// opt-in is stored.
+const TEXTBOX_KEY = 'mouaif.cli.textbox';
+function readTextboxPref() {
+  try { return localStorage.getItem(TEXTBOX_KEY) === '1'; } catch { return false; }
+}
+function writeTextboxPref(on) {
+  try { localStorage.setItem(TEXTBOX_KEY, on ? '1' : '0'); } catch { /* storage unavailable */ }
+}
+
+// paintScreen(el, text, cursor) — put the terminal text into the <pre>, with
+// the shell's cursor as a <span> when `cursor` is an index into `text`. The
+// cursor cell shows the character under it (a space past the end of a line),
+// so the caret sits on the text rather than pushing it along.
+function paintScreen(el, text, cursor) {
+  if (cursor == null || cursor < 0) { el.textContent = text; return; }
+  const at = Math.min(cursor, text.length);
+  const under = text.charAt(at);
+  const onText = under && under !== '\n';
+  el.textContent = '';
+  if (at) el.appendChild(document.createTextNode(text.slice(0, at)));
+  const caret = document.createElement('span');
+  caret.className = 'cli__cursor';
+  caret.textContent = onText ? under : ' ';
+  el.appendChild(caret);
+  const rest = text.slice(onText ? at + 1 : at);
+  if (rest) el.appendChild(document.createTextNode(rest));
+}
+
 function completionNotice(report) {
   const n = report && typeof report.candidates === 'number' ? report.candidates : 0;
   switch (report && report.reason) {
@@ -72,6 +116,14 @@ export function CliModal(props) {
   const { projectDir, onClose } = props;
 
   const [loading, setLoading] = useState(true);
+  // `textbox` — the user's choice of the line field over typing into the
+  // terminal; `interactive` — the session is a pty. Direct typing needs both a
+  // pty (a piped child echoes nothing) and the choice not made.
+  const [textbox, setTextbox] = useState(readTextboxPref);
+  const [interactive, setInteractive] = useState(false);
+  const direct = interactive && !textbox;
+  const directRef = useRef(null);       // the shadow field direct mode types into
+  const [directFocused, setDirectFocused] = useState(false);
   const [error, setError] = useState('');
   const [shellLabel, setShellLabel] = useState('');
   const [dirLabel, setDirLabel] = useState(projectDir || '');
@@ -189,6 +241,9 @@ const pinnedRef = useRef(true);
 useEffect(() => {
 const el = outRef.current;
 if (!el) return;
+// Direct mode draws the shell's cursor; the textbox has its own caret.
+const shot = direct && screenRef.current ? screenRef.current.renderWithCursor() : null;
+const paint = () => paintScreen(el, shot ? shot.text : outBuffer, shot ? shot.cursor : -1);
 const wasNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
 const full = screenRef.current ? screenRef.current.isFullScreen : false;
 if (full) {
@@ -196,7 +251,7 @@ if (full) {
 // textContent resets scrollTop, so capture and restore it.
 const prevTop = el.scrollTop;
 const prevHeight = el.scrollHeight;
-el.textContent = outBuffer;
+paint();
 // If the user is pinned to the bottom, keep them pinned to the new
 // bottom (the frame may have grown/shrunk a line); otherwise stay put.
 if (pinnedRef.current || wasNearBottom) {
@@ -205,38 +260,66 @@ el.scrollTop = el.scrollHeight;
 el.scrollTop = prevTop + (el.scrollHeight - prevHeight);
 }
 } else if (pinnedRef.current || wasNearBottom) {
-el.textContent = outBuffer;
+paint();
 el.scrollTop = el.scrollHeight;
 } else {
 const prevTop = el.scrollTop;
-el.textContent = outBuffer;
+paint();
 el.scrollTop = prevTop;
 }
-}, [outBuffer]);
+// New output moves the end of the screen, so the remembered distance from it
+// (see attachOutRef) is re-read here, where nothing else would update it.
+el._fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+}, [outBuffer, direct]);
 // Track whether the user has scrolled away from the bottom. Wire this via a
 // callback ref so it attaches as soon as the <pre> mounts (the modal renders
 // the terminal only after the session loads, so a mount-time effect sees a
 // null node). While pinned, new output keeps the view glued to the latest
 // row; when the user drags up we stop following so they can read history.
+//
+// The screen also shrinks when a phone keyboard opens and grows when it
+// closes. The browser keeps scrollTop (the *top* edge) across that, so the rows
+// at the bottom — the prompt, the line being typed, or whatever was being read
+// there — would slide under the keyboard. A ResizeObserver keeps the *bottom*
+// edge instead: the distance from the end of the output (`_fromBottom`) is the
+// same after the resize as before, so the text above the keyboard does not move
+// as it opens, and the view comes back to the same place when it closes.
+//
+// That distance is recorded on the user's own scrolls only. A scroll event
+// that comes with a size change is the browser clamping scrollTop to the new
+// size, not the user, and recording it would lose the place being restored.
+const detachOut = (node) => {
+if (!node) return;
+if (node._onScroll) node.removeEventListener('scroll', node._onScroll);
+if (node._resizeObs) node._resizeObs.disconnect();
+};
 const attachOutRef = useCallback((node) => {
-if (outRef.current && outRef.current._onScroll) {
-outRef.current.removeEventListener('scroll', outRef.current._onScroll);
-}
+detachOut(outRef.current);
 outRef.current = node;
 if (node) {
+node._lastH = node.clientHeight;
+node._fromBottom = 0;
 const onScroll = () => {
-pinnedRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
+if (node.clientHeight !== node._lastH) return;
+node._fromBottom = node.scrollHeight - node.scrollTop - node.clientHeight;
+pinnedRef.current = node._fromBottom < 48;
 };
 node._onScroll = onScroll;
 node.addEventListener('scroll', onScroll, { passive: true });
+if (typeof ResizeObserver === 'function') {
+node._resizeObs = new ResizeObserver(() => {
+if (node.clientHeight === node._lastH) return;
+node._lastH = node.clientHeight;
+node.scrollTop = pinnedRef.current
+? node.scrollHeight
+: Math.max(0, node.scrollHeight - node.clientHeight - (node._fromBottom || 0));
+});
+node._resizeObs.observe(node);
+}
 }
 }, []);
 useEffect(() => {
-return () => {
-if (outRef.current && outRef.current._onScroll) {
-outRef.current.removeEventListener('scroll', outRef.current._onScroll);
-}
-};
+return () => detachOut(outRef.current);
 }, []);
 
   // ---- session start ------------------------------------------------
@@ -254,6 +337,7 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
         }
         sessionIdRef.current = r.body.id;
         interactiveRef.current = !!r.body.interactive;
+        setInteractive(!!r.body.interactive);
         // A piped child has no line editor and cannot prompt: every line is a
         // command. A pty starts unknown until the shell's first marker.
         setOwnerBoth(r.body.interactive ? null : 'piped');
@@ -297,8 +381,13 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
         replayed = true;
         for (const d of pending.splice(0)) deliver(d);
         setLoading(false);
-        // Focus the prompt once the screen is up.
-        if (inputRef.current) inputRef.current.focus();
+        // Focus the prompt (or the terminal itself) once the screen is up —
+        // after the render that mounts it.
+        setTimeout(() => {
+          if (cancelled) return;
+          const target = directRef.current || inputRef.current;
+          if (target) target.focus();
+        }, 0);
         // The file half of the suggestion row, fetched after the session is up
         // so a slow listing cannot delay the terminal. A rejected fetch leaves
         // `entries` null and the row simply shows history only.
@@ -336,6 +425,29 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
     }).catch(() => {}).then(() => { if (onClose) onClose(); });
   }, [projectDir, onClose]);
 
+  // fitViewport(vv) — keep the sheet inside the part of the screen the keyboard
+  // leaves visible. Android resizes the page for the keyboard (the viewport's
+  // `interactive-widget=resizes-content`), but iOS Safari does not: the
+  // keyboard covers the bottom of a full-height fixed sheet and the browser
+  // scrolls the page instead. Sizing the overlay to the visual viewport puts
+  // the key rows and the shell's prompt line just above the keyboard on both.
+  const overlayRef = useRef(null);
+  const fitViewport = useCallback((vv) => {
+    const el = overlayRef.current;
+    if (!el || !vv || typeof window === 'undefined') return;
+    const covered = window.innerHeight - vv.height - vv.offsetTop;
+    if (covered > 1 || vv.offsetTop > 1) {
+      el.style.top = Math.round(vv.offsetTop) + 'px';
+      el.style.bottom = 'auto';
+      el.style.height = Math.round(vv.height) + 'px';
+    } else {
+      el.style.removeProperty('top');
+      el.style.removeProperty('bottom');
+      el.style.removeProperty('height');
+    }
+  }, []);
+  useVisualViewport(fitViewport);
+
   // Escape, the Tab cycle and focus restore come from the shared sheet hook
   // (frontend/src/hooks/useModal.js); the backdrop is this component's own.
   const sheetRef = useModal({ onClose: () => { if (onClose) onClose(); } });
@@ -366,14 +478,20 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
   }, []);
   useEffect(() => () => { if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current); }, []);
 
-  // Writes are serialised through one promise chain instead of disabling the
+  // Writes are serialised through one outbox instead of disabling the
   // prompt while a request is in flight. Disabling the focused <input> blurs
   // it, which on a phone closes the soft keyboard on every Enter or key tap —
   // and a later `focus()` from a fetch callback runs outside the tap, so iOS
   // does not reopen it. With the chain the field stays enabled and focused,
   // two quick taps still reach the shell in the order they were made, and ^C
   // is never blocked behind the request it is meant to interrupt.
-  const queueRef = useRef(Promise.resolve());
+  //
+  // Raw writes queued behind one in flight are merged into a single request:
+  // in direct mode every keystroke is a write, and on a slow link (a shared
+  // project) one request per letter would trail far behind the typing. A
+  // terminated line is never merged, so the order of lines and keys holds.
+  const outboxRef = useRef([]);
+  const sendingRef = useRef(false);
 
   // post(text, raw) — queue one write to the session. `raw: true` omits the
   // line terminator, for a single key or a single-key answer; a normal send
@@ -381,19 +499,29 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
   // newline, which accepts a prompt's default. The terminator rule is the
   // server's (`writeCliCommand`); this end only decides which of the two.
   const post = useCallback((text, raw) => {
-    const run = () => fetchJson('/api/tools/cli/command', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projectDir, cmd: text, raw: !!raw })
-    }).then((r) => {
-      if (r.status !== 200) {
-        writeOut('\n' + ((r.body && r.body.error) || ('HTTP ' + r.status)) + '\n');
-      }
-    }).catch((err) => {
-      writeOut('\nerror: ' + String(err) + '\n');
-    });
-    queueRef.current = queueRef.current.then(run, run);
-    return queueRef.current;
+    const box = outboxRef.current;
+    const last = box[box.length - 1];
+    const str = String(text == null ? '' : text);
+    if (raw && last && last.raw) last.text += str;
+    else box.push({ text: str, raw: !!raw });
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    const pump = () => {
+      const item = outboxRef.current.shift();
+      if (!item) { sendingRef.current = false; return; }
+      fetchJson('/api/tools/cli/command', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectDir, cmd: item.text, raw: item.raw })
+      }).then((r) => {
+        if (r.status !== 200) {
+          writeOut('\n' + ((r.body && r.body.error) || ('HTTP ' + r.status)) + '\n');
+        }
+      }).catch((err) => {
+        writeOut('\nerror: ' + String(err) + '\n');
+      }).then(pump);
+    };
+    pump();
   }, [projectDir, writeOut]);
 
   // ---- armed modifiers & expanded tray -------------------------------
@@ -439,8 +567,17 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
   // programMode() — whether a key should go to the child as bytes rather than
   // edit the field: a command is running (the shell switched bracketed paste
   // off) or a full-screen program holds the alternate screen.
+  //
+  // In direct mode the shell's own line editor has the line, so every key is
+  // bytes there too.
   function programMode() {
-    return ownerRef.current === 'program' || !!(screenRef.current && screenRef.current.isFullScreen);
+    return direct || ownerRef.current === 'program' || !!(screenRef.current && screenRef.current.isFullScreen);
+  }
+  // atShellDirect() — direct mode with the shell (not a program) reading:
+  // PgUp/PgDn then scroll the output, as they do in a terminal window, since a
+  // shell prompt has no use for them.
+  function atShellDirect() {
+    return direct && ownerRef.current !== 'program' && !(screenRef.current && screenRef.current.isFullScreen);
   }
 
   // moveCaret(delta) / jumpCaret(toEnd) / deleteAtCaret() / insertAtCaret(str) /
@@ -508,7 +645,8 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
     const el = outRef.current;
     if (!el) return;
     el.scrollTop += dir * Math.max(40, el.clientHeight - 40);
-    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    el._fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    pinnedRef.current = el._fromBottom < 48;
   }
   function clearField() {
     recallIndexRef.current = -1;
@@ -534,6 +672,7 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
         return;
       }
     }
+    if (atShellDirect() && (key.id === 'pgup' || key.id === 'pgdn')) { scrollOut(key.id === 'pgup' ? -1 : 1); return; }
     const payload = keyPayload(key, { program: programMode(), appCursor: appCursorRef.current });
     switch (payload.local) {
       case 'complete': complete(); return;
@@ -551,7 +690,12 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
       case 'clear': clearField(); return;
       default: break;
     }
-    if (payload.clearDraft) clearField();
+    if (payload.clearDraft) {
+      clearField();
+      // ^C drops the shell's line, so the shadow field forgets it too — or a
+      // later Backspace would delete into nothing.
+      if (direct) resetDirect();
+    }
     // The answer to "the key did nothing": a full-screen program reads the
     // key, then redraws — follow it to the bottom.
     pinnedRef.current = true;
@@ -725,6 +869,74 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
     post(raw, true);
   }
 
+  // ---- direct mode ---------------------------------------------------
+  // The shadow field's last value, against which each change is diffed (see
+  // directInput in cliKeys.js).
+  const directPrevRef = useRef(DIRECT_SENTINEL);
+  const resetDirect = useCallback(() => {
+    directPrevRef.current = DIRECT_SENTINEL;
+    const el = directRef.current;
+    if (el) { el.value = DIRECT_SENTINEL; el.setSelectionRange(DIRECT_SENTINEL.length, DIRECT_SENTINEL.length); }
+  }, []);
+  // A fresh field each time direct mode comes up (or the session restarts).
+  useEffect(() => { if (direct) resetDirect(); }, [direct, loading, resetDirect]);
+
+  function onDirectInput(e) {
+    const el = e.currentTarget;
+    const next = el.value;
+    const change = directInput(directPrevRef.current, next);
+    directPrevRef.current = next;
+    let bytes = change.bytes;
+    // An armed modifier turns the one character typed into its chord, exactly
+    // as it does on the textbox prompt (Ctrl then `c` is ^C).
+    const armedNow = armedRef.current;
+    if (bytes && (armedNow.ctrl || armedNow.alt || armedNow.fn)) {
+      const hit = applyModifiers(armedNow, bytes);
+      spendArmed();
+      if (hit.seq != null) { bytes = hit.seq; resetDirect(); }
+    }
+    if (change.reset) resetDirect();
+    else if (next.length > 512 && !e.isComposing) resetDirect();
+    if (!bytes) return;
+    pinnedRef.current = true;
+    post(bytes, true);
+  }
+
+  function onDirectKeyDown(e) {
+    if (e.key === 'PageUp' || e.key === 'PageDown') {
+      if (atShellDirect() && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); scrollOut(e.key === 'PageUp' ? -1 : 1); return; }
+    }
+    const sel = typeof window !== 'undefined' && window.getSelection ? String(window.getSelection() || '') : '';
+    const bytes = directKeyFor(e, { appCursor: appCursorRef.current, hasSelection: !!sel });
+    if (bytes == null) return;
+    e.preventDefault();
+    spendArmed();
+    pinnedRef.current = true;
+    post(bytes, true);
+  }
+
+  // A tap on the screen brings up the keyboard — unless the tap ended a text
+  // selection, which the user made to copy.
+  function onScreenClick() {
+    if (!direct || !directRef.current) return;
+    const sel = typeof window !== 'undefined' && window.getSelection ? String(window.getSelection() || '') : '';
+    if (sel) return;
+    directRef.current.focus({ preventScroll: true });
+  }
+
+  const toggleTextbox = useCallback(() => {
+    setTextbox((on) => {
+      const next = !on;
+      writeTextboxPref(next);
+      return next;
+    });
+    // Move the keyboard to whichever control now takes the typing.
+    setTimeout(() => {
+      const target = directRef.current || inputRef.current;
+      if (target) target.focus();
+    }, 0);
+  }, []);
+
   // applySuggestion(text) — a chip only rewrites the field. Enter still runs it,
   // so a suggestion is exactly as reversible as anything typed — the rule the
   // inspector's value suggestions follow for a property.
@@ -749,13 +961,27 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
   // a program entering or leaving the alternate screen.
   const isProgram = owner === 'program' || !!(screenRef.current && screenRef.current.isFullScreen);
 
-  return h('div', { class: 'cli__overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Command prompt' },
+  return h('div', { class: 'cli__overlay', ref: overlayRef, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Command prompt' },
     h('div', { class: 'cli__sheet', ref: sheetRef },
       h('div', { class: 'cli__head' },
         h('div', { class: 'cli__title-stack' },
           h('span', { class: 'cli__title' }, shellLabel ? ('CLI — ' + shellLabel) : 'CLI'),
           h('span', { class: 'cli__dir', title: dirLabel }, dirLabel)
           ),
+          // Type into the terminal itself, or into a line field under it.
+          // Hidden on a piped session, which only has the field.
+          !loading && !error && interactive ? h('button', {
+          class: 'icon-btn cli__iconbtn cli__mode' + (textbox ? ' is-on' : ''),
+          type: 'button',
+          onClick: toggleTextbox,
+          'aria-pressed': textbox ? 'true' : 'false',
+          'aria-label': 'Type in a textbox',
+          title: textbox ? 'Textbox on — tap to type straight into the terminal' : 'Type in a textbox instead of straight into the terminal'
+          },
+          h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
+            h('path', { d: 'M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm1 2v8h16V8H4Zm2 2h2v4H6v-4Z', fill: 'currentColor' })
+          )
+          ) : null,
           // Stop kills the shell; the close button only hides the sheet and
           // leaves the session running in the background.
           !loading && !error ? h('button', {
@@ -786,11 +1012,40 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
                 h('button', { class: 'btn', type: 'button', onClick: onClose }, 'Close')
               )
             : h('div', { class: 'cli__terminal' },
-                h('pre', { ref: attachOutRef, class: 'cli__out', 'aria-label': 'Command output', tabindex: '-1' }),
+                h('pre', {
+                  ref: attachOutRef,
+                  class: 'cli__out' + (direct ? ' cli__out--direct' + (directFocused ? ' is-focused' : '') : ''),
+                  'aria-label': 'Command output',
+                  tabindex: '-1',
+                  onClick: onScreenClick
+                }),
+                // Direct mode's shadow field: invisible, it holds the keyboard
+                // and turns what is typed into bytes for the shell (see
+                // onDirectInput). It owns Tab and Escape, which go to the shell
+                // too — the header's close button closes the sheet.
+                direct
+                  ? h('textarea', {
+                      ref: directRef,
+                      class: 'cli__direct',
+                      'aria-label': 'Terminal input — type to send keys to the shell',
+                      autocomplete: 'off',
+                      autocorrect: 'off',
+                      autocapitalize: 'off',
+                      spellcheck: 'false',
+                      enterkeyhint: 'enter',
+                      rows: 1,
+                      'data-own-tab': '',
+                      'data-own-escape': '',
+                      onInput: onDirectInput,
+                      onKeyDown: onDirectKeyDown,
+                      onFocus: () => setDirectFocused(true),
+                      onBlur: () => setDirectFocused(false)
+                    })
+                  : null,
                 // The suggestion row: the session's own commands and the
                 // project's own top-level names. A chip only rewrites the
                 // field (see applySuggestion) — Enter still runs it.
-                suggestions.length
+                !direct && suggestions.length
                   ? h('div', { class: 'cli__suggest', role: 'group', 'aria-label': 'Command suggestions' },
                       suggestions.map((s) => h('button', {
                         key: s.kind + ':' + s.text,
@@ -802,7 +1057,7 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
                       }, s.text))
                     )
                   : null,
-                h('div', { class: 'cli__prompt-row' },
+                direct ? null : h('div', { class: 'cli__prompt-row' },
                 h('span', { class: 'cli__prompt-mark', 'aria-hidden': 'true' }, '❯'),
                 h('input', {
                 ref: inputRef,
@@ -939,6 +1194,8 @@ outRef.current.removeEventListener('scroll', outRef.current._onScroll);
                 ? armedLabel
                 : isProgram
                 ? 'Keys go to the running program — ^C stops it, Esc leaves it.'
+                : direct
+                ? 'Typing goes straight to the shell — tap the screen for the keyboard.'
                 : 'Tab completes, ↑/↓ recall. Ctrl/Alt + a key sends a chord, ▾ shows more keys.'
                 )
               )

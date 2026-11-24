@@ -1531,6 +1531,7 @@ line-height: 1;
 }
 
 .cli__terminal {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -1552,6 +1553,45 @@ line-height: 1;
   color: #d7e0ee;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+}
+/* Direct mode: the screen is the input, so it reads as a text cursor target
+   and draws the shell's cursor. A solid block while the keyboard is on the
+   terminal, an outline when it is not — the cue that a tap is needed. */
+.cli__out--direct {
+  cursor: text;
+  outline: none;
+}
+.cli__cursor {
+  box-shadow: inset 0 0 0 1px #d7e0ee;
+}
+.cli__out--direct.is-focused .cli__cursor {
+  background: #d7e0ee;
+  color: #0b0e14;
+  box-shadow: none;
+}
+/* The shadow field direct mode types into: present for the keyboard, never
+   seen. 16 px keeps iOS from zooming the page when it takes focus. */
+.cli__direct {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  font-size: 16px;
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+  pointer-events: none;
+}
+/* The textbox toggle, lit while the line field is in use. */
+.cli__mode.is-on {
+  color: var(--accent);
 }
 .cli__prompt-row {
   flex: 0 0 auto;

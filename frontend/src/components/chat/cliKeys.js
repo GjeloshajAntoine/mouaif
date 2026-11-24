@@ -271,3 +271,87 @@ export function keyById(id) {
 export function keepEditorFocus(event) {
   if (event && typeof event.preventDefault === 'function') event.preventDefault();
 }
+
+// ---- direct mode -----------------------------------------------------------
+//
+// In direct mode the CLI modal has no command field: every keystroke goes to
+// the shell as it is typed and the shell's own line editor (readline, zle,
+// cmd.exe's) does the editing, echoes, completes and recalls — the way a real
+// terminal works. The keyboard still needs a focused text control to type into
+// (a phone shows no keyboard otherwise), so the modal keeps an invisible
+// *shadow* field and turns every change to its value into the bytes a terminal
+// would have sent (see directInput).
+//
+// Reading the value rather than key events is deliberate. A phone keyboard
+// reports almost every key as `Unidentified` (keyCode 229), composes whole
+// words, and autocorrects by replacing them — none of which arrives as a key
+// press — but all of it changes the value, and the change says exactly what to
+// send: one DEL per character that went, then the characters that came.
+
+// DIRECT_SENTINEL — what the shadow field holds when it is "empty". A field
+// that is really empty reports no change when Backspace is pressed on it (there
+// is nothing to delete), so the shell would never hear the key; with two
+// characters always there to delete, every Backspace changes the value. The
+// field is reset to this after a line is sent and whenever the sentinel itself
+// was eaten.
+export const DIRECT_SENTINEL = '  ';
+
+// directInput(prev, next) → { bytes, reset }
+//
+//   * `prev` — the shadow field's value before the change, `next` after;
+//   * `bytes` — what to write to the shell: DEL (`\x7f`, what a terminal's
+//     Backspace sends) once per code point removed after the common prefix,
+//     then the code points added, with a newline turned into CR (a terminal's
+//     Enter is `\r`);
+//   * `reset` — the field should go back to DIRECT_SENTINEL: a line was sent,
+//     or the sentinel was deleted into.
+//
+// Comparison is by code point, so an emoji is one DEL, not two.
+export function directInput(prev, next) {
+  const a = Array.from(String(prev == null ? '' : prev));
+  const b = Array.from(String(next == null ? '' : next));
+  let p = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  const removed = a.length - p;
+  const added = b.slice(p).join('').replace(/\r\n|\n/g, '\r');
+  const bytes = '\x7f'.repeat(removed) + added;
+  const reset = added.indexOf('\r') !== -1 || !String(next || '').startsWith(DIRECT_SENTINEL);
+  return { bytes, reset };
+}
+
+// directKeyFor(event, mode) → the bytes a hardware key press sends in direct
+// mode, or null to leave the key to the shadow field (letters, Backspace,
+// Enter: the value change carries them — see directInput).
+//
+//   * `mode.appCursor` — the screen is in application cursor mode.
+//
+// Tab, Escape, the arrows, Home/End, PgUp/PgDn and Delete have no text, so they
+// are read off the key itself. Ctrl+letter is the control character (the same
+// rule as the Ctrl modifier), except Ctrl+C with a selection on screen, which
+// stays the browser's Copy, and Ctrl+V, which stays Paste (the pasted text then
+// arrives through the field). Alt+key is Meta (`ESC` + key). Cmd on macOS is
+// left to the browser. A key that an input method is composing is never read.
+const DIRECT_KEYS = { Tab: 'tab', Escape: 'esc', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', PageUp: 'pgup', PageDown: 'pgdn', Home: 'home', End: 'end', Delete: 'del' };
+export function directKeyFor(event, mode) {
+  if (!event || event.isComposing || event.keyCode === 229 || event.metaKey) return null;
+  const m = mode || {};
+  const key = String(event.key || '');
+  if (event.ctrlKey && !event.altKey) {
+    if (key.length !== 1 || event.shiftKey) return null; // Ctrl+Shift+C/V: the browser's copy/paste
+    const low = key.toLowerCase();
+    if (low === 'v') return null;
+    if (low === 'c' && m.hasSelection) return null;
+    return modifiedSequence('ctrl', low);
+  }
+  if (event.altKey && !event.ctrlKey) {
+    return key.length === 1 ? modifiedSequence('alt', key) : null;
+  }
+  if (event.ctrlKey || event.altKey) return null;
+  // Shift+Tab is the sheet's way out of the terminal (useModal's focus cycle),
+  // and Shift+arrows are text selection: neither is sent.
+  if (event.shiftKey) return null;
+  const id = DIRECT_KEYS[key];
+  if (!id) return null;
+  const def = keyById(id);
+  return m.appCursor && def.app ? def.app : def.seq;
+}

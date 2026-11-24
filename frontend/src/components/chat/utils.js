@@ -382,4 +382,38 @@ if (s.length) lines.push(s);
 }
 return lines.join('\n');
 }
+// renderWithCursor() → { text, cursor }
+//
+// The same text as render(), plus `cursor`: the index in `text` where the
+// terminal cursor sits, so the CLI modal's direct mode can draw a caret where
+// the shell will put the next character. The cursor's row is kept even when it
+// is blank (a fresh prompt line after `clear`), and padded out to the cursor's
+// column, so the index always lands on that row. `cursor` is -1 only when the
+// grid is empty and there is nothing to point into.
+renderWithCursor() {
+const lines = [];
+let cursor = -1;
+let offset = 0;
+const curRow = this.row - 1;
+for (let r = 0; r < this.grid.length; r++) {
+const line = this.grid[r];
+let s = '';
+for (let k = 0; k < line.length; k++) s += (line[k] || ' ');
+s = s.replace(/\s+$/, '');
+if (r === curRow) {
+// Keep the trailing spaces up to the cursor (a prompt ends in `$ `).
+while (s.length < this.col - 1) s += ' ';
+cursor = offset + this.col - 1;
+} else if (!s.length) continue;
+lines.push(s);
+offset += s.length + 1;
+}
+if (cursor === -1 && curRow >= this.grid.length) {
+// The cursor sits below the last written row (a trailing newline).
+const pad = ' '.repeat(Math.max(0, this.col - 1));
+lines.push(pad);
+cursor = offset + pad.length;
+}
+return { text: lines.join('\n'), cursor };
+}
 }

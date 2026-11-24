@@ -102,7 +102,7 @@ try {
   const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
   cdp = await createCdp(pages.find((page) => page.type === 'page').webSocketDebuggerUrl);
   await cdp.send('Page.enable');
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "window.__fixtureErrors=[]; window.addEventListener('error', e=>window.__fixtureErrors.push(e.message)); window.addEventListener('unhandledrejection', e=>window.__fixtureErrors.push(String(e.reason)));" });
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "try { if (!sessionStorage.getItem('__seeded')) { localStorage.setItem('mouaif.cli.textbox', '1'); sessionStorage.setItem('__seeded', '1'); } } catch {} window.__fixtureErrors=[]; window.addEventListener('error', e=>window.__fixtureErrors.push(e.message)); window.addEventListener('unhandledrejection', e=>window.__fixtureErrors.push(String(e.reason)));" });
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const evaluate = async (expression) => {
@@ -292,6 +292,61 @@ try {
   await sleep(250);
   assert.equal(posts[posts.length - 1].cmd, '\x1bOQ', "Fn + 2 is F2's VT sequence");
   assert.equal(await value(), '', 'and the digit is consumed too');
+
+  // 5. Direct mode: the header toggle turns the textbox off, and typing goes
+  // straight to the shell, one change of the shadow field at a time.
+  await evaluate("document.querySelector('.cli__mode').click()");
+  await sleep(200);
+  assert.equal(await evaluate("document.querySelector('.cli__mode').getAttribute('aria-pressed')"), 'false', 'the toggle turns the textbox off');
+  assert.equal(await evaluate("localStorage.getItem('mouaif.cli.textbox')"), '0', 'and the choice is remembered');
+  assert.equal(await evaluate("!!document.querySelector('.cli__direct') && !document.querySelector('.cli__prompt')"), true, 'the line field is replaced by the terminal input');
+  const typeDirect = (text) => evaluate(`(() => { const el = document.querySelector('.cli__direct'); el.focus(); const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set; set.call(el, el.value + ${JSON.stringify(text)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const backspaceDirect = () => evaluate("(() => { const el = document.querySelector('.cli__direct'); const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set; set.call(el, el.value.slice(0, -1)); el.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  emit('\x1b[?2004h\r\nuser$ ');
+  await sleep(150);
+  let mark = posts.length;
+  await typeDirect('l'); await sleep(120);
+  await typeDirect('s'); await sleep(120);
+  assert.deepEqual(posts.slice(mark).map((x) => [x.cmd, x.raw]), [['l', true], ['s', true]], 'each keystroke is written raw as it is typed');
+  mark = posts.length;
+  await backspaceDirect(); await sleep(120);
+  assert.equal(posts[posts.length - 1].cmd, '\x7f', 'Backspace is DEL');
+  await typeDirect('\n'); await sleep(120);
+  assert.equal(posts[posts.length - 1].cmd, '\r', 'Enter is CR');
+  assert.equal(await evaluate("document.querySelector('.cli__direct').value"), '  ', 'the shadow field resets after a line');
+  await backspaceDirect(); await sleep(120);
+  assert.equal(posts[posts.length - 1].cmd, '\x7f', 'Backspace on an empty line still reaches the shell');
+  await evaluate("document.querySelector('.cli__direct').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await sleep(150);
+  assert.equal(posts[posts.length - 1].cmd, '\x1b', 'Escape goes to the shell');
+  assert.equal(await evaluate("!!document.querySelector('.cli__sheet')"), true, 'and does not close the sheet');
+  assert.equal(await evaluate("!!document.querySelector('.cli__out .cli__cursor')"), true, 'the shell cursor is drawn on the screen');
+  // A phone keyboard opening shrinks the screen; the line being typed must stay
+  // in view above it, not slide under the keyboard.
+  emit(Array.from({ length: 80 }, (_, i) => 'line ' + i).join('\r\n') + '\r\nuser$ ');
+  await sleep(200);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 420, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  assert.equal(await evaluate("(() => { const out = document.querySelector('.cli__out').getBoundingClientRect(); const c = document.querySelector('.cli__out .cli__cursor').getBoundingClientRect(); return c.top >= out.top && c.bottom <= out.bottom + 1 && c.bottom <= window.innerHeight; })()"), true, 'the cursor line stays visible when the keyboard shrinks the screen');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  // Scrolled up to read: the keyboard opening and closing keeps the text that
+  // was above it where it was — the view's distance from the end is unchanged.
+  const fromBottom = () => evaluate("(() => { const o = document.querySelector('.cli__out'); return Math.round(o.scrollHeight - o.scrollTop - o.clientHeight); })()");
+  await evaluate("(() => { const o = document.querySelector('.cli__out'); o.scrollTop = o.scrollHeight - o.clientHeight - 300; })()");
+  await sleep(200);
+  const readLevel = await fromBottom();
+  assert.ok(Math.abs(readLevel - 300) <= 2, 'scrolled 300 px up from the end (' + readLevel + ')');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 420, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  assert.ok(Math.abs((await fromBottom()) - readLevel) <= 2, 'the keyboard opening keeps the scroll level');
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await sleep(300);
+  assert.ok(Math.abs((await fromBottom()) - readLevel) <= 2, 'and closing it comes back to the same place');
+
+  await evaluate("document.querySelector('.cli__mode').click()");
+  await sleep(200);
+  assert.equal(await evaluate("!!document.querySelector('.cli__prompt') && !document.querySelector('.cli__direct')"), true, 'toggling back brings the textbox back');
 
   assert.deepEqual(await evaluate('window.__fixtureErrors'), [], 'no browser runtime errors');
 

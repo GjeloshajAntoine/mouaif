@@ -552,6 +552,33 @@ async function run() {
   t('↓ with a fresh line does nothing (only ↑ starts a recall)',
     stepHistory(cHist, -1, 'down').text === null);
 
+  // ---- direct mode: the shadow field's changes become terminal bytes --------
+  const { directInput, directKeyFor, DIRECT_SENTINEL: S } = keys;
+  t('direct: a typed letter is sent as itself',
+    JSON.stringify(directInput(S, S + 'l')) === JSON.stringify({ bytes: 'l', reset: false }));
+  t('direct: Backspace is one DEL',
+    directInput(S + 'ls', S + 'l').bytes === '\x7f');
+  t('direct: Backspace into the sentinel still sends DEL and resets the field',
+    JSON.stringify(directInput(S, ' ')) === JSON.stringify({ bytes: '\x7f', reset: true }));
+  t('direct: an autocorrect is DELs for what went, then what came',
+    directInput(S + 'teh', S + 'the ').bytes === '\x7f\x7fhe ');
+  t('direct: Enter is CR and resets the field',
+    JSON.stringify(directInput(S + 'ls', S + 'ls\n')) === JSON.stringify({ bytes: '\r', reset: true }));
+  t('direct: an emoji is one code point to delete',
+    directInput(S + '\u{1F600}', S).bytes === '\x7f');
+  t('direct: arrows send their VT sequence (application mode under DECCKM)',
+    directKeyFor({ key: 'ArrowUp' }, {}) === '\x1b[A' && directKeyFor({ key: 'ArrowUp' }, { appCursor: true }) === '\x1bOA');
+  t('direct: Escape and Tab reach the shell',
+    directKeyFor({ key: 'Escape' }, {}) === '\x1b' && directKeyFor({ key: 'Tab' }, {}) === '\t');
+  t('direct: Ctrl+C is ETX, but stays Copy over a selection',
+    directKeyFor({ key: 'c', ctrlKey: true }, {}) === '\x03' && directKeyFor({ key: 'c', ctrlKey: true }, { hasSelection: true }) === null);
+  t('direct: Ctrl+V and Shift+Tab are left to the browser',
+    directKeyFor({ key: 'v', ctrlKey: true }, {}) === null && directKeyFor({ key: 'Tab', shiftKey: true }, {}) === null);
+  t('direct: Alt+b is Meta-b',
+    directKeyFor({ key: 'b', altKey: true }, {}) === '\x1bb');
+  t('direct: letters and composing keys are left to the field',
+    directKeyFor({ key: 'a' }, {}) === null && directKeyFor({ key: 'Unidentified', keyCode: 229 }, {}) === null);
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);
 }
