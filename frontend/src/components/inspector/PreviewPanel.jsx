@@ -319,6 +319,8 @@ let stop = false;
 let inFlight = false;
 let pendingTimer = null;
 let streamTimer = null;
+let fastTimer = null;
+let fastDelay = 0;
 let lastCaptureAt = 0;
 // When the last capture *finished*, as opposed to when it started. The
 // screencast pacing below measures from here so a slow capture cannot
@@ -345,6 +347,36 @@ const MIN_CAPTURE_GAP_MS = 250;
     // the preview until the fallback poll; queueing it makes loaded content
     // replace that frame immediately. Manual refresh takes precedence.
     let queuedCapture = null;
+
+    // First-paint retry. The panel mounts as soon as the target is picked,
+    // which is *before* the CDP socket has finished opening, so the initial
+    // capture normally fails with 'not connected'. The only other retry was
+    // the 3 s safety poll below, so the panel sat on 'capturing…' with an
+    // empty frame for up to three seconds — long enough to read as "the
+    // preview never loads", with the Refresh button as the only way out.
+    //
+    // While there is no image on screen yet, a capture that came back empty
+    // re-arms itself quickly instead of waiting for that poll: 120 ms at
+    // first, backing off to 1 s. Any capture that produces an image resets
+    // the delay, and a target that never answers simply keeps the slow poll
+    // running, so this cannot hammer a dead connection.
+    const FAST_RETRY_MIN_MS = 120;
+    const FAST_RETRY_MAX_MS = 1000;
+    function clearFastRetry() {
+      if (fastTimer) { clearTimeout(fastTimer); fastTimer = null; }
+    }
+    function scheduleFastRetry() {
+      if (stop || fastTimer) return;
+      fastDelay = fastDelay ? Math.min(fastDelay * 2, FAST_RETRY_MAX_MS) : FAST_RETRY_MIN_MS;
+      fastTimer = setTimeout(() => {
+        fastTimer = null;
+        if (stop) return;
+        // A capture is already running (a lifecycle event won the race); its
+        // own outcome re-arms this, so just wait one more interval.
+        if (inFlight) { scheduleFastRetry(); return; }
+        runCapture('first-paint');
+      }, fastDelay);
+    }
 
     function scheduleFallback() {
       if (pendingTimer) clearTimeout(pendingTimer);
@@ -389,14 +421,23 @@ if (stop) return;
         // 'init' capture, or a capture started while another was
         // already in flight and the new event was coalesced).
         scheduleFallback();
-                if (!r || !r.data) {
+        if (!r || !r.data) {
           // Page.captureScreenshot can briefly return no image after
           // Page.enable or while navigation is replacing the document.
           // Preserve an existing preview as live; otherwise keep the
-          // initial capturing state while the fallback retries.
-          setNote(imgRef.current && imgRef.current.src ? 'live' : 'capturing…');
+          // initial capturing state and retry quickly for the first paint.
+          if (imgRef.current && imgRef.current.src) {
+            setNote('live');
+          } else {
+            setNote('capturing…');
+            scheduleFastRetry();
+          }
           return;
         }
+        // An image landed: the first paint is done, so the fast retry stops
+        // and the next failure starts its backoff from the minimum again.
+        fastDelay = 0;
+        clearFastRetry();
         // An unchanged page yields a byte-identical PNG. Nothing on screen
         // would change, so skip the swap (and the decode, layout, and scroll
         // writes it triggers) instead of re-rendering the same image.
@@ -471,9 +512,13 @@ cur.onload = prevOnload || null;
         }
       } catch (e) {
         const msg = (e && e.message) || String(e);
-        // If the socket isn't open yet, stay in 'capturing…' and let the fallback retry
+        // The socket is not open yet — the normal first-paint case, since the
+        // panel mounts while the connection is still being established. Stay
+        // in 'capturing…' and retry quickly instead of waiting for the 3 s
+        // safety poll between attempts.
         if (msg === 'not connected' || msg === 'disconnected') {
           setNote('capturing…');
+          scheduleFastRetry();
         } else {
           setNote('screenshot failed: ' + msg);
         }
@@ -610,6 +655,7 @@ if (props.fullscreenRef) props.fullscreenRef.current = null;
 if (props.draftCraftRef) props.draftCraftRef.current = null;
 if (pendingTimer) clearTimeout(pendingTimer);
 if (streamTimer) clearTimeout(streamTimer);
+clearFastRetry();
 for (const off of subs) { try { off(); } catch { /* listener map gone */ } }
 };
 }, [props.capture, props.subscribe, props.ackFrame]);
