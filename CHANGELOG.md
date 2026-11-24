@@ -9,6 +9,9 @@ which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **App images set from script now load** — an MCP app that sets `img.src = 'artifact:logo.png'` (or keeps the name in its JSON data) showed a broken image, because only `src`/`href`/`poster` attributes and CSS `url()` were inlined. A whole quoted `artifact:` string is now a link too. See [chat artifacts](docs/features/chat-artifacts.md).
 ## [0.11.0] — 2026-11-23
 
 ### Added

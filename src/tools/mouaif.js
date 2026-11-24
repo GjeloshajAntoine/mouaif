@@ -157,6 +157,7 @@ const PARAMETERS = {
         query: { type: 'string', description: 'Text to match against chat titles, drafts, and messages.' },
         offset: { type: 'integer', minimum: 0, description: 'Skip this many matches (default 0); pass nextOffset from the previous page.' },
         includeLive: { type: 'boolean', description: 'Include configured providers’ live catalogs (default true). False searches only saved project models.' },
+        only: { type: 'string', enum: ['pinned', 'recent'], description: 'model_search: "pinned" returns only the user\u2019s pinned (favorite, ★) models; "recent" returns only the models used most recently, newest first (up to 20). Omit for all models.' },
         providerId: { type: 'string', description: 'Provider connection id for the chat\u2019s model (e.g. "openai-compatible").' },
         modelId: { type: 'string', description: 'Project or live-catalog model id. A project model can infer its provider; a live model needs providerId.' },
         subagentProviderId: { type: 'string', description: 'Provider connection for the chat’s default subagent model.' },
@@ -386,25 +387,43 @@ async function runChats(args, opts) {
     if (providerId && !ai.ENDPOINTS[providerTypeOf(providerId)]) throw typedError('EBADINPUT', 'unknown provider: ' + providerId);
     const saved = settings.getResolved(projectDir).models || [];
     const providers = listConnections().filter((p) => ai.ENDPOINTS[connectionType(p)] && (!providerId || p.id === providerId)).map((p) => p.id);
+    const only = args.only === 'pinned' || args.only === 'recent' ? args.only : '';
     const live = args.includeLive === false ? { list: [], failures: [] }
       : await require('../modelList.js').liveModelsForMany([...new Set(providers)]);
+    // The picker's bookmarks (app-wide): ★ pins and the recently used list.
+    const identity = (provider, id) => JSON.stringify([provider, id]);
+    const pinnedAt = new Map(settings.getPinnedModels().map((m) => [identity(m.provider, m.id), m.ts]));
+    const usedAt = new Map(settings.getRecentModels().map((m) => [identity(m.provider, m.id), m.ts]));
+    // A bookmark stays findable while its provider's catalog is down or not
+    // fetched, as in the picker — but only for a provider still configured.
+    const configured = new Set(providers);
+    const bookmarks = [...pinnedAt.keys(), ...usedAt.keys()].map((key) => {
+      const [provider, id] = JSON.parse(key);
+      return configured.has(provider) ? { provider, id } : null;
+    });
     const rows = new Map();
     // Project choices win duplicate identities; only public identity fields
     // are returned, never hydrated provider connections or credentials.
-    for (const [source, models] of [['project', saved], ['live', live.list]]) {
+    for (const [source, models] of [['project', saved], ['live', live.list], ['bookmark', bookmarks]]) {
       for (const m of models) {
         if (!m || !m.id || !m.provider || (providerId && m.provider !== providerId)) continue;
-        const key = JSON.stringify([m.provider, m.id]);
+        const key = identity(m.provider, m.id);
         if (rows.has(key)) continue;
-        rows.set(key, { providerId: m.provider, modelId: m.id, label: m.label || m.name || m.id, source });
+        const row = { providerId: m.provider, modelId: m.id, label: m.label || m.name || m.id, source };
+        if (pinnedAt.has(key)) row.pinned = true;
+        if (usedAt.has(key)) row.lastUsed = usedAt.get(key);
+        rows.set(key, row);
       }
     }
-    const matches = [...rows.values()].filter((m) => !query || [m.modelId, m.label].some((text) => String(text).toLowerCase().includes(query)))
-      .sort((a, b) => a.providerId.localeCompare(b.providerId) || a.modelId.localeCompare(b.modelId));
+    const matches = [...rows.values()]
+      .filter((m) => (only !== 'pinned' || m.pinned) && (only !== 'recent' || m.lastUsed))
+      .filter((m) => !query || [m.modelId, m.label].some((text) => String(text).toLowerCase().includes(query)))
+      .sort((a, b) => (only === 'recent' ? b.lastUsed - a.lastUsed : 0)
+        || a.providerId.localeCompare(b.providerId) || a.modelId.localeCompare(b.modelId));
     const offset = args.offset || 0;
     const limit = clampLimit(args.limit, 20, 100);
     const models = matches.slice(offset, offset + limit);
-    return ok({ ok: true, query, total: matches.length, returned: models.length, models,
+    return ok({ ok: true, query, ...(only ? { only } : {}), total: matches.length, returned: models.length, models,
       nextOffset: offset + models.length < matches.length ? offset + models.length : null,
       failures: live.failures });
   }

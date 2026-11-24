@@ -108,6 +108,9 @@ Links work in HTML apps, in these forms:
 | `<script src="artifact:lib.js">` | An inline script. |
 | `src`, `href` or `poster` set to `artifact:logo.png` | A `data:` URL. |
 | `url(artifact:bg.webp)` in CSS | A `data:` URL. |
+| A whole quoted string in a script or JSON, such as `img.src = 'artifact:logo.png'` | A `data:` URL in the same quotes. |
+
+A script that sets an image at run time names it in a whole string: `{ look: 'artifact:icon.png' }` then `img.src = c.look` works, while `'artifact:' + name` is not a link and stays broken, because the app has no network to fetch it. A quoted name that isn't in the chat fails like any other link.
 
 A reload starts the app over, so state kept only in the page is lost. To tell a running app something without reloading it, use `create_mcp_app` with `message`.
 

@@ -35,6 +35,11 @@ const NAME_RE = new RegExp('^' + NAME + '$', 'u');
 const SCRIPT_LINK = new RegExp('<script\\b([^>]*?)\\bsrc\\s*=\\s*(["\'])artifact:(' + NAME + ')\\2([^>]*)>\\s*</script\\s*>', 'giu');
 const ATTR_LINK = new RegExp('\\b(src|href|poster)\\s*=\\s*(["\'])artifact:(' + NAME + ')\\2', 'giu');
 const CSS_LINK = new RegExp('url\\(\\s*(["\']?)artifact:(' + NAME + ')\\1\\s*\\)', 'giu');
+// A whole quoted string, as in `img.src = 'artifact:logo.png'` or a JSON value:
+// script sets the link at run time, so no attribute is there to match. Only the
+// complete string counts: `'artifact:' + name` and prose that mentions a name
+// are not links.
+const STRING_LINK = new RegExp('(["\'`])artifact:(' + NAME + ')\\1', 'gu');
 const MENTION = /(?:^|\s)@artifact:([^\s]+)/gu;
 
 // What a model can look at directly, and what a page can safely draw itself.
@@ -236,6 +241,7 @@ function listLinks(source) {
   const text = String(source);
   for (const match of text.matchAll(ATTR_LINK)) names.add(match[3]);
   for (const match of text.matchAll(CSS_LINK)) names.add(match[2]);
+  for (const match of text.matchAll(STRING_LINK)) names.add(match[2]);
   return [...names];
 }
 
@@ -318,6 +324,10 @@ function resolveLinks(projectDir, chatId, source) {
     .replace(CSS_LINK, (match, quote, name) => {
       const { artifact, bytes } = load(name);
       return 'url("' + toDataUrl(artifact, bytes) + '")';
+    })
+    .replace(STRING_LINK, (match, quote, name) => {
+      const { artifact, bytes } = load(name);
+      return quote + toDataUrl(artifact, bytes) + quote;
     });
 }
 

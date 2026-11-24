@@ -306,7 +306,20 @@ function persistCall(chatId, callId, args, result) {
         assert.throws(() => artifacts.resolveLinks(projectDir, chat, '<img src="artifact:gone.png">'), { code: 'EARTIFACT_MISSING' });
         assert.throws(() => artifacts.resolveLinks(projectDir, chat, '<script src="artifact:logo.png"></script>'), { code: 'EBADINPUT' });
         assert.throws(() => artifacts.resolveLinks(projectDir, other, '<img src="artifact:logo.png">'), { code: 'EARTIFACT_MISSING' }, 'links stay in their chat');
-        assert.deepEqual(artifacts.listLinks('<script src="artifact:a.json"></script><img src=\'artifact:b.png\'>url(artifact:c.webp) "artifact:not-a-link"').sort(), ['a.json', 'b.png', 'c.webp']);
+        assert.deepEqual(artifacts.listLinks('<script src="artifact:a.json"></script><img src=\'artifact:b.png\'>url(artifact:c.webp) look: "artifact:d.png" x = \'artifact:\' + n; see artifact:prose.png "Saved as artifact:e.png"').sort(), ['a.json', 'b.png', 'c.webp', 'd.png']);
+      });
+
+      // An app that sets img.src from script names the artifact in a JS
+      // string, not an attribute. It was left unresolved and the sandboxed
+      // frame, which has no network, showed a broken image.
+      await check('links: a whole quoted string set at run time is inlined', () => {
+        const html = artifacts.resolveLinks(projectDir, chat,
+          '<script>var C = [{ look: \'artifact:logo.png\' }, { look: "artifact:logo.png" }, { look: `artifact:logo.png` }];'
+          + ' img.src = C[0].look; var name = \'artifact:\' + n;</script>'
+          + '<script type="application/json" id="j">{"icon":"artifact:logo.png"}</script>');
+        assert.equal((html.match(/data:image\/png;base64,/g) || []).length, 4, html);
+        assert.ok(html.includes("var name = 'artifact:' + n;"), 'a string that only starts a name is not a link');
+        assert.throws(() => artifacts.resolveLinks(projectDir, chat, '<script>img.src = "artifact:gone.png"</script>'), { code: 'EARTIFACT_MISSING' });
       });
 
       const appSource = '<!doctype html><html><head><title>Dash</title></head><body><script type="application/json" id="data" src="artifact:rows.json"></script></body></html>';
