@@ -768,8 +768,22 @@ check('the chip row falls back to one tap row before the first measurement',
   /var\(--insp-pin-h,\s*44px\)/.test(rule(touchCss, '.inspector__touch-tabs') || ''));
 check('.inspector__touch-tabs covers the panel padding so chips read flush',
   /margin:\s*0\s+-8px/.test(rule(touchCss, '.inspector__touch-tabs') || ''));
-check('the segment grid auto-fits instead of overflowing',
-  /grid-template-columns:\s*repeat\(auto-fit, minmax\(76px, 1fr\)\)/.test(touchCss));
+// A segment row used to be an `auto-fit` grid: five options laid out as 3 + 2,
+// with the third cell of the second row left as an empty rectangle that reads as
+// a disabled control. It is now a wrapping flex row whose cells are one column of
+// the row's own count (`--seg-cols`, set from the number of options) and grow to
+// share the leftover width, so every line is a full block of chips. The row must
+// still wrap rather than scroll, and still keep the tap floor.
+const segBody = rule(touchCss, '.inspector__touch-seg') || '';
+check('the segment row wraps instead of overflowing',
+  /display:\s*flex/.test(segBody) && /flex-wrap:\s*wrap/.test(segBody)
+  && !/grid-template-columns/.test(segBody));
+check('a segment cell is sized from the row\'s column count and grows to fill it',
+  /flex:\s*1 1 calc\(\(100% - \(var\(--seg-cols, 3\) - 1\) \* 6px\) \/ var\(--seg-cols, 3\)\)/
+    .test(rule(touchCss, '.inspector__touch-segbtn') || ''));
+check('the surface sets the column count from the number of options',
+  /const cols = rows\.length === 4 \? 2 : 3;/.test(surfaceSource)
+  && /style: \{ '--seg-cols': String\(cols\) \}/.test(surfaceSource));
 check('the slider keeps a vertical swipe for the panel',
   /\.inspector__touch-slider\s*\{([^}]*)\}/.exec(css)[1].indexOf('touch-action: pan-y') >= 0);
 check('no control is hover-only: the slider and the box edges style :active or :disabled',

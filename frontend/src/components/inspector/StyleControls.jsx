@@ -213,11 +213,23 @@ onClick: () => onApply(prop, k.value)
 function SegmentsRow(props) {
 const { control, value, ctx, onApply, onEdit, disabled } = props;
 const rows = segmentOptions(control, value);
+// How many chips share a line. Four-option rows (Font weight, Text align, Align
+// items, Position) read best as two columns of two: at 360 px a 3 + 1 split
+// leaves one chip stretched across a whole line. Everything else is three
+// columns, which is what a five- or six-option row fills without a gap. The
+// cells themselves wrap and grow (see `.inspector__touch-segbtn`), so a wider
+// screen simply gets wider chips rather than a different arrangement.
+const cols = rows.length === 4 ? 2 : 3;
 return h('div', { class: 'inspector__touch-row' },
 h(RowHead, {
 label: control.label, prop: control.prop, value, isSet: isDeclared(control.prop, ctx), disabled, onEdit
 }),
-h('div', { class: 'inspector__touch-seg', role: 'group', 'aria-label': control.label + ' (' + control.prop + ')' },
+h('div', {
+class: 'inspector__touch-seg',
+role: 'group',
+'aria-label': control.label + ' (' + control.prop + ')',
+style: { '--seg-cols': String(cols) }
+},
 rows.map((o) => h('button', {
 class: 'inspector__touch-segbtn' + (o.isOn ? ' is-on' : '') + (o.unknown ? ' is-unknown' : ''),
 type: 'button',

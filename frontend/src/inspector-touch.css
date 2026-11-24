@@ -352,14 +352,26 @@ font-weight: 600;
 /* `auto-fit` with a 76 px floor: three or four segments share a phone line, five
    wrap to two — so `align-items` and `justify-content` never need a sideways
    swipe to reach the sixth possibility. */
+/* A segment row is a wrapping flex row whose cells are sized from the row's own
+  column count (`--seg-cols`, set by SegmentsRow from the number of options:
+  2 columns for a four-option row, 3 otherwise). It used to be an
+  `auto-fit` grid, which lays out five options as 3 + 2 and leaves the third
+  cell of the second row empty — a dead rectangle to the right of Flex / Inline
+  that reads as a disabled control. Flex cells with a shared basis fill every
+  row instead: the short last row grows to the full width and the row is a
+  solid block of chips. */
 .inspector__touch-seg {
-display: grid;
-grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+display: flex;
+flex-wrap: wrap;
 gap: 6px;
 min-width: 0;
 }
 .inspector__touch-segbtn {
 display: flex;
+/* The basis is one cell of the row's column count, and `1 1` lets the cells of
+  a short last row share the leftover width instead of leaving it empty. */
+flex: 1 1 calc((100% - (var(--seg-cols, 3) - 1) * 6px) / var(--seg-cols, 3));
+min-width: 76px;
 flex-direction: column;
 align-items: center;
 justify-content: center;

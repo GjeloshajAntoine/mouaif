@@ -21,9 +21,14 @@ works on that element.
   on **Layout** for a flex or grid container and on **Spacing** otherwise, and a
   tab carries a dot when the element declares something in that group.
 3. **Change a value** — every row is one property:
-   - **Segments** (`display`, `align-items`, `justify-content`, `text-align`,
-     `font-weight`, `position`, `border-style`, `box-shadow`) are chips with a
-     glyph and a name. Tapping one writes it.
+  - **Segments** (`display`, `align-items`, `justify-content`, `text-align`,
+  `font-weight`, `position`, `border-style`, `box-shadow`) are chips with a
+  glyph and a name. Tapping one writes it. The chips share the row's width —
+  three to a line, or two for a four-option row — and a short last line grows
+  to fill it, so a five-option row reads as a full block of chips (3 + 2 with
+  no empty cell) rather than as 3 + 2 with a dead rectangle beside it. A
+  value the list does not name (`display: table`) gets its own dashed chip
+  first, so the row still answers "what is it now?".
   - **Sliders** (`gap`, `font-size`, `line-height`, `letter-spacing`, corners,
   opacity, border width, width, height) drag between 0 and 100 % of the
   property's span, and are flanked by **− / +** steppers that write on tap.
