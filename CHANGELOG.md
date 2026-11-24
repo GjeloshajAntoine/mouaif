@@ -9,9 +9,17 @@ which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
 ## [Unreleased]
 
+### Added
+
+- **Type straight into the CLI terminal** — the CLI sheet now works like a terminal window by default: every keystroke goes to the shell as you type it, the shell's own line editor echoes and completes, and the cursor is drawn on screen. A header button switches to the old textbox (the choice is remembered). The sheet follows the on-screen keyboard, so the prompt stays visible. See [CLI modal](docs/features/cli-modal.md).
+- **The model can choose a subagent's model** — the `subagent` tool takes optional `providerId` and `modelId` (found with `search_models`), so a subagent made on the fly can run on any connected model, not only on one pinned in Settings. The approval card shows the choice and can still change it. See [agents](docs/features/agents.md#subagents-made-on-the-fly).
+- **`search_models` knows your favorite and latest models** — every result says whether you pinned it (★) and when you last used it, and `only: "pinned"` or `only: "recent"` lists just those, so "use my favorite model" works without guessing. Pins are now kept on the server as well as in the browser, so they also follow you to another browser. See [chat model tools](docs/features/chat-model-tools.md#search-options).
+
 ### Fixed
 
-- **App images set from script now load** — an MCP app that sets `img.src = 'artifact:logo.png'` (or keeps the name in its JSON data) showed a broken image, because only `src`/`href`/`poster` attributes and CSS `url()` were inlined. A whole quoted `artifact:` string is now a link too. See [chat artifacts](docs/features/chat-artifacts.md).
+- **The Inspector preview appears on its own** — the Preview panel could sit on `capturing…` with an empty frame for up to three seconds after picking a target, because its first capture ran before the CDP socket had opened and the 3 s safety poll was the next retry. It now retries a connecting socket quickly, so the page shows up without pressing Refresh. See [inspector](docs/features/inspector.md).
+- **App images set from script now load** — an MCP App that sets `img.src = 'artifact:logo.png'` (or keeps the name in its JSON data) showed a broken image, because only `src`/`href`/`poster` attributes and CSS `url()` were inlined. A whole quoted `artifact:` string is now a link too. See [chat artifacts](docs/features/chat-artifacts.md).
+
 ## [0.11.0] — 2026-11-23
 
 ### Added
