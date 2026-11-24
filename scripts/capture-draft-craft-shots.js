@@ -520,7 +520,25 @@ async function captureChatsDataUrl({ cdpBase, base }) {
     const loaded = cdp.once('Page.loadEventFired');
     await cdp.send('Page.navigate', { url: base + '#/chats' });
     await loaded;
-    await new Promise((r) => setTimeout(r, 1600));
+    // Wait for every project card to finish loading its chats: a fixed sleep
+    // let a slow run photograph the "loading chats…" placeholder instead of
+    // the chat rows the annotation is drawn over.
+    const deadline = Date.now() + 15000;
+    for (;;) {
+      const ready = await cdp.send('Runtime.evaluate', {
+        expression: `(() => {
+          const cards = document.querySelectorAll('.project-card');
+          if (!cards.length) return false;
+          return ![...document.querySelectorAll('.project-card__chats-empty')]
+            .some((el) => /loading/i.test(el.textContent));
+        })()`,
+        returnByValue: true
+      }, 8000).catch(() => ({ result: { value: false } }));
+      if (ready && ready.result && ready.result.value) break;
+      if (Date.now() > deadline) throw new Error('Chats tab never finished loading its chat lists');
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    await new Promise((r) => setTimeout(r, 600));
     const png = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     return 'data:image/png;base64,' + png.data;
   } finally {
