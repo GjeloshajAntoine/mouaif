@@ -39,7 +39,10 @@ async function main() {
     [{ agent: {}, chat: {}, project: defaults('project') }, 'project', 'project default'],
     [{}, 'parent', 'chat model'],
     [{ override: pin('override'), agent: { modelId: 'missing' } }, 'override', 'approval'],
-    [{ agent: pin('agent'), chat: { subagentModelId: 'invalid' } }, 'agent', 'agent']
+    [{ agent: pin('agent'), chat: { subagentModelId: 'invalid' } }, 'agent', 'agent'],
+    [{ requested: pin('asked'), agent: pin('agent'), chat: defaults('chat') }, 'asked', 'call'],
+    [{ override: pin('override'), requested: pin('asked'), agent: pin('agent') }, 'override', 'approval'],
+    [{ requested: pin('asked'), agent: { modelId: 'missing' } }, 'asked', 'call']
   ];
   for (const [input, id, source] of table) {
     const result = agents.resolveSubagentModel({ projectDir, model, ...input });
@@ -50,12 +53,17 @@ async function main() {
   assert.throws(() => agents.resolveSubagentModel({ projectDir, model, agent: { modelId: 'missing' } }), { code: 'EUNKNOWN_MODEL' });
   assert.throws(() => agents.resolveSubagentModel({ projectDir, model, override: { modelId: 'same' } }), { code: 'EBADINPUT' });
   assert.throws(() => agents.resolveSubagentModel({ projectDir, model, chat: { subagentModelId: 'same' } }), { code: 'EBADINPUT' });
+  assert.throws(() => agents.resolveSubagentModel({ projectDir, model, requested: { modelId: 'same', providerId: '' } }), { code: 'EBADINPUT' });
+  assert.throws(() => agents.resolveSubagentModel({ projectDir, model, requested: { modelId: '', providerId: 'ollama' } }), { code: 'EBADINPUT' });
   const chat = chats.createChat(projectDir, {});
   chats.updateChat(projectDir, chat.id, defaults('chat'));
   assert.equal(chats.getChat(projectDir, chat.id).subagentModelId, 'chat');
   assert.equal(chats.listChats(projectDir).find(row => row.id === chat.id).subagentProviderId, 'ollama');
   assert.equal(agents.subagentModelForCall(projectDir, chat.id, 'Named', model).model.id, 'chat');
   assert.equal(agents.subagentModelForCall(projectDir, chat.id, '', model).model.id, 'default-pin');
+  assert.equal(agents.subagentModelForCall(projectDir, chat.id, '', model, null, { requested: pin('asked', 'ollama') }).model.id, 'asked');
+  assert.equal(agents.subagentModelForCall(projectDir, chat.id, '', model, null, { nested: true }).source, 'parent model');
+  assert.equal(agents.subagentModelForCall(projectDir, chat.id, '', model, null, { nested: true, requested: pin('asked', 'ollama') }).source, 'call');
   assert.throws(() => agents.subagentModelForCall(projectDir, chat.id, 'Unknown', model, pin('override')), { code: 'EUNKNOWN_AGENT' });
   chats.updateChat(projectDir, chat.id, { subagentModelId: '' });
   assert.equal(chats.getChat(projectDir, chat.id).subagentProviderId, null);
@@ -83,6 +91,21 @@ async function main() {
   runResult = await run('default-pin', '');
   assert.equal(runResult.output.exec.ok, true);
   assert.equal(requests.at(-1).body.model, 'default-pin');
+  runResult = await ai.runSingleToolCall({ id: 'on-the-fly', name: 'subagent', arguments: JSON.stringify({ task: 'Review', name: 'scout', instructions: 'Be brief.', providerId: 'ollama', modelId: 'asked' }) }, {
+    opts: { model, projectDir, chatId: chat.id, enabledTools: ['subagent'] }, onEvent: () => {}
+  });
+  assert.equal(runResult.exec.ok, true, JSON.stringify(runResult));
+  assert.equal(requests.at(-1).body.model, 'asked', 'on-the-fly subagent runs on the model it asked for');
+  assert.ok(requests.at(-1).url.startsWith('http://second/'));
+  runResult = await ai.runSingleToolCall({ id: 'half', name: 'subagent', arguments: JSON.stringify({ task: 'Review', modelId: 'asked' }) }, {
+    opts: { model, projectDir, chatId: chat.id, enabledTools: ['subagent'] }, onEvent: () => {}
+  });
+  assert.equal(runResult.exec.ok, false, 'modelId without providerId is refused');
+  runResult = await ai.runSingleToolCall({ id: 'no-conn', name: 'subagent', arguments: JSON.stringify({ task: 'Review', providerId: 'nope', modelId: 'asked' }) }, {
+    opts: { model, projectDir, chatId: chat.id, enabledTools: ['subagent'] }, onEvent: () => {}
+  });
+  assert.equal(runResult.exec.ok, false, 'unknown connection is refused');
+  assert.match(runResult.exec.content, /EPROVIDER_NOT_FOUND/);
   runResult = await run('safe', 'Broken', pin('safe'));
   assert.equal(runResult.output.exec.ok, true, 'broken lower-priority pin cannot block override');
   assert.equal(requests.at(-1).body.model, 'safe');
@@ -103,6 +126,16 @@ async function main() {
   assert.equal(requests.at(-1).body.model, 'same');
   assert.ok(requests.at(-1).url.startsWith('http://second/'));
   assert.equal(chats.getChat(projectDir, chat.id).subagentModelId, 'chat', 'approval never persists a model default');
+  const askedEvents = [];
+  const askedRun = ai.runSingleToolCall({ id: 'approve-asked', name: 'subagent', arguments: JSON.stringify({ task: 'Review', providerId: 'ollama', modelId: 'asked' }) }, {
+    opts: { model, projectDir, chatId: chat.id, enabledTools: ['subagent'] },
+    onEvent: (name, data) => askedEvents.push({ name, data })
+  });
+  for (let i = 0; i < 100 && !askedEvents.some(event => event.name === 'authorization_required'); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(askedEvents.find(event => event.name === 'authorization_required').data.subagentModel, { providerId: 'ollama', modelId: 'asked', source: 'call' }, 'card shows the requested model');
+  auth.recordDecision(projectDir, chat.id, 'approve-asked', 'allow-once');
+  assert.equal((await askedRun).exec.ok, true);
+  assert.equal(requests.at(-1).body.model, 'asked');
   const tools = require('../src/tools/mouaif.js');
   assert.ok(tools.SPECS.update_chat.function.parameters.properties.subagentModelId);
   const updated = await tools.runAppTool('update_chat', { chatId: chat.id, ...defaults('tool-default') }, { projectDir });

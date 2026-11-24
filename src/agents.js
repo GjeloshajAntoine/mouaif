@@ -147,7 +147,10 @@ function resolveModel(projectDir, agent) {
 
 // Resolve only the winning identity: a stale lower-priority pin must not
 // prevent an explicit approval choice. Named agents never inherit defaultAgent.
-function resolveSubagentModel({ projectDir, agent, chat, project, override, model }) {
+// Order: approval override → `requested` (providerId/modelId the calling
+// model passed in the subagent call) → agent pin → chat default → project
+// default → the launching call's model.
+function resolveSubagentModel({ projectDir, agent, chat, project, override, requested, model }) {
   const identity = (value, source) => {
     if (!value || !value.modelId) return null;
     if (!value.providerId) {
@@ -165,6 +168,14 @@ function resolveSubagentModel({ projectDir, agent, chat, project, override, mode
     }
     return identity(override, 'approval');
   }
+  if (requested && (requested.modelId || requested.providerId)) {
+    if (!requested.modelId || !requested.providerId) {
+      const error = new Error('subagent call must set both providerId and modelId (use search_models to find them)');
+      error.code = 'EBADINPUT';
+      throw error;
+    }
+    return identity(requested, 'call');
+  }
   if (agent && agent.modelId) return { model: resolveModel(projectDir, agent), source: 'agent' };
   for (const [value, source] of [[chat, 'chat default'], [project, 'project default']]) {
     const resolved = identity(value && { modelId: value.subagentModelId, providerId: value.subagentProviderId }, source);
@@ -173,26 +184,30 @@ function resolveSubagentModel({ projectDir, agent, chat, project, override, mode
   return { model, source: 'chat model' };
 }
 
-// subagentModelForCall(projectDir, chatId, agentName, model, override, { nested })
+// subagentModelForCall(projectDir, chatId, agentName, model, override, { nested, requested })
 //
-// `model` is the model of the call that launches the subagent. `nested` marks
-// a launch made by a subagent (recursive delegation): with no approval
-// override and no named agent it runs on the launching parent's model
+// `model` is the model of the call that launches the subagent. `requested` is
+// the { providerId, modelId } the calling model put in the subagent call, if
+// any. `nested` marks a launch made by a subagent (recursive delegation): with
+// no approval override, no requested model and no named agent it runs on the
+// launching parent's model
 // (source 'parent model'), so the default subagent's pin and the chat/project
 // subagent defaults, which the user set for the root's delegations, cannot
 // switch models further down the tree. A named agent's pin still resolves
-// here; the caller refuses it when it differs from the parent's model.
-function subagentModelForCall(projectDir, chatId, agentName, model, override, { nested = false } = {}) {
+// here, as does a requested model; the caller refuses either when it differs
+// from the parent's model.
+function subagentModelForCall(projectDir, chatId, agentName, model, override, { nested = false, requested = null } = {}) {
   const agent = agentName ? get(projectDir, agentName) : getDefault(projectDir);
   if (agentName && !agent) {
     const error = new Error('Unknown agent "' + agentName + '"');
     error.code = 'EUNKNOWN_AGENT';
     throw error;
   }
-  if (nested && !override && !agentName) return { model, source: 'parent model' };
+  const asked = requested && (requested.modelId || requested.providerId) ? requested : null;
+  if (nested && !override && !agentName && !asked) return { model, source: 'parent model' };
   return resolveSubagentModel({ projectDir, agent,
     chat: chatId ? require('./chats.js').getChat(projectDir, chatId) : null,
-    project: settings.getResolved(projectDir || null), override, model });
+    project: settings.getResolved(projectDir || null), override, requested: asked, model });
 }
 
 function readRawList(project) {

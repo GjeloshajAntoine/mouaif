@@ -70,13 +70,28 @@ async function main() {
       assert.equal(result.result.chat[0].content, 'EXACT_SEARCH_PROMPT');
       assert.equal(seen.length, streaming ? 1 : 2, 'direct dispatch never asks a parent model to delegate');
     }
+    // An explicit body model beats the agent's pin (it used to only replace
+    // the last-resort chat model, so the pin silently won).
+    settings.setProject(projectDir, { agents: [{ name: 'Search', content: 'EXACT_SEARCH_PROMPT', modelId: 'pinned', providerId: 'openai-compatible' }] });
+    {
+      const arrived = new Promise((resolve) => { resolveRequest = resolve; });
+      const res = response();
+      const running = handleTools(request({ projectDir, chatId: chat.id, task: 'Review', agent: 'Search', modelId: 'picked', providerId: 'openai-compatible' }, false), res, { pathname: '/api/tools/subagent' });
+      const upstream = await arrived;
+      // Answer first so a failed assertion can't leave the mock server held open.
+      upstream.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      upstream.end('data: ' + JSON.stringify({ choices: [{ index: 0, delta: { content: 'Done' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n');
+      await running;
+      assert.equal(seen.at(-1).model, 'picked', 'explicit body model wins over the agent pin');
+      assert.equal(JSON.parse(res.body).ok, true, res.body);
+    }
     settings.setProject(projectDir, { tools: { subagent: { mode: 'off' } } });
     const denied = response();
     await handleTools(request({ projectDir, chatId: chat.id, task: 'Review' }, true), denied, { pathname: '/api/tools/subagent' });
     const frames = denied.body.trim().split('\n').map((line) => JSON.parse(line));
     assert.equal(frames.at(-1).result.ok, false);
     assert.equal(frames.some((f) => f.name === 'subagent_event' && f.data.kind === 'start'), false, 'disabled tools do not expose a prompt or execute');
-    assert.equal(seen.length, 2);
+    assert.equal(seen.length, 3);
     console.log('direct subagent: early prompt, exact agent/context, JSON compatibility and disabled authorization passed');
   } finally {
     await new Promise((resolve) => server.close(resolve));

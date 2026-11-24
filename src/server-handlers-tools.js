@@ -819,7 +819,11 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     const chat = chats.getChat(projectDir, chatId);
     if (!chat) return sendJSON(res, 404, { error: 'Chat not found', chatId });
 
-    // Model: explicit body.modelId wins, else the chat's current model.
+    // Model: the launching model is the chat's (or body.modelId when the chat
+    // has none). An explicit body pair is also forwarded to the dispatcher as
+    // the call's requested model below, so it beats an agent pin or a
+    // chat/project subagent default like a model-chosen one does; before,
+    // it only replaced the last-resort fallback and a pin silently won.
     const modelId = typeof body.modelId === 'string' && body.modelId ? body.modelId : (chat.modelId || '');
     const providerId = typeof body.providerId === 'string' && body.providerId ? body.providerId : (chat.providerId || '');
     if (!modelId) return sendJSON(res, 400, { error: 'No model selected for this chat' });
@@ -837,6 +841,10 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     if (agentName) args.agent = agentName;
     if (context) args.context = context;
     if (Object.prototype.hasOwnProperty.call(body, 'images')) args.images = body.images;
+    if (typeof body.modelId === 'string' && body.modelId) {
+      args.modelId = body.modelId;
+      if (typeof body.providerId === 'string' && body.providerId) args.providerId = body.providerId;
+    }
 
     const callId = 'direct_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const events = [];

@@ -538,7 +538,7 @@ async function runSingleToolCall(c, cx) {
   try {
   const selection = require('./agents.js').subagentModelForCall(
   opts && opts.projectDir, opts && opts.chatId, args && typeof args.agent === 'string' ? args.agent.trim() : '', opts && opts.model, null,
-  { nested: !!(opts && opts.nestedSubagent) });
+  { nested: !!(opts && opts.nestedSubagent), requested: requestedSubagentModel(args) });
   subagentModel = { providerId: require('./providerConnections.js').connectionIdOf(selection.model), modelId: selection.model.id, source: selection.source };
   } catch (e) { subagentModel = { error: e.message }; }
   }
@@ -839,6 +839,19 @@ function agentLimits(projectDir, name) {
 // brings its persona, and silently dropping either one would run the wrong
 // role.
 const ON_THE_FLY_NAME_MAX = 64;
+// requestedSubagentModel(args) -> { providerId, modelId } | null
+//
+// The model the calling model asked for in a subagent call. Only shape is
+// checked here (strings, trimmed); pairing and resolution happen in
+// agents.resolveSubagentModel, and the connection lookup at dispatch.
+function requestedSubagentModel(args) {
+  if (!args) return null;
+  const pick = (v) => (typeof v === 'string' ? v.trim() : '');
+  const providerId = pick(args.providerId);
+  const modelId = pick(args.modelId);
+  return providerId || modelId ? { providerId, modelId } : null;
+}
+
 function onTheFlyAgent(args) {
   const bad = (message) => ({ error: { code: 'EBADINPUT', message } });
   const out = { name: '', instructions: '' };
@@ -2597,7 +2610,7 @@ async function streamChatInScope(opts) {
       try {
       const selection = require('./agents.js').subagentModelForCall(
       callOpts && callOpts.projectDir, callOpts && callOpts.chatId, agentName, model, chosenModel,
-      { nested: !!opts.nestedSubagent });
+      { nested: !!opts.nestedSubagent, requested: requestedSubagentModel(args) });
       // 'chat model' and 'parent model' both mean "the model of the call that
       // launches this subagent": nestedModel is already a copy of it, with
       // its connection (or its borrowed marker) intact, so there is nothing
@@ -2629,7 +2642,7 @@ async function streamChatInScope(opts) {
       // Live agent pins store identity only. Resolve their image API and
       // modalities from the same cached catalog the picker used. Do not let
       // catalog metadata replace the app connection's credential or URL.
-      if ((agentName || defaultAgent || chosenModel) && nestedModel.provider === 'openrouter'
+      if ((agentName || defaultAgent || chosenModel || requestedSubagentModel(args)) && nestedModel.provider === 'openrouter'
       && !nestedModel.imageEndpoint && !nestedModel.borrowed) {
       try {
       const connectionId = require('./providerConnections.js').connectionIdOf(nestedModel);
@@ -2771,13 +2784,14 @@ async function streamChatInScope(opts) {
       }
 
       // Recursive launches run on the executing parent's model. A launch that
-      // names no agent already inherited it above (subagentModelForCall), so
-      // what reaches this check is a named agent whose pin, or the chat/project
-      // subagent default it falls back to, selects another model: that needs
-      // the user's explicit choice on the approval card.
+      // names no agent and asks for no model already inherited it above
+      // (subagentModelForCall), so what reaches this check is a requested
+      // model, or a named agent whose pin (or the chat/project subagent default
+      // it falls back to) selects another model: that needs the user's
+      // explicit choice on the approval card.
       const { connectionIdOf } = require('./providerConnections.js');
       if (opts.nestedSubagent && !chosenModel && (nestedModel.id !== model.id || connectionIdOf(nestedModel) !== connectionIdOf(model))) {
-        const r = { error: { code: 'EDENIED', message: 'recursive agent model pin cannot widen the inherited model; explicit user override required' } };
+        const r = { error: { code: 'EDENIED', message: 'a subagent launched by a subagent cannot switch to a different model (requested or agent pin); explicit user override on the approval card required' } };
         return { ok: false, result: r, content: JSON.stringify(r) };
       }
       const nestedEvents = [];

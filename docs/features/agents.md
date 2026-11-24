@@ -77,7 +77,15 @@ A model that wants a named worker for one job (a group's `be-manager`, an `api-r
 - **`instructions`** replace the **Default subagent**'s instructions for this run only. The default's model, thinking and tool allowlist still apply.
 - `instructions` together with `agent` is refused with `EBADINPUT`, because a saved agent brings its own instructions.
 
-Neither field is written to `.mouaif.json`. Before these fields existed, the only way to give a delegated run a role was to pick a saved agent, so parallel workers were all launched as one saved agent (with its persona and tool allowlist) and every card read the same. A `name` on a saved-agent run is still allowed: the card shows the name, and the saved agent's name stays in the chip's tooltip and the graph's detail line. Regression tests: [scripts/test-default-subagent-stream.js](../../scripts/test-default-subagent-stream.js), [scripts/test-agent-network.mjs](../../scripts/test-agent-network.mjs). Images are never inherited: the main model can explicitly pass an `images` array of current-chat `imageRef` values returned by `list_chat_attachments`. Omit it to send only task/context; see [Subagent image generation](./subagent-image-generation.md#send-only-selected-attachments).
+The model can also choose the model the subagent runs on with `providerId` and `modelId`. It finds both with `search_models`:
+
+```json
+{ "task": "Skim the logs for errors.", "name": "log-scout", "providerId": "openrouter", "modelId": "anthropic/claude-haiku-5-5" }
+```
+
+Both must be set together; one without the other is refused with `EBADINPUT`, and a `providerId` with no matching connection fails with `EPROVIDER_NOT_FOUND`. They work with a saved `agent` too, and then win over its pin. The credential and address always come from the app's provider connection.
+
+None of these fields is written to `.mouaif.json`. Before these fields existed, the only way to give a delegated run a role was to pick a saved agent, so parallel workers were all launched as one saved agent (with its persona and tool allowlist) and every card read the same. A `name` on a saved-agent run is still allowed: the card shows the name, and the saved agent's name stays in the chip's tooltip and the graph's detail line. Regression tests: [scripts/test-default-subagent-stream.js](../../scripts/test-default-subagent-stream.js), [scripts/test-agent-network.mjs](../../scripts/test-agent-network.mjs). Images are never inherited: the main model can explicitly pass an `images` array of current-chat `imageRef` values returned by `list_chat_attachments`. Omit it to send only task/context; see [Subagent image generation](./subagent-image-generation.md#send-only-selected-attachments).
 
 ### Model defaults and one-run choices
 
@@ -86,14 +94,17 @@ Model selection lives on the agents themselves: each agent's editor, including *
 The effective model is resolved in this order:
 
 1. An explicit approval-card pick (this run only).
-2. The selected agent’s model pin, or **Default subagent**’s pin when no agent is named.
-3. This chat’s subagent default.
-4. The resolved project subagent default (project settings override app settings).
-5. The chat’s own model.
+2. The `providerId` + `modelId` the model put in the `subagent` call (this run only).
+3. The selected agent’s model pin, or **Default subagent**’s pin when no agent is named.
+4. This chat’s subagent default.
+5. The resolved project subagent default (project settings override app settings).
+6. The chat’s own model.
+
+A subagent started by another subagent runs on its parent's model. If it asks for a different model, or names an agent pinned to one, the call is refused unless you pick that model on its approval card.
 
 A named agent does **not** inherit **Default subagent**’s pin. The Agents list shows provider-qualified pins or its inheritance rule. Approval cards state **Runs on provider / model**, including **instead of** the chat model when different, and name the winning source. The displayed default is not an override: changing only thinking does not accidentally select the chat model. **Use default** removes a per-run pick. A broken lower-priority pin cannot block an explicit approval pick; invalid winning pins/defaults fail visibly rather than silently falling back.
 
-The existing picker already supports search, provider chips, project models, live chat/image catalogs, and app-wide pinned/recent models. Both the agent editor and the approval card load the live catalog of every provider connection (`liveModelUnion` in `frontend/src/components/chat/modelPicker.js`), not only the chat's: the chat itself loads just its own provider's catalog, so a card built from it alone could not offer another provider's models. No new model argument is added to `subagent`, and no model catalog or provider configuration is written by browsing.
+The existing picker already supports search, provider chips, project models, live chat/image catalogs, and app-wide pinned/recent models. Both the agent editor and the approval card load the live catalog of every provider connection (`liveModelUnion` in `frontend/src/components/chat/modelPicker.js`), not only the chat's: the chat itself loads just its own provider's catalog, so a card built from it alone could not offer another provider's models. The approval card shows a model the call asked for as the default, saying it was **chosen by the model**, and you can still change it. No model catalog or provider configuration is written by browsing.
 
 ### Image-generation agents
 
