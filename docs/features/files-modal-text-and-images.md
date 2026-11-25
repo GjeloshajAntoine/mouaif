@@ -10,7 +10,9 @@
 - **Layout toggle** — the modal opens in split view by default (file list on the left, editor/preview on the right) and has a toolbar button to switch to **full-editor mode** (the file list is hidden so the editor/preview takes the whole pane). Tapping the same button restores the split view.
 
 ## Usage
-Tap the **Files** item in the file toolbar dropdown (next to the composer). The modal opens with a compact single-row header — Up, scrollable folder breadcrumbs, an inline path-edit toggle (pencil), a folder filter toggle (magnifier), Refresh, the split/full-editor toggle, and Close — over the file list on the left/top and an empty state on the right/bottom.
+Tap the **Files** item in the file toolbar dropdown (next to the composer). The modal opens over the file list on the left/top and an empty state on the right/bottom, with a two-row header: the first row holds Up, the **Files** title, the inline path-edit toggle (pencil), a folder filter toggle (magnifier), Refresh, the split/full-editor toggle and Close; the second row is a scrollable breadcrumb strip with room to breathe.
+
+Inside the editor/preview pane, the file row keeps the file path and sheet navigation on top and puts the file actions (Manage, Find, Draft Craft, Revert, Save) on their own line in full-editor mode on narrow screens, so nothing is squeezed on a phone.
 
 The browser is **not capped at the project root**: you can navigate up (via the **Up** button, any breadcrumb segment, or by tapping the pencil icon to type an absolute path and press **Go** or Enter) to browse and edit files anywhere under the user's home directory. With `MOUAIF_ALLOW_ANY_ROOT=1` set on the server, the whole filesystem is reachable. The Up button and breadcrumb stop at the natural boundary (home, or `/` when allow-any-root is on) rather than at the project root, so the list never asks the server for a directory the home guard would reject.
 
