@@ -155,8 +155,7 @@ assert.match(page, /body\.unset = \['toolOverrides'\]/, 'a legacy project drops 
 assert.doesNotMatch(page, /SAVE_DELAY_MS|scheduleSave/, 'no autosave: edits stay a draft until Save');
 assert.match(page, /'Discard'[\s\S]*'Save'/, 'one Save bar for the whole draft');
 assert.match(page, /'unsaved'/, 'changed rows are marked unsaved');
-assert.match(page, /'\+ New'/);
-assert.match(page, /tool-ov__deck-actions/, 'New and Import sit outside the scrolling set tabs');
+assert.match(page, /'\+ New set'/);
 assert.match(page, /newSetTools\(newFrom, tools, sets\)/, 'Create set copies through newSetTools');
 assert.match(page, /'Import as new set'/);
 assert.match(page, /'Make default'/);

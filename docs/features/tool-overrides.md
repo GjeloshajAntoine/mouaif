@@ -19,8 +19,7 @@ as horizontal pills; the one you are looking at is highlighted:
 
 - A green dot marks the set that is currently **Active for chats**.
 - Each custom set pill shows a count badge of how many tools differ from Built-in.
-- **+ New** and **Import** sit to the right of the set pills, behind a divider, so they stay in view when the sets scroll. Tap **+ New** to create a set (from Built-in, another set, or empty), or **Import** to paste/upload JSON.
-- Below the card, the tool list has its own **Tools** heading (**Tools in “name”** when a set is open).
+- Tap **+ New set** to create a set (from Built-in, another set, or empty), or **Import** to paste/upload JSON.
 
 ### Editing a set & 1-tap duplication
 

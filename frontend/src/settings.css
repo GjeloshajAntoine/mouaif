@@ -1202,17 +1202,15 @@ textarea#projectEditor {
 
 .tool-ov__deck-wrap {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 8px;
   padding: 10px 12px 0;
 }
 .tool-ov__deck {
-  flex: 1 1 auto;
-  min-width: 0;
   display: flex;
   gap: 6px;
   overflow-x: auto;
-  padding: 2px 0 4px;
+  padding-bottom: 4px;
   scrollbar-width: thin;
 }
 .tool-ov__pill {
@@ -1270,12 +1268,10 @@ textarea#projectEditor {
   color: var(--on-accent);
 }
 .tool-ov__deck-actions {
-  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 0 4px 8px;
-  border-left: 1px solid var(--border);
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .tool-ov__banner {
@@ -1293,8 +1289,8 @@ textarea#projectEditor {
 .tool-ov__card {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  margin: 10px 12px 14px;
+  gap: 10px;
+  margin: 10px 12px 12px;
   padding: 12px;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -1304,8 +1300,7 @@ textarea#projectEditor {
 .tool-ov__card .btn:not(.btn--primary):not(.btn--danger),
 .tool-ov__body .btn:not(.btn--primary):not(.btn--danger) { background: var(--surface-3); }
 .tool-ov__card .btn--danger { border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
-.tool-ov__card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; }
-.tool-ov__card-head + .settings-project__item-note { margin-top: -8px; }
+.tool-ov__card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); }
 .tool-ov__card-title { font-weight: 700; font-size: 0.96rem; overflow-wrap: anywhere; }
 .tool-ov__card-name { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: 0.94rem; }
 
