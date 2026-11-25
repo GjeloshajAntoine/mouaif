@@ -1,15 +1,14 @@
 // mouaif web — Settings → Project → Tool wording (its own page)
 //
-// Named wording sets for the tools the model is told about
-// (docs/features/tool-overrides.md). One picker lists Built-in (the read-only
-// wording every tool ships with) and the project's sets; whatever is picked
-// is shown below it, with its tools. + New copies the picked entry (or starts
-// empty), and one entry is the default for the project's chats. A set holds
-// replacement descriptions and replacement names for a tool's top-level fields.
-//
-// Everything edits a draft; nothing is written until Save in the bar at the
-// bottom. Nothing here changes what a tool does — the server renames a call's
-// fields back before it runs.
+// Reworked mobile-first Tool Wording Studio (docs/features/tool-overrides.md).
+// - Wording Sets Deck at the top: Built-in + all custom sets as scannable
+//   cards/pills showing which set is Active (working for chats) and how many
+//   tools each modifies, with 1-tap New, Duplicate, and Import.
+// - Edit mode: edit descriptions & top-level field renames with an inline
+//   "vs Built-in" diff toggle inside every tool row so you never lose context.
+// - Compare mode: side-by-side / stacked word-level diff between any two sets
+//   (defaulting to Built-in vs selected set), with Swap and per-tool Copy.
+// - Everything edits a draft; nothing is written until Save in the sticky bar.
 import { h, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
@@ -23,8 +22,6 @@ import {
 
 const BUILTIN = '';
 
-// diffSpans(parts, keep) -> the diff as inline spans; `keep` filters the ops a
-// column shows (the left column hides insertions, the right one deletions).
 function diffSpans(parts, keep) {
   return parts.filter((p) => keep.includes(p.op)).map((p, i) => (
     p.op === 'same' ? p.text
@@ -32,10 +29,29 @@ function diffSpans(parts, keep) {
   ));
 }
 
-function DiffColumns({ left, right, leftLabel, rightLabel }) {
+function DiffView({ left, right, leftLabel, rightLabel, unified = false }) {
   const parts = useMemo(() => (left === right ? null : diffWords(left, right)), [left, right]);
   const stats = useMemo(() => (parts ? diffStats(parts) : null), [parts]);
-  return h(Fragment, null,
+
+  if (unified) {
+    return h('div', { class: 'tool-ov__diffwrap' },
+      h('div', { class: 'tool-ov__diffmeta' },
+        h('span', null, leftLabel + ' → ' + rightLabel),
+        h('span', { class: 'tool-ov__diffstats' },
+          stats
+            ? h(Fragment, null,
+              h('span', { class: 'tool-ov__stat-add' }, '+' + stats.added),
+              ' ',
+              h('span', { class: 'tool-ov__stat-del' }, '−' + stats.removed),
+              ' words')
+            : 'Identical')
+      ),
+      h('p', { class: 'tool-ov__text tool-ov__diff' },
+        parts ? diffSpans(parts, ['same', 'del', 'ins']) : (right || '—'))
+    );
+  }
+
+  return h('div', { class: 'tool-ov__diffwrap' },
     h('div', { class: 'tool-ov__compare' },
       h('div', { class: 'tool-ov__col' },
         h('div', { class: 'tool-ov__col-title' }, leftLabel),
@@ -46,88 +62,127 @@ function DiffColumns({ left, right, leftLabel, rightLabel }) {
         h('p', { class: 'tool-ov__text' }, parts ? diffSpans(parts, ['same', 'ins']) : (right || '—'))
       )
     ),
-    h('div', { class: 'settings-project__item-note' },
-      stats ? '+' + stats.added + ' −' + stats.removed + ' words' : 'Same text.')
+    h('div', { class: 'tool-ov__diffmeta' },
+      h('span', { class: 'tool-ov__diffstats' },
+        stats
+          ? h(Fragment, null,
+            h('span', { class: 'tool-ov__stat-add' }, '+' + stats.added),
+            ' ',
+            h('span', { class: 'tool-ov__stat-del' }, '−' + stats.removed),
+            ' words')
+          : 'Same text.')
+    )
   );
 }
 
-// The description of one tool inside the set being edited. A tool the set
-// has no description for uses the built-in text; Copy built-in text / Start
-// blank add one. `editing` keeps a just-started blank box open.
-function SetDescription({ tool, value, onChange }) {
+// Inline description editor for one tool in a custom set.
+// Shows built-in text immediately when not yet customized, and offers an inline
+// "Edit" / "vs Built-in" toggle so the user can compare without leaving the row.
+function SetDescription({ tool, value, setLabel, onChange }) {
   const builtIn = tool.description || '';
   const [editing, setEditing] = useState(!!value);
+  const [previewDiff, setPreviewDiff] = useState(false);
   const area = useRef(null);
   const focusNext = useRef(false);
   const parts = useMemo(() => (value && value !== builtIn ? diffWords(builtIn, value) : []), [builtIn, value]);
   const stats = useMemo(() => diffStats(parts), [parts]);
   const showBox = editing || !!value;
 
-  // Grow with the text (capped by CSS), so long descriptions read without a
-  // tiny scroll box; focus the box right after it is added.
   useLayoutEffect(() => {
     const el = area.current;
-    if (!el) return;
+    if (!el || previewDiff) return;
     el.style.height = 'auto';
     el.style.height = (el.scrollHeight + 2) + 'px';
     if (focusNext.current) { focusNext.current = false; el.focus(); }
-  }, [value, showBox]);
+  }, [value, showBox, previewDiff]);
 
   function start(text) {
     focusNext.current = true;
     setEditing(true);
+    setPreviewDiff(false);
     onChange(text);
   }
 
   if (!showBox) {
     return h('div', { class: 'tool-ov__descbox' },
-      h('span', { class: 'settings-project__item-title' }, 'Description'),
-      h('div', { class: 'settings-project__item-note' }, 'Not in this set — the built-in description is sent, and follows built-in updates.'),
+      h('div', { class: 'tool-ov__deschead' },
+        h('span', { class: 'tool-ov__label' }, 'Description · Inheriting Built-in')
+      ),
+      h('p', { class: 'tool-ov__text tool-ov__builtin-preview' }, builtIn || 'No built-in description.'),
       h('div', { class: 'tool-ov__create' },
-        builtIn ? h('button', { class: 'btn btn--primary', type: 'button', onClick: () => start(builtIn) }, 'Copy built-in text') : null,
-        h('button', { class: 'btn', type: 'button', onClick: () => start('') }, builtIn ? 'Start blank' : 'Write a description')
+        builtIn ? h('button', { class: 'btn btn--primary', type: 'button', onClick: () => start(builtIn) }, 'Edit from built-in') : null,
+        h('button', { class: 'btn', type: 'button', onClick: () => start('') }, builtIn ? 'Start blank' : 'Write description')
       )
     );
   }
 
   const note = !value.trim()
-    ? 'Empty — the built-in description is sent until you type one.'
-    : value.trim() === builtIn.trim() ? 'Same as built-in today (a frozen copy).' : '+' + stats.added + ' −' + stats.removed + ' words vs built-in';
+    ? 'Empty — built-in description is sent until you type one.'
+    : value.trim() === builtIn.trim()
+      ? 'Matches built-in today (frozen copy).'
+      : '+' + stats.added + ' −' + stats.removed + ' words vs built-in';
 
   return h('div', { class: 'tool-ov__descbox' },
-    h('label', { class: 'settings-project__item-title', for: 'to-d-' + tool.name }, 'Description'),
-    h('textarea', {
-      ref: area,
-      class: 'input settings-project__mono tool-ov__desc tool-ov__desc--grow',
-      id: 'to-d-' + tool.name,
-      rows: 4,
-      maxLength: MAX_DESCRIPTION_CHARS,
-      spellcheck: false,
-      placeholder: 'Describe the tool for the model.',
-      value,
-      onInput: (e) => onChange(e.currentTarget.value),
-      'aria-label': 'Description of ' + tool.name + ' in this set'
-    }),
-    h('div', { class: 'tool-ov__descfoot' },
-      h('span', { class: 'settings-project__item-note' }, note),
-      h('span', { class: 'tool-ov__count' + (value.length >= MAX_DESCRIPTION_CHARS ? ' tool-ov__count--full' : '') },
-        value.length + ' / ' + MAX_DESCRIPTION_CHARS)
+    h('div', { class: 'tool-ov__deschead' },
+      h('label', { class: 'tool-ov__label', for: 'to-d-' + tool.name }, 'Description'),
+      h('div', { class: 'tool-ov__seg tool-ov__seg--sm', role: 'tablist', 'aria-label': 'Description view' },
+        h('button', {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': !previewDiff ? 'true' : 'false',
+          class: 'tool-ov__seg-btn' + (!previewDiff ? ' tool-ov__seg-btn--on' : ''),
+          onClick: () => setPreviewDiff(false)
+        }, 'Edit'),
+        h('button', {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': previewDiff ? 'true' : 'false',
+          class: 'tool-ov__seg-btn' + (previewDiff ? ' tool-ov__seg-btn--on' : ''),
+          onClick: () => setPreviewDiff(true)
+        }, 'vs Built-in')
+      )
     ),
+    previewDiff
+      ? h(DiffView, {
+        left: builtIn,
+        right: value.trim() ? value : builtIn,
+        leftLabel: 'Built-in',
+        rightLabel: setLabel || 'Custom',
+        unified: true
+      })
+      : h(Fragment, null,
+        h('textarea', {
+          ref: area,
+          class: 'input settings-project__mono tool-ov__desc tool-ov__desc--grow',
+          id: 'to-d-' + tool.name,
+          rows: 4,
+          maxLength: MAX_DESCRIPTION_CHARS,
+          spellcheck: false,
+          placeholder: 'Describe the tool for the model.',
+          value,
+          onInput: (e) => onChange(e.currentTarget.value),
+          'aria-label': 'Description of ' + tool.name + ' in this set'
+        }),
+        h('div', { class: 'tool-ov__descfoot' },
+          h('span', { class: 'settings-project__item-note' }, note),
+          h('span', { class: 'tool-ov__count' + (value.length >= MAX_DESCRIPTION_CHARS ? ' tool-ov__count--full' : '') },
+            value.length + ' / ' + MAX_DESCRIPTION_CHARS)
+        )
+      ),
     h('div', { class: 'tool-ov__actions tool-ov__actions--plain' },
-      h('button', { class: 'btn', type: 'button', onClick: () => { setEditing(false); onChange(''); } }, 'Reset to built-in')
+      h('button', { class: 'btn', type: 'button', onClick: () => { setEditing(false); setPreviewDiff(false); onChange(''); } }, 'Reset to built-in')
     )
   );
 }
 
-// A tool's fields: read-only (Built-in), a rename box each (a set), or the
-// name on each side (Compare).
+// A tool's fields: read-only (Built-in), rename inputs (Edit), or diff (Compare).
 function FieldList({ tool, fields, mode, renames, left, right }) {
   if (!fields.length) return h('div', { class: 'settings-project__item-note' }, 'This tool takes no fields.');
   const properties = {};
   for (const f of fields) properties[f.name] = true;
-  return h(Fragment, null,
-    h('div', { class: 'settings-project__item-title tool-ov__fields-title' }, 'Field names'),
-    mode === 'set' ? h('div', { class: 'settings-project__item-note' }, 'Type a new name to rename a field; leave it empty to keep the original.') : null,
+  return h('div', { class: 'tool-ov__fieldbox' },
+    h('div', { class: 'tool-ov__label' }, 'Field names'),
+    mode === 'set' ? h('div', { class: 'settings-project__item-note' }, 'Leave empty to keep the original field name.') : null,
     h('ul', { class: 'tool-ov__fields' }, fields.map((f) => {
       const value = (mode === 'set' && renames.fields[f.name]) || '';
       const problem = mode === 'set' ? fieldProblem(f.name, value, properties, renames.fields) : '';
@@ -164,13 +219,22 @@ function FieldList({ tool, fields, mode, renames, left, right }) {
   );
 }
 
-// One tool row. `mode` is 'builtin' (read-only), 'set' (edit `entry` in the
-// set on screen) or 'compare' (`left` vs `right` entries). `open` lives on the
-// page so a revert or discard, which remounts the row, keeps it open.
-function ToolRow({ tool, mode, entry, left, right, leftLabel, rightLabel, badge, dirty, open, onToggle, onChange, onRevert }) {
+// One tool row. Collapsed state shows a 1-line preview of the effective description.
+function ToolRow({
+  tool, mode, entry, left, right, leftLabel, rightLabel, badge, dirty, open,
+  unifiedDiff, onToggle, onChange, onRevert, onCopyLeftToRight
+}) {
   const fields = useMemo(() => fieldList(tool), [tool]);
   const current = entry || {};
   const renameMap = current.fields || {};
+  const previewText = useMemo(() => {
+    const text = mode === 'set'
+      ? effectiveEntry(tool, entry).description
+      : mode === 'compare'
+        ? effectiveEntry(tool, right).description
+        : (tool.description || '');
+    return text.replace(/\s+/g, ' ').trim();
+  }, [tool, mode, entry, right]);
 
   function setDescription(value) {
     onChange(tool.name, { description: value, fields: renameMap });
@@ -185,17 +249,18 @@ function ToolRow({ tool, mode, entry, left, right, leftLabel, rightLabel, badge,
   if (open) {
     const description = mode === 'builtin'
       ? h('div', { class: 'tool-ov__descbox' },
-        h('span', { class: 'settings-project__item-title' }, 'Description'),
-        h('p', { class: 'tool-ov__text tool-ov__diff' }, tool.description || 'No built-in description.'))
+        h('span', { class: 'tool-ov__label' }, 'Built-in description'),
+        h('p', { class: 'tool-ov__text tool-ov__builtin-preview' }, tool.description || 'No built-in description.'))
       : mode === 'set'
-        ? h(SetDescription, { tool, value: current.description || '', onChange: setDescription })
+        ? h(SetDescription, { tool, value: current.description || '', setLabel: rightLabel, onChange: setDescription })
         : h('div', { class: 'tool-ov__descbox' },
-          h('span', { class: 'settings-project__item-title' }, 'Description'),
-          h(DiffColumns, {
+          h('span', { class: 'tool-ov__label' }, 'Description comparison'),
+          h(DiffView, {
             left: effectiveEntry(tool, left).description,
             right: effectiveEntry(tool, right).description,
             leftLabel,
-            rightLabel
+            rightLabel,
+            unified: unifiedDiff
           }));
     body = h('div', { class: 'tool-ov__body' },
       description,
@@ -208,9 +273,15 @@ function ToolRow({ tool, mode, entry, left, right, leftLabel, rightLabel, badge,
         right: (right && right.fields) || {}
       }),
       mode === 'set' && (dirty || entry)
-        ? h('div', { class: 'settings-project__item-actions' },
-          dirty ? h('button', { class: 'btn', type: 'button', onClick: () => onRevert(tool.name) }, 'Revert this tool') : null,
+        ? h('div', { class: 'tool-ov__actions' },
+          dirty ? h('button', { class: 'btn', type: 'button', onClick: () => onRevert(tool.name) }, 'Revert unsaved') : null,
           entry ? h('button', { class: 'btn', type: 'button', onClick: () => onChange(tool.name, null) }, 'Remove from set') : null
+        )
+        : null,
+      mode === 'compare' && badge === 'differs' && onCopyLeftToRight
+        ? h('div', { class: 'tool-ov__actions' },
+          h('button', { class: 'btn', type: 'button', onClick: () => onCopyLeftToRight(tool.name) },
+            'Copy from “' + leftLabel + '” to “' + rightLabel + '”')
         )
         : null
     );
@@ -222,121 +293,70 @@ function ToolRow({ tool, mode, entry, left, right, leftLabel, rightLabel, badge,
     onToggle: (e) => onToggle(tool.name, e.currentTarget.open)
   },
     h('summary', { class: 'tool-ov__summary' },
-      h('code', { class: 'tool-ov__name' }, tool.name),
-      badge ? h('span', { class: 'tool-ov__badge' }, badge) : null,
-      dirty ? h('span', { class: 'tool-ov__badge tool-ov__badge--dirty' }, 'unsaved') : null,
-      h('span', { class: 'tool-ov__source' }, tool.source || '')
+      h('div', { class: 'tool-ov__summary-top' },
+        h('code', { class: 'tool-ov__name' }, tool.name),
+        badge ? h('span', { class: 'tool-ov__badge' }, badge) : null,
+        dirty ? h('span', { class: 'tool-ov__badge tool-ov__badge--dirty' }, 'unsaved') : null,
+        h('span', { class: 'tool-ov__source' }, tool.source || '')
+      ),
+      !open && previewText ? h('div', { class: 'tool-ov__preview' }, previewText) : null
     ),
     body
   );
 }
 
-// The one list of wording: Built-in first, then the project's sets, then the
-// create and import entries. Picking an entry is the page's only selection.
-// Also picks the other side of Compare: `exclude` drops the entry already
-// on screen, and without `onNew` there is no New / Import.
-function WordingPicker({ id = 'to-pick', labelText = 'Wording', placeholder = 'Built-in', selected, sets, active, panel = '', exclude, onPick, onNew, onImport }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef(null);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onPointerDown = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
-    const onKeyDown = (e) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  const choose = (fn) => () => { setOpen(false); fn(); };
-  const option = (id, label, tags) => {
-    const on = !panel && id === selected;
-    return h('button', {
-      key: id || 'builtin',
-      type: 'button',
-      class: 'prompts__picker-option' + (on ? ' is-selected' : ''),
-      role: 'option',
-      'aria-selected': String(on),
-      onClick: choose(() => onPick(id))
-    },
-      h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, on ? '✓' : ''),
-      h('span', { class: 'prompts__picker-option-label' },
-        h('span', null, label),
-        tags.filter(Boolean).map((t) => h('span', { key: t, class: 'prompts__picker-preset' }, t)))
-    );
-  };
-  const label = panel === 'new' ? 'New set' : panel === 'import' ? 'Import a set'
-    : selected && sets[selected] ? sets[selected].name : exclude === BUILTIN ? placeholder : 'Built-in';
-  const isDefault = !panel && selected === active && (selected === BUILTIN ? exclude !== BUILTIN : !!sets[selected]);
-
-  const setIds = Object.keys(sets).filter((key) => key !== exclude);
-
-  return h('div', { class: 'row prompts__picker' },
-    h('span', { class: 'label', id: id + '-label' }, labelText),
-    h('div', { class: 'prompts__picker-row' },
-      h('div', { class: 'prompts__picker-control', ref: box },
-        h('button', {
-          type: 'button',
-          class: 'input prompts__select',
-          id,
-          'aria-labelledby': id + '-label ' + id,
-          'aria-haspopup': 'listbox',
-          'aria-expanded': String(open),
-          onClick: () => setOpen((o) => !o)
-        },
-          h('span', { class: 'prompts__select-label' }, label, isDefault ? h('span', { class: 'prompts__picker-preset' }, ' · default') : null),
-          h('span', { class: 'prompts__select-caret', 'aria-hidden': 'true' }, '⌄')
-        ),
-        open
-          ? h('div', { class: 'prompts__picker-menu', role: 'listbox', 'aria-labelledby': id + '-label' },
-            exclude === BUILTIN ? null : option(BUILTIN, 'Built-in', ['read-only', active === BUILTIN ? 'default' : '']),
-            setIds.length ? h('div', { class: 'prompts__picker-section', role: 'presentation' }, 'Sets') : null,
-            setIds.map((key) => option(key, sets[key].name || 'Untitled', [active === key ? 'default' : ''])),
-            onNew ? h('button', { type: 'button', class: 'prompts__picker-option', role: 'option', 'aria-selected': 'false', onClick: choose(onNew) },
-              h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, ''), h('span', null, '+ New set')) : null,
-            onImport ? h('button', { type: 'button', class: 'prompts__picker-option', role: 'option', 'aria-selected': 'false', onClick: choose(onImport) },
-              h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, ''), h('span', null, 'Import a set…')) : null
-          )
-          : null
-      ),
-      onNew ? h('button', { class: 'btn', type: 'button', onClick: onNew }, '+ New') : null
-    )
+// Compact select for "Compare against" in Compare mode.
+function CompareSelect({ id, label, value, sets, active, exclude, onChange }) {
+  const options = [];
+  if (exclude !== BUILTIN) options.push({ id: BUILTIN, label: 'Built-in' + (active === BUILTIN ? ' (active)' : '') });
+  for (const sid of Object.keys(sets)) {
+    if (sid === exclude) continue;
+    options.push({ id: sid, label: sets[sid].name + (active === sid ? ' (active)' : '') });
+  }
+  return h('div', { class: 'tool-ov__cmp-field' },
+    h('label', { class: 'tool-ov__label', for: id }, label),
+    h('select', {
+      id,
+      class: 'input tool-ov__select',
+      value,
+      onChange: (e) => onChange(e.currentTarget.value)
+    }, options.map((opt) => h('option', { key: opt.id || 'builtin', value: opt.id }, opt.label)))
   );
 }
 
 export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' } = {}) {
-  const dir = projectDir || (activeProject.value && activeProject.value.dir) || '';
-  const context = { projectDir: dir, chatId, from };
+  const dir = projectDir || activeProject() || '';
+  const context = { projectDir: dir, from, chatId };
   const [tools, setTools] = useState(null);
-  // `saved` is what the project file holds; `draft` is what the page edits.
-  // Save writes the whole draft; Discard copies saved back.
   const [saved, setSaved] = useState({ active: BUILTIN, sets: {} });
   const [draft, setDraft] = useState({ active: BUILTIN, sets: {} });
-  // A project saved before sets existed: its flat map is shown as a set and
-  // dropped from the project file on the next save.
   const [legacy, setLegacy] = useState(false);
-  // Three tabs: Built-in, the set picked in the list (`pickedSet`), and
-  // Compare, which diffs that set against `compareWith` (Built-in or
-  // another set).
-  const [tab, setTab] = useState('builtin');   // 'builtin' | 'set' | 'compare'
-  const [pickedSet, setPickedSet] = useState('');
+
+  // Selected wording: '' = Built-in, or a set id.
+  const [selected, setSelected] = useState(BUILTIN);
+  // When a custom set is selected: 'edit' | 'compare'
+  const [modeTab, setModeTab] = useState('edit');
+  // Left side of Compare ('' = Built-in, or another set id)
   const [compareWith, setCompareWith] = useState(BUILTIN);
-  const [query, setQuery] = useState('');
-  const [onlyDiffering, setOnlyDiffering] = useState(false);
-  const [openRows, setOpenRows] = useState({});
-  const [panel, setPanel] = useState('');   // '' | 'new' | 'import'
+  // Compare layout: false = side-by-side (stacked on mobile), true = unified inline
+  const [unifiedDiff, setUnifiedDiff] = useState(false);
+  // Optional inline sheet: '' | 'new' | 'import'
+  const [panel, setPanel] = useState('');
   const [newName, setNewName] = useState('');
-  const [newFrom, setNewFrom] = useState(BUILTIN);   // Built-in, 'empty' or a set id
+  const [newFrom, setNewFrom] = useState(BUILTIN);
   const [importText, setImportText] = useState('');
   const [importName, setImportName] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Tool list filters
+  const [query, setQuery] = useState('');
+  const [filterKind, setFilterKind] = useState('all'); // 'all' | 'changed' | 'unsaved'
+
+  const [status, setStatus] = useState('Loading…');
+  const [statusState, setStatusState] = useState('');
   const [note, setNote] = useState('');
   const [noteState, setNoteState] = useState('');
-  const [status, setStatus] = useState('');
-  const [statusState, setStatusState] = useState('');   // '' | 'busy' | 'success' | 'error'
-  // Rows remount (dropping a half-started blank box) when their draft is
-  // replaced from outside: every row on discard, one on revert / remove.
+  const [openRows, setOpenRows] = useState({});
   const [generation, setGeneration] = useState(0);
   const [revs, setRevs] = useState({});
   const alive = useRef(true);
@@ -345,21 +365,22 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      if (!dir) { setStatus('Open this page from a project’s settings.'); setStatusState('error'); return; }
-      setStatus('Loading…'); setStatusState('busy');
+      if (!dir) { setStatus('No project selected.'); setStatusState('error'); return; }
+      setStatus('Loading…'); setStatusState('');
       try {
-        const [catalog, resolved] = await Promise.all([
-          fetchJson('/api/tools/list?projectDir=' + encodeURIComponent(dir)),
-          fetchJson('/api/settings/resolved?projectDir=' + encodeURIComponent(dir))
+        const q = '?projectDir=' + encodeURIComponent(dir);
+        const [settings, catalog] = await Promise.all([
+        fetchJson('/api/settings/project' + q),
+        fetchJson('/api/tools/list?projectDir=' + encodeURIComponent(dir))
         ]);
         if (cancelled) return;
-        if (catalog.status !== 200) throw new Error('HTTP ' + catalog.status);
-        const loaded = wordingFromResolved(resolved.status === 200 ? resolved.body.resolved : null);
+        if (settings.status !== 200 || catalog.status !== 200) throw new Error('HTTP ' + (settings.status !== 200 ? settings.status : catalog.status));
+        const loaded = wordingFromResolved(settings.body && settings.body.resolved);
         setSaved(loaded.legacy ? { active: BUILTIN, sets: {} } : loaded.wording);
         setDraft(loaded.wording);
         setLegacy(loaded.legacy);
-        setPickedSet(initialSelection(loaded.wording));
-        setTab(loaded.wording.active && loaded.wording.sets[loaded.wording.active] ? 'set' : 'builtin');
+        setSelected(initialSelection(loaded.wording));
+        setModeTab('edit');
         setTools((catalog.body.tools || []).filter((t) => t && t.name));
         setStatus(''); setStatusState('');
         if (loaded.legacy) {
@@ -379,36 +400,32 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
 
   const sets = draft.sets;
   const setIds = Object.keys(sets);
-  // With no set (none yet, or the last one deleted) only Built-in shows.
-  const view = pickedSet && sets[pickedSet] ? tab : 'builtin';
-  // `selected` is the entry the tab shows; in Compare, the right side.
-  const selected = view === 'builtin' ? BUILTIN : pickedSet;
-  const set = selected && sets[selected] ? sets[selected] : null;
-  const comparing = view === 'compare';
-  // A left side that was deleted, or is now the picked set, falls back to Built-in.
-  const left = compareWith !== pickedSet && (compareWith === BUILTIN || sets[compareWith]) ? compareWith : BUILTIN;
-  const mode = comparing ? 'compare' : set ? 'set' : 'builtin';
+  const currentSet = selected && sets[selected] ? sets[selected] : null;
+  const effectiveSelected = currentSet ? selected : BUILTIN;
+  const comparing = !!currentSet && modeTab === 'compare';
+  const left = compareWith !== effectiveSelected && (compareWith === BUILTIN || sets[compareWith]) ? compareWith : BUILTIN;
+  const rowMode = comparing ? 'compare' : currentSet ? 'set' : 'builtin';
 
   const changes = useMemo(() => wordingChanges(draft, saved), [draft, saved]);
   const dirtyCount = changes.count + (legacy ? 1 : 0);
   const dirtyTools = useMemo(() => {
-    // A set that is not saved yet is one change in the Save bar, not one per row.
-    const was = saved.sets[selected];
-    if (!set || !was) return new Set();
-    return new Set(changedTools(normalizeWording({ sets: { x: set } }).sets.x.tools, was.tools));
-  }, [set, selected, saved]);
-  const problems = useMemo(() => setIds.filter((id) => renameProblems(sets[id].tools, tools).length).map((id) => sets[id].name),
-    [sets, tools]);
+    const was = saved.sets[effectiveSelected];
+    if (!currentSet || !was) return new Set();
+    return new Set(changedTools(normalizeWording({ sets: { x: currentSet } }).sets.x.tools, was.tools));
+  }, [currentSet, effectiveSelected, saved]);
+  const problems = useMemo(
+    () => setIds.filter((id) => renameProblems(sets[id].tools, tools).length).map((id) => sets[id].name),
+    [sets, tools]
+  );
   const saving = statusState === 'busy';
 
-  // Unsaved edits live only on this page; warn before a reload or a link
-  // away loses them.
   useEffect(() => {
     if (!dirtyCount) return undefined;
     const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirtyCount]);
+
   function guardLeave(e) {
     if (dirtyCount && !window.confirm('Discard unsaved tool wording changes?')) e.preventDefault();
   }
@@ -432,7 +449,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
         setSaved(payload);
         setLegacy(false);
         setNote('');
-        setStatus('Saved — chats in this project use ' + (payload.active ? '“' + payload.sets[payload.active].name + '”' : 'Built-in') + ' from their next message.');
+        setStatus('Saved — chats use ' + (payload.active ? '“' + payload.sets[payload.active].name + '”' : 'Built-in') + ' from their next message.');
         setStatusState('success');
       }
     } catch (error) {
@@ -447,9 +464,10 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     if (!window.confirm('Discard all unsaved tool wording changes?')) return;
     setDraft(saved);
     setLegacy(false);
-    if (pickedSet && !saved.sets[pickedSet]) setPickedSet(initialSelection(saved));
+    if (effectiveSelected && !saved.sets[effectiveSelected]) setSelected(initialSelection(saved));
     setGeneration((g) => g + 1);
     setStatus(''); setStatusState('');
+    setNote('');
   }
 
   function edit(mutator) {
@@ -465,9 +483,10 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     setRevs((r) => Object.assign({}, r, { [name]: (r[name] || 0) + 1 }));
   }
 
-  // ---- tools in the selected set ----
+  // ---- tool mutations ----
   function updateTool(name, entry) {
-    const id = selected;
+    const id = effectiveSelected;
+    if (!id || !sets[id]) return;
     edit((next) => {
       const current = next.sets[id];
       const toolsMap = Object.assign({}, current.tools);
@@ -480,7 +499,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   }
 
   function revertTool(name) {
-    const id = selected;
+    const id = effectiveSelected;
     const was = saved.sets[id] && saved.sets[id].tools[name];
     edit((next) => {
       const current = next.sets[id];
@@ -491,37 +510,63 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     bump(name);
   }
 
-  // ---- the list ----
-  // Picking a set shows it, on the set tab or as Compare's right side.
-  function pick(id) {
-    setPanel('');
-    setNote('');
-    // Picking the set Compare had on the left swaps the two sides.
-    if (comparing && id === left) setCompareWith(pickedSet);
-    setPickedSet(id);
-    if (tab === 'builtin') setTab('set');
+  function copyLeftToolToRight(toolName) {
+    if (!currentSet) return;
+    const leftEntry = left && sets[left] ? sets[left].tools[toolName] : undefined;
+    if (!leftEntry) {
+      updateTool(toolName, null);
+      say('Reset “' + toolName + '” in “' + currentSet.name + '” to Built-in.');
+    } else {
+      const copy = {
+        description: leftEntry.description || '',
+        fields: leftEntry.fields ? Object.assign({}, leftEntry.fields) : {}
+      };
+      updateTool(toolName, copy);
+      say('Copied “' + toolName + '” from “' + labelOf(left) + '” into “' + currentSet.name + '”.');
+    }
+    bump(toolName);
   }
 
-  function showSet(id) {
+  // ---- set selection & 1-tap duplication ----
+  function selectWording(id) {
     setPanel('');
-    setPickedSet(id);
-    setTab('set');
+    setMoreOpen(false);
+    setNote('');
+    setSelected(id);
+    if (!id) setModeTab('edit');
+    else if (comparing && id === left) setCompareWith(effectiveSelected);
+  }
+
+  function duplicateImmediate(sourceId) {
+    if (!tools || setIds.length >= MAX_SETS) {
+      say('A project holds at most ' + MAX_SETS + ' sets.', 'error');
+      return;
+    }
+    const baseName = sourceId && sets[sourceId] ? 'Copy of ' + sets[sourceId].name : 'Copy of Built-in';
+    const name = uniqueSetName(baseName, sets);
+    const id = newSetId(name, sets);
+    const toolsMap = newSetTools(sourceId, tools, sets);
+    edit((next) => { next.sets[id] = { name, tools: toolsMap }; });
+    setPanel('');
+    setMoreOpen(false);
+    setSelected(id);
+    setModeTab('edit');
+    say('Duplicated into “' + name + '”. Edit it, tap Use for chats when ready, then Save.');
   }
 
   function sourceName(source) {
     return source === 'empty' ? 'New set' : source && sets[source] ? 'Copy of ' + sets[source].name : 'Copy of Built-in';
   }
 
-  // New starts as a copy of whatever is selected.
-  function openNew(source = selected) {
+  function openNew(source = effectiveSelected) {
     setPanel('new');
+    setMoreOpen(false);
     setNote('');
     setNewFrom(source);
     setNewName(uniqueSetName(sourceName(source), sets));
   }
 
   function chooseSource(source) {
-    // Keep a name the user typed; follow the source while it is the default.
     if (newName === uniqueSetName(sourceName(newFrom), sets)) setNewName(uniqueSetName(sourceName(source), sets));
     setNewFrom(source);
   }
@@ -532,14 +577,16 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     const id = newSetId(name, sets);
     const toolsMap = newSetTools(newFrom, tools, sets);
     edit((next) => { next.sets[id] = { name, tools: toolsMap }; });
-    showSet(id);
-    say('Created “' + name + '”. Edit it, tap Make default to use it in chats, then Save.');
+    setPanel('');
+    setSelected(id);
+    setModeTab('edit');
+    say('Created “' + name + '”. Edit it, tap Use for chats to activate it, then Save.');
   }
 
   function renameSet(id, value) {
     edit((next) => { next.sets[id] = { name: value.slice(0, MAX_SET_NAME), tools: next.sets[id].tools }; });
   }
-  // On blur: an empty or duplicate name becomes a unique one.
+
   function settleName(id) {
     const current = sets[id];
     if (!current) return;
@@ -550,7 +597,8 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   function deleteSet(id) {
     if (!window.confirm('Delete the set “' + sets[id].name + '”? It is removed when you Save.')) return;
     const nextActive = draft.active === id ? BUILTIN : draft.active;
-    setPickedSet(selectionAfterDelete(sets, id, nextActive));
+    setSelected(selectionAfterDelete(sets, id, nextActive));
+    setMoreOpen(false);
     setNote('');
     edit((next) => {
       delete next.sets[id];
@@ -560,7 +608,14 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
 
   function makeDefault(id) {
     edit((next) => { next.active = id; });
-    say('“' + (id && sets[id] ? sets[id].name : 'Built-in') + '” becomes the default for chats when you Save.');
+    say('“' + (id && sets[id] ? sets[id].name : 'Built-in') + '” will be active for chats when you Save.');
+  }
+
+  function swapCompare() {
+    if (!left || !sets[left]) return;
+    const prevRight = effectiveSelected;
+    setSelected(left);
+    setCompareWith(prevRight);
   }
 
   function applyImport() {
@@ -572,12 +627,14 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     edit((next) => { next.sets[id] = { name, tools: parsed.overrides }; });
     const known = new Set((tools || []).map((t) => t.name));
     const unlisted = Object.keys(parsed.overrides).filter((n) => !known.has(n)).length;
-    const parts = ['Imported “' + name + '” with ' + parsed.tools + ' tool' + (parsed.tools === 1 ? '' : 's') + ' — review it, then Save'];
+    const parts = ['Imported “' + name + '” with ' + parsed.tools + ' tool' + (parsed.tools === 1 ? '' : 's') + ' — review, then Save'];
     if (parsed.skipped) parts.push(parsed.skipped + ' entr' + (parsed.skipped === 1 ? 'y' : 'ies') + ' skipped');
-    if (unlisted) parts.push(unlisted + ' not in this project’s tool list (kept; used only while the tool exists)');
+    if (unlisted) parts.push(unlisted + ' not in this project’s tool list (kept)');
     say(parts.join(' · ') + '.');
     setImportText(''); setImportName('');
-    showSet(id);
+    setPanel('');
+    setSelected(id);
+    setModeTab('edit');
   }
 
   function onFile(e) {
@@ -613,136 +670,63 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     setOpenRows((rows) => (!!rows[name] === open ? rows : Object.assign({}, rows, { [name]: open })));
   }
 
-  // ---- what each row shows ----
+  // ---- derived counts & filtered tool list ----
   const entryOf = (id, name) => (id && sets[id] ? sets[id].tools[name] : undefined);
   const labelOf = (id) => (id && sets[id] ? sets[id].name : 'Built-in');
+
+  const setModifiedCounts = useMemo(() => {
+    const out = {};
+    if (!tools) return out;
+    for (const id of setIds) {
+      out[id] = tools.filter((t) => differsFromBuiltIn(t, sets[id].tools[t.name])).length;
+    }
+    return out;
+  }, [tools, sets, setIds.join(',')]);
+
   const differs = (tool) => {
     if (comparing) {
       const a = effectiveEntry(tool, entryOf(left, tool.name));
-      const b = effectiveEntry(tool, entryOf(selected, tool.name));
+      const b = effectiveEntry(tool, entryOf(effectiveSelected, tool.name));
       return a.description !== b.description || JSON.stringify(a.fields) !== JSON.stringify(b.fields);
     }
-    if (set) return differsFromBuiltIn(tool, set.tools[tool.name]) || dirtyTools.has(tool.name);
+    if (currentSet) return differsFromBuiltIn(tool, currentSet.tools[tool.name]) || dirtyTools.has(tool.name);
     return false;
   };
-  const filterable = mode !== 'builtin';
+
+  const differingCount = useMemo(
+    () => (tools && rowMode !== 'builtin' ? tools.filter(differs).length : 0),
+    [tools, rowMode, effectiveSelected, left, draft, dirtyTools]
+  );
+
+  const effectiveFilter = rowMode === 'builtin'
+    ? 'all'
+    : (filterKind === 'unsaved' && (rowMode !== 'set' || !dirtyTools.size) ? 'all' : filterKind);
+
   const shown = useMemo(() => {
-    const base = onlyDiffering && filterable ? (tools || []).filter(differs) : (tools || []);
+    let base = tools || [];
+    if (effectiveFilter === 'changed') base = base.filter(differs);
+    else if (effectiveFilter === 'unsaved') base = base.filter((t) => dirtyTools.has(t.name));
     return searchTools(base, query);
-  }, [tools, query, onlyDiffering, mode, selected, left, draft, dirtyTools]);
-  const differingCount = useMemo(() => (tools && filterable ? tools.filter(differs).length : 0),
-    [tools, mode, selected, left, draft, dirtyTools]);
+  }, [tools, query, effectiveFilter, rowMode, effectiveSelected, left, draft, dirtyTools]);
+
   const back = backTarget(context);
 
   const saveSummary = [];
   if (legacy) saveSummary.push('move earlier wording into “Custom”');
   for (const c of changes.sets) {
-    // The legacy move already says "Custom" is new and in use.
     if (legacy && c.id === LEGACY_SET_ID && c.kind === 'new') continue;
     if (c.kind === 'new') saveSummary.push('new set “' + c.name + '”');
     else if (c.kind === 'deleted') saveSummary.push('delete “' + c.name + '”');
     else saveSummary.push('“' + c.name + '”' + (c.tools.length ? ': ' + c.tools.length + ' tool' + (c.tools.length === 1 ? '' : 's') : '') + (c.renamed ? ' (renamed)' : ''));
   }
-  if (changes.active && !(legacy && draft.active === LEGACY_SET_ID)) saveSummary.push('default: ' + (draft.active ? '“' + labelOf(draft.active) + '”' : 'Built-in'));
-
-  const isDefault = draft.active === selected;
-  const sources = [[BUILTIN, 'Copy of Built-in', 'Every tool’s current description, frozen.']]
-    .concat(setIds.map((id) => [id, 'Copy of ' + sets[id].name, 'Everything in that set, unsaved edits included.']))
-    .concat([['empty', 'Empty', 'Uses the built-in wording for every tool until you edit one.']]);
-
-  // ---- the selected item, or the New / Import form in its place ----
-  let card;
-  if (panel === 'new') {
-    card = h('div', { class: 'tool-ov__card' },
-      h('div', { class: 'tool-ov__card-head' }, h('span', { class: 'tool-ov__card-title' }, 'New set')),
-      h('div', { class: 'tool-ov__field-group' },
-        h('label', { class: 'tool-ov__label', for: 'to-new-name' }, 'Name'),
-        h('input', { class: 'input', id: 'to-new-name', type: 'text', maxLength: MAX_SET_NAME, value: newName, onInput: (e) => setNewName(e.currentTarget.value) })
-      ),
-      h('div', { class: 'tool-ov__field-group' },
-        h('span', { class: 'tool-ov__label', id: 'to-new-from-label' }, 'Start from'),
-        h('div', { class: 'tool-ov__choices', role: 'radiogroup', 'aria-labelledby': 'to-new-from-label' },
-          sources.map(([key, label, hint]) => h('label', { key: key || 'builtin', class: 'tool-ov__choice' },
-            h('input', { type: 'radio', name: 'to-new-from', value: key, checked: newFrom === key, onChange: () => chooseSource(key) }),
-            h('span', null, h('span', { class: 'tool-ov__choice-label' }, label), h('span', { class: 'settings-project__item-note' }, hint))
-          ))
-        )
-      ),
-      h('div', { class: 'tool-ov__actions tool-ov__actions--end' },
-        h('button', { class: 'btn', type: 'button', onClick: () => setPanel('') }, 'Cancel'),
-        h('button', { class: 'btn btn--primary', type: 'button', disabled: !newName.trim() || !tools || setIds.length >= MAX_SETS, onClick: createSet }, 'Create set')
-      ),
-      setIds.length >= MAX_SETS ? h('div', { class: 'settings-project__item-note' }, 'A project holds at most ' + MAX_SETS + ' sets.') : null
-    );
-  } else if (panel === 'import') {
-    card = h('div', { class: 'tool-ov__card' },
-      h('div', { class: 'tool-ov__card-head' }, h('span', { class: 'tool-ov__card-title' }, 'Import a set')),
-      h('div', { class: 'tool-ov__field-group' },
-        h('label', { class: 'tool-ov__label', for: 'to-import' }, 'JSON'),
-        h('textarea', {
-          class: 'input settings-project__mono tool-ov__desc',
-          id: 'to-import',
-          rows: 6,
-          spellcheck: false,
-          placeholder: '{\n  "name": "Terse",\n  "tools": {\n    "shell": { "description": "Run a command", "fields": { "cmd": "command" } }\n  }\n}',
-          value: importText,
-          onInput: (e) => setImportText(e.currentTarget.value)
-        }),
-        h('div', { class: 'settings-project__item-note' }, 'Paste a set’s JSON or choose a .json file. A bare { "tool": { … } } map or an older project file also works.')
-      ),
-      h('div', { class: 'tool-ov__field-group' },
-        h('label', { class: 'tool-ov__label', for: 'to-import-name' }, 'Name (optional)'),
-        h('input', { class: 'input', id: 'to-import-name', type: 'text', maxLength: MAX_SET_NAME, value: importName, placeholder: 'From the file, or “Imported”', onInput: (e) => setImportName(e.currentTarget.value) })
-      ),
-      h('div', { class: 'tool-ov__actions' },
-        h('label', { class: 'btn' }, 'Choose file',
-          h('input', { type: 'file', accept: 'application/json,.json', class: 'tool-ov__file', onChange: onFile })
-        ),
-        h('span', { class: 'tool-ov__spacer' }),
-        h('button', { class: 'btn', type: 'button', onClick: () => { setPanel(''); setImportText(''); setImportName(''); } }, 'Cancel'),
-        h('button', { class: 'btn btn--primary', type: 'button', disabled: !importText.trim() || setIds.length >= MAX_SETS, onClick: applyImport }, 'Import as new set')
-      )
-    );
-  } else if (comparing) {
-    card = h('div', { class: 'tool-ov__card' },
-      h(WordingPicker, { id: 'to-cmp', labelText: 'Compare against', selected: left, sets, active: draft.active, exclude: pickedSet, onPick: setCompareWith }),
-      tools
-        ? h('div', { class: 'tool-ov__cmp-summary' },
-          h('span', null, '“' + labelOf(left) + '” → “' + labelOf(selected) + '”'),
-          h('span', { class: 'tool-ov__cmp-count' }, differingCount + (differingCount === 1 ? ' tool differs' : ' tools differ')))
-        : null
-    );
-  } else {
-    const changed = tools && set ? tools.filter((t) => differsFromBuiltIn(t, set.tools[t.name])).length : 0;
-    card = h('div', { class: 'tool-ov__card' + (isDefault ? ' tool-ov__card--default' : '') },
-      h('div', { class: 'tool-ov__card-head' },
-        set
-          ? h('input', {
-            class: 'input tool-ov__card-name', id: 'to-set-name', type: 'text', maxLength: MAX_SET_NAME, value: set.name,
-            'aria-label': 'Set name',
-            onInput: (e) => renameSet(selected, e.currentTarget.value),
-            onBlur: () => settleName(selected)
-          })
-          : h('span', { class: 'tool-ov__card-title' }, 'Built-in'),
-        isDefault
-          ? h('span', { class: 'tool-ov__badge' }, 'default for chats')
-          : h('button', { class: 'btn', type: 'button', onClick: () => makeDefault(selected) }, 'Make default')
-      ),
-      h('div', { class: 'settings-project__item-note' },
-        set
-          ? (tools ? changed + ' of ' + tools.length + ' tools differ from built-in · ' + Object.keys(set.tools).length + ' in this set' : '')
-          : 'The wording each tool ships with. Read-only — tap Copy to new set to make an editable set from it.' + (setIds.length ? '' : ' Set and Compare unlock once you have a set.')),
-      h('div', { class: 'tool-ov__actions' },
-        h('button', { class: 'btn', type: 'button', onClick: () => openNew(selected) }, set ? 'Duplicate' : 'Copy to new set'),
-        set ? h('button', { class: 'btn', type: 'button', onClick: () => copyExport(selected) }, 'Copy JSON') : null,
-        set ? h('button', { class: 'btn', type: 'button', onClick: () => downloadExport(selected) }, 'Download') : null
-      ),
-      set
-        ? h('div', { class: 'tool-ov__actions tool-ov__actions--end tool-ov__actions--plain' },
-          h('button', { class: 'btn btn--danger', type: 'button', onClick: () => deleteSet(selected) }, 'Delete set'))
-        : null
-    );
+  if (changes.active && !(legacy && draft.active === LEGACY_SET_ID)) {
+    saveSummary.push('active: ' + (draft.active ? '“' + labelOf(draft.active) + '”' : 'Built-in'));
   }
+
+  const isSelectedActive = draft.active === effectiveSelected;
+  const sources = [[BUILTIN, 'Copy of Built-in', 'Freezes every tool’s current description so you can edit and track drift.']]
+    .concat(setIds.map((id) => [id, 'Copy of ' + sets[id].name, 'Clones everything in that set, including unsaved edits.']))
+    .concat([['empty', 'Empty set', 'Inherits Built-in for every tool until you customize one.']]);
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
@@ -750,10 +734,8 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
       h('h2', { class: 'view-title' }, 'Tool wording')
     ),
     h('section', { class: 'settings-project tool-ov-page' },
-      h('p', { class: 'settings-project__lede' },
-        'Change what the model is told about each tool: its description and the names of its fields. Keep several wording sets and make one the default for this project’s chats. A tool still does exactly what it did — a call is mapped back to the original field names before it runs.'),
 
-      // ---- The list, and the selected item ----
+      // ---- Wording Sets Deck ----
       h('div', { class: 'group settings-project__section' },
         h('div', { class: 'group__title settings-project__section-title' },
           sectionIcon('tools'),
@@ -761,92 +743,287 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
           h('details', { class: 'settings-project__info' },
             h('summary', { 'aria-label': 'About wording sets' }, '?'),
             h('div', { class: 'settings-project__info-body' },
-              h('p', null, 'Built-in is the wording each tool ships with and cannot be edited. A set copied from Built-in is a frozen copy of every description: later built-in changes do not reach it, and Compare shows where they drifted. A tool a set does not include uses the built-in wording.'),
-              h('p', null, 'Changes stay unsaved until you tap Save in the bar at the bottom; the default applies from the next message of every chat in this project. Only top-level fields can be renamed. A tool that is Off, or an MCP server that is not running, is not sent to the model.')
+              h('p', null, 'Built-in is the read-only wording each tool ships with. Create or duplicate a set to customize tool descriptions and top-level field names, then activate it for chats.'),
+              h('p', null, 'Nothing changes what a tool actually does — renamed fields are mapped back before execution. All edits stay in a draft until you tap Save.')
             )
           )
         ),
-        h('ul', { class: 'group__list' },
-          h('li', { class: 'settings-project__item settings-project__item--col tool-ov__manage' },
-            h(WordingPicker, {
-              labelText: 'Set', placeholder: 'No sets yet',
-              selected: pickedSet, sets, active: draft.active, panel, exclude: BUILTIN,
-              onPick: pick,
-              onNew: () => openNew(),
-              onImport: () => { setPanel('import'); setNote(''); }
+        h('div', { class: 'tool-ov__deck-wrap' },
+          h('div', { class: 'tool-ov__deck', role: 'tablist', 'aria-label': 'Wording sets' },
+            h('button', {
+              type: 'button',
+              role: 'tab',
+              'aria-selected': !panel && effectiveSelected === BUILTIN ? 'true' : 'false',
+              class: 'tool-ov__pill' + (!panel && effectiveSelected === BUILTIN ? ' tool-ov__pill--on' : ''),
+              onClick: () => selectWording(BUILTIN)
+            },
+              draft.active === BUILTIN ? h('span', { class: 'tool-ov__pill-dot', title: 'Active for chats' }) : null,
+              h('span', { class: 'tool-ov__pill-name' }, 'Built-in')
+            ),
+            setIds.map((id) => {
+              const on = !panel && effectiveSelected === id;
+              const isAct = draft.active === id;
+              const count = setModifiedCounts[id] || 0;
+              return h('button', {
+                key: id,
+                type: 'button',
+                role: 'tab',
+                'aria-selected': on ? 'true' : 'false',
+                class: 'tool-ov__pill' + (on ? ' tool-ov__pill--on' : ''),
+                onClick: () => selectWording(id)
+              },
+                isAct ? h('span', { class: 'tool-ov__pill-dot', title: 'Active for chats' }) : null,
+                h('span', { class: 'tool-ov__pill-name' }, sets[id].name),
+                count ? h('span', { class: 'tool-ov__pill-count' }, String(count)) : null
+              );
             }),
-            panel ? null : h('div', { class: 'tool-ov__tabs', role: 'tablist', 'aria-label': 'Wording to show' },
-              [[BUILTIN, 'builtin', 'Built-in'], [pickedSet, 'set', sets[pickedSet] ? labelOf(pickedSet) : 'Set'], ['', 'compare', 'Compare']].map(([id, key, text]) => {
-                const on = view === key;
-                const disabled = key !== 'builtin' && !sets[pickedSet];
-                return h('button', {
-                  key,
-                  type: 'button',
-                  role: 'tab',
-                  class: 'tool-ov__tab' + (on ? ' tool-ov__tab--on' : ''),
-                  'aria-selected': String(on),
-                  disabled,
-                  onClick: () => { setNote(''); setTab(key); }
-                },
-                  h('span', { class: 'tool-ov__tab-label' }, text),
-                  key !== 'compare' && draft.active === id && (key === 'builtin' || sets[id])
-                    ? h('span', { class: 'tool-ov__tab-dot', title: 'Default for chats', 'aria-label': '(default for chats)' })
-                    : null
-                );
+            h('button', {
+              type: 'button',
+              class: 'tool-ov__pill tool-ov__pill--action' + (panel === 'new' ? ' tool-ov__pill--on' : ''),
+              disabled: setIds.length >= MAX_SETS,
+              onClick: () => (panel === 'new' ? setPanel('') : openNew())
+            }, '+ New set'),
+            h('button', {
+              type: 'button',
+              class: 'tool-ov__pill tool-ov__pill--action' + (panel === 'import' ? ' tool-ov__pill--on' : ''),
+              disabled: setIds.length >= MAX_SETS,
+              onClick: () => { setPanel(panel === 'import' ? '' : 'import'); setNote(''); }
+            }, 'Import')
+          )
+        ),
+
+        note
+          ? h('div', { class: 'tool-ov__banner', 'data-state': noteState || undefined, role: 'status', 'aria-live': 'polite' }, note)
+          : null,
+        status && (!dirtyCount || !statusState)
+          ? h('div', { class: 'tool-ov__banner', 'data-state': statusState || undefined, role: 'status', 'aria-live': 'polite' }, status)
+          : null,
+
+        // ---- Inline Panel: New / Import / Selected Set Workspace Card ----
+        panel === 'new'
+          ? h('div', { class: 'tool-ov__card' },
+            h('div', { class: 'tool-ov__card-head' }, h('span', { class: 'tool-ov__card-title' }, 'Create wording set')),
+            h('div', { class: 'tool-ov__field-group' },
+              h('label', { class: 'tool-ov__label', for: 'to-new-name' }, 'Name'),
+              h('input', {
+                class: 'input', id: 'to-new-name', type: 'text', maxLength: MAX_SET_NAME,
+                value: newName, onInput: (e) => setNewName(e.currentTarget.value)
               })
             ),
-            note ? h('div', { class: 'settings-project__item-status', 'data-state': noteState || undefined, role: 'status', 'aria-live': 'polite' }, note) : null,
-            status && !dirtyCount
-              ? h('div', { class: 'settings-project__item-status', 'data-state': statusState || undefined, role: 'status', 'aria-live': 'polite' }, status)
-              : null,
-            card
+            h('div', { class: 'tool-ov__field-group' },
+              h('span', { class: 'tool-ov__label', id: 'to-new-from-label' }, 'Start from'),
+              h('div', { class: 'tool-ov__choices', role: 'radiogroup', 'aria-labelledby': 'to-new-from-label' },
+                sources.map(([key, label, hint]) => h('label', { key: key || 'builtin', class: 'tool-ov__choice' },
+                  h('input', { type: 'radio', name: 'to-new-from', value: key, checked: newFrom === key, onChange: () => chooseSource(key) }),
+                  h('span', null, h('span', { class: 'tool-ov__choice-label' }, label), h('span', { class: 'settings-project__item-note' }, hint))
+                ))
+              )
+            ),
+            h('div', { class: 'tool-ov__actions tool-ov__actions--end' },
+              h('button', { class: 'btn', type: 'button', onClick: () => setPanel('') }, 'Cancel'),
+              h('button', { class: 'btn btn--primary', type: 'button', disabled: !newName.trim() || !tools || setIds.length >= MAX_SETS, onClick: createSet }, 'Create set')
+            )
           )
-        )
+          : panel === 'import'
+            ? h('div', { class: 'tool-ov__card' },
+              h('div', { class: 'tool-ov__card-head' }, h('span', { class: 'tool-ov__card-title' }, 'Import a set')),
+              h('div', { class: 'tool-ov__field-group' },
+                h('label', { class: 'tool-ov__label', for: 'to-import' }, 'JSON'),
+                h('textarea', {
+                  class: 'input settings-project__mono tool-ov__desc',
+                  id: 'to-import',
+                  rows: 6,
+                  spellcheck: false,
+                  placeholder: '{\n  "name": "Terse",\n  "tools": {\n    "shell": { "description": "Run a command", "fields": { "cmd": "command" } }\n  }\n}',
+                  value: importText,
+                  onInput: (e) => setImportText(e.currentTarget.value)
+                }),
+                h('div', { class: 'settings-project__item-note' }, 'Paste a set’s JSON or choose a .json file. Bare tool maps and older project files also work.')
+              ),
+              h('div', { class: 'tool-ov__field-group' },
+                h('label', { class: 'tool-ov__label', for: 'to-import-name' }, 'Name (optional)'),
+                h('input', {
+                  class: 'input', id: 'to-import-name', type: 'text', maxLength: MAX_SET_NAME,
+                  value: importName, placeholder: 'From the file, or “Imported”',
+                  onInput: (e) => setImportName(e.currentTarget.value)
+                })
+              ),
+              h('div', { class: 'tool-ov__actions' },
+                h('label', { class: 'btn' }, 'Choose file',
+                  h('input', { type: 'file', accept: 'application/json,.json', class: 'tool-ov__file', onChange: onFile })
+                ),
+                h('span', { class: 'tool-ov__spacer' }),
+                h('button', { class: 'btn', type: 'button', onClick: () => { setPanel(''); setImportText(''); setImportName(''); } }, 'Cancel'),
+                h('button', { class: 'btn btn--primary', type: 'button', disabled: !importText.trim() || setIds.length >= MAX_SETS, onClick: applyImport }, 'Import as new set')
+              )
+            )
+            : currentSet
+              ? h('div', { class: 'tool-ov__card' + (isSelectedActive ? ' tool-ov__card--default' : '') },
+                h('div', { class: 'tool-ov__card-head' },
+                  h('input', {
+                    class: 'input tool-ov__card-name',
+                    id: 'to-set-name',
+                    type: 'text',
+                    maxLength: MAX_SET_NAME,
+                    value: currentSet.name,
+                    'aria-label': 'Set name',
+                    onInput: (e) => renameSet(effectiveSelected, e.currentTarget.value),
+                    onBlur: () => settleName(effectiveSelected)
+                  }),
+                  isSelectedActive
+                    ? h('span', { class: 'tool-ov__badge tool-ov__badge--active' }, 'Active')
+                    : h('button', { class: 'btn btn--primary', type: 'button', onClick: () => makeDefault(effectiveSelected) }, 'Make default')
+                ),
+                h('div', { class: 'tool-ov__modebar' },
+                  h('div', { class: 'tool-ov__seg', role: 'tablist', 'aria-label': 'Set mode' },
+                    h('button', {
+                      type: 'button',
+                      role: 'tab',
+                      'aria-selected': !comparing ? 'true' : 'false',
+                      class: 'tool-ov__seg-btn' + (!comparing ? ' tool-ov__seg-btn--on' : ''),
+                      onClick: () => setModeTab('edit')
+                    }, 'Edit'),
+                    h('button', {
+                      type: 'button',
+                      role: 'tab',
+                      'aria-selected': comparing ? 'true' : 'false',
+                      class: 'tool-ov__seg-btn' + (comparing ? ' tool-ov__seg-btn--on' : ''),
+                      onClick: () => setModeTab('compare')
+                    }, 'Compare')
+                  ),
+                  h('button', {
+                    type: 'button',
+                    class: 'btn',
+                    disabled: !tools || setIds.length >= MAX_SETS,
+                    onClick: () => duplicateImmediate(effectiveSelected)
+                  }, 'Duplicate'),
+                  h('button', {
+                    type: 'button',
+                    class: 'btn',
+                    'aria-expanded': moreOpen ? 'true' : 'false',
+                    onClick: () => setMoreOpen((v) => !v)
+                  }, moreOpen ? 'Less' : 'More')
+                ),
+                moreOpen
+                  ? h('div', { class: 'tool-ov__actions' },
+                    h('button', { class: 'btn', type: 'button', onClick: () => copyExport(effectiveSelected) }, 'Copy JSON'),
+                    h('button', { class: 'btn', type: 'button', onClick: () => downloadExport(effectiveSelected) }, 'Download'),
+                    h('span', { class: 'tool-ov__spacer' }),
+                    h('button', { class: 'btn btn--danger', type: 'button', onClick: () => deleteSet(effectiveSelected) }, 'Delete set')
+                  )
+                  : null,
+                comparing
+                  ? h('div', { class: 'tool-ov__cmp-bar' },
+                    h(CompareSelect, {
+                      id: 'to-cmp',
+                      label: 'Compare against',
+                      value: left,
+                      sets,
+                      active: draft.active,
+                      exclude: effectiveSelected,
+                      onChange: setCompareWith
+                    }),
+                    h('div', { class: 'tool-ov__cmp-tools' },
+                      left
+                        ? h('button', { type: 'button', class: 'btn', onClick: swapCompare, title: 'Swap left and right sets' }, '⇄ Swap')
+                        : null,
+                      h('button', {
+                        type: 'button',
+                        class: 'btn',
+                        onClick: () => setUnifiedDiff((u) => !u)
+                      }, unifiedDiff ? 'Split view' : 'Unified diff')
+                    ),
+                    tools
+                      ? h('div', { class: 'tool-ov__cmp-summary' },
+                        h('span', null, '“' + labelOf(left) + '” → “' + currentSet.name + '”'),
+                        h('span', { class: 'tool-ov__cmp-count' }, differingCount + (differingCount === 1 ? ' tool differs' : ' tools differ')))
+                      : null
+                  )
+                  : h('div', { class: 'settings-project__item-note' },
+                    tools ? (setModifiedCounts[effectiveSelected] || 0) + ' of ' + tools.length + ' tools differ from built-in · ' + Object.keys(currentSet.tools).length + ' in this set' : '')
+              )
+              : h('div', { class: 'tool-ov__card' + (isSelectedActive ? ' tool-ov__card--default' : '') },
+              h('div', { class: 'tool-ov__card-head' },
+              h('span', { class: 'settings-project__item-note' }, 'Read-only wording every tool ships with.'),
+              isSelectedActive
+              ? h('span', { class: 'tool-ov__badge tool-ov__badge--active' }, 'Active for chats')
+              : h('button', { class: 'btn btn--primary', type: 'button', onClick: () => makeDefault(BUILTIN) }, 'Make default')
+              ),
+              h('div', { class: 'tool-ov__actions' },
+              h('button', {
+              class: 'btn btn--primary',
+              type: 'button',
+              disabled: !tools || setIds.length >= MAX_SETS,
+              onClick: () => duplicateImmediate(BUILTIN)
+              }, 'Copy to new set')
+              )
+              )
       ),
 
-      // ---- The selected item's tools ----
+      // ---- Tool list & filters ----
       panel ? null : h('div', { class: 'group settings-project__section' },
-        h('ul', { class: 'group__list' },
-          h('li', { class: 'settings-project__item settings-project__item--col' },
-            h('input', {
-              class: 'input',
-              type: 'search',
-              value: query,
-              placeholder: 'Search tools',
-              'aria-label': 'Search tools',
-              onInput: (e) => setQuery(e.currentTarget.value)
-            }),
-            filterable
-              ? h('label', { class: 'tool-ov__filter' },
-                h('input', { type: 'checkbox', checked: onlyDiffering, onChange: (e) => setOnlyDiffering(e.currentTarget.checked) }),
-                comparing ? ' Show only tools that differ' : ' Show only tools that differ from built-in'
-              )
-              : null
-          )
+        h('div', { class: 'tool-ov__filters' },
+          h('input', {
+            class: 'input',
+            type: 'search',
+            value: query,
+            placeholder: 'Search tools by name or description…',
+            'aria-label': 'Search tools',
+            onInput: (e) => setQuery(e.currentTarget.value)
+          }),
+          rowMode !== 'builtin'
+            ? h('div', { class: 'tool-ov__filter-pills', role: 'group', 'aria-label': 'Filter tools' },
+              h('button', {
+                type: 'button',
+                class: 'tool-ov__fpill' + (effectiveFilter === 'all' ? ' tool-ov__fpill--on' : ''),
+                onClick: () => setFilterKind('all')
+              }, 'All (' + (tools ? tools.length : 0) + ')'),
+              h('button', {
+                type: 'button',
+                class: 'tool-ov__fpill' + (effectiveFilter === 'changed' ? ' tool-ov__fpill--on' : ''),
+                onClick: () => setFilterKind('changed')
+              }, (comparing ? 'Differs' : 'Changed') + ' (' + differingCount + ')'),
+              rowMode === 'set' && dirtyTools.size
+                ? h('button', {
+                  type: 'button',
+                  class: 'tool-ov__fpill' + (effectiveFilter === 'unsaved' ? ' tool-ov__fpill--on' : ''),
+                  onClick: () => setFilterKind('unsaved')
+                }, 'Unsaved (' + dirtyTools.size + ')')
+                : null
+            )
+            : null
         ),
         tools
           ? h('div', { class: 'tool-ov__list' },
             shown.length
               ? shown.map((tool) => {
-                const entry = mode === 'set' ? set.tools[tool.name] : undefined;
+                const entry = rowMode === 'set' ? currentSet.tools[tool.name] : undefined;
+                const badge = rowMode === 'set'
+                  ? (differsFromBuiltIn(tool, entry) ? 'changed' : '')
+                  : rowMode === 'compare'
+                    ? (differs(tool) ? 'differs' : '')
+                    : '';
                 return h(ToolRow, {
-                  key: tool.name + '|' + mode + '|' + selected + '|' + generation + '|' + (revs[tool.name] || 0),
+                  key: tool.name + '|' + rowMode + '|' + effectiveSelected + '|' + generation + '|' + (revs[tool.name] || 0),
                   tool,
-                  mode,
+                  mode: rowMode,
                   entry,
                   left: entryOf(left, tool.name),
-                  right: entryOf(selected, tool.name),
+                  right: entryOf(effectiveSelected, tool.name),
                   leftLabel: labelOf(left),
-                  rightLabel: labelOf(selected),
-                  badge: mode === 'set' ? (differsFromBuiltIn(tool, entry) ? 'changed' : '') : mode === 'compare' ? (differs(tool) ? 'differs' : '') : '',
-                  dirty: mode === 'set' && dirtyTools.has(tool.name),
+                  rightLabel: labelOf(effectiveSelected),
+                  badge,
+                  dirty: rowMode === 'set' && dirtyTools.has(tool.name),
                   open: !!openRows[tool.name],
+                  unifiedDiff,
                   onToggle: toggleRow,
                   onChange: updateTool,
-                  onRevert: revertTool
+                  onRevert: revertTool,
+                  onCopyLeftToRight: rowMode === 'compare' ? copyLeftToolToRight : null
                 });
               })
-              : h('div', { class: 'settings-project__item-note tool-ov__empty' }, onlyDiffering && !query ? 'No tool differs.' : 'No tool matches.'))
+              : h('div', { class: 'settings-project__item-note tool-ov__empty' },
+                effectiveFilter !== 'all' && !query ? 'No tool differs.' : 'No tool matches.'))
           : null
       ),
 

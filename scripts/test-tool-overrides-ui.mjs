@@ -161,7 +161,10 @@ assert.match(page, /'Import as new set'/);
 assert.match(page, /'Make default'/);
 assert.match(page, /selectionAfterDelete\(/, 'deleting a set moves the selection by the shared rule');
 assert.match(page, /initialSelection\(/, 'the page opens on the shared initial selection');
-assert.match(page, /\[BUILTIN, 'builtin', 'Built-in'\], \[pickedSet, 'set', [\s\S]{0,80}\['', 'compare', 'Compare'\]/, 'three tabs: Built-in, the picked set, Compare');
-assert.match(page, /openNew\(selected\) \}, set \? 'Duplicate' : 'Copy to new set'\)/, 'every card, Built-in included, can start a new set from it');
+assert.match(page, /'Duplicate'/, 'custom sets have a 1-tap Duplicate button');
+assert.match(page, /'Copy to new set'/, 'Built-in can be duplicated in one tap');
+assert.match(page, /'vs Built-in'/, 'inline description editor can toggle a diff vs Built-in');
+assert.match(page, /'Active for chats'/, 'active set badge is shown');
+assert.match(page, /'Unified diff'/, 'Compare mode supports switching between split and unified diff');
 
 console.log('tool overrides ui: ok');

@@ -4,7 +4,7 @@
 
 Every tool the model can call comes with a description and a list of fields (its parameters). **Tool wording** lets a project re-word both: a custom description for any tool, and a custom name for any of its top-level fields. It is for tuning how a model reads a tool — a shorter description, a field called `command` instead of `cmd` — without changing what the tool does.
 
-Wording is kept in **sets**. **Built-in** is the wording every tool ships with and can't be edited. A project can have up to 20 sets of its own. You create a set as a copy of Built-in, a copy of another set, or empty, then name it, edit it and compare it. Three tabs show Built-in, the set picked in the **Set** list, and a comparison of the two. Each project makes one set, or Built-in, the default for its chats.
+Wording is kept in **sets**. **Built-in** is the wording every tool ships with and can't be edited. A project can have up to 20 sets of its own. You create a set as a copy of Built-in, a copy of another set, or empty, then name it, edit it and compare it in one workspace card: a horizontal set deck picks the set, an **Edit / Compare** toggle switches between editing it and diffing it against Built-in or another set, and search and filter pills narrow the tool list. Each project makes one set, or Built-in, the default for its chats.
 
 The model sees the re-worded tool. The app still runs the original one: when the model calls `shell` with `command`, mouaif maps it back to `cmd` before anything runs, is approved, or is shown on a card.
 
@@ -12,50 +12,34 @@ The model sees the re-worded tool. The app still runs the original one: when the
 
 Open **Settings → Project settings**, and under the tool list tap **Tool wording** (`#/settings/project/tool-overrides?projectDir=…`).
 
-### Tabs
+### Set deck
 
-The **Set** list at the top holds the project's sets (*No sets yet* until you create one); the default for chats is marked *default*. Under it, three tabs:
+The **Wording sets** deck at the top of the page lists **Built-in** and all custom sets
+as horizontal pills; the one you are looking at is highlighted:
 
-- **Built-in** shows each tool's own description and its fields: name, type, whether it is required, and description. Nothing here can be edited.
-- **_The picked set_** (the tab is named after it) can be edited: its name, each tool's description, and its field names. Picking a set in the list opens this tab.
-- **Compare** diffs the picked set against Built-in or another set (see Comparing).
+- A green dot marks the set that is currently **Active for chats**.
+- Each custom set pill shows a count badge of how many tools differ from Built-in.
+- Tap **+ New set** to create a set (from Built-in, another set, or empty), or **Import** to paste/upload JSON.
 
-The set and Compare tabs are greyed out until the project has a set. A green dot marks the tab that is the default for chats.
-- **Make default** (a plain button; it only takes effect on Save) makes what the tab shows, Built-in or the set, the default for this project's chats. Once it is, a *default for chats* badge shows instead. After you save, the default applies from the next message of every chat in the project.
+### Editing a set & 1-tap duplication
 
-### Creating a set
+Select any custom set in the deck to open its workspace card:
 
-Tap **Copy to new set** on the Built-in card, **Duplicate** on a set's card, **+ New** beside the list, or **+ New set** at the bottom of the list. Give the set a name and choose what it starts from: any entry can be copied. The card button starts on that card's entry; **+ New** starts on what the tab shows.
-
-- **Copy of Built-in**: every tool's current description, copied in full and frozen. When mouaif's built-in wording changes later, the copy keeps its own text, and Compare shows where they drifted.
-- **Copy of _a set_**: everything in that set, unsaved edits included.
-- **Empty**: nothing yet. Every tool keeps using the built-in wording, and follows built-in updates, until you edit that tool.
-
-The new set is picked, on its tab, as soon as it is created.
-
-### Editing a set
-
-On the set's tab:
-
-- Its name sits at the top of its card; edit it there. Two sets can't share a name; a duplicate gets a number added.
-- A count shows how many tools differ from built-in.
-- **Duplicate**, **Copy JSON** and **Download** sit in the card, with **Delete set** apart on its own row. After a delete, the list moves to the default set, else the next set; with no set left, the Built-in tab shows.
-- Each tool's description box holds the set's text. It grows to fit the text and counts characters against the 4000 limit.
-- If the set doesn't include a tool, the row says so and offers **Copy built-in text** or **Start blank**.
-- **Reset to built-in** drops the tool's description from the set. **Remove from set** drops its description and its field names.
-- To rename a field, type a new name into its box. Leave the box empty to keep the original name.
-- Rows that differ from built-in are marked *changed*.
+- **Set name** is editable inline; **Active** / **Make default** controls which set chats use (applied on Save).
+- **Edit / Compare** segmented toggle switches between editing the set and comparing it.
+- **Duplicate** clones the selected set in one tap (or **Copy to new set** on Built-in) and opens the copy immediately so you can iterate without a modal.
+- **More** reveals **Copy JSON**, **Download**, and **Delete set**.
+- Each tool row shows a 1-line preview of its effective description when collapsed.
+- Inside a tool row, **Edit / vs Built-in** lets you toggle an inline word-level diff against Built-in right above the editor without leaving the row.
+- Filter pills (**All**, **Changed**, **Unsaved**) and search narrow the tool list.
 
 ### Comparing
 
-The **Compare** tab diffs the picked set against Built-in. **Compare against** picks another set instead. A line under it names both sides and how many tools differ. Picking the left side's set in the **Set** list swaps the sides.
+Switch a custom set's workspace card to **Compare**:
 
-- The **Compare against** entry is on the left and the picked set on the right.
-- Removed words are struck through and added words are highlighted, with a count of words added and removed.
-- Each field shows its name on both sides, or *same*.
-- Rows that differ are marked *differs*.
-
-**Show only tools that differ** hides the rest, from built-in while editing a set or from the other side while comparing. Search filters tools by name or description.
+- **Compare against** picks Built-in or any other set as the left side.
+- **⇄ Swap** flips the left and right sets; **Unified diff / Split view** switches between inline unified diff and side-by-side (stacked on mobile) columns.
+- Inside any differing tool row, **Copy from “Left” to “Right”** copies that single tool's wording from the compared set into the selected set.
 
 ### Saving
 
@@ -63,19 +47,19 @@ Nothing is saved as you type. Creating, editing, renaming, deleting, importing a
 
 - **Save** writes everything at once.
 - **Discard** asks first, then goes back to what was last saved.
-- **Revert this tool** in a row undoes only that tool's unsaved changes in the set.
+- **Revert unsaved** in a row undoes only that tool's unsaved changes in the set.
 - Save stays off while a field name breaks the rules below, and the bar names the set.
 - Leaving the page with unsaved changes asks you to confirm.
 
 ### Import & export
 
-**Import a set…** at the bottom of the picker opens a box in place of the picked entry's card:
+**Import** in the set deck opens a box in place of the workspace card:
 
 1. Paste a set's JSON, or choose a `.json` file.
 2. Optionally give it a name.
 3. Tap **Import as new set**. The import always becomes a new set; no existing set is changed.
 
-**Copy JSON** and **Download** export the picked set:
+**More → Copy JSON** and **Download** export the picked set:
 
 ```json
 {

@@ -1170,86 +1170,326 @@ textarea#projectEditor {
   color: var(--warning);
 }
 
-/* Tool wording page (docs/features/tool-overrides.md): one collapsible row per
-   tool, the built-in wording beside what the model receives, and a name input
-   per field. */
-.tool-ov__list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+/* Tool wording page (docs/features/tool-overrides.md): mobile-first Tool Wording
+   Studio with working-set strip, horizontal set deck, inline diff editor, and
+   side-by-side / unified compare mode. */
+.tool-ov-page { --tap: 40px; }
+.tool-ov-page .btn, .tool-ov-page .input { font-size: 0.82rem; }
+.tool-ov-page .btn { padding: 0 11px; }
+
+.tool-ov__working {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--success) 45%, var(--border));
+  border-radius: var(--r-sm);
+}
+.tool-ov__working-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--success);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px var(--success-soft);
+}
+.tool-ov__working-body { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.tool-ov__working-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.tool-ov__working-name { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-ov__working-jump { flex-shrink: 0; }
+
+.tool-ov__deck-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+.tool-ov__deck {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+.tool-ov__pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tool-ov__pill--on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.tool-ov__pill--action {
+  background: transparent;
+  border-style: dashed;
+  color: var(--muted);
+}
+.tool-ov__pill--action.tool-ov__pill--on {
+  background: var(--accent);
+  border-style: solid;
+  color: var(--on-accent);
+}
+.tool-ov__pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  flex-shrink: 0;
+}
+.tool-ov__pill--on .tool-ov__pill-dot { background: var(--on-accent); }
+.tool-ov__pill-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
+.tool-ov__pill-meta { font-size: 0.68rem; font-weight: 500; opacity: 0.78; }
+.tool-ov__pill-count {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--fg);
+}
+.tool-ov__pill--on .tool-ov__pill-count {
+  background: color-mix(in srgb, var(--on-accent) 22%, transparent);
+  color: var(--on-accent);
+}
+.tool-ov__deck-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tool-ov__banner {
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  font-size: 0.78rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+.tool-ov__banner[data-state="success"] { border-color: var(--success); color: var(--success); background: var(--success-soft); }
+.tool-ov__banner[data-state="error"] { border-color: var(--danger); color: var(--danger); background: var(--danger-soft); }
+
+.tool-ov__card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 12px 12px;
+  padding: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.tool-ov__card--default { border-color: var(--success); }
+.tool-ov__card .btn:not(.btn--primary):not(.btn--danger),
+.tool-ov__body .btn:not(.btn--primary):not(.btn--danger) { background: var(--surface-3); }
+.tool-ov__card .btn--danger { border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
+.tool-ov__card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); }
+.tool-ov__card-title { font-weight: 700; font-size: 0.96rem; overflow-wrap: anywhere; }
+.tool-ov__card-name { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: 0.94rem; }
+
+.tool-ov__modebar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tool-ov__seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+}
+.tool-ov__seg-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tool-ov__seg-btn--on { background: var(--accent); color: var(--on-accent); }
+.tool-ov__seg--sm .tool-ov__seg-btn { min-height: 28px; padding: 0 10px; font-size: 0.72rem; }
+
+.tool-ov__cmp-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.tool-ov__cmp-field { display: flex; flex-direction: column; gap: 4px; }
+.tool-ov__select { width: 100%; }
+.tool-ov__cmp-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tool-ov__cmp-summary { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; font-size: 0.8rem; overflow-wrap: anywhere; }
+.tool-ov__cmp-count { color: var(--accent); font-weight: 600; white-space: nowrap; }
+
+.tool-ov__filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 4px;
+}
+.tool-ov__filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-ov__fpill {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tool-ov__fpill--on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+  color: var(--fg);
+}
+
+.tool-ov__list { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 12px; }
 .tool-ov__row {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
 }
 .tool-ov__row--custom { border-color: var(--accent); }
+.tool-ov__row--dirty { border-color: var(--warning); }
 .tool-ov__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--tap);
+  padding: 8px 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.tool-ov__summary::-webkit-details-marker { display: none; }
+.tool-ov__summary-top {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  min-height: var(--tap);
-  padding: 4px 10px;
-  cursor: pointer;
+  gap: 6px;
 }
-.tool-ov__name { font-size: 0.82rem; overflow-wrap: anywhere; }
+.tool-ov__name { font-size: 0.82rem; font-weight: 600; overflow-wrap: anywhere; }
+.tool-ov__preview {
+  font-size: 0.74rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tool-ov__badge {
   color: var(--accent);
   font-size: 0.66rem;
+  font-weight: 600;
   border: 1px solid var(--accent);
   border-radius: var(--r-pill);
-  padding: 0 7px;
+  padding: 1px 7px;
+  white-space: nowrap;
 }
+.tool-ov__badge--dirty { color: var(--warning); border-color: var(--warning); }
+.tool-ov__badge--active { color: var(--success); border-color: var(--success); background: var(--success-soft); }
 .tool-ov__source { margin-left: auto; color: var(--muted); font-size: 0.7rem; }
-.tool-ov__body { display: flex; flex-direction: column; gap: 8px; padding: 4px 10px 10px; }
-.tool-ov__desc { width: 100%; min-width: 0; line-height: 1.5; resize: vertical; }
+
+.tool-ov__body { display: flex; flex-direction: column; gap: 10px; padding: 4px 10px 12px; border-top: 1px solid var(--border); }
+.tool-ov__descbox, .tool-ov__fieldbox { display: flex; flex-direction: column; gap: 6px; }
+.tool-ov__deschead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.tool-ov__builtin-preview {
+  margin: 0;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.tool-ov__desc { width: 100%; min-width: 0; line-height: 1.48; font-size: 0.76rem; resize: vertical; }
+.tool-ov__desc--grow { min-height: 6.5em; max-height: 55vh; overflow-y: auto; resize: none; }
+.tool-ov__descfoot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tool-ov__count { color: var(--muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tool-ov__count--full { color: var(--danger); }
+
+.tool-ov__diffwrap { display: flex; flex-direction: column; gap: 6px; }
+.tool-ov__diffmeta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 0.74rem; color: var(--muted); }
+.tool-ov__diffstats { font-variant-numeric: tabular-nums; }
+.tool-ov__stat-add { color: var(--success); font-weight: 600; }
+.tool-ov__stat-del { color: var(--danger); font-weight: 600; }
 .tool-ov__compare { display: grid; grid-template-columns: 1fr; gap: 8px; }
 @media (min-width: 640px) { .tool-ov__compare { grid-template-columns: 1fr 1fr; } }
 .tool-ov__col {
   min-width: 0;
-  padding: 6px 8px;
+  padding: 8px;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
 }
 .tool-ov__col--sent { border-color: var(--accent); }
-.tool-ov__col-title { color: var(--muted); font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em; }
-.tool-ov__text { margin: 2px 0 0; font-size: 0.76rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.tool-ov__fields-title { margin-top: 2px; }
+.tool-ov__col-title { color: var(--muted); font-size: 0.66rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.tool-ov__text { margin: 2px 0 0; font-size: 0.76rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-ov__diff {
+  margin: 0;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.tool-ov__ins, .tool-ov__del { border-radius: 3px; padding: 0 2px; }
+.tool-ov__ins { background: var(--success-soft); color: var(--success); text-decoration: none; }
+.tool-ov__del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
+.tool-ov__del + .tool-ov__ins { margin-left: 3px; }
+
 .tool-ov__fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .tool-ov__field { display: flex; flex-direction: column; gap: 4px; }
 .tool-ov__field-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.8rem; }
 .tool-ov__type { color: var(--muted); font-size: 0.66rem; border: 1px solid var(--border); border-radius: var(--r-pill); padding: 0 6px; }
-.tool-ov__filter { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; min-height: var(--tap); }
-.tool-ov__empty { padding: 8px 4px; }
-.tool-ov__sample { margin: 4px 0; padding: 6px 8px; overflow-x: auto; font-size: 0.72rem; background: var(--surface-2); border-radius: var(--r-sm); }
+.tool-ov__empty { padding: 10px 4px; }
 .tool-ov__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.settings-project__item-actions label.btn { position: relative; cursor: pointer; }
-/* Rows: description editor, word diff for Compare. */
-.tool-ov__descbox { display: flex; flex-direction: column; gap: 6px; }
-.tool-ov__deschead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tool-ov__choices { display: flex; flex-direction: column; gap: 4px; }
 .tool-ov__choice { display: flex; align-items: flex-start; gap: 8px; min-height: var(--tap); padding: 4px 0; cursor: pointer; }
 .tool-ov__choice input { margin-top: 3px; }
 .tool-ov__choice > span { display: flex; flex-direction: column; }
 .tool-ov__choice-label { font-size: 0.84rem; font-weight: 600; }
 .tool-ov__create { display: flex; flex-wrap: wrap; gap: 8px; }
-.tool-ov__desc--grow { min-height: 6.5em; max-height: 60vh; overflow-y: auto; resize: none; }
-.tool-ov__descfoot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.tool-ov__count { color: var(--muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tool-ov__count--full { color: var(--danger); }
-.tool-ov__diff {
-  margin: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  max-height: 60vh;
-  overflow-y: auto;
+.tool-ov__label {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
-.tool-ov__ins, .tool-ov__del { border-radius: 3px; padding: 0 1px; }
-.tool-ov__ins { background: var(--success-soft); color: var(--success); text-decoration: none; }
-.tool-ov__del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
-.tool-ov__del + .tool-ov__ins { margin-left: 3px; }
-/* Unsaved changes: rows are marked, and one bar at the bottom saves or
-   discards the whole draft. */
-.tool-ov__row--dirty { border-color: var(--warning); }
-.tool-ov__badge--dirty { color: var(--warning); border-color: var(--warning); }
+.tool-ov__field-group { display: flex; flex-direction: column; gap: 6px; }
+.tool-ov__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.tool-ov__actions--end { justify-content: flex-end; }
+.tool-ov__actions--plain { padding-top: 0; border-top: 0; }
+.tool-ov__spacer { flex: 1 1 0; }
+
 .tool-ov__savebar {
   position: sticky;
   z-index: 2;
@@ -1259,104 +1499,16 @@ textarea#projectEditor {
   flex-wrap: wrap;
   gap: 8px;
   bottom: 6px;
-  margin: 8px 10px 0;
+  margin: 8px 0 0;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--warning);
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-md);
 }
 .tool-ov__savebar-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tool-ov__savebar-count { font-weight: 600; font-size: 0.86rem; }
+.tool-ov__savebar-count { font-weight: 600; font-size: 0.84rem; }
 .tool-ov__savebar-actions { display: flex; gap: 8px; margin-left: auto; }
-/* Wording sets: the picker over Built-in and the sets, then one card — the
-   picked entry, or the New set / Import form in its place. */
-.tool-ov__manage { gap: 12px; flex-wrap: nowrap; }
-/* Built-in | picked set | Compare: the segmented look, full width at tap
-   height. The set tab shrinks and truncates a long name. */
-.tool-ov__tabs {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-}
-.tool-ov__tab {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 0.86rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.tool-ov__tab:not(.tool-ov__tab--on):not(:disabled):active { color: var(--fg); }
-.tool-ov__tab:disabled { opacity: 0.45; cursor: default; }
-.tool-ov__tab--on { background: var(--accent); color: var(--on-accent); }
-.tool-ov__tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tool-ov__tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); flex-shrink: 0; }
-.tool-ov__cmp-summary { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; font-size: 0.84rem; overflow-wrap: anywhere; }
-.tool-ov__cmp-count { color: var(--accent); font-weight: 600; white-space: nowrap; }
-.tool-ov__label {
-  color: var(--muted);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-.tool-ov__card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-}
-.tool-ov__card--default { border-color: var(--success); }
-/* The card is surface-2, the plain button's own colour: lift its buttons a step so they read as buttons. */
-.tool-ov__card .btn:not(.btn--primary):not(.btn--danger),
-.tool-ov__body .btn:not(.btn--primary):not(.btn--danger) { background: var(--surface-3); }
-.tool-ov__card .btn--danger { border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent); }
-.tool-ov__card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--tap); }
-.tool-ov__card-title { font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
-.tool-ov__card-name { flex: 1 1 auto; min-width: 0; font-weight: 700; }
-.tool-ov__field-group { display: flex; flex-direction: column; gap: 6px; }
-.tool-ov__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
-.tool-ov__actions--end { justify-content: flex-end; }
-.tool-ov__actions--plain { padding-top: 0; border-top: 0; }
-.tool-ov__spacer { flex: 1 1 0; }
-
-/* Tool wording is a dense editing page: a smaller tap height (every button,
-   input and picker row follows --tap) and tighter cards than the settings
-   defaults, so a phone shows the picker, the card and the first tools at once. */
-.tool-ov-page { --tap: 36px; }
-.tool-ov-page .btn, .tool-ov-page .input { font-size: 0.8rem; }
-.tool-ov-page .btn { padding: 0 10px; }
-.tool-ov-page .tool-ov__manage { gap: 8px; }
-.tool-ov-page .tool-ov__tab { min-height: 30px; padding: 0 8px; font-size: 0.78rem; }
-.tool-ov-page .tool-ov__card { gap: 8px; padding: 10px; }
-.tool-ov-page .tool-ov__card-title, .tool-ov-page .tool-ov__card-name { font-size: 0.92rem; }
-.tool-ov-page .tool-ov__actions { gap: 6px; padding-top: 8px; }
-.tool-ov-page .tool-ov__actions--plain { padding-top: 0; }
-.tool-ov-page .tool-ov__list { gap: 4px; }
-.tool-ov-page .tool-ov__summary { padding: 2px 10px; }
-.tool-ov-page .tool-ov__name { font-size: 0.78rem; }
-.tool-ov-page .tool-ov__body { gap: 6px; padding: 2px 10px 10px; }
-.tool-ov-page .tool-ov__desc { font-size: 0.72rem; line-height: 1.45; }
-.tool-ov-page .tool-ov__choice { padding: 2px 0; }
-.tool-ov-page .tool-ov__savebar { padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); }
-.tool-ov-page .tool-ov__savebar-count { font-size: 0.8rem; }
 
 /* One-line notes above the store list: "type 3+ characters", and how the
    loaded servers are sorted (the Registry cannot sort, see mcpStoreSort.js). */
