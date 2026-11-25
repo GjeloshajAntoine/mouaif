@@ -1465,6 +1465,85 @@ textarea#projectEditor {
 .tool-ov__del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
 .tool-ov__del + .tool-ov__ins { margin-left: 3px; }
 
+/* Overlay compare: both texts stacked in one cell, a divider wipes between
+   them (--wipe = divider position). Sideways drags move it; vertical swipes
+   keep scrolling the page. */
+.tool-ov__overlay-wrap { display: flex; flex-direction: column; gap: 4px; }
+.tool-ov__overlay-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tool-ov__overlay-side {
+  min-width: 0;
+  max-width: 45%;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.tool-ov__overlay-side--right { border-color: var(--accent); }
+.tool-ov__overlay-side--on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.tool-ov__overlay-hint { color: var(--muted); font-size: 0.66rem; white-space: nowrap; }
+.tool-ov__overlay {
+  --wipe: 50%;
+  position: relative;
+  display: grid;
+  max-height: 55vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: ew-resize;
+}
+.tool-ov__layer { grid-area: 1 / 1; min-width: 0; padding: 8px; }
+.tool-ov__layer .tool-ov__text { margin: 0; }
+.tool-ov__layer--left { clip-path: inset(0 calc(100% - var(--wipe)) 0 0); }
+.tool-ov__layer--right {
+  clip-path: inset(0 0 0 var(--wipe));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.tool-ov__wipe {
+  /* A grid item in the same cell, so it spans the full text height even
+     when the panel scrolls. */
+  grid-area: 1 / 1;
+  justify-self: start;
+  align-self: stretch;
+  position: relative;
+  left: var(--wipe);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  outline: none;
+}
+.tool-ov__wipe-grip {
+  position: sticky;
+  top: calc(50% - 9px);
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: 8px 0 0 -8px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.tool-ov__wipe:focus-visible .tool-ov__wipe-grip { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent); }
+.tool-ov__overlay--snap .tool-ov__layer { transition: clip-path 0.18s ease-out; }
+.tool-ov__overlay--snap .tool-ov__wipe { transition: left 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .tool-ov__overlay--snap .tool-ov__layer,
+  .tool-ov__overlay--snap .tool-ov__wipe { transition: none; }
+}
+
 .tool-ov__fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .tool-ov__field { display: flex; flex-direction: column; gap: 4px; }
 .tool-ov__field-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.8rem; }

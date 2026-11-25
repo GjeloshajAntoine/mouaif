@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
 const context = vm.createContext({});
 vm.runInContext(read('frontend/src/components/settings/toolOverrides.js').replace(/^export /gm, '')
-  + '\n;globalThis.__m = { normalizeOverrides, parseImport, mergeOverrides, exportText, fieldList, fieldProblem, isCustomized, searchTools, overridesFromResolved, diffWords, diffStats, changedTools, renameProblems, normalizeWording, wordingFromResolved, newSetId, uniqueSetName, snapshotBuiltIn, effectiveEntry, differsFromBuiltIn, wordingChanges, initialSelection, selectionAfterDelete, newSetTools };',
+  + '\n;globalThis.__m = { normalizeOverrides, parseImport, mergeOverrides, exportText, fieldList, fieldProblem, isCustomized, searchTools, overridesFromResolved, diffWords, diffStats, changedTools, renameProblems, normalizeWording, wordingFromResolved, newSetId, uniqueSetName, snapshotBuiltIn, effectiveEntry, differsFromBuiltIn, wordingChanges, initialSelection, selectionAfterDelete, newSetTools, clampWipe, wipeAt, wipeKey };',
 context);
 // Values built inside the vm come from another realm; compare through JSON.
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -165,6 +165,27 @@ assert.match(page, /'Duplicate'/, 'custom sets have a 1-tap Duplicate button');
 assert.match(page, /'Copy to new set'/, 'Built-in can be duplicated in one tap');
 assert.match(page, /'vs Built-in'/, 'inline description editor can toggle a diff vs Built-in');
 assert.match(page, /'Active for chats'/, 'active set badge is shown');
-assert.match(page, /'Unified diff'/, 'Compare mode supports switching between split and unified diff');
+assert.match(page, /id: 'overlay'/, 'Compare mode offers the overlay layout');
+assert.match(page, /id: 'split'/, 'Compare mode offers the split layout');
+assert.match(page, /id: 'unified'/, 'Compare mode offers the unified layout');
+assert.match(page, /useState\('overlay'\)/, 'Compare opens on the overlay layout');
+
+// ---- overlay wipe ---------------------------------------------------------
+assert.equal(m.clampWipe(-3), 0);
+assert.equal(m.clampWipe(140), 100);
+assert.equal(m.clampWipe('x'), 50, 'a bad value falls back to the middle');
+assert.equal(m.wipeAt(150, { left: 100, width: 200 }), 25);
+assert.equal(m.wipeAt(50, { left: 100, width: 200 }), 0, 'left of the panel clamps');
+assert.equal(m.wipeAt(400, { left: 100, width: 200 }), 100, 'right of the panel clamps');
+assert.equal(m.wipeAt(10, { left: 0, width: 0 }), 50, 'an unlaid panel keeps the middle');
+assert.equal(m.wipeKey(50, 'ArrowLeft'), 45);
+assert.equal(m.wipeKey(98, 'ArrowRight'), 100);
+assert.equal(m.wipeKey(50, 'Home'), 0);
+assert.equal(m.wipeKey(50, 'End'), 100);
+assert.equal(m.wipeKey(50, 'Enter'), null, 'other keys leave the divider alone');
+const overlay = read('frontend/src/components/settings/OverlayDiff.jsx');
+assert.match(overlay, /role: 'slider'/, 'the divider is a keyboard slider');
+assert.match(overlay, /setPointerCapture/, 'a sideways drag keeps the divider under the finger');
+assert.match(read('frontend/src/settings.css'), /\.tool-ov__overlay \{[^}]*touch-action: pan-y/, 'vertical swipes still scroll the page');
 
 console.log('tool overrides ui: ok');

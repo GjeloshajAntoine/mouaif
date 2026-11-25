@@ -371,3 +371,33 @@ export function newSetTools(source, tools, sets = {}) {
   if (source && sets[source]) return JSON.parse(JSON.stringify(sets[source].tools));
   return snapshotBuiltIn(tools);
 }
+
+// Overlay compare: both descriptions sit in one panel and a divider wipes
+// between them. The divider position is a percentage of the panel width:
+// 0 shows only the right side, 100 only the left.
+export const WIPE_STEP = 5;
+
+export function clampWipe(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 50;
+  return Math.min(100, Math.max(0, n));
+}
+
+// wipeAt(clientX, rect) -> divider percentage for a pointer at clientX over
+// a panel whose bounding rect is { left, width }.
+export function wipeAt(clientX, rect) {
+  if (!rect || !(rect.width > 0)) return 50;
+  return clampWipe(((clientX - rect.left) / rect.width) * 100);
+}
+
+// wipeKey(pos, key) -> the next position for a slider key, or null when the
+// key does not move the divider.
+export function wipeKey(pos, key) {
+  if (key === 'ArrowLeft' || key === 'ArrowDown') return clampWipe(pos - WIPE_STEP);
+  if (key === 'ArrowRight' || key === 'ArrowUp') return clampWipe(pos + WIPE_STEP);
+  if (key === 'PageDown') return clampWipe(pos - 25);
+  if (key === 'PageUp') return clampWipe(pos + 25);
+  if (key === 'Home') return 0;
+  if (key === 'End') return 100;
+  return null;
+}

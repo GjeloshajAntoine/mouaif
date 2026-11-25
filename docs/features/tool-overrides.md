@@ -38,7 +38,11 @@ Select any custom set in the deck to open its workspace card:
 Switch a custom set's workspace card to **Compare**:
 
 - **Compare against** picks Built-in or any other set as the left side.
-- **⇄ Swap** flips the left and right sets; **Unified diff / Split view** switches between inline unified diff and side-by-side (stacked on mobile) columns.
+- **⇄ Swap** flips the left and right sets.
+- **Overlay / Split / Unified** picks how each description is compared:
+  - **Overlay** (the default) stacks both descriptions in one panel. A divider wipes between them: left of it is the left set with removed words struck through, right of it is the selected set with added words marked. Drag or swipe sideways anywhere on the panel to move the divider, or tap to jump it there; vertical swipes still scroll the page. The labels above the panel (**◀ Left** / **Right ▶**) show one side whole, and a second tap returns to the middle. With the keyboard, focus the divider and use the arrow keys, Page Up/Down, Home and End.
+  - **Split** shows the two texts side by side (stacked on mobile).
+  - **Unified** shows one text with removed and added words inline.
 - Inside any differing tool row, **Copy from “Left” to “Right”** copies that single tool's wording from the compared set into the selected set.
 
 ### Saving

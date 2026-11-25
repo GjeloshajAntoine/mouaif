@@ -6,14 +6,16 @@
 //   tools each modifies, with 1-tap New, Duplicate, and Import.
 // - Edit mode: edit descriptions & top-level field renames with an inline
 //   "vs Built-in" diff toggle inside every tool row so you never lose context.
-// - Compare mode: side-by-side / stacked word-level diff between any two sets
-//   (defaulting to Built-in vs selected set), with Swap and per-tool Copy.
+// - Compare mode: word-level diff between any two sets (defaulting to
+//   Built-in vs selected set) as an overlay you wipe across with a drag, side
+//   by side / stacked columns, or one unified text, with Swap and per-tool Copy.
 // - Everything edits a draft; nothing is written until Save in the sticky bar.
 import { h, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
 import { sectionIcon } from './settingsProjectUi.js';
 import { settingsLink, backHref, backTarget } from './settings/projectNavigation.js';
+import { OverlayDiff } from './settings/OverlayDiff.jsx';
 import {
   LEGACY_SET_ID, MAX_DESCRIPTION_CHARS, MAX_SETS, MAX_SET_NAME, changedTools, diffStats, diffWords, differsFromBuiltIn,
   effectiveEntry, exportText, fieldList, fieldProblem, initialSelection, newSetId, newSetTools, normalizeWording,
@@ -21,6 +23,12 @@ import {
 } from './settings/toolOverrides.js';
 
 const BUILTIN = '';
+// Compare layouts, in the order the toggle shows them.
+const DIFF_LAYOUTS = [
+  { id: 'overlay', label: 'Overlay' },
+  { id: 'split', label: 'Split' },
+  { id: 'unified', label: 'Unified' }
+];
 
 function diffSpans(parts, keep) {
   return parts.filter((p) => keep.includes(p.op)).map((p, i) => (
@@ -29,22 +37,38 @@ function diffSpans(parts, keep) {
   ));
 }
 
-function DiffView({ left, right, leftLabel, rightLabel, unified = false }) {
+function DiffStats({ stats, same }) {
+  return h('span', { class: 'tool-ov__diffstats' },
+    stats
+      ? h(Fragment, null,
+        h('span', { class: 'tool-ov__stat-add' }, '+' + stats.added),
+        ' ',
+        h('span', { class: 'tool-ov__stat-del' }, '−' + stats.removed),
+        ' words')
+      : same);
+}
+
+function DiffView({ left, right, leftLabel, rightLabel, layout = 'split' }) {
   const parts = useMemo(() => (left === right ? null : diffWords(left, right)), [left, right]);
   const stats = useMemo(() => (parts ? diffStats(parts) : null), [parts]);
 
-  if (unified) {
+  if (layout === 'overlay') {
+    return h('div', { class: 'tool-ov__diffwrap' },
+      h(OverlayDiff, {
+        leftContent: parts ? diffSpans(parts, ['same', 'del']) : (left || '—'),
+        rightContent: parts ? diffSpans(parts, ['same', 'ins']) : (right || '—'),
+        leftLabel,
+        rightLabel
+      }),
+      h('div', { class: 'tool-ov__diffmeta' }, h(DiffStats, { stats, same: 'Same text.' }))
+    );
+  }
+
+  if (layout === 'unified') {
     return h('div', { class: 'tool-ov__diffwrap' },
       h('div', { class: 'tool-ov__diffmeta' },
         h('span', null, leftLabel + ' → ' + rightLabel),
-        h('span', { class: 'tool-ov__diffstats' },
-          stats
-            ? h(Fragment, null,
-              h('span', { class: 'tool-ov__stat-add' }, '+' + stats.added),
-              ' ',
-              h('span', { class: 'tool-ov__stat-del' }, '−' + stats.removed),
-              ' words')
-            : 'Identical')
+        h(DiffStats, { stats, same: 'Identical' })
       ),
       h('p', { class: 'tool-ov__text tool-ov__diff' },
         parts ? diffSpans(parts, ['same', 'del', 'ins']) : (right || '—'))
@@ -62,16 +86,7 @@ function DiffView({ left, right, leftLabel, rightLabel, unified = false }) {
         h('p', { class: 'tool-ov__text' }, parts ? diffSpans(parts, ['same', 'ins']) : (right || '—'))
       )
     ),
-    h('div', { class: 'tool-ov__diffmeta' },
-      h('span', { class: 'tool-ov__diffstats' },
-        stats
-          ? h(Fragment, null,
-            h('span', { class: 'tool-ov__stat-add' }, '+' + stats.added),
-            ' ',
-            h('span', { class: 'tool-ov__stat-del' }, '−' + stats.removed),
-            ' words')
-          : 'Same text.')
-    )
+    h('div', { class: 'tool-ov__diffmeta' }, h(DiffStats, { stats, same: 'Same text.' }))
   );
 }
 
@@ -148,7 +163,7 @@ function SetDescription({ tool, value, setLabel, onChange }) {
         right: value.trim() ? value : builtIn,
         leftLabel: 'Built-in',
         rightLabel: setLabel || 'Custom',
-        unified: true
+        layout: 'unified'
       })
       : h(Fragment, null,
         h('textarea', {
@@ -222,7 +237,7 @@ function FieldList({ tool, fields, mode, renames, left, right }) {
 // One tool row. Collapsed state shows a 1-line preview of the effective description.
 function ToolRow({
   tool, mode, entry, left, right, leftLabel, rightLabel, badge, dirty, open,
-  unifiedDiff, onToggle, onChange, onRevert, onCopyLeftToRight
+  diffLayout, onToggle, onChange, onRevert, onCopyLeftToRight
 }) {
   const fields = useMemo(() => fieldList(tool), [tool]);
   const current = entry || {};
@@ -260,7 +275,7 @@ function ToolRow({
             right: effectiveEntry(tool, right).description,
             leftLabel,
             rightLabel,
-            unified: unifiedDiff
+            layout: diffLayout
           }));
     body = h('div', { class: 'tool-ov__body' },
       description,
@@ -338,8 +353,9 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   const [modeTab, setModeTab] = useState('edit');
   // Left side of Compare ('' = Built-in, or another set id)
   const [compareWith, setCompareWith] = useState(BUILTIN);
-  // Compare layout: false = side-by-side (stacked on mobile), true = unified inline
-  const [unifiedDiff, setUnifiedDiff] = useState(false);
+  // Compare layout: 'overlay' (one panel, drag to wipe), 'split' (side by
+  // side, stacked on mobile) or 'unified' (one inline text)
+  const [diffLayout, setDiffLayout] = useState('overlay');
   // Optional inline sheet: '' | 'new' | 'import'
   const [panel, setPanel] = useState('');
   const [newName, setNewName] = useState('');
@@ -927,11 +943,15 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
                       left
                         ? h('button', { type: 'button', class: 'btn', onClick: swapCompare, title: 'Swap left and right sets' }, '⇄ Swap')
                         : null,
-                      h('button', {
-                        type: 'button',
-                        class: 'btn',
-                        onClick: () => setUnifiedDiff((u) => !u)
-                      }, unifiedDiff ? 'Split view' : 'Unified diff')
+                      h('div', { class: 'tool-ov__seg', role: 'tablist', 'aria-label': 'Compare layout' },
+                        DIFF_LAYOUTS.map((opt) => h('button', {
+                          key: opt.id,
+                          type: 'button',
+                          role: 'tab',
+                          'aria-selected': diffLayout === opt.id ? 'true' : 'false',
+                          class: 'tool-ov__seg-btn' + (diffLayout === opt.id ? ' tool-ov__seg-btn--on' : ''),
+                          onClick: () => setDiffLayout(opt.id)
+                        }, opt.label)))
                     ),
                     tools
                       ? h('div', { class: 'tool-ov__cmp-summary' },
@@ -1015,7 +1035,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
                   badge,
                   dirty: rowMode === 'set' && dirtyTools.has(tool.name),
                   open: !!openRows[tool.name],
-                  unifiedDiff,
+                  diffLayout,
                   onToggle: toggleRow,
                   onChange: updateTool,
                   onRevert: revertTool,
