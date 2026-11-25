@@ -738,7 +738,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
       // ---- Wording Sets Deck ----
       h('div', { class: 'group settings-project__section' },
         h('div', { class: 'group__title settings-project__section-title' },
-          sectionIcon('tools'),
+          sectionIcon('files'),
           h('span', null, 'Wording sets'),
           h('details', { class: 'settings-project__info' },
             h('summary', { 'aria-label': 'About wording sets' }, '?'),
@@ -776,16 +776,21 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
                 h('span', { class: 'tool-ov__pill-name' }, sets[id].name),
                 count ? h('span', { class: 'tool-ov__pill-count' }, String(count)) : null
               );
-            }),
+            })
+          ),
+          // New / Import are actions, not sets: they stay outside the scrolling tab row.
+          h('div', { class: 'tool-ov__deck-actions' },
             h('button', {
               type: 'button',
               class: 'tool-ov__pill tool-ov__pill--action' + (panel === 'new' ? ' tool-ov__pill--on' : ''),
+              'aria-expanded': panel === 'new' ? 'true' : 'false',
               disabled: setIds.length >= MAX_SETS,
               onClick: () => (panel === 'new' ? setPanel('') : openNew())
-            }, '+ New set'),
+            }, '+ New'),
             h('button', {
               type: 'button',
               class: 'tool-ov__pill tool-ov__pill--action' + (panel === 'import' ? ' tool-ov__pill--on' : ''),
+              'aria-expanded': panel === 'import' ? 'true' : 'false',
               disabled: setIds.length >= MAX_SETS,
               onClick: () => { setPanel(panel === 'import' ? '' : 'import'); setNote(''); }
             }, 'Import')
@@ -943,25 +948,30 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
                     tools ? (setModifiedCounts[effectiveSelected] || 0) + ' of ' + tools.length + ' tools differ from built-in · ' + Object.keys(currentSet.tools).length + ' in this set' : '')
               )
               : h('div', { class: 'tool-ov__card' + (isSelectedActive ? ' tool-ov__card--default' : '') },
-              h('div', { class: 'tool-ov__card-head' },
-              h('span', { class: 'settings-project__item-note' }, 'Read-only wording every tool ships with.'),
-              isSelectedActive
-              ? h('span', { class: 'tool-ov__badge tool-ov__badge--active' }, 'Active for chats')
-              : h('button', { class: 'btn btn--primary', type: 'button', onClick: () => makeDefault(BUILTIN) }, 'Make default')
-              ),
-              h('div', { class: 'tool-ov__actions' },
-              h('button', {
-              class: 'btn btn--primary',
-              type: 'button',
-              disabled: !tools || setIds.length >= MAX_SETS,
-              onClick: () => duplicateImmediate(BUILTIN)
-              }, 'Copy to new set')
-              )
+                h('div', { class: 'tool-ov__card-head' },
+                  h('span', { class: 'tool-ov__card-title' }, 'Built-in'),
+                  isSelectedActive
+                    ? h('span', { class: 'tool-ov__badge tool-ov__badge--active' }, 'Active for chats')
+                    : h('button', { class: 'btn btn--primary', type: 'button', onClick: () => makeDefault(BUILTIN) }, 'Make default')
+                ),
+                h('div', { class: 'settings-project__item-note' }, 'Read-only wording every tool ships with. Copy it to a new set to edit.'),
+                h('div', { class: 'tool-ov__actions tool-ov__actions--plain' },
+                  h('button', {
+                    class: 'btn',
+                    type: 'button',
+                    disabled: !tools || setIds.length >= MAX_SETS,
+                    onClick: () => duplicateImmediate(BUILTIN)
+                  }, 'Copy to new set')
+                )
               )
       ),
 
       // ---- Tool list & filters ----
       panel ? null : h('div', { class: 'group settings-project__section' },
+        h('div', { class: 'group__title settings-project__section-title' },
+          sectionIcon('tools'),
+          h('span', null, rowMode === 'set' ? 'Tools in “' + currentSet.name + '”' : rowMode === 'compare' ? 'Tools compared' : 'Tools')
+        ),
         h('div', { class: 'tool-ov__filters' },
           h('input', {
             class: 'input',
