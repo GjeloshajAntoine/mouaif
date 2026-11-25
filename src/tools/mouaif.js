@@ -157,7 +157,7 @@ const PARAMETERS = {
         query: { type: 'string', description: 'Text to match against chat titles, drafts, and messages.' },
         offset: { type: 'integer', minimum: 0, description: 'Skip this many matches (default 0); pass nextOffset from the previous page.' },
         includeLive: { type: 'boolean', description: 'Include configured providers’ live catalogs (default true). False searches only saved project models.' },
-        only: { type: 'string', enum: ['pinned', 'recent'], description: 'model_search: "pinned" returns only the user\u2019s pinned (favorite, ★) models; "recent" returns only the models used most recently, newest first (up to 20). Omit for all models.' },
+        only: { type: 'string', enum: ['pinned', 'recent'], description: '"pinned" returns only the user\u2019s pinned (favorite, ★) models; "recent" returns only the models used most recently, newest first (up to 20). Omit for all models.' },
         providerId: { type: 'string', description: 'Provider connection id for the chat\u2019s model (e.g. "openai-compatible").' },
         modelId: { type: 'string', description: 'Project or live-catalog model id. A project model can infer its provider; a live model needs providerId.' },
         subagentProviderId: { type: 'string', description: 'Provider connection for the chat’s default subagent model.' },
@@ -214,7 +214,7 @@ const SPECS = Object.freeze(Object.fromEntries(TOOL_NAMES.map((name) => {
   }
   if (name === 'create_mcp_app') {
     properties.path = { type: 'string', description: 'Existing HTML/browser-JS path relative to the original project folder, not the chat working folder, or artifact:<name> for one of this chat’s artifacts. Pass path alone to open/reload an existing app file, path + source to update it in place, or path + relink to change only its data links. Must resolve inside the project.' };
-    properties.source = { ...properties.source, description: properties.source.description + ' To keep data out of the source, save it with save_artifact and link it: <script type="application/json" id="data" src="artifact:sales.json"></script> then JSON.parse(document.getElementById("data").textContent), or <img src="artifact:logo.png">. A script can set a link too, as a whole quoted string: img.src = \'artifact:logo.png\' (not built from pieces). Links are resolved in HTML when the app opens, and a mounted app reloads when a linked artifact changes, so new data needs only save_artifact, never new source.' };
+    properties.source = { ...properties.source, description: properties.source.description + ' To keep data out of the source, save it with save_artifact and link it via HTML (<script type="application/json" id="data" src="artifact:sales.json"></script>, <img src="artifact:logo.png">), CSS (url(artifact:bg.webp)), or a whole quoted JS string (img.src = \'artifact:logo.png\' — must be a complete string literal, not concatenated). Links are inlined statically when the app opens, and a mounted app reloads when a linked artifact changes.' };
   }
   if (name === 'read_artifact' || name === 'save_artifact' || name === 'delete_artifact' || name === 'export_artifact') {
     properties.name = { type: 'string', description: 'Artifact file name with its extension, e.g. "sales.json": letters, digits, ".", "_" and "-", no folders.' };

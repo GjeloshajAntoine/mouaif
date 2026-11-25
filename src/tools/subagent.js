@@ -51,7 +51,7 @@ const SPEC = {
       type: 'object',
       properties: {
         task: { type: 'string', description: 'The focused task or question for the subagent.' },
-        background: { type: 'boolean', description: 'Return a callId at once instead of waiting for the result (default false). The callId and any handoffs are kept in the chat: in a turn-local scope they last only for the current turn (the subagent is cancelled if still running when the turn ends); on a chat\'s persistent scope they stay valid in later turns of the same chat until the run settles or is stopped.' },
+        background: { type: 'boolean', description: 'Return a callId at once instead of waiting (default false). Use subagent_status/messages/send/stop to manage it.' },
         groupId: { type: 'string', description: 'groupId returned by subagent_group_create. Needs memberId and background: true.' },
         memberId: { type: 'string', description: 'Which declared member of the group this subagent is (needs groupId and background: true). It starts only after the members it dependsOn have succeeded.' },
         context: { type: 'string', description: 'Optional relevant context to include with the task.' },

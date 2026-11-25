@@ -17,7 +17,7 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'report_progress',
-    description: 'Show the user a live progress bar for one long-running operation (a build, a batch of files). Call it as the work advances and once more with status completed or failed. To track several named pieces of work across turns, use task instead.',
+    description: 'Show a live progress bar for a single slow or multi-step operation (e.g. a build, test suite, or batch edit). Skip for quick replies or simple edits. Finish with status "completed" (current = total) or "failed".',
     parameters: {
       type: 'object',
       properties: {

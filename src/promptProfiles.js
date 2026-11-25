@@ -68,7 +68,7 @@ const CORE_GUIDANCE = [
   '- Read the failure before editing again, and fix what your change caused.',
   '',
   'Reporting',
-  '- Call report_progress, when available, at the start (status "running"), at milestones, and at the end; without it, post a short text update instead.',
+  '- For slow or multi-step work, call report_progress, when available, at the start (status "running"), at milestones, and at the end; skip it for quick replies or simple edits.',
   '- Finish with status "completed" and current equal to total, or "failed" when blocked; never mark unfinished work complete.',
   '- Close with what changed, what you ran, and what is still open; do not claim unverified results or expose secrets.'
 ].join('\n');

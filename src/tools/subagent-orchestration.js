@@ -154,7 +154,7 @@ const SPECS = [
     summary: { type: 'string', maxLength: 8192, description: 'What you found or did (max 8192 chars).' },
     files: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Optional project-relative paths (no leading /, \\, or ..).' }
   }, ['name', 'summary']),
-  spec('subagent_read', 'Read a handoff published with subagent_publish by a sibling or by one of your subagents: its summary and file paths. Read the files themselves with read_file, under the normal permissions.', {
+  spec('subagent_read', 'Read a named handoff published via subagent_publish (summary + file paths). Distinct from subagent_messages, which tails a background child\u2019s prose stream. Read actual file contents with read_file.', {
     name: { type: 'string', maxLength: 80, description: 'Handoff name; omit to list every handoff you can read.' }
   })
 ];

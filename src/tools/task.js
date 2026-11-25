@@ -37,7 +37,7 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'task',
-    description: 'Keep a checklist of this chat\u2019s tasks: create a task, update its progress, mark it complete, or list them. Use it to break multi-step work into named pieces the user can follow; tasks last across turns until mouaif restarts. For a single operation\u2019s live progress bar (a build, a batch), use report_progress instead. Each task gets an auto-generated ID you reference in later calls.',
+    description: 'Track a multi-turn checklist of named tasks (create, update_progress, complete, list). Use only when work spans multiple distinct deliverables or turns — skip for single-turn edits or quick questions. Tasks last until mouaif restarts.',
     parameters: {
       type: 'object',
       properties: {
