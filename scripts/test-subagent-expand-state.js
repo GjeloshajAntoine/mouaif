@@ -492,11 +492,11 @@ function main() {
       resolveDisplay(css, plain) === 'none', resolveDisplay(css, plain));
   }
 
-  // ---- 4. The renderer leaves a settled card open, but honors intent --
+  // ---- 4. The renderer leaves a settled card collapsed, honors intent -
   {
     const mod = loadTranscript(installDom());
 
-    // A fresh settled subagent result opens itself.
+    // A fresh settled subagent result starts collapsed, like other cards.
     {
       const refs = makeRefs();
       mod.appendToolResultCard({
@@ -505,7 +505,7 @@ function main() {
         result: { ok: true, text: 'done', chat: [{ role: 'assistant', content: 'done' }] }
       }, refs);
       const card = refs.transcript.current.children[0];
-      check('a settled subagent card is left expanded', !!card && card.classList.contains('is-expanded'),
+      check('a settled subagent card starts collapsed', !!card && !card.classList.contains('is-expanded'),
         card && card.className);
     }
 

@@ -144,7 +144,7 @@ at 360–430 px wide; **Settle fixture** exercises the live-to-final transition.
 ## Usage
 
 1. Enable the **Subagent** tool for the project in Settings → Project and approve a delegation (or use an `@agent` mention in the composer).
-2. Read the delegated conversation directly under the card head — a settled `Subagent` card opens itself (`is-expanded`), because the nested transcript IS its body. Tap the header to collapse or re-expand it; `is-expanded` is authoritative, so a collapsed card really hides its transcript.
+2. Tap the `Subagent` card head to read the delegated conversation under it. The card starts collapsed like every other tool card; `is-expanded` is authoritative, so a collapsed card really hides its transcript.
 3. Read the delegated conversation top to bottom: the subagent's prompt (already expanded — see below), the delegated task, its tool calls, and its final answer.
 4. To see which agent ran, read the chip in the head or the nested system row's role label.
 
@@ -154,7 +154,7 @@ The header matches the subagent mockup: chevron, `Subagent`, agent chip,
 compact task preview, cost and status share one line. Long agent/task previews
 ellipsize to keep the cost and status visible on phones. The full agent name
 and task are readable in the nested system/user rows, without a hover tooltip.
-The header tap target remains at least 44 px tall.
+The header is the same height as every other tool card head.
 
 The expanded conversation panel is **bounded to 60% of the viewport height**
 and scrolls its own content past that. Before, the panel grew without limit:
@@ -180,11 +180,11 @@ Regression checks: `scripts/test-subagent-head-wrap.js` and
 
 ## Expand and collapse
 
-- **A settled card opens itself.** `appendToolResultCard` leaves a successful `subagent` card `is-expanded` (unless the user collapsed it), because the nested transcript IS its body — a collapsed card would render as a bare `Subagent · task · ok` header with the conversation hidden behind an undiscoverable tap.
-- **A running card opens itself too.** The live body is created while the run is in flight so nested activity streams into a card the user can already see.
+- **Cards start collapsed.** A running or settled `subagent` card shows only its head (agent, task, cost, status dot), the same height as any other tool card. A failed run opens itself so the error is visible.
+- **The body is still built up front.** The live body is created while the run is in flight and the settled transcript is built on first paint (not lazily), so a tap opens it instantly with the activity already there.
 - **The nested system prompt starts expanded.** A delegated run shows the exact instructions it ran on — the thing you read when auditing a delegation — and folds with a tap. The **top-level** prompt card keeps its collapsed default, where a long prompt would push the first turn off-screen.
 - **Collapsing works.** `is-expanded` is the single source of truth for a subagent card's body visibility, exactly as for every other card. Tapping the header collapses the card and hides the transcript; tapping again re-expands it.
-- **The user's collapse wins over auto-expand.** The header tap records `card._userCollapsed`, and both the settle path and the rebuild path honor it, so a card the user closed does not pop back open when its result lands or when the transcript reconciles.
+- **The user's choice wins.** The header tap records `card._userCollapsed`, and both the settle path and the rebuild path honor it, so a card the user opened stays open, and one they closed does not pop back open, when its result lands or when the transcript reconciles.
 - **Nested tool rows still start folded.** A settled row hides its result preview behind its own chevron (a failed row opens itself), and the user's per-row choice survives the settle and a rebuild. See [Nested tool rows](#nested-tool-rows).
 
 ## Related

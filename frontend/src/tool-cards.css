@@ -103,12 +103,9 @@
   text-overflow: ellipsis;
 }
 .tool-card.is-expanded .tool-card__args { white-space: nowrap; }
-/* Match the mockup's compact inline header. Agent/task previews give up
-   space on phones; the full names/task remain in the nested conversation,
-   while cost and status always stay visible. */
-.tool-card--subagent > .tool-card__head {
-  min-height: 2.75rem;
-}
+/* Compact inline header, the same height as every other tool card head.
+   Agent/task previews give up space on phones; the full names/task remain
+   in the nested conversation, while cost and status always stay visible. */
 .tool-card--subagent > .tool-card__head > .tool-card__agent {
   flex: 0 0 auto;
   max-width: 30%;
@@ -186,10 +183,8 @@
 
 .tool-card:where(:not(.is-expanded):not(.tool-card--authorization):not(.tool-card--ask-user):not(.tool-card--progress)) .tool-card__body { display: none; }
 /* A subagent card's body IS its delegated transcript, but it still obeys
-  `is-expanded` like every other card. The renderer leaves a settled card
-  open (adds `is-expanded`) unless the user collapsed it, so the transcript
-  is readable without a tap — while the header's collapse toggle actually
-  does something. The blanket `.tool-card--subagent .tool-card__body
+  `is-expanded` like every other card. It starts collapsed like the others
+  and opens on a head tap, so the header's toggle actually does something. The blanket `.tool-card--subagent .tool-card__body
   { display: block; }` that used to live here overrode the hide rule and
   made that toggle a no-op: a "collapsed" subagent card kept rendering its
   whole body, so it looked permanently expanded.

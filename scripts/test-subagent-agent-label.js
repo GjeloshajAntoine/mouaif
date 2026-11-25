@@ -283,7 +283,7 @@ function main() {
     const card = refs.transcript.current.querySelector('.tool-card');
     const chip = card.querySelector('.tool-card__agent');
     check('the result card names the agent too', !!chip && chip.textContent === 'Search', chip && chip.textContent);
-    check('a settled subagent card is expanded', card.classList.contains('is-expanded'), card.className);
+    check('a settled subagent card starts collapsed', !card.classList.contains('is-expanded'), card.className);
     const wrap = card.querySelector('.tool-card__subagent-chat');
     check('the nested transcript is built immediately, not on first tap', !!wrap);
     check('the nested body is not left lazy',

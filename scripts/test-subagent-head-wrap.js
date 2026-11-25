@@ -235,8 +235,9 @@ function main() {
     const head = modelNode('span', ['tool-card__head'], card);
     check('the subagent head uses one flex row',
       valueOf(css, head, 'display') === 'flex', valueOf(css, head, 'display'));
-    check('the subagent head has a 44px tap target',
-      valueOf(css, head, 'min-height') === '2.75rem', valueOf(css, head, 'min-height'));
+    check('the subagent head is as tall as any other tool card head',
+      valueOf(css, head, 'min-height') === '(unset)',
+      valueOf(css, head, 'min-height'));
   }
 
   // ---- 2. Capped previews leave room for cost/status -----------------

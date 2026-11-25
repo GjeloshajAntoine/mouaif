@@ -1349,9 +1349,8 @@ export function appendToolCallCard(toolCall, refs, isReplay) {
   card.appendChild(buildToolCardHead(toolCall.name, toolCall.args, 'tool-card__pill--busy', 'running', null, toolCall.args));
   if (isSubagentTool(toolCall.name)) {
     card.classList.add('tool-card--subagent');
-    // Auto-expand so the streamed nested activity is visible live
-    // instead of updating inside a closed card.
-    card.classList.add('is-expanded');
+    // Collapsed by default like every other tool card: the head shows the
+    // task, cost and status; a tap opens the streamed nested activity.
     const body = document.createElement('div');
     body.className = 'tool-card__body';
     const live = document.createElement('div');
@@ -2093,12 +2092,13 @@ if (!card) {
 // Expand errors automatically so the user sees what went wrong.
 // Successful results stay collapsed; webpreview publishes its image to the
 // dedicated dock above the composer rather than expanding in the transcript.
-// Subagent cards and on-the-fly MCP App creations are the exceptions: their
-// built body IS the interactive surface, so they stay expanded (never over a
-// deliberate collapse) instead of hiding the result under a collapsed header.
+// On-the-fly MCP App creations are the exception: their built body IS the
+// interactive surface, so they stay expanded (never over a deliberate
+// collapse). Subagent cards start collapsed like the rest; their body is
+// still built up front (above) so a tap opens it instantly.
 if (!toolResult.ok) {
 card.classList.add('is-expanded');
-} else if (isSubagent || isMcpAppCreate) {
+} else if (isMcpAppCreate) {
 if (!card._userCollapsed) card.classList.add('is-expanded');
 } else if (card._userCollapsed !== false) card.classList.remove('is-expanded');
   card.querySelector('.tool-card__head')?.setAttribute('aria-expanded', String(card.classList.contains('is-expanded')));
