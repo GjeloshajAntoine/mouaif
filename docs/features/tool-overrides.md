@@ -30,7 +30,7 @@ Select any custom set in the deck to open its workspace card:
 - **Duplicate** clones the selected set in one tap (or **Copy to new set** on Built-in) and opens the copy immediately so you can iterate without a modal.
 - **More** reveals **Copy JSON**, **Download**, and **Delete set**.
 - Each tool row shows a 1-line preview of its effective description when collapsed.
-- Inside a tool row, **Edit / vs Built-in** swaps the editor for an overlay of Built-in and this set's wording (the same drag-to-wipe panel as Compare → **Overlay**, below) without leaving the row.
+- Inside a tool row, **Edit / vs Built-in** swaps the editor for the compare panel (below) of Built-in against this set, without leaving the row.
 - Filter pills (**All**, **Changed**, **Unsaved**) and search narrow the tool list.
 
 ### Comparing
@@ -39,10 +39,7 @@ Switch a custom set's workspace card to **Compare**:
 
 - **Compare against** picks Built-in or any other set as the left side.
 - **⇄ Swap** flips the left and right sets.
-- **Overlay / Split / Unified** picks how each description is compared:
-  - **Overlay** (the default) stacks both descriptions in one panel. A divider wipes between them: left of it is the left set with removed words struck through, right of it is the selected set with added words marked. Drag or swipe sideways anywhere on the panel to move the divider, or tap to jump it there; vertical swipes still scroll the page. The labels above the panel (**◀ Left** / **Right ▶**) show one side whole, and a second tap returns to the middle. With the keyboard, focus the divider and use the arrow keys, Page Up/Down, Home and End.
-  - **Split** shows the two texts side by side (stacked on mobile).
-  - **Unified** shows one text with removed and added words inline.
+- Each differing tool row shows its two descriptions in one **compare panel**. The texts lie on top of each other so the words line up, and a divider splits them: left of it is the compared set with removed words struck through, right of it is the selected set (tinted) with added words marked. The whole panel is the handle. Slide sideways and the divider follows your finger; let go and it keeps moving with the swipe's momentum, slows down, and bounces back if it runs past an edge. A quick flick sends it all the way to one side. Vertical swipes still scroll the page. With the keyboard, focus the panel and use the arrow keys, Page Up/Down, Home and End.
 - Inside any differing tool row, **Copy from “Left” to “Right”** copies that single tool's wording from the compared set into the selected set.
 
 ### Saving

@@ -372,10 +372,19 @@ export function newSetTools(source, tools, sets = {}) {
   return snapshotBuiltIn(tools);
 }
 
-// Overlay compare: both descriptions sit in one panel and a divider wipes
-// between them. The divider position is a percentage of the panel width:
-// 0 shows only the right side, 100 only the left.
+// Compare panel: both descriptions sit stacked in one panel and a divider
+// wipes between them. The divider position is a percentage of the panel
+// width: 0 shows only the right side, 100 only the left. A drag moves it
+// with the finger (rubber-banding past the edges); on release it glides on
+// with the release velocity, slows by friction, and springs back inside if
+// it ends past an edge.
 export const WIPE_STEP = 5;
+const FRICTION = 0.996;    // velocity kept per ms while gliding
+const STIFFNESS = 0.0004;  // edge spring, per ms²
+const DAMPING = 0.04;      // edge spring damping (critical for STIFFNESS)
+const REST_SPEED = 0.002;  // %/ms under which a glide stops
+const MAX_SPEED = 3;       // %/ms cap on a fling
+const MAX_STEP = 32;       // ms, so a dropped frame doesn't explode
 
 export function clampWipe(value) {
   const n = Number(value);
@@ -383,11 +392,39 @@ export function clampWipe(value) {
   return Math.min(100, Math.max(0, n));
 }
 
-// wipeAt(clientX, rect) -> divider percentage for a pointer at clientX over
-// a panel whose bounding rect is { left, width }.
-export function wipeAt(clientX, rect) {
-  if (!rect || !(rect.width > 0)) return 50;
-  return clampWipe(((clientX - rect.left) / rect.width) * 100);
+// rubberWipe(pos) -> where the divider shows while a finger holds it at pos:
+// inside 0–100 as is, past an edge at a third of the overshoot.
+export function rubberWipe(pos) {
+  if (pos < 0) return pos / 3;
+  if (pos > 100) return 100 + (pos - 100) / 3;
+  return pos;
+}
+
+// releaseVelocity(samples, now) -> %/ms from the pointer samples
+// ([{ t, pos }], oldest first) of the last 100 ms; 0 when the finger
+// stopped before lifting.
+export function releaseVelocity(samples, now) {
+  const recent = (samples || []).filter((s) => now - s.t <= 100);
+  if (recent.length < 2) return 0;
+  const a = recent[0];
+  const b = recent[recent.length - 1];
+  if (now - b.t > 50 || b.t <= a.t) return 0;
+  const v = (b.pos - a.pos) / (b.t - a.t);
+  return Math.max(-MAX_SPEED, Math.min(MAX_SPEED, v));
+}
+
+// stepWipe({ pos, v }, dt) -> { pos, v, done } one frame of the glide.
+export function stepWipe(state, dt) {
+  const step = Math.max(0, Math.min(MAX_STEP, dt));
+  let { pos, v } = state;
+  const edge = pos < 0 ? 0 : pos > 100 ? 100 : pos;
+  const over = pos - edge;
+  if (over) v += (-STIFFNESS * over - DAMPING * v) * step;
+  else v *= Math.pow(FRICTION, step);
+  pos += v * step;
+  const settled = Math.abs(v) < REST_SPEED && (pos >= 0 && pos <= 100 || Math.abs(pos - clampWipe(pos)) < 0.05);
+  if (settled) return { pos: clampWipe(pos), v: 0, done: true };
+  return { pos, v, done: false };
 }
 
 // wipeKey(pos, key) -> the next position for a slider key, or null when the

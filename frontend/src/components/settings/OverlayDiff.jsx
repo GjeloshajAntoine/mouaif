@@ -1,118 +1,132 @@
-// Overlay compare for Tool wording (docs/features/tool-overrides.md).
+// Compare panel for Tool wording (docs/features/tool-overrides.md).
 //
-// Both descriptions are stacked in the same panel; a divider wipes between
-// them. Left of the divider shows the left set (removed words marked), right
-// of it the right set (added words marked). Drag or swipe sideways anywhere on
-// the panel to move it, tap to jump it there, tap a label to show that side
-// whole. Vertical swipes still scroll the page (touch-action: pan-y). The
-// divider is a slider for the keyboard.
+// Both descriptions are stacked in one panel, so the words line up; a divider
+// wipes between them. Left of the divider is the left set (removed words
+// marked), right of it the right set (added words marked). The whole panel is
+// the handle: drag sideways and the divider follows the finger, let go and it
+// glides on with the fling's momentum, slowing down, and springs back if it
+// runs past an edge. Vertical swipes still scroll the page
+// (touch-action: pan-y). The panel is a slider for the keyboard.
+//
+// The position lives in a ref and is written to the DOM (--wipe and the aria
+// value) every frame, so dragging and gliding never re-render.
 import { h } from 'preact';
-import { useRef, useState } from 'preact/hooks';
-import { clampWipe, wipeAt, wipeKey } from './toolOverrides.js';
+import { useEffect, useRef } from 'preact/hooks';
+import { clampWipe, releaseVelocity, rubberWipe, stepWipe, wipeKey } from './toolOverrides.js';
 
 const SLOP = 6;
 
 export function OverlayDiff({ leftContent, rightContent, leftLabel, rightLabel }) {
-  const [pos, setPos] = useState(50);
-  const [snap, setSnap] = useState(false);
   const panel = useRef(null);
+  const pos = useRef(50);
   const drag = useRef(null);
+  const frame = useRef(0);
 
-  function at(clientX) {
-    return wipeAt(clientX, panel.current && panel.current.getBoundingClientRect());
+  function paint(value) {
+    pos.current = value;
+    const el = panel.current;
+    if (!el) return;
+    el.style.setProperty('--wipe', value + '%');
+    const shown = Math.round(clampWipe(value));
+    el.setAttribute('aria-valuenow', String(shown));
+    el.setAttribute('aria-valuetext', shown >= 100 ? leftLabel : shown <= 0 ? rightLabel : shown + '% ' + leftLabel);
   }
 
-  function jump(value) {
-    setSnap(true);
-    setPos(clampWipe(value));
+  function stop() {
+    if (frame.current) cancelAnimationFrame(frame.current);
+    frame.current = 0;
   }
+
+  function glide(v) {
+    stop();
+    let state = { pos: pos.current, v };
+    let last = performance.now();
+    const tick = (now) => {
+      state = stepWipe(state, now - last);
+      last = now;
+      paint(state.pos);
+      frame.current = state.done ? 0 : requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+  }
+
+  useEffect(() => { paint(pos.current); return stop; }, []);
 
   function onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (e.pointerType === 'mouse') e.preventDefault();
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: '' };
+    stop();
+    const el = panel.current;
+    const width = el ? el.getBoundingClientRect().width : 0;
+    if (!width) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, start: pos.current, width, axis: '', samples: [] };
   }
 
   function onPointerMove(e) {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x;
     if (!d.axis) {
-      const dx = Math.abs(e.clientX - d.x);
-      const dy = Math.abs(e.clientY - d.y);
-      if (Math.max(dx, dy) < SLOP) return;
-      d.axis = dx >= dy ? 'x' : 'y';
-      if (d.axis === 'x') {
-        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-        setSnap(false);
-      }
+      const dy = e.clientY - d.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP) return;
+      if (Math.abs(dx) < Math.abs(dy)) { drag.current = null; return; }
+      d.axis = 'x';
+      // Start from where the finger is now, so the slop isn't a jump.
+      d.x = e.clientX;
+      try { panel.current.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      return;
     }
-    if (d.axis === 'x') setPos(at(e.clientX));
+    e.preventDefault();
+    const raw = d.start + ((e.clientX - d.x) / d.width) * 100;
+    const t = e.timeStamp || performance.now();
+    d.samples.push({ t, pos: raw });
+    if (d.samples.length > 8) d.samples.shift();
+    paint(rubberWipe(raw));
   }
 
   function onPointerUp(e) {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
     drag.current = null;
-    if (!d.axis) jump(at(e.clientX));
+    if (!d.axis) return;
+    glide(releaseVelocity(d.samples, e.timeStamp || performance.now()));
   }
 
-  function onPointerCancel() { drag.current = null; }
+  function onPointerCancel(e) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (d.axis) glide(0);
+  }
 
   function onKeyDown(e) {
-    const next = wipeKey(pos, e.key);
+    const next = wipeKey(clampWipe(pos.current), e.key);
     if (next === null) return;
     e.preventDefault();
-    jump(next);
+    stop();
+    paint(next);
   }
 
-  const rounded = Math.round(pos);
-  const sideLabel = rounded >= 100 ? 'all ' + leftLabel
-    : rounded <= 0 ? 'all ' + rightLabel
-      : rounded + '% ' + leftLabel;
-
-  return h('div', { class: 'tool-ov__overlay-wrap' },
-    h('div', { class: 'tool-ov__overlay-head' },
-      h('button', {
-        type: 'button',
-        class: 'tool-ov__overlay-side' + (rounded >= 100 ? ' tool-ov__overlay-side--on' : ''),
-        'aria-pressed': rounded >= 100 ? 'true' : 'false',
-        title: 'Show all of “' + leftLabel + '”',
-        onClick: () => jump(pos >= 100 ? 50 : 100)
-      }, '◀ ' + leftLabel),
-      h('span', { class: 'tool-ov__overlay-hint', 'aria-hidden': 'true' }, 'drag ⇆'),
-      h('button', {
-        type: 'button',
-        class: 'tool-ov__overlay-side tool-ov__overlay-side--right' + (rounded <= 0 ? ' tool-ov__overlay-side--on' : ''),
-        'aria-pressed': rounded <= 0 ? 'true' : 'false',
-        title: 'Show all of “' + rightLabel + '”',
-        onClick: () => jump(pos <= 0 ? 50 : 0)
-      }, rightLabel + ' ▶')
-    ),
-    h('div', {
-      ref: panel,
-      class: 'tool-ov__overlay' + (snap ? ' tool-ov__overlay--snap' : ''),
-      style: { '--wipe': pos + '%' },
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel,
-      onLostPointerCapture: onPointerCancel
-    },
-      h('div', { class: 'tool-ov__layer tool-ov__layer--left', 'aria-label': leftLabel },
-        h('p', { class: 'tool-ov__text' }, leftContent)),
-      h('div', { class: 'tool-ov__layer tool-ov__layer--right', 'aria-label': rightLabel },
-        h('p', { class: 'tool-ov__text' }, rightContent)),
-      h('div', {
-        class: 'tool-ov__wipe',
-        role: 'slider',
-        tabIndex: 0,
-        'aria-label': 'Divider between “' + leftLabel + '” and “' + rightLabel + '”',
-        'aria-valuemin': 0,
-        'aria-valuemax': 100,
-        'aria-valuenow': rounded,
-        'aria-valuetext': sideLabel,
-        onKeyDown
-      }, h('span', { class: 'tool-ov__wipe-grip', 'aria-hidden': 'true' }))
-    )
+  return h('div', {
+    ref: panel,
+    class: 'tool-ov__overlay',
+    role: 'slider',
+    tabIndex: 0,
+    'aria-label': 'Compare “' + leftLabel + '” with “' + rightLabel + '”: slide to reveal either side',
+    'aria-valuemin': 0,
+    'aria-valuemax': 100,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+    onPointerCancel,
+    onKeyDown
+  },
+    h('div', { class: 'tool-ov__layer tool-ov__layer--left' },
+      h('span', { class: 'tool-ov__layer-tag' }, leftLabel),
+      h('p', { class: 'tool-ov__text' }, leftContent)),
+    h('div', { class: 'tool-ov__layer tool-ov__layer--right' },
+      h('span', { class: 'tool-ov__layer-tag' }, rightLabel),
+      h('p', { class: 'tool-ov__text' }, rightContent)),
+    h('div', { class: 'tool-ov__wipe', 'aria-hidden': 'true' },
+      h('span', { class: 'tool-ov__wipe-grip' }))
   );
 }
