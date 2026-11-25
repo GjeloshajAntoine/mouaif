@@ -30,7 +30,7 @@ Select any custom set in the deck to open its workspace card:
 - **Duplicate** clones the selected set in one tap (or **Copy to new set** on Built-in) and opens the copy immediately so you can iterate without a modal.
 - **More** reveals **Copy JSON**, **Download**, and **Delete set**.
 - Each tool row shows a 1-line preview of its effective description when collapsed.
-- Inside a tool row, **Edit / vs Built-in** lets you toggle an inline word-level diff against Built-in right above the editor without leaving the row.
+- Inside a tool row, **Edit / vs Built-in** swaps the editor for an overlay of Built-in and this set's wording (the same drag-to-wipe panel as Compare → **Overlay**, below) without leaving the row.
 - Filter pills (**All**, **Changed**, **Unsaved**) and search narrow the tool list.
 
 ### Comparing

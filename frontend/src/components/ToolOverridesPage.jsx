@@ -163,7 +163,7 @@ function SetDescription({ tool, value, setLabel, onChange }) {
         right: value.trim() ? value : builtIn,
         leftLabel: 'Built-in',
         rightLabel: setLabel || 'Custom',
-        layout: 'unified'
+        layout: 'overlay'
       })
       : h(Fragment, null,
         h('textarea', {
