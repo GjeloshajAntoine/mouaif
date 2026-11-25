@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
 const context = vm.createContext({});
 vm.runInContext(read('frontend/src/components/settings/toolOverrides.js').replace(/^export /gm, '')
-  + '\n;globalThis.__m = { normalizeOverrides, parseImport, mergeOverrides, exportText, fieldList, fieldProblem, isCustomized, searchTools, overridesFromResolved, diffWords, diffStats, changedTools, renameProblems, normalizeWording, wordingFromResolved, newSetId, uniqueSetName, snapshotBuiltIn, effectiveEntry, differsFromBuiltIn, wordingChanges, initialSelection, selectionAfterDelete, newSetTools, clampWipe, rubberWipe, releaseVelocity, stepWipe, wipeKey };',
+  + '\n;globalThis.__m = { normalizeOverrides, parseImport, mergeOverrides, exportText, fieldList, fieldProblem, isCustomized, searchTools, overridesFromResolved, diffWords, diffStats, changedTools, renameProblems, normalizeWording, wordingFromResolved, newSetId, uniqueSetName, snapshotBuiltIn, effectiveEntry, differsFromBuiltIn, wordingChanges, initialSelection, selectionAfterDelete, newSetTools };',
 context);
 // Values built inside the vm come from another realm; compare through JSON.
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -165,50 +165,6 @@ assert.match(page, /'Duplicate'/, 'custom sets have a 1-tap Duplicate button');
 assert.match(page, /'Copy to new set'/, 'Built-in can be duplicated in one tap');
 assert.match(page, /'vs Built-in'/, 'inline description editor can toggle a diff vs Built-in');
 assert.match(page, /'Active for chats'/, 'active set badge is shown');
-assert.doesNotMatch(page, /DIFF_LAYOUTS|'Unified diff'|'Split view'/, 'Compare has one gesture panel, no layout toggle');
-
-// ---- compare panel physics -------------------------------------------------
-assert.equal(m.clampWipe(-3), 0);
-assert.equal(m.clampWipe(140), 100);
-assert.equal(m.clampWipe('x'), 50, 'a bad value falls back to the middle');
-assert.equal(m.rubberWipe(40), 40, 'inside the panel the divider follows the finger');
-assert.equal(m.rubberWipe(-30), -10, 'past the left edge it drags at a third');
-assert.equal(m.rubberWipe(130), 110, 'past the right edge it drags at a third');
-assert.equal(m.releaseVelocity([{ t: 0, pos: 10 }, { t: 50, pos: 30 }], 60), 0.4, 'velocity from the last samples');
-assert.equal(m.releaseVelocity([{ t: 0, pos: 10 }, { t: 50, pos: 30 }], 200), 0, 'a finger that stopped releases with no momentum');
-assert.equal(m.releaseVelocity([{ t: 0, pos: 0 }, { t: 1, pos: 50 }], 1), 3, 'a fling is capped');
-assert.equal(m.releaseVelocity([], 0), 0);
-const glide = (state, ms = 4000) => {
-  let s = state;
-  let frames = 0;
-  for (let t = 0; t < ms && !s.done; t += 16) { s = m.stepWipe(s, 16); frames++; }
-  return Object.assign({}, s, { frames });
-};
-{
-  const slow = glide({ pos: 50, v: 0.05 });
-  assert.ok(slow.done, 'a gentle push comes to rest');
-  assert.ok(slow.pos > 55 && slow.pos < 70, 'and glides on a little: ' + slow.pos);
-  const fling = glide({ pos: 50, v: 2 });
-  assert.ok(fling.done && fling.pos === 100, 'a hard fling ends on the edge: ' + fling.pos);
-  const back = glide({ pos: -10, v: 0 });
-  assert.ok(back.done && back.pos === 0, 'an overshoot springs back to the edge: ' + back.pos);
-  assert.ok(back.frames < 60, 'within a second');
-  const still = m.stepWipe({ pos: 30, v: 0 }, 16);
-  assert.ok(still.done && still.pos === 30, 'a resting divider stays put');
-  const big = m.stepWipe({ pos: 50, v: 0.1 }, 5000);
-  assert.ok(big.pos < 55, 'a long dropped frame is capped');
-}
-assert.equal(m.wipeKey(50, 'ArrowLeft'), 45);
-assert.equal(m.wipeKey(98, 'ArrowRight'), 100);
-assert.equal(m.wipeKey(50, 'Home'), 0);
-assert.equal(m.wipeKey(50, 'End'), 100);
-assert.equal(m.wipeKey(50, 'Enter'), null, 'other keys leave the divider alone');
-const overlay = read('frontend/src/components/settings/OverlayDiff.jsx');
-assert.match(overlay, /role: 'slider'/, 'the panel is a keyboard slider');
-assert.match(overlay, /setPointerCapture/, 'a sideways drag keeps the divider under the finger');
-assert.match(overlay, /requestAnimationFrame/, 'the release glides');
-assert.doesNotMatch(overlay, /useState/, 'drag frames never re-render');
-assert.doesNotMatch(overlay, /h\('button'/, 'the panel itself is the control, no buttons');
-assert.match(read('frontend/src/settings.css'), /\.tool-ov__overlay \{[^}]*touch-action: pan-y/, 'vertical swipes still scroll the page');
+assert.match(page, /'Unified diff'/, 'Compare mode supports switching between split and unified diff');
 
 console.log('tool overrides ui: ok');
