@@ -14,21 +14,21 @@
   position: relative;
 }
 
-/* ---- Compact single-row top navigation bar -------------------------- */
+/* ---- Top navigation bar (compact size, generous button spacing) ----- */
 
 .fe__head {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 4px 6px;
+  gap: 4px;
+  padding: 5px 8px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
 }
 .fe__path-row {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 8px;
   width: 100%;
   min-width: 0;
   min-height: 28px;
@@ -39,7 +39,13 @@
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--fg);
-  padding-left: 4px;
+  padding-left: 2px;
+}
+.fe__head-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .fe__path-input-wrap { flex: 1 1 0; width: 0; min-width: 0; }
 .fe__path-input {
@@ -65,7 +71,7 @@
   font-weight: 600;
 }
 
-/* Compact icon buttons (28x28 visual, centered inside a 1px hairlined row). */
+/* Compact icon buttons (28x28) with breathing room between them. */
 .fe__iconbtn {
   width: 28px;
   min-width: 28px;
@@ -98,14 +104,21 @@
   .fe__layout-icon--side { display: inline; }
 }
 
-/* Inline breadcrumbs share the single header bar with the nav controls. */
+/* Secondary breadcrumb strip below the main header row so buttons have room */
+.fe__crumbs-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 2px;
+}
 .fe__crumbs {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
   font-size: 0.7rem;
   color: var(--fg-soft);
   overflow-x: auto;
@@ -139,7 +152,7 @@
 .fe__filter-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding-top: 1px;
 }
 .fe__filter-input {
@@ -288,12 +301,41 @@
 .fe__editor-head {
   flex: 0 0 auto;
   display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 4px;
-  padding: 3px 6px 3px 10px;
+  gap: 8px;
+  padding: 3px 8px 3px 10px;
   min-height: 34px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
+}
+.fe__editor-top {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+@media (max-width: 719.98px) {
+  .fe__sheet--full .fe__editor-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 4px 8px;
+    min-height: 0;
+  }
+  .fe__sheet--full .fe__editor-top {
+    flex: 0 0 auto;
+    min-height: 26px;
+  }
+  .fe__sheet:not(.fe__sheet--full) .fe__editor-actions .fe__draft-craft {
+    min-width: 26px;
+    padding: 0 6px;
+    justify-content: center;
+  }
+  .fe__sheet:not(.fe__sheet--full) .fe__editor-actions .fe__draft-craft span {
+    display: none;
+  }
 }
 .fe__editor-path {
   flex: 1 1 auto;
@@ -328,7 +370,7 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -336,10 +378,11 @@
 .fe__editor-actions .btn {
   height: 26px;
   min-height: 26px;
-  padding: 0 7px;
+  padding: 0 8px;
   font-size: 0.7rem;
   font-weight: 600;
   border-radius: var(--r-sm);
+  gap: 4px;
 }
 .fe__editor-actions .fe__iconbtn {
   width: 26px;
@@ -347,27 +390,25 @@
   height: 26px;
   min-height: 26px;
 }
-/* On narrow screens, collapse Draft Craft to its icon so filename + actions
-   stay cleanly on one compact row. */
-@media (max-width: 599.98px) {
-  .fe__editor-actions .fe__draft-craft { min-width: 26px; padding: 0 6px; justify-content: center; }
-  .fe__editor-actions .fe__draft-craft span { display: none; }
-}
-/* Full editor: this row is the sheet's only bar, so group file actions
-   and sheet navigation with a subtle 1px divider. */
-.fe__sheet--full .fe__editor-head { gap: 3px; padding: 3px 6px; }
+/* Full editor: separate file actions and sheet navigation on desktop. */
 .fe__head-sep {
-  flex: 0 0 auto;
-  width: 1px;
-  height: 16px;
-  margin: 0 1px;
-  background: var(--border-strong);
+  display: none;
 }
-
-/* On narrow phones in full-editor mode, trim secondary text ("Revert") down
-   when needed? Keep "Revert" compact so it still fits on 360px. */
-@media (max-width: 399.98px) {
-  .fe__sheet--full .fe__editor-actions .btn { padding: 0 6px; font-size: 0.68rem; }
+@media (min-width: 720px) {
+  .fe__head-sep {
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 1px;
+    height: 16px;
+    margin: 0 2px;
+    background: var(--border-strong);
+  }
+}
+.fe__editor-nav {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .fe__editor-host {
@@ -525,7 +566,7 @@
 .fe__confirm-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 .fe__confirm-actions .btn {
   height: 30px;

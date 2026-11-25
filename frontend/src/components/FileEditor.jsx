@@ -825,93 +825,97 @@ export function FileEditorView(props) {
   },
     h('div', { class: 'fe__sheet' + (editorFull ? ' fe__sheet--full' : ''), ref: sheetRef },
 !navInPane && h('div', { class: 'fe__head' },
-        editorFull
-          ? h('div', { class: 'fe__path-row' },
-              h('span', { class: 'fe__head-title' }, 'Files'),
-              layoutToggle,
-              closeBtn
-            )
-          : pathEditOpen
-            ? h('div', { class: 'fe__path-row' },
-                h('button', { class: 'icon-btn fe__iconbtn', type: 'button', disabled: !canGoUp, onClick: goUp, 'aria-label': 'Up one folder', title: 'Up' },
-                  h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
-                    h('path', { d: 'M12 4 4 12l8 8 1.4-1.4L8.8 14H20v-2H8.8l4.6-4.6L12 4Z', fill: 'currentColor', transform: 'rotate(90 12 12)' })
-                  )
-                ),
-                h('div', { class: 'fe__path-input-wrap' },
-                  h('input', {
-                    ref: pathInputRef,
-                    class: 'input fe__path-input',
-                    type: 'text',
-                    value: dirDisplay,
-                    onInput: (ev) => setDirDisplay(ev.currentTarget.value),
-                    onKeydown: onPathKey,
-                    placeholder: 'Folder path (absolute, or under this project)',
-                    'aria-label': 'Current folder',
-                    spellcheck: 'false',
-                    autocomplete: 'off'
-                  })
-                ),
-                h('button', { class: 'btn fe__go-btn', type: 'button', onClick: onPathGo, 'aria-label': 'Go to folder', title: 'Go' }, 'Go'),
-                h('button', {
-                  class: 'icon-btn fe__iconbtn',
-                  type: 'button',
-                  onClick: () => { setPathEditOpen(false); setDirDisplay(currentDir.current || ''); },
-                  'aria-label': 'Cancel path edit',
-                  title: 'Back to breadcrumbs'
-                },
-                  h('svg', { viewBox: '0 0 24 24', width: 13, height: 13, 'aria-hidden': 'true' },
-                    h('path', { d: 'M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.71 2.88 18.3 9.17 12 2.88 5.71 4.3 4.3l6.29 6.29 6.3-6.29 1.41 1.41Z', fill: 'currentColor' })
-                  )
-                ),
-                layoutToggle,
-                closeBtn
-              )
-            : h('div', { class: 'fe__path-row' },
-                h('button', { class: 'icon-btn fe__iconbtn', type: 'button', disabled: !canGoUp, onClick: goUp, 'aria-label': 'Up one folder', title: 'Up' },
-                  h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
-                    h('path', { d: 'M12 4 4 12l8 8 1.4-1.4L8.8 14H20v-2H8.8l4.6-4.6L12 4Z', fill: 'currentColor', transform: 'rotate(90 12 12)' })
-                  )
-                ),
-                h('div', { ref: crumbsRef, class: 'fe__crumbs', 'aria-label': 'Breadcrumb' }, renderBreadcrumb()),
-                h('button', {
-                  class: 'icon-btn fe__iconbtn',
-                  type: 'button',
-                  onClick: () => setPathEditOpen(true),
-                  'aria-label': 'Edit folder path',
-                  title: 'Type a folder path'
-                },
-                  h('svg', { viewBox: '0 0 24 24', width: 13, height: 13, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
-                    h('path', { d: 'M12 20h9' }),
-                    h('path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' })
-                  )
-                ),
-                h('button', {
-                  class: 'icon-btn fe__iconbtn' + (filterOpen || filterText ? ' is-active' : ''),
-                  type: 'button',
-                  onClick: () => {
-                    setFilterOpen((v) => {
-                      if (v) setFilterText('');
-                      return !v;
-                    });
-                  },
-                  'aria-label': 'Filter files',
-                  'aria-pressed': filterOpen ? 'true' : 'false',
-                  title: 'Filter files in this folder'
-                },
-                  h('svg', { viewBox: '0 0 24 24', width: 13, height: 13, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' },
-                    h('circle', { cx: 11, cy: 11, r: 7 }),
-                    h('path', { d: 'm20 20-3.5-3.5' })
-                  )
-                ),
-                h('button', { class: 'icon-btn fe__iconbtn' + (loading ? ' is-spinning' : ''), type: 'button', onClick: () => loadDir(currentDir.current), 'aria-label': 'Refresh', title: 'Refresh' },
-                  h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
-                    h('path', { d: 'M12 4V1L7 6l5 5V7c3.31 0 6 2.69 6 6 0 1-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 13c0-4.42-3.58-8-8-8Zm-5.3 7.7A7.93 7.93 0 0 0 4 13c0 4.42 3.58 8 8 8v3l5-5-5-5v3c-3.31 0-6-2.69-6-6 0-1 .25-1.97.7-2.8L5.24 10.24Z', fill: 'currentColor' })
-                  )
-                ),
-                layoutToggle,
-                closeBtn
-              ),
+  editorFull
+  ? h('div', { class: 'fe__path-row' },
+  h('span', { class: 'fe__head-title' }, 'Files'),
+  h('div', { class: 'fe__head-actions' }, layoutToggle, closeBtn)
+  )
+  : pathEditOpen
+  ? h('div', { class: 'fe__path-row' },
+    h('button', { class: 'icon-btn fe__iconbtn', type: 'button', disabled: !canGoUp, onClick: goUp, 'aria-label': 'Up one folder', title: 'Up' },
+    h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
+    h('path', { d: 'M12 4 4 12l8 8 1.4-1.4L8.8 14H20v-2H8.8l4.6-4.6L12 4Z', fill: 'currentColor', transform: 'rotate(90 12 12)' })
+    )
+    ),
+    h('div', { class: 'fe__path-input-wrap' },
+    h('input', {
+    ref: pathInputRef,
+    class: 'input fe__path-input',
+    type: 'text',
+    value: dirDisplay,
+    onInput: (ev) => setDirDisplay(ev.currentTarget.value),
+    onKeydown: onPathKey,
+    placeholder: 'Folder path (absolute, or under this project)',
+    'aria-label': 'Current folder',
+    spellcheck: 'false',
+    autocomplete: 'off'
+    })
+    ),
+    h('button', { class: 'btn fe__go-btn', type: 'button', onClick: onPathGo, 'aria-label': 'Go to folder', title: 'Go' }, 'Go'),
+    h('button', {
+    class: 'icon-btn fe__iconbtn',
+    type: 'button',
+    onClick: () => { setPathEditOpen(false); setDirDisplay(currentDir.current || ''); },
+    'aria-label': 'Cancel path edit',
+    title: 'Back to breadcrumbs'
+    },
+    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true' },
+    h('path', { d: 'M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.71 2.88 18.3 9.17 12 2.88 5.71 4.3 4.3l6.29 6.29 6.3-6.29 1.41 1.41Z', fill: 'currentColor' })
+    )
+    )
+  )
+  : h(Fragment, null,
+    h('div', { class: 'fe__path-row' },
+    h('button', { class: 'icon-btn fe__iconbtn', type: 'button', disabled: !canGoUp, onClick: goUp, 'aria-label': 'Up one folder', title: 'Up' },
+    h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
+    h('path', { d: 'M12 4 4 12l8 8 1.4-1.4L8.8 14H20v-2H8.8l4.6-4.6L12 4Z', fill: 'currentColor', transform: 'rotate(90 12 12)' })
+    )
+    ),
+    h('span', { class: 'fe__head-title' }, 'Files'),
+    h('div', { class: 'fe__head-actions' },
+    h('button', {
+    class: 'icon-btn fe__iconbtn',
+    type: 'button',
+    onClick: () => setPathEditOpen(true),
+    'aria-label': 'Edit folder path',
+    title: 'Type a folder path'
+    },
+    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+      h('path', { d: 'M12 20h9' }),
+      h('path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' })
+    )
+    ),
+    h('button', {
+    class: 'icon-btn fe__iconbtn' + (filterOpen || filterText ? ' is-active' : ''),
+    type: 'button',
+    onClick: () => {
+      setFilterOpen((v) => {
+      if (v) setFilterText('');
+      return !v;
+      });
+    },
+    'aria-label': 'Filter files',
+    'aria-pressed': filterOpen ? 'true' : 'false',
+    title: 'Filter files in this folder'
+    },
+    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' },
+      h('circle', { cx: 11, cy: 11, r: 7 }),
+      h('path', { d: 'm20 20-3.5-3.5' })
+    )
+    ),
+    h('button', { class: 'icon-btn fe__iconbtn' + (loading ? ' is-spinning' : ''), type: 'button', onClick: () => loadDir(currentDir.current), 'aria-label': 'Refresh', title: 'Refresh' },
+    h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
+      h('path', { d: 'M12 4V1L7 6l5 5V7c3.31 0 6 2.69 6 6 0 1-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 13c0-4.42-3.58-8-8-8Zm-5.3 7.7A7.93 7.93 0 0 0 4 13c0 4.42 3.58 8 8 8v3l5-5-5-5v3c-3.31 0-6-2.69-6-6 0-1 .25-1.97.7-2.8L5.24 10.24Z', fill: 'currentColor' })
+    )
+    ),
+    layoutToggle,
+    closeBtn
+    )
+    ),
+    h('div', { class: 'fe__crumbs-row' },
+    h('div', { ref: crumbsRef, class: 'fe__crumbs', 'aria-label': 'Breadcrumb' }, renderBreadcrumb())
+    )
+  ),
         !editorFull && filterOpen && h('div', { class: 'fe__filter-row' },
           h('input', {
             ref: filterInputRef,
@@ -982,37 +986,37 @@ export function FileEditorView(props) {
         ),
         h('div', { class: 'fe__editor-wrap' },
           openMedia
-            ? h(Fragment, null,
-                h('div', { class: 'fe__editor-head' },
-                  h('div', { class: 'fe__editor-path', title: openMedia.absPath },
-                    fileDisplayDir(openMedia.relPath) ? h('span', { class: 'fe__editor-dir' }, fileDisplayDir(openMedia.relPath)) : null,
-                    h('span', { class: 'fe__editor-name' }, fileDisplayName(openMedia.relPath))
-                  ),
-                  h('div', { class: 'fe__editor-actions' },
-                    // SVG is also a text file; offer to
-                    // switch to the editor for it. Other
-                    // image types stay read-only.
-                    (openMedia.ext === '.svg' || (openMedia.mime === 'image/svg+xml'))
-                      ? h('button', {
-                          class: 'btn',
-                          type: 'button',
-                          onClick: () => openMediaPath(openMedia.relPath, { forceText: true }),
-                          title: 'Open this file in the code editor'
-                        }, 'Edit')
-                      : null,
-                    manageBtn(openMedia.relPath),
-                    h('button', {
-                    class: 'icon-btn fe__iconbtn',
-                    type: 'button',
-                    onClick: () => { setOpenMedia(null); setMediaStatus(''); },
-                    'aria-label': 'Close preview',
-                    title: 'Close preview'
-                    }, '✕')
-                    ),
-                    navInPane && h('span', { class: 'fe__head-sep', 'aria-hidden': 'true' }),
-                    navInPane && layoutToggle,
-                    navInPane && closeBtn
-                ),
+          ? h(Fragment, null,
+          h('div', { class: 'fe__editor-head' },
+          h('div', { class: 'fe__editor-top' },
+            h('div', { class: 'fe__editor-path', title: openMedia.absPath },
+            fileDisplayDir(openMedia.relPath) ? h('span', { class: 'fe__editor-dir' }, fileDisplayDir(openMedia.relPath)) : null,
+            h('span', { class: 'fe__editor-name' }, fileDisplayName(openMedia.relPath))
+            ),
+            navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
+          ),
+          h('div', { class: 'fe__editor-actions' },
+            // SVG is also a text file; offer to
+            // switch to the editor for it. Other
+            // image types stay read-only.
+            (openMedia.ext === '.svg' || (openMedia.mime === 'image/svg+xml'))
+            ? h('button', {
+            class: 'btn',
+            type: 'button',
+            onClick: () => openMediaPath(openMedia.relPath, { forceText: true }),
+            title: 'Open this file in the code editor'
+            }, 'Edit')
+            : null,
+            manageBtn(openMedia.relPath),
+            h('button', {
+            class: 'icon-btn fe__iconbtn',
+            type: 'button',
+            onClick: () => { setOpenMedia(null); setMediaStatus(''); },
+            'aria-label': 'Close preview',
+            title: 'Close preview'
+            }, '✕')
+          )
+          ),
                 // Every previewable image — SVG included — renders through
                 // this single <img>. An SVG loaded from a data: URL as an
                 // image is a separate, script-disabled document: no
@@ -1035,60 +1039,60 @@ export function FileEditorView(props) {
                 )
               )
             : openFile
-              ? h(Fragment, null,
-                h('div', { class: 'fe__editor-head' },
-                  h('div', { class: 'fe__editor-path', title: openFile.absPath },
-                    fileDisplayDir(openFile.relPath) ? h('span', { class: 'fe__editor-dir' }, fileDisplayDir(openFile.relPath)) : null,
-                    h('span', { class: 'fe__editor-name' }, fileDisplayName(openFile.relPath)),
-                    dirty ? h('span', { class: 'fe__dirty-dot', 'aria-label': 'unsaved changes' }, '•') : null
-                  ),
-h('div', { class: 'fe__editor-actions' + (isArtifact(openFile.relPath) ? ' fe__editor-actions--artifact' : '') },
-manageBtn(openFile.relPath),
-h('button', {
-class: 'icon-btn fe__iconbtn fe__find-btn',
-type: 'button',
-onClick: openSearchInEditor,
-'aria-label': 'Find in file',
-title: 'Find / replace in file (Ctrl/Cmd+F)'
-},
-h('svg', { viewBox: '0 0 24 24', width: 13, height: 13, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' },
-h('circle', { cx: 11, cy: 11, r: 7 }),
-h('path', { d: 'm20 20-3.5-3.5' })
-)
-),
-h('button', {
-class: 'btn fe__draft-craft',
-type: 'button',
-onClick: openDraftCraft,
-disabled: saving,
-'aria-label': 'Draft Craft',
-title: 'Add the selected code to any chat draft'
-},
-h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
-h('path', { d: 'M4 4h16v13a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V4Zm2 2v9h4a2 2 0 0 0 4 0h4V6H6Z', fill: 'currentColor' })
-),
-h('span', null, 'Draft Craft')
-),
-h('button', {
-class: 'btn fe__revert-btn',
-type: 'button',
-onClick: revert,
-disabled: !dirty || saving,
-title: 'Revert to the last saved version'
-}, 'Revert'),
-                    h('button', {
-                      class: 'btn btn--primary fe__save-btn',
-                      type: 'button',
-                      onClick: save,
-                      disabled: !dirty || saving,
-                      title: 'Save (Ctrl/Cmd+S is wired to the editor save keymap via the browser default)',
-                      'aria-label': 'Save file'
-                      }, saving ? 'Saving…' : 'Save')
-                      ),
-                      navInPane && h('span', { class: 'fe__head-sep', 'aria-hidden': 'true' }),
-                      navInPane && layoutToggle,
-                      navInPane && closeBtn
-                ),
+            ? h(Fragment, null,
+            h('div', { class: 'fe__editor-head' },
+            h('div', { class: 'fe__editor-top' },
+            h('div', { class: 'fe__editor-path', title: openFile.absPath },
+            fileDisplayDir(openFile.relPath) ? h('span', { class: 'fe__editor-dir' }, fileDisplayDir(openFile.relPath)) : null,
+            h('span', { class: 'fe__editor-name' }, fileDisplayName(openFile.relPath)),
+            dirty ? h('span', { class: 'fe__dirty-dot', 'aria-label': 'unsaved changes' }, '•') : null
+            ),
+            navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
+            ),
+            h('div', { class: 'fe__editor-actions' + (isArtifact(openFile.relPath) ? ' fe__editor-actions--artifact' : '') },
+            manageBtn(openFile.relPath),
+            h('button', {
+            class: 'icon-btn fe__iconbtn fe__find-btn',
+            type: 'button',
+            onClick: openSearchInEditor,
+            'aria-label': 'Find in file',
+            title: 'Find / replace in file (Ctrl/Cmd+F)'
+            },
+            h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' },
+              h('circle', { cx: 11, cy: 11, r: 7 }),
+              h('path', { d: 'm20 20-3.5-3.5' })
+            )
+            ),
+            h('button', {
+            class: 'btn fe__draft-craft',
+            type: 'button',
+            onClick: openDraftCraft,
+            disabled: saving,
+            'aria-label': 'Draft Craft',
+            title: 'Add the selected code to any chat draft'
+            },
+            h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true' },
+              h('path', { d: 'M4 4h16v13a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V4Zm2 2v9h4a2 2 0 0 0 4 0h4V6H6Z', fill: 'currentColor' })
+            ),
+            h('span', null, 'Draft Craft')
+            ),
+            h('button', {
+            class: 'btn fe__revert-btn',
+            type: 'button',
+            onClick: revert,
+            disabled: !dirty || saving,
+            title: 'Revert to the last saved version'
+            }, 'Revert'),
+            h('button', {
+            class: 'btn btn--primary fe__save-btn',
+            type: 'button',
+            onClick: save,
+            disabled: !dirty || saving,
+            title: 'Save (Ctrl/Cmd+S is wired to the editor save keymap via the browser default)',
+            'aria-label': 'Save file'
+            }, saving ? 'Saving…' : 'Save')
+            )
+            ),
                 h('div', { ref: editorHostRef, class: 'fe__editor-host' }),
                 h('div', { class: 'fe__editor-status' },
                   h('span', { class: 'status' }, editorStatus || ' '),
