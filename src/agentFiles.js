@@ -15,7 +15,9 @@
 // Public surface:
 //   DEFAULT_AGENT_FILE_NAMES         : ordered list of basenames we look for
 //   MAX_BYTES                        : per-file size cap (default 64 KiB)
-//   discover(projectDir)             -> [{ name, absPath, size }]
+//   discover(projectDir, names?)     -> [{ name, absPath, size, entry }]
+//   match(projectDir, names)         -> { [entry]: [{ name, size }] }
+//   isPattern(name)                  -> boolean
 //   load(projectDir)                 -> [{ name, role, content }]
 //   isEnabledForChat(chat)           -> boolean
 //   resolveEnabled({chat, projectDir}) -> boolean
@@ -35,6 +37,71 @@ const DEFAULT_AGENT_FILE_NAMES = [
   'CLAUDE.md',
   '.github/copilot-instructions.md'
 ];
+
+// A name with `*` or `?` is a pattern matched against project-relative
+// paths: `*` and `?` stay inside one folder, `**` spans folders, and
+// `**/` also matches the project root (`**/AGENTS.md` finds the root
+// file too). The walk skips the same build and VCS folders as the file
+// browser, and each pattern stops at MAX_MATCHES files so a broad one
+// like `**/*.md` cannot flood the context.
+const MAX_MATCHES = 20;
+const MAX_WALK_ENTRIES = 20000;
+const SKIP_DIRS = new Set([
+  'node_modules', '.git', '.mouaif', 'dist', 'build', '.next',
+  '.cache', '.parcel-cache', '.turbo', '.vercel', '.nuxt',
+  'coverage', '.pytest_cache', '__pycache__', 'target'
+]);
+
+function isPattern(name) {
+  return /[*?]/.test(String(name || ''));
+}
+
+function patternToRegExp(pattern) {
+  let src = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    if (c === '*' && pattern[i + 1] === '*') {
+      i++;
+      if (pattern[i + 1] === '/') { i++; src += '(?:.*/)?'; } else src += '.*';
+    } else if (c === '*') src += '[^/]*';
+    else if (c === '?') src += '[^/]';
+    else if ('.+^$()|{}[]\\'.includes(c)) src += '\\' + c;
+    else src += c;
+  }
+  return new RegExp('^' + src + '$');
+}
+
+// The project's files as [{ rel, absPath, size }], walked once per call.
+function walkFiles(projectDir) {
+  const out = [];
+  let seen = 0;
+  const stack = [''];
+  while (stack.length && seen < MAX_WALK_ENTRIES) {
+    const rel = stack.pop();
+    let names;
+    try { names = fs.readdirSync(path.join(projectDir, rel)); } catch { continue; }
+    names.sort();
+    for (const n of names) {
+      if (++seen > MAX_WALK_ENTRIES) break;
+      if (SKIP_DIRS.has(n)) continue;
+      const childRel = rel ? rel + '/' + n : n;
+      const absPath = path.join(projectDir, childRel);
+      let st;
+      try { st = fs.statSync(absPath); } catch { continue; }
+      if (st.isDirectory()) stack.push(childRel);
+      else if (st.isFile()) out.push({ rel: childRel, absPath, size: st.size });
+    }
+  }
+  out.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+  return out;
+}
+
+// Normalize a pattern: forward slashes, no leading `./` or `/`. A pattern
+// that climbs out of the project (`..`) matches nothing.
+function cleanPattern(name) {
+  const p = String(name).replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '');
+  return p.split('/').includes('..') ? null : p;
+}
 
 // Per-file size cap. Files larger than this are truncated to the cap
 // with a trailing note so the model knows it is not the whole file.
@@ -77,27 +144,70 @@ function chatDisabledNames(chat) {
 // resolveEnabled's call.
 function resolveActiveFileNames({ chat, projectDir }) {
   const off = chatDisabledNames(chat);
-  return resolveFileNames({ chat, projectDir }).filter((name) => !off.has(name));
+  const names = resolveFileNames({ chat, projectDir });
+  // Patterns are expanded here so a chat can switch off one matched file:
+  // the opt-outs hold file paths, the way the chat card lists them.
+  if (projectDir && names.some(isPattern)) {
+    return discover(projectDir, names).map((f) => f.name).filter((name) => !off.has(name));
+  }
+  return names.filter((name) => !off.has(name));
 }
 
-// discover(projectDir, names?) -> [{ name, absPath, size }]
+// discover(projectDir, names?) -> [{ name, absPath, size, entry }]
 //
-// Return the agent files that exist at the project root. Missing files
-// are skipped silently. The result is ordered by the names list so the
-// most specific file (AGENTS.md) is first. If no names are given the
-// project-level/default list is used.
+// Return the agent files that exist in the project. Missing files are
+// skipped silently. The result is ordered by the names list so the most
+// specific file (AGENTS.md) is first; a pattern adds its matches in path
+// order, and a file already added by an earlier entry is not repeated.
+// `name` is the file's project-relative path and `entry` the list entry
+// that found it. If no names are given the project-level/default list is
+// used.
 function discover(projectDir, names) {
   if (!projectDir || typeof projectDir !== 'string') return [];
   // An explicit list is used as given, even when empty (a chat that
   // switched every file off); only a missing list falls back.
   const list = Array.isArray(names) ? names : resolveFileNames({ projectDir });
   const out = [];
-  for (const name of list) {
-    const absPath = path.join(projectDir, name);
+  const added = new Set();
+  let files = null;
+  for (const entry of list) {
+    if (isPattern(entry)) {
+      const pattern = cleanPattern(entry);
+      if (!pattern) continue;
+      if (!files) files = walkFiles(projectDir);
+      const re = patternToRegExp(pattern);
+      let n = 0;
+      for (const f of files) {
+        if (n >= MAX_MATCHES) break;
+        if (!re.test(f.rel)) continue;
+        n++;
+        if (added.has(f.rel)) continue;
+        added.add(f.rel);
+        out.push({ name: f.rel, absPath: f.absPath, size: f.size, entry });
+      }
+      continue;
+    }
+    const absPath = path.join(projectDir, entry);
     try {
       const st = fs.statSync(absPath);
-      if (st.isFile()) out.push({ name, absPath, size: st.size });
+      if (!st.isFile() || added.has(entry)) continue;
+      added.add(entry);
+      out.push({ name: entry, absPath, size: st.size, entry });
     } catch { /* missing or unreadable — skip */ }
+  }
+  return out;
+}
+
+// match(projectDir, names) -> { [entry]: [{ name, size }] }
+//
+// What each list entry finds, for the settings page: a plain name maps
+// to itself when the file exists, a pattern to its matches (at most
+// MAX_MATCHES). Unlike discover, a file found by two entries is listed
+// under both, so each row can say what it matches.
+function match(projectDir, names) {
+  const out = {};
+  for (const entry of names) {
+    out[entry] = discover(projectDir, [entry]).map((f) => ({ name: f.name, size: f.size }));
   }
   return out;
 }
@@ -180,6 +290,9 @@ function resolveEnabled({ chat, projectDir }) {
 module.exports = {
   DEFAULT_AGENT_FILE_NAMES,
   MAX_BYTES,
+  MAX_MATCHES,
+  match,
+  isPattern,
   discover,
   load,
   isEnabledForChat,

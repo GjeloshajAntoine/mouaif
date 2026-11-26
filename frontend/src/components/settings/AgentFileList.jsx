@@ -5,8 +5,10 @@
 // ones injected into chats. Candidates are the defaults, the project's
 // saved list, and anything picked this visit (so a file unchecked by
 // mistake stays on screen to be checked again). Each row also says
-// whether the file exists in the project, read through the read-only
-// `/api/files` listing of its folder.
+// whether the file exists in the project; a pattern row (`docs/*.md`,
+// `**/AGENTS.md`) lists the files it matches. Both come from the
+// read-only `/api/agent-files/match` endpoint, which uses the same
+// matching as the chats (src/agentFiles.js).
 //
 // It is a second view of the "File names to look for" textarea: the
 // parent keeps one list for both. Saving is the parent's job:
@@ -19,9 +21,8 @@ import { fetchJson } from '../../api.js';
 
 export const DEFAULT_AGENT_FILE_NAMES = ['AGENTS.md', 'CLAUDE.md', '.github/copilot-instructions.md'];
 
-function parentOf(name) {
-  const i = name.lastIndexOf('/');
-  return i > 0 ? name.slice(0, i) : '';
+function isPattern(name) {
+  return /[*?]/.test(name);
 }
 
 function sizeLabel(size) {
@@ -45,31 +46,27 @@ export function AgentFileList({ projectDir, names, extraNames, disabled, onChang
   }, [saved, extraNames]);
   orderRef.current = rows;
 
-  // name -> size for the files that exist; null until the folders are listed.
+  // entry -> [{ name, size }] it finds in the project; null until loaded.
+  // A plain name finds itself when the file exists, a pattern (`*`, `?`,
+  // `**`) the files it matches. One request per change, after a short
+  // pause so typing in the box does not send one per key.
   const [found, setFound] = useState(null);
-  const dirsKey = Array.from(new Set(rows.map(parentOf))).sort().join('\n');
+  const rowsKey = rows.join('\n');
   useEffect(() => {
     if (!projectDir) return undefined;
     let cancelled = false;
-    const dirs = dirsKey.split('\n');
-    Promise.all(dirs.map((d) => {
+    const t = setTimeout(() => {
       const params = new URLSearchParams({ projectDir });
-      if (d) params.set('dir', d);
-      return fetchJson('/api/files?' + params.toString())
-        .then((r) => ({ d, entries: r.status === 200 && Array.isArray(r.body.entries) ? r.body.entries : [] }))
-        .catch(() => ({ d, entries: [] }));
-    })).then((lists) => {
-      if (cancelled) return;
-      const next = {};
-      for (const { d, entries } of lists) {
-        for (const e of entries) {
-          if (e.type === 'file') next[d ? d + '/' + e.name : e.name] = e.size;
-        }
-      }
-      setFound(next);
-    });
-    return () => { cancelled = true; };
-  }, [projectDir, dirsKey]);
+      for (const n of rowsKey.split('\n')) params.append('names', n);
+      fetchJson('/api/agent-files/match?' + params.toString())
+        .then((r) => {
+          if (cancelled) return;
+          setFound(r.status === 200 && r.body && r.body.matches ? r.body.matches : {});
+        })
+        .catch(() => { if (!cancelled) setFound({}); });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [projectDir, rowsKey]);
   const loaded = found !== null;
 
   function onToggle(name, on) {
@@ -82,10 +79,16 @@ export function AgentFileList({ projectDir, names, extraNames, disabled, onChang
     rows.map((name) => {
       const isOn = checked.has(name);
       const lastOn = isOn && checked.size === 1;
-      const size = loaded ? found[name] : undefined;
-      const meta = size != null ? sizeLabel(size) : (loaded ? 'not in project' : '');
+      const files = loaded ? (found[name] || []) : null;
+      const pattern = isPattern(name);
+      let meta = '';
+      if (files) {
+        if (pattern) meta = files.length ? files.length + (files.length === 1 ? ' file' : ' files') : 'no match';
+        else meta = files.length ? sizeLabel(files[0].size) : 'not in project';
+      }
+      const missing = files && !files.length;
       const id = 'sp-afl-' + name.replace(/[^a-zA-Z0-9]+/g, '-');
-      return h('li', { key: name, class: 'settings-project__afl-row' + (size == null && loaded ? ' settings-project__afl-row--missing' : '') },
+      return h('li', { key: name, class: 'settings-project__afl-row' + (missing ? ' settings-project__afl-row--missing' : '') },
         h('input', {
           id,
           type: 'checkbox',
@@ -94,7 +97,13 @@ export function AgentFileList({ projectDir, names, extraNames, disabled, onChang
           title: lastOn ? 'At least one file stays checked; turn the switch off to inject none' : undefined,
           onChange: (e) => onToggle(name, e.currentTarget.checked)
         }),
-        h('label', { class: 'settings-project__afl-name', for: id }, name),
+        h('div', { class: 'settings-project__afl-main' },
+          h('label', { class: 'settings-project__afl-name', for: id }, name),
+          pattern && files && files.length
+            ? h('ul', { class: 'settings-project__afl-matches', 'aria-label': 'Files matched by ' + name },
+                files.map((f) => h('li', { key: f.name }, f.name)))
+            : null
+        ),
         h('span', { class: 'settings-project__afl-meta' }, meta)
       );
     })

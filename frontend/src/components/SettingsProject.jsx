@@ -1381,7 +1381,7 @@ if (page === 'agentFiles') return h(Fragment, null,
           h('div', { class: 'settings-project__item-main' },
             h('label', { class: 'settings-project__item-title', for: 'sp-agent-file-names' }, 'File names to look for'),
             h('div', { class: 'settings-project__item-note' },
-              'One file name per line, relative to the project root. Leave empty to use the defaults (AGENTS.md, CLAUDE.md, .github/copilot-instructions.md). The list below shows the same files: uncheck one to remove its line, check it to add it back.'
+              'One file name or pattern per line, relative to the project root: docs/*.md matches the markdown files in docs, **/AGENTS.md every AGENTS.md. Leave empty to use the defaults (AGENTS.md, CLAUDE.md, .github/copilot-instructions.md). The list below shows the same lines and what they find: uncheck one to remove its line, check it to add it back.'
             )
           ),
           h('div', { class: 'settings-project__afn-row' },

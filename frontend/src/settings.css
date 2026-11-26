@@ -1072,15 +1072,30 @@ textarea#projectEditor {
 }
 .settings-project__afl-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
   padding: 6px 0;
   border-top: 1px solid var(--border);
 }
 .settings-project__afl-row:first-child { border-top: 0; }
 .settings-project__afl-row input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
-.settings-project__afl-name {
+.settings-project__afl-main {
   flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-project__afl-matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.settings-project__afl-name {
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);

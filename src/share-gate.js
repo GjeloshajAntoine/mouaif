@@ -61,6 +61,7 @@ const ROUTES = [
   R('*', under('/api/prompts'), 'files'),
   R('*', under('/api/agents'), 'files'),
   R(['GET'], exact('/api/features'), 'files'),
+  R(['GET'], exact('/api/agent-files/match'), 'files'),
   R(['GET'], exact('/api/tools/list'), 'files'),
   R('*', under('/api/tools/authorization'), 'files'),
   R(['POST'], exact('/api/tools/subagent'), 'files'),

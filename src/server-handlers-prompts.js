@@ -155,6 +155,25 @@ async function handleFeatures(req, res, parsed) {
   }
 }
 
+// GET /api/agent-files/match?projectDir=<abs>&names=<line>&names=<line>…
+// -> { matches: { [name]: [{ name, size }] }, maxMatches }
+// What each "File names to look for" line finds in the project: a plain
+// name maps to itself when the file exists, a pattern (`*`, `?`, `**`)
+// to the files it matches. Read-only; see docs/features/agent-file-picker.md.
+function handleAgentFilesMatch(req, res, parsed) {
+  const q = parsed.query || {};
+  const dir = String(q.projectDir || '').trim();
+  if (!dir) return sendJSON(res, 400, { error: 'projectDir query param is required' });
+  const raw = Array.isArray(q.names) ? q.names : (q.names ? [q.names] : []);
+  const names = raw.map((n) => String(n).trim()).filter(Boolean).slice(0, 100);
+  try {
+    const agentFiles = require('./agentFiles.js');
+    sendJSON(res, 200, { matches: agentFiles.match(dir, names), maxMatches: agentFiles.MAX_MATCHES });
+  } catch (e) {
+    sendJSON(res, 500, { error: e.message, code: 'EINTERNAL' });
+  }
+}
+
 // ---- Project agents API -----------------------------------------------
 // Project-scoped named personas stored in .mouaif.json under `agents`.
 // Each agent = { name, content, tools?, modelId? } — a delegation target
@@ -284,4 +303,4 @@ async function handleAgents(req, res, parsed) {
   return sendJSON(res, 404, { error: 'Not found', scope: 'agents' });
 }
 
-module.exports = { handlePrompts, handleFeatures, handleAgents };
+module.exports = { handlePrompts, handleFeatures, handleAgentFilesMatch, handleAgents };

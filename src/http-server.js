@@ -80,7 +80,7 @@ const { handlePush } = require('./server-handlers-push.js');
 const { handleGit, handleGitInfo, handleGitLog, handleGitCommitFiles } = require('./server-handlers-git.js');
 const { handleTools } = require('./server-handlers-tools.js');
 const { handleActions } = require('./server-handlers-actions.js');
-const { handlePrompts, handleFeatures, handleAgents } = require('./server-handlers-prompts.js');
+const { handlePrompts, handleFeatures, handleAgentFilesMatch, handleAgents } = require('./server-handlers-prompts.js');
 const { handleMcp, handleRestart, handleInspector, handleToolAuthorization } = require('./server-handlers-misc.js');
 const { handleMcpOAuth, handleMcpOAuthCallback } = require('./server-handlers-mcp-oauth.js');
 const previewProxy = require('./previewProxy.js');
@@ -364,6 +364,11 @@ function dispatchRequest(req, res, activePort = DEFAULT_PORT, sessionToken = '',
   // Requires ?projectDir=<abs>.
   if (urlPath === '/api/features' && method === 'GET') {
     return handleFeatures(req, res, parsed);
+  }
+
+  // What each agent file name or pattern matches (Settings → Agent files).
+  if (urlPath === '/api/agent-files/match' && method === 'GET') {
+    return handleAgentFilesMatch(req, res, parsed);
   }
 
   // MCP's callback is public like the provider callback; one-shot state +
