@@ -578,6 +578,15 @@ async function run() {
     directKeyFor({ key: 'b', altKey: true }, {}) === '\x1bb');
   t('direct: letters and composing keys are left to the field',
     directKeyFor({ key: 'a' }, {}) === null && directKeyFor({ key: 'Unidentified', keyCode: 229 }, {}) === null);
+  const { pasteBytes } = keys;
+  t('paste: at the shell prompt the text is bracketed, newlines as CR',
+    pasteBytes('ls\r\npwd\n', true) === '\x1b[200~ls\rpwd\r\x1b[201~');
+  t('paste: a program reading stdin gets the bare text',
+    pasteBytes('y\n', false) === 'y\r');
+  t('paste: an end marker inside the text cannot end the paste early',
+    pasteBytes('a\x1b[201~rm -rf x\n', true) === '\x1b[200~arm -rf x\r\x1b[201~');
+  t('paste: an empty clipboard sends nothing',
+    pasteBytes('', true) === '' && pasteBytes(null, false) === '');
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   if (fail) process.exit(1);

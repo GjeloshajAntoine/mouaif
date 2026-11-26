@@ -319,6 +319,23 @@ export function directInput(prev, next) {
   return { bytes, reset };
 }
 
+// pasteBytes(text, bracketed) → what a paste writes to the shell in direct
+// mode: newlines as CR (what a terminal's Enter sends), and, while the shell has
+// bracketed paste on (its line editor owns stdin — see lineEditorState), the
+// text wrapped in `ESC[200~` … `ESC[201~`, so a multi-line paste lands in the
+// line editor instead of running each line as it arrives. Paste markers inside
+// the text are dropped, or a pasted `ESC[201~` would end the paste early and
+// run the rest. '' for an empty paste.
+const PASTE_START = '\x1b[200~';
+const PASTE_END = '\x1b[201~';
+export function pasteBytes(text, bracketed) {
+  let s = String(text == null ? '' : text).replace(/\r\n|\n/g, '\r');
+  if (!s) return '';
+  if (!bracketed) return s;
+  s = s.replace(/\x1b\[20[01]~/g, '');
+  return PASTE_START + s + PASTE_END;
+}
+
 // directKeyFor(event, mode) → the bytes a hardware key press sends in direct
 // mode, or null to leave the key to the shadow field (letters, Backspace,
 // Enter: the value change carries them — see directInput).
@@ -328,9 +345,9 @@ export function directInput(prev, next) {
 // Tab, Escape, the arrows, Home/End, PgUp/PgDn and Delete have no text, so they
 // are read off the key itself. Ctrl+letter is the control character (the same
 // rule as the Ctrl modifier), except Ctrl+C with a selection on screen, which
-// stays the browser's Copy, and Ctrl+V, which stays Paste (the pasted text then
-// arrives through the field). Alt+key is Meta (`ESC` + key). Cmd on macOS is
-// left to the browser. A key that an input method is composing is never read.
+// stays the browser's Copy, and Ctrl+V, which stays Paste (the modal's paste
+// handler then sends the text — see pasteBytes). Alt+key is Meta (`ESC` +
+// key). Cmd on macOS is left to the browser. A key that an input method is composing is never read.
 const DIRECT_KEYS = { Tab: 'tab', Escape: 'esc', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', PageUp: 'pgup', PageDown: 'pgdn', Home: 'home', End: 'end', Delete: 'del' };
 export function directKeyFor(event, mode) {
   if (!event || event.isComposing || event.keyCode === 229 || event.metaKey) return null;

@@ -56,7 +56,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks'
 import { fetchJson, shareUrl } from '../../api.js';
 import { useModal } from '../../hooks/useModal.js';
 import { useVisualViewport } from '../../hooks/useVisualViewport.js';
-import { CLI_KEYS, DIRECT_SENTINEL, applyModifiers, cursorKeyMode, directInput, directKeyFor, keepEditorFocus, keyForEvent, keyPayload, lineEditorState, splitTypedTab } from './cliKeys.js';
+import { CLI_KEYS, DIRECT_SENTINEL, applyModifiers, cursorKeyMode, directInput, directKeyFor, keepEditorFocus, keyForEvent, keyPayload, lineEditorState, pasteBytes, splitTypedTab } from './cliKeys.js';
 import { rememberCommand, suggestionsFor, completeLocally, cycleStep, completionReport, listDirFor, listingFor, stepHistory } from './cliSuggest.js';
 import { CliScreen } from './utils.js';
 
@@ -634,7 +634,8 @@ return () => detachOut(outRef.current);
     navigator.clipboard.readText()
       .then((clip) => {
         if (!clip) return;
-        if (programMode()) post(clip, true);
+        if (direct) sendPaste(clip);
+        else if (programMode()) post(clip, true);
         else insertAtCaret(clip);
       })
       .catch(() => {
@@ -915,6 +916,42 @@ return () => detachOut(outRef.current);
     post(bytes, true);
   }
 
+  // sendPaste(text) — pasted text, written the way a terminal writes a paste
+  // (see pasteBytes): bracketed while the shell's line editor owns stdin, so a
+  // multi-line paste waits for Enter instead of running line by line.
+  function sendPaste(text) {
+    const bytes = pasteBytes(text, ownerRef.current === 'shell');
+    if (!bytes) return;
+    pinnedRef.current = true;
+    post(bytes, true);
+  }
+
+  // A paste in direct mode — into the shadow field, or onto the screen itself,
+  // which holds the focus after the user selects text there to copy it (so
+  // Ctrl+V right after a copy used to do nothing). The text goes to the shell
+  // whole, never through the field's diff, and the keyboard goes back to the
+  // field.
+  function onDirectPaste(e) {
+    if (!direct) return;
+    const data = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+    e.preventDefault();
+    sendPaste(data);
+    if (directRef.current && document.activeElement !== directRef.current) directRef.current.focus({ preventScroll: true });
+  }
+
+  // A key pressed while the screen (not the shadow field) has the focus — after
+  // a click that selected text. Keys with no text go to the shell as they would
+  // from the field; a typed character moves the focus to the field first, so it
+  // lands there and reaches the shell. Copy and paste chords stay the browser's.
+  function onScreenKeyDown(e) {
+    if (!direct || !directRef.current || e.isComposing) return;
+    onDirectKeyDown(e);
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace') {
+      directRef.current.focus({ preventScroll: true });
+    }
+  }
+
   // A tap on the screen brings up the keyboard — unless the tap ended a text
   // selection, which the user made to copy.
   function onScreenClick() {
@@ -1017,7 +1054,12 @@ return () => detachOut(outRef.current);
                   class: 'cli__out' + (direct ? ' cli__out--direct' + (directFocused ? ' is-focused' : '') : ''),
                   'aria-label': 'Command output',
                   tabindex: '-1',
-                  onClick: onScreenClick
+                  // Esc on the screen goes to the shell, as it does from the
+                  // shadow field (see onScreenKeyDown).
+                  'data-own-escape': direct ? '' : undefined,
+                  onClick: onScreenClick,
+                  onKeyDown: onScreenKeyDown,
+                  onPaste: onDirectPaste
                 }),
                 // Direct mode's shadow field: invisible, it holds the keyboard
                 // and turns what is typed into bytes for the shell (see
@@ -1038,6 +1080,7 @@ return () => detachOut(outRef.current);
                       'data-own-escape': '',
                       onInput: onDirectInput,
                       onKeyDown: onDirectKeyDown,
+                      onPaste: onDirectPaste,
                       onFocus: () => setDirectFocused(true),
                       onBlur: () => setDirectFocused(false)
                     })
