@@ -551,7 +551,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     setMoreOpen(false);
     setSelected(id);
     setModeTab('edit');
-    say('Duplicated into “' + name + '”. Edit it, tap Use for chats when ready, then Save.');
+    say('Duplicated into “' + name + '”. Edit it, tap Make default when ready, then Save.');
   }
 
   function sourceName(source) {
@@ -580,7 +580,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     setPanel('');
     setSelected(id);
     setModeTab('edit');
-    say('Created “' + name + '”. Edit it, tap Use for chats to activate it, then Save.');
+    say('Created “' + name + '”. Edit it, tap Make default to activate it, then Save.');
   }
 
   function renameSet(id, value) {
