@@ -5,6 +5,7 @@ import { fetchJson } from '../api.js';
 import { back } from '../router.js';
 import { navTarget, settingsLink } from './settings/projectNavigation.js';
 import { schemaJson } from './settings/actionSchema.js';
+import { NoProjectNotice } from './settings/NoProjectNotice.jsx';
 function projectQS(projectDir) { return projectDir ? '?projectDir=' + encodeURIComponent(projectDir) : ''; }
 function emptyAction() {
 return { id: '', label: '', description: '', kind: 'cli', command: '', timeoutMs: '', serverId: '', toolName: '', argsText: '{}' };
@@ -36,6 +37,8 @@ else setStatus((r.body && r.body.error) || ('HTTP ' + r.status));
 }).catch((err) => { if (!cancelled) setStatus(String(err)); });
 return () => { cancelled = true; };
 }, [projectDir]);
+// Custom actions live in a project; the server has no app-wide list.
+if (!projectDir) return h(NoProjectNotice, { title: 'Custom actions' });
 return h(Fragment, null,
 h('div', { class: 'view-head' },
 h('a', { href: listHref, class: 'view-back', 'aria-label': 'Back to custom actions' }, '←'),
@@ -129,6 +132,7 @@ const r = await fetchJson('/api/actions/' + encodeURIComponent(id) + projectQS(p
 if (r.status === 200) back(actionsListPath);
 else setStatus((r.body && r.body.error) || ('HTTP ' + r.status));
 }
+if (!projectDir) return h(NoProjectNotice, { title: isNew ? 'Add action' : 'Edit action' });
 return h(Fragment, null,
 h('div', { class: 'view-head' },
 h('a', { href: actionsListHref, class: 'view-back', 'aria-label': 'Back to custom actions' }, '←'),

@@ -13,6 +13,7 @@ import { h, Fragment, render } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { createVirtualList } from '../virtual-list.js';
+import { NoProjectNotice } from './settings/NoProjectNotice.jsx';
 
 function taggedPathParts(relPath) {
 const normalized = String(relPath || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
@@ -329,6 +330,10 @@ export function SettingsTagsView(props) {
     };
   }, [projectDir]);
 
+  if (!projectDir && !props.projectId) {
+    return h(NoProjectNotice, { title: 'File tags', backHref: '#/' + back.path, backLabel: back.label });
+  }
+
   return h(Fragment, null,
     h('div', { class: 'view-head' },
       h('a', { href: '#/' + back.path, class: 'view-back', 'aria-label': back.label }, '←'),
@@ -341,7 +346,7 @@ export function SettingsTagsView(props) {
     // hint rows and page bar below the fixed-height tag list were clipped
     // with no way to reach them.
     h('section', null,
-    h('p', { class: 'hint hint--compact' }, projectDir || '(project)'),
+    projectDir ? h('p', { class: 'hint hint--compact' }, projectDir) : null,
     h('p', { class: 'hint hint--compact' }, 'Tag project files, then toggle “Include in chat” to auto-inject them into every chat send. Reference one explicitly with @path in the composer.'),
     h('div', { id: 'tags-list-container', class: 'tags__list', role: 'list', 'aria-label': 'Project files' }),
     h('div', { class: 'page-bar' },

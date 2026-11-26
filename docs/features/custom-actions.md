@@ -6,7 +6,7 @@ Custom actions are project-scoped shortcuts that run a saved CLI command or MCP 
 
 ## Usage
 
-Open **Project settings → More settings → Custom actions**, then add an action.
+Open **Project settings → More settings → Custom actions**, then add an action. Actions belong to a project: opened without one (an old link or bookmark), the list and editor say **No project selected** and offer the project picker instead of a form the server would refuse.
 
 ### CLI action
 

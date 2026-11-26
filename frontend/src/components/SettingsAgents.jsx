@@ -20,6 +20,7 @@ import { TOOL_GROUPS } from '../toolGroups.js';
 import { ModelPickerField } from './ModelPickerField.jsx';
 import { ThinkingSelectField } from './ThinkingSelectField.jsx';
 import { loadPinned, loadRecent, loadRecentFromServer, touchRecent, togglePin, liveModelUnion } from './chat/modelPicker.js';
+import { NoProjectNotice } from './settings/NoProjectNotice.jsx';
 import './settings/agents.css';
 
 // Per-agent subagent limits (src/agents.js AGENT_LIMITS).
@@ -155,20 +156,7 @@ export function SettingsAgentsView(props) {
 
   useEffect(() => { load(); }, [projectDir]);
 
-  if (!projectDir) {
-    return h(Fragment, null,
-      h('div', { class: 'view-head' },
-        h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
-        h('h2', { class: 'view-title' }, 'Agents')
-      ),
-      h('section', null,
-        h('p', { class: 'hint' }, 'No project selected. Open a chat to pick a project, or use the picker to add a new one.'),
-        h('div', { class: 'row row--actions' },
-          h('a', { href: '#/projects/new', class: 'btn btn--primary' }, 'Open project picker')
-        )
-      )
-    );
-  }
+  if (!projectDir) return h(NoProjectNotice, { title: 'Agents' });
 
   // The list has no `back` object of its own — the editor below declares
   // one — so it resolves the shared chain inline.
@@ -468,20 +456,7 @@ export function SettingsAgentEditView(props) {
     finally { mutationBusy.current = false; setIsDeleting(false); }
   }
 
-  if (!projectDir) {
-    return h(Fragment, null,
-      h('div', { class: 'view-head' },
-      h('a', { href: backHref(context), class: 'view-back', 'aria-label': back.label }, '←'),
-      h('h2', { class: 'view-title' }, isNew ? 'Add agent' : 'Edit agent')
-      ),
-      h('section', null,
-        h('p', { class: 'hint' }, 'No project selected. Open a chat to pick a project, or use the picker to add a new one.'),
-        h('div', { class: 'row row--actions' },
-          h('a', { href: '#/projects/new', class: 'btn btn--primary' }, 'Open project picker')
-        )
-      )
-    );
-  }
+  if (!projectDir) return h(NoProjectNotice, { title: isNew ? 'Add agent' : 'Edit agent', backHref: backHref(context), backLabel: back.label });
 
   if (!agent) {
     return h(Fragment, null,
