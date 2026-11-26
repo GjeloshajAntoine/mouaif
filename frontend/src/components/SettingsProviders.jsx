@@ -124,6 +124,10 @@ export function SettingsProviderEditView(props) {
 
   const [statusMsg, setStatusMsg] = useState('');
   const [statusType, setStatusType] = useState('');
+  // The id names no saved connection (an old #/settings/copilot link, or one
+  // deleted in another tab): show that instead of a form whose Save, Test
+  // and Delete have nothing to act on.
+  const [missing, setMissing] = useState(false);
 
   const [signInStatusMsg, setSignInStatusMsg] = useState('');
   const [signInStatusType, setSignInStatusType] = useState('');
@@ -168,10 +172,10 @@ export function SettingsProviderEditView(props) {
     }
     const found = id ? appProviders().find(p => p && p.id === id) : null;
     if (id && !found) {
-      setStatusMsg('Provider not found');
-      setStatusType('error');
+      setMissing(true);
       return;
     }
+    setMissing(false);
     setCurrent(found || null);
     const pid = found ? connectionType(found) : currentId;
     setCurrentId(pid);
@@ -606,6 +610,26 @@ export function SettingsProviderEditView(props) {
           copilotOptions
         )
       );
+
+  if (missing) {
+    // An id that is also an add-provider choice (github-copilot) can be
+    // set up from here; any other id only leads back to the list.
+    const addChoice = providerChoice(id);
+    return h(Fragment, null,
+      h('div', { class: 'view-head' },
+        h('a', { href: '#/settings/providers', class: 'view-back', 'aria-label': 'Back to providers' }, '←'),
+        h('h2', { class: 'view-title' }, addChoice ? addChoice.label : 'Provider not found')
+      ),
+      h('section', null,
+        h('p', { class: 'hint hint--compact' },
+          addChoice ? addChoice.label + ' is not set up yet.' : 'No provider with the id ', addChoice ? null : h('code', null, id), addChoice ? null : ' is set up.'),
+        h('div', { class: 'provider-form__actions provider-form__actions--submit' },
+          addChoice ? h('a', { class: 'btn btn--primary', href: '#/settings/providers/new/' + addChoice.key }, 'Set up ' + addChoice.label) : null,
+          h('a', { class: 'btn', href: '#/settings/providers' }, 'All providers')
+        )
+      )
+    );
+  }
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
