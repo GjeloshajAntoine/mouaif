@@ -5,8 +5,9 @@
 const { PARSERS } = require('../src/ai.js');
 
 let failed = 0;
+let passed = 0;
 function check(name, condition, detail) {
-  if (condition) console.log('PASS  ' + name);
+  if (condition) { passed++; console.log('PASS  ' + name); }
   else { failed++; console.log('FAIL  ' + name + (detail ? '  -- ' + detail : '')); }
 }
 
@@ -71,5 +72,40 @@ function events(parser, data) {
   check('Gemini: cached content subset normalized', usage.cacheReadTokens === 1000, JSON.stringify(usage));
 }
 
-console.log('--- ' + (8 - failed) + ' passed, ' + failed + ' failed ---');
+{
+  // OpenRouter forwarding Claude with the injected cache_control markers
+  // reports the write next to the read, both inside prompt_tokens.
+  const parsed = events(PARSERS.openrouter, {
+    choices: [],
+    usage: {
+      prompt_tokens: 5000,
+      completion_tokens: 80,
+      prompt_tokens_details: { cached_tokens: 3000, cache_write_tokens: 1500 }
+    }
+  });
+  const usage = parsed.find((event) => event.name === 'done').data.usage;
+  check('OpenRouter: cache_write_tokens normalized to cacheCreationTokens', usage.cacheCreationTokens === 1500, JSON.stringify(usage));
+  check('OpenRouter: cache read kept beside the write', usage.cacheReadTokens === 3000, JSON.stringify(usage));
+}
+
+{
+  // A LiteLLM-style gateway passes Anthropic's own field through.
+  const parsed = events(PARSERS['openai-compatible'], {
+    choices: [],
+    usage: { prompt_tokens: 4000, completion_tokens: 20, cache_creation_input_tokens: 2500 }
+  });
+  const usage = parsed.find((event) => event.name === 'done').data.usage;
+  check('Gateway: cache_creation_input_tokens normalized', usage.cacheCreationTokens === 2500, JSON.stringify(usage));
+}
+
+{
+  const parsed = events(PARSERS['openai-compatible'], {
+    choices: [],
+    usage: { prompt_tokens: 100, completion_tokens: 5 }
+  });
+  const usage = parsed.find((event) => event.name === 'done').data.usage;
+  check('OpenAI: no cache write reported stays 0', usage.cacheCreationTokens === 0, JSON.stringify(usage));
+}
+
+console.log('--- ' + passed + ' passed, ' + failed + ' failed ---');
 process.exit(failed ? 1 : 0);

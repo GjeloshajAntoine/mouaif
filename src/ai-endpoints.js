@@ -2030,6 +2030,18 @@ function* parseOpenAISSE(eventName, data) {
       obj.usage.prompt_cache_hit_tokens,
       obj.usage.promptCacheHitTokens
     );
+    // Cache writes are a subset of prompt_tokens too. OpenRouter reports them
+    // as prompt_tokens_details.cache_write_tokens for the models that bill a
+    // write (Claude with the injected breakpoints, Gemini); LiteLLM-style
+    // gateways pass Anthropic's cache_creation_input_tokens through. Without
+    // them, local pricing charged the writes at the plain input rate and the
+    // usage line never showed "written".
+    const cacheCreationTokens = firstFiniteNumber(
+      promptDetails.cache_write_tokens,
+      promptDetails.cacheWriteTokens,
+      obj.usage.cache_creation_input_tokens,
+      obj.usage.cacheCreationInputTokens
+    );
     const providerCost = firstFiniteNumberOrNull(
       obj.usage.cost,
       obj.usage.total_cost,
@@ -2065,7 +2077,7 @@ function* parseOpenAISSE(eventName, data) {
     yield {
       name: 'done',
       data: {
-        usage: { promptTokens, completionTokens, cacheReadTokens, reasoningTokens },
+        usage: { promptTokens, completionTokens, cacheReadTokens, cacheCreationTokens, reasoningTokens },
         providerCost,
         providerCostInput,
         providerCostOutput
@@ -2336,5 +2348,8 @@ endpointFor,
   // exposed for scripts/test-copilot-provider.js
   safeCopilotApiBase,
   // exposed for scripts/test-anthropic-request.js
-  anthropicModelTraits
+  anthropicModelTraits,
+  // src/ai-stream.js keeps its empty-reply reminder out of the folded
+  // system prompt for Claude routed through OpenRouter.
+  isOpenRouterAnthropicModel
 };

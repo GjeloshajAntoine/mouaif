@@ -8,8 +8,8 @@
 // Provider definitions, request builders and event parsers live in
 // src/ai-endpoints.js; the public facade is src/ai.js.
 
-const { endpointFor, requireApiKey, BUILDERS, PARSERS, parseMiniMaxTextToolCalls } = require('./ai-endpoints.js');
-const { supportsOpenAIToolLoop } = require('./providerShapes.js');
+const { endpointFor, requireApiKey, BUILDERS, PARSERS, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
+const { supportsOpenAIToolLoop, isOpenAIShaped } = require('./providerShapes.js');
 const { projectModelRecord } = require('./util.js');
 const toolFeedback = require('./toolFeedback.js');
 const usageMetrics = require('./usage.js');
@@ -788,6 +788,17 @@ function promptCacheKeyFor(opts) {
   return key.length > 64 ? key.slice(0, 64) : key;
 }
 
+// reminderFoldsIntoSystemPrefix(model) — would a system-role message added
+// mid-turn end up in the prompt's cached prefix? Only OpenAI-shaped
+// providers keep system messages where they stand in the conversation;
+// Anthropic, Gemini and Codex fold all of them into one system block at the
+// head of the request, and OpenRouter does the same when it forwards a Claude
+// model. Unknown providers count as folding, the cache-safe answer.
+function reminderFoldsIntoSystemPrefix(model) {
+  if (!model || !isOpenAIShaped(model.provider)) return true;
+  return isOpenRouterAnthropicModel(model);
+}
+
 // buildUpstreamRequest(model, messages, specs, requestOpts) — the provider
 // request for one turn: the provider's buildRequest, plus the OpenAI tool
 // list for the providers that take it in the body. Shared by the local path
@@ -1376,14 +1387,15 @@ async function streamChatInScope(opts) {
       // output, while the retry cap prevents a silent model from looping.
       if (completedToolRound && !String(result.assistantText || '').trim() && !result.images.length && emptyPostToolRetries < FINAL_ANSWER_RETRIES) {
         emptyPostToolRetries++;
-        // Anthropic merges every system-role message into the cached
-        // system block, so a mid-conversation system reminder would
-        // change the cache prefix and invalidate the warm cache for the
-        // rest of the chat. Ride it as a user message instead — the
-        // alternating user/assistant pattern stays valid and the system
-        // block (the cache breakpoint) stays byte-identical.
+        // Anthropic, Gemini and Codex fold every system-role message into
+        // one system block at the head of the prompt, and Claude through
+        // OpenRouter is folded the same way upstream (and its cache
+        // breakpoint sits on the LAST system message). A mid-conversation
+        // system reminder there would change the cached prefix and
+        // invalidate the warm cache for the rest of the chat. Ride it as a
+        // user message instead; the system block stays byte-identical.
         convo.push({
-          role: model.provider === 'anthropic' ? 'user' : 'system',
+          role: reminderFoldsIntoSystemPrefix(model) ? 'user' : 'system',
           content: 'Your previous response was empty. Return the final user-facing answer now. Do not call a tool and do not return an empty response.'
         });
         continue;
@@ -1733,6 +1745,11 @@ async function streamChatInScope(opts) {
   } catch (e) {
     stopIdle();
     if (signal && outerAbort) signal.removeEventListener('abort', outerAbort);
+    // A stream that dies after Anthropic's message_start (Stop, an idle
+    // timeout, a dropped connection) was already billed for its input,
+    // including the prompt-cache write. Fold what the round reported into
+    // the turn so the failed turn's usage and cost still count it.
+    commitRoundUsage();
     if (e && e.name === 'AbortError') {
       const idle = upstreamCtl.signal.reason && upstreamCtl.signal.reason.message === 'provider idle timeout';
       const clientGone = signal && signal.aborted;
@@ -3301,6 +3318,7 @@ module.exports = {
   readNDJSON,
   // OpenAI prompt-cache routing key derivation, exported for tests
   promptCacheKeyFor,
+  reminderFoldsIntoSystemPrefix,
   // one turn's provider request; also used by the adding mouaif of a shared
   // project to serve a borrowed call (src/share.js)
   buildUpstreamRequest
