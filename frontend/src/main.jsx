@@ -20,6 +20,7 @@ import { refreshProjectsOnVisible, startPushPageBridge } from './push-page-bridg
 import { syncPushState } from './components/push.js';
 import { bootTheme } from './theme/runtime.js';
 import { prefetchChatFromHash } from './chatPrefetch.js';
+import { startInfoPopoverDismiss } from './infoPopovers.js';
 import './style.css';
 import './router.js';
 
@@ -43,6 +44,9 @@ startPushPageBridge();
 refreshProjectsOnVisible();
 consumePendingNotificationClick();
 registerServiceWorker();
+
+// Close settings "?" help popovers on an outside tap or Escape.
+startInfoPopoverDismiss();
 
 // Sync push notification state when the service worker is ready.
 if ('serviceWorker' in navigator) {

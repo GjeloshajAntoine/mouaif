@@ -84,6 +84,8 @@ sqlite3 ~/.mouaif/store.sqlite \
 5. **Chat defaults** — open **Settings → App defaults → Chat defaults** to set the default prompt style and two composer toggles (Enter inserts a newline; Auto-retry failed sends). All three save automatically as soon as you change them; there is no Save button. Each setting is a row card with a per-row status line that confirms the change.
 6. **Dictation** — open **Settings → App defaults → Dictation** to pick the speech-to-text model. The choice is stored under the app-level `dictation` key (`{ modelId, providerId }`) and is read by the Dictation page and the chat composer's microphone alike, so both agree on which model a recording is sent to (see [Dictation](./dictation.md)).
 
+Section titles on the project settings pages carry a **?** that opens a short help popover over the cards below. It closes on a second tap of the **?**, a tap anywhere outside it, or Escape (`frontend/src/infoPopovers.js`, one document-level listener for every page).
+
 ## Related
 
 - [Authentication](./authentication.md) — user login, passwords, and passkeys.
