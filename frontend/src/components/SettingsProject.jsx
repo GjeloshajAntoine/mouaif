@@ -141,6 +141,8 @@ const [addLinkOpen, setAddLinkOpen] = useState(false);
 
   const [agentFilesOn, setAgentFilesOn] = useState(false);
   const [agentFileNames, setAgentFileNames] = useState([]);
+  // The textarea's own text, so typing keeps blank lines and spaces until saved.
+  const [agentFileNamesText, setAgentFileNamesText] = useState('');
   // Files picked or unchecked this visit, kept as rows so they can be re-checked.
   const [agentFileExtras, setAgentFileExtras] = useState([]);
   const [agentFilesStatusMsg, setAgentFilesStatusMsg] = useState('');
@@ -322,6 +324,7 @@ return withChat + (ctxFrom ? '&from=' + encodeURIComponent(ctxFrom) : '');
 
     setAgentFilesOn(cp.agentFiles !== false);
   setAgentFileNames(Array.isArray(cp.agentFileNames) ? cp.agentFileNames.map(String).filter(Boolean) : []);
+  setAgentFileNamesText(Array.isArray(cp.agentFileNames) ? cp.agentFileNames.map(String).filter(Boolean).join('\n') : '');
   setAgentFileExtras([]);
   setSkillsOn(cp.skills !== false);
 
@@ -784,7 +787,24 @@ setPreviewPromptOpen(true);
     const on = names.length ? names : DEFAULT_AGENT_FILE_NAMES;
     setAgentFileExtras(shown.filter((n, i) => !on.includes(n) && shown.indexOf(n) === i));
     setAgentFileNames(names);
+    setAgentFileNamesText(names.join('\n'));
     saveAgentFiles(agentFilesOn, names);
+  }
+
+  const [debouncer] = useState(() => {
+    let t = null;
+    return (fn) => {
+      if (t) clearTimeout(t);
+      t = setTimeout(fn, 350);
+    };
+  });
+  function onAgentFileNamesInput(e) {
+    const v = e.target.value;
+    const names = v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    setAgentFileNamesText(v);
+    setAgentFileNames(names);
+    setAgentFilesStatusMsg('…');
+    debouncer(() => saveAgentFiles(agentFilesOn, names));
   }
 
   function onAgentFilePicked(relPath) {
@@ -1359,24 +1379,33 @@ if (page === 'agentFiles') return h(Fragment, null,
         ),
         h('li', { class: 'settings-project__item settings-project__item--col' },
           h('div', { class: 'settings-project__item-main' },
-            h('div', { class: 'settings-project__item-title' }, 'Files to inject'),
+            h('label', { class: 'settings-project__item-title', for: 'sp-agent-file-names' }, 'File names to look for'),
             h('div', { class: 'settings-project__item-note' },
-              'Checked files are added to every chat, in this order. Paths are relative to the project root; a file that is not in the project is skipped. Pick file… adds another one.'
+              'One file name per line, relative to the project root. Leave empty to use the defaults (AGENTS.md, CLAUDE.md, .github/copilot-instructions.md). The list below shows the same files: uncheck one to remove its line, check it to add it back.'
             )
+          ),
+          h('div', { class: 'settings-project__afn-row' },
+            h('textarea', {
+              class: 'input settings-project__mono settings-project__afn-text',
+              id: 'sp-agent-file-names',
+              rows: 3,
+              spellcheck: false,
+              placeholder: 'AGENTS.md\nCLAUDE.md\n.github/copilot-instructions.md',
+              value: agentFileNamesText,
+              onInput: onAgentFileNamesInput
+            }),
+            h('button', {
+              class: 'btn btn--ghost settings-project__afn-pick',
+              type: 'button',
+              onClick: () => setAgentFilePickerOpen(true)
+            }, 'Pick file…')
           ),
           h(AgentFileList, {
             projectDir: dir(),
             names: agentFileNames,
             extraNames: agentFileExtras,
             onChange: onAgentFileNamesChange
-          }),
-          h('div', { class: 'settings-project__afn-row' },
-            h('button', {
-              class: 'btn btn--ghost settings-project__afn-pick',
-              type: 'button',
-              onClick: () => setAgentFilePickerOpen(true)
-            }, 'Pick file…')
-          )
+          })
         )
       )
     ),

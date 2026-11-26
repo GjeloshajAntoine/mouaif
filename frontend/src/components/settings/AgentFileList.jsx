@@ -8,11 +8,11 @@
 // whether the file exists in the project, read through the read-only
 // `/api/files` listing of its folder.
 //
-// Saving is the parent's job: `onChange(names)` gets the checked names
-// in row order. A list equal to the defaults is reported as `[]`, which
-// the parent saves as "use the defaults". The last checked box cannot
-// be cleared: an empty list means "defaults", so the switch above is
-// the way to inject nothing.
+// It is a second view of the "File names to look for" textarea: the
+// parent keeps one list for both. Saving is the parent's job:
+// `onChange(names)` gets the checked names in row order. The last
+// checked box cannot be cleared: an empty list means "defaults", so the
+// switch above is the way to inject nothing.
 import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
@@ -26,10 +26,6 @@ function parentOf(name) {
 
 function sizeLabel(size) {
   return size < 1024 ? size + ' B' : Math.round(size / 1024) + ' KB';
-}
-
-function sameList(a, b) {
-  return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
 export function AgentFileList({ projectDir, names, extraNames, disabled, onChange }) {
@@ -79,7 +75,7 @@ export function AgentFileList({ projectDir, names, extraNames, disabled, onChang
   function onToggle(name, on) {
     const next = rows.filter((n) => (n === name ? on : checked.has(n)));
     if (!next.length) return;
-    onChange(sameList(next, DEFAULT_AGENT_FILE_NAMES) ? [] : next);
+    onChange(next);
   }
 
   return h('ul', { class: 'settings-project__afl', 'aria-label': 'Agent files' },

@@ -1053,8 +1053,10 @@ textarea#projectEditor {
   gap: 6px;
   width: 100%;
 }
+.settings-project__afn-text { flex: 1 1 auto; min-width: 0; }
 .settings-project__afn-pick {
   flex: 0 0 auto;
+  align-self: flex-end;
   min-height: 34px;
   min-width: 96px;
 }
