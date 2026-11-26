@@ -14,7 +14,7 @@ Tap the **Files** item in the file toolbar dropdown (next to the composer). The 
 
 Inside the editor/preview pane, the file row keeps the file path and sheet navigation on top and puts the file actions (Manage, Find, Draft Craft, Revert, Save) on their own line in full-editor mode on narrow screens, so nothing is squeezed on a phone.
 
-The browser is **not capped at the project root**: you can navigate up (via the **Up** button, any breadcrumb segment, or by tapping the pencil icon to type an absolute path and press **Go** or Enter) to browse and edit files anywhere under the user's home directory. With `MOUAIF_ALLOW_ANY_ROOT=1` set on the server, the whole filesystem is reachable. The Up button and breadcrumb stop at the natural boundary (home, or `/` when allow-any-root is on) rather than at the project root, so the list never asks the server for a directory the home guard would reject.
+The browser is **not capped at the project root**: you can navigate up (via the **Up** button, any breadcrumb segment, or by tapping the pencil icon to type an absolute path and press **Go** or Enter; the undo arrow beside Go returns to the breadcrumbs, while the layout toggle and Close stay in the row) to browse and edit files anywhere under the user's home directory. With `MOUAIF_ALLOW_ANY_ROOT=1` set on the server, the whole filesystem is reachable. The Up button and breadcrumb stop at the natural boundary (home, or `/` when allow-any-root is on) rather than at the project root, so the list never asks the server for a directory the home guard would reject.
 
 Each folder name in the breadcrumb is independently tappable to jump directly to that ancestor, and the magnifier button opens an inline filter strip to narrow entries in the current folder.
 
@@ -40,7 +40,7 @@ Each editor save stages its own temporary file beside the destination before rep
 ### Layout toggle — split vs full-editor
 The modal opens in **split view** by default. On tablet/desktop the file list sits on the left (34% width, up to 340 px) and the editor/preview on the right. On phones the list is stacked above the editor. While no file is open, the list and the empty state share the body. Once a file or image is open, the list shrinks to fit its rows, up to 36% of the body, and scrolls past that. The editor gets the rest of the space.
 
-A **layout toggle** in the header switches to **full-editor mode**, which hides the file list (and the top navigation bar) so the editor/preview takes the whole pane. When a file or image is open, the toggle and **Close** move to the right end of the file's own row, beside Save, so full-editor mode has a single 34 px bar above the editor.
+A **layout toggle** in the header switches to **full-editor mode**, which hides the file list (and the top navigation bar) so the editor/preview takes the whole pane. When a file or image is open, the toggle and **Close** move to the right end of the file's own row, after Save and a hairline divider, so full-editor mode has a single 34 px bar above the editor. On phones (below 720 px) that bar splits in two: the file name with the toggle and Close on top, and the file actions on a row of their own.
 
 The toggle is a single on/off switch for the file list. It is the same button in both headers:
 

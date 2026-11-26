@@ -317,17 +317,23 @@
   min-width: 0;
 }
 @media (max-width: 719.98px) {
+  /* Narrow full sheet: file name and sheet navigation on the first row,
+     the file actions wrapped onto a row of their own. */
   .fe__sheet--full .fe__editor-head {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 5px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "top nav" "actions actions";
+    align-items: center;
+    gap: 5px 8px;
     padding: 4px 8px;
     min-height: 0;
   }
   .fe__sheet--full .fe__editor-top {
-    flex: 0 0 auto;
+    grid-area: top;
     min-height: 26px;
   }
+  .fe__sheet--full .fe__editor-nav { grid-area: nav; }
+  .fe__sheet--full .fe__editor-actions { grid-area: actions; }
   .fe__sheet:not(.fe__sheet--full) .fe__editor-actions .fe__draft-craft {
     min-width: 26px;
     padding: 0 6px;
@@ -390,25 +396,22 @@
   height: 26px;
   min-height: 26px;
 }
-/* Full editor: separate file actions and sheet navigation on desktop. */
-.fe__head-sep {
-  display: none;
-}
-@media (min-width: 720px) {
-  .fe__head-sep {
-    display: inline-block;
-    flex: 0 0 auto;
-    width: 1px;
-    height: 16px;
-    margin: 0 2px;
-    background: var(--border-strong);
-  }
-}
 .fe__editor-nav {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* Full editor on wider screens: a hairline divides the file actions from
+   the sheet navigation that ends the row. */
+@media (min-width: 720px) {
+  .fe__editor-nav::before {
+    content: '';
+    width: 1px;
+    height: 16px;
+    margin-right: 2px;
+    background: var(--border-strong);
+  }
 }
 
 .fe__editor-host {

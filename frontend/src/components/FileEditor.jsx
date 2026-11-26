@@ -859,10 +859,13 @@ export function FileEditorView(props) {
     'aria-label': 'Cancel path edit',
     title: 'Back to breadcrumbs'
     },
-    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true' },
-    h('path', { d: 'M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.71 2.88 18.3 9.17 12 2.88 5.71 4.3 4.3l6.29 6.29 6.3-6.29 1.41 1.41Z', fill: 'currentColor' })
+    // An undo arrow, so it does not read as the sheet's Close (×) beside it.
+    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+    h('path', { d: 'M9 14 4 9l5-5' }),
+    h('path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11' })
     )
-    )
+    ),
+    h('div', { class: 'fe__head-actions' }, layoutToggle, closeBtn)
   )
   : h(Fragment, null,
     h('div', { class: 'fe__path-row' },
@@ -992,8 +995,7 @@ export function FileEditorView(props) {
             h('div', { class: 'fe__editor-path', title: openMedia.absPath },
             fileDisplayDir(openMedia.relPath) ? h('span', { class: 'fe__editor-dir' }, fileDisplayDir(openMedia.relPath)) : null,
             h('span', { class: 'fe__editor-name' }, fileDisplayName(openMedia.relPath))
-            ),
-            navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
+            )
           ),
           h('div', { class: 'fe__editor-actions' },
             // SVG is also a text file; offer to
@@ -1015,7 +1017,9 @@ export function FileEditorView(props) {
             'aria-label': 'Close preview',
             title: 'Close preview'
             }, '✕')
-          )
+          ),
+          // Sheet navigation goes last so Close stays at the far right.
+          navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
           ),
                 // Every previewable image — SVG included — renders through
                 // this single <img>. An SVG loaded from a data: URL as an
@@ -1046,8 +1050,7 @@ export function FileEditorView(props) {
             fileDisplayDir(openFile.relPath) ? h('span', { class: 'fe__editor-dir' }, fileDisplayDir(openFile.relPath)) : null,
             h('span', { class: 'fe__editor-name' }, fileDisplayName(openFile.relPath)),
             dirty ? h('span', { class: 'fe__dirty-dot', 'aria-label': 'unsaved changes' }, '•') : null
-            ),
-            navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
+            )
             ),
             h('div', { class: 'fe__editor-actions' + (isArtifact(openFile.relPath) ? ' fe__editor-actions--artifact' : '') },
             manageBtn(openFile.relPath),
@@ -1091,7 +1094,9 @@ export function FileEditorView(props) {
             title: 'Save (Ctrl/Cmd+S is wired to the editor save keymap via the browser default)',
             'aria-label': 'Save file'
             }, saving ? 'Saving…' : 'Save')
-            )
+            ),
+            // Sheet navigation goes last so Close stays at the far right.
+            navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
             ),
                 h('div', { ref: editorHostRef, class: 'fe__editor-host' }),
                 h('div', { class: 'fe__editor-status' },
