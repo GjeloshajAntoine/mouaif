@@ -14,6 +14,7 @@ import {
   parsePlainFileToolResult
 } from './tools.js';
 import { openBackLayer } from '../../backLayers.js';
+import { renderSettingsChanges } from './settingsChanges.js';
 // Caps for the expanded write_file content preview. The tool itself
 // allows a 1 MB write; painting that as one text node would jank the
 // expand, so the preview truncates and says so.
@@ -635,6 +636,29 @@ function renderMouaifToolResult(body, r, args, name) {
   renderGenericToolResult(body, r, args, name);
 }
 
+// renderSettingsToolResult(body, r) -> boolean
+//
+// update_settings (or `mouaif` settings_update): the change list as settings
+// rows (./settingsChanges.js), with the raw result folded underneath. Returns
+// false when the result has no change list, so an error or an old transcript
+// keeps the generic preview.
+function renderSettingsToolResult(body, r) {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.changes)) return false;
+  if (!renderSettingsChanges(body, r)) return false;
+  const details = document.createElement('details');
+  details.className = 'tool-preview__structured';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Raw result';
+  details.appendChild(summary);
+  let built = false;
+  details.addEventListener('toggle', () => {
+    if (built || !details.open) return;
+    built = true; renderPreviewPre(details, formatReadableToolResult(r, true), 'tool-preview__pre');
+  });
+  body.appendChild(details);
+  return true;
+}
+
 // renderTaskToolResult(body, r)
 //
 // Renders a task card with title, description, and progress bar.
@@ -838,6 +862,7 @@ export function renderToolResultBody(body, toolResult, isSubagentFn) {
   if (name === 'write_file') return renderWriteFileToolResult(body, r, args);
   if (name === 'task') return renderTaskToolResult(body, r);
   if (name === 'webpreview') return renderWebpreviewToolResult(body, r, args);
+  if ((name === 'update_settings' || name === 'mouaif') && renderSettingsToolResult(body, r)) return;
   if (['list_chats', 'search_chats', 'mouaif'].includes(name)) return renderMouaifToolResult(body, r, args, name);
   if (isSubagentFn(toolResult && toolResult.name)) {
     // The full chat is rendered by renderSubagentChat in

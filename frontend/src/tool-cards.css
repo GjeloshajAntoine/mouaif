@@ -1177,6 +1177,108 @@ padding-right: 10px;
   text-align: right;
 }
 
+/* ---- Updated settings preview (settingsChanges.js) ---------------- */
+/* One row per changed setting, drawn like a Settings row: the name, then
+   the value as the page shows it (a switch for on/off), before → after. */
+.settings-change {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.settings-change__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.settings-change__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.settings-change__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.settings-change__tags {
+  flex: 0 0 auto;
+  color: var(--muted-2);
+  font-size: 0.7rem;
+}
+.settings-change__open {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-size: 0.72rem;
+  text-decoration: none;
+}
+.settings-change__open:hover, .settings-change__open:focus-visible { text-decoration: underline; }
+.settings-change__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.settings-change__label {
+  color: var(--fg-soft);
+  font-size: 0.72rem;
+}
+.settings-change__values {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.settings-change__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+}
+.settings-change__value--before { color: var(--muted-2); }
+.settings-change__value--before:not(:has(.settings-change__switch)) { text-decoration: line-through; }
+.settings-change__value--empty { font-style: italic; font-family: inherit; }
+.settings-change__arrow { color: var(--muted-2); }
+.settings-change__bool { font-family: inherit; }
+/* The forms.css switch at a smaller size, not interactive. */
+.settings-change__switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 16px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+}
+.settings-change__thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  background: var(--fg-soft);
+  border-radius: 50%;
+}
+.settings-change__switch--on { background: var(--accent); border-color: var(--accent); }
+.settings-change__switch--on .settings-change__thumb { transform: translateX(10px); background: var(--on-accent); }
+.settings-change__value--before .settings-change__switch { opacity: 0.6; }
+
 /* ---- Hook line under a tool card's head (docs/features/hooks.md) ---- */
 .hook-notes {
   margin: 4px 0 0;
