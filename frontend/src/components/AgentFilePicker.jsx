@@ -1,11 +1,10 @@
 // mouaif web — AgentFilePicker
 //
-// A mobile-first file browser popup for the "File names to look for"
-// field in Project Settings → Agent files. It lists the project's
-// folders and text files via the existing `/api/files` endpoint (the
-// same contract the chat file editor uses — see src/files.js), letting
-// the user navigate and tap a file to fill the agent-file-names
-// textarea with its project-relative path.
+// A mobile-first file browser popup for the agent file checklist in
+// Project Settings → Agent files. It lists the project's folders and
+// text files via the existing `/api/files` endpoint (the same contract
+// the chat file editor uses — see src/files.js), letting the user
+// navigate and tap a file to add its project-relative path to the list.
 //
 // It is intentionally read-only: tapping a file only reports its
 // `relPath` back to the parent, which appends it to the setting. We

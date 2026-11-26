@@ -1053,13 +1053,44 @@ textarea#projectEditor {
   gap: 6px;
   width: 100%;
 }
-.settings-project__afn-text { flex: 1 1 auto; min-width: 0; }
 .settings-project__afn-pick {
   flex: 0 0 auto;
-  align-self: flex-end;
   min-height: 34px;
   min-width: 96px;
 }
+
+/* Checkbox list of agent files: one row per candidate file. */
+.settings-project__afl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.settings-project__afl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.settings-project__afl-row:first-child { border-top: 0; }
+.settings-project__afl-row input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+.settings-project__afl-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.settings-project__afl-meta {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.settings-project__afl-row--missing .settings-project__afl-name { opacity: 0.65; }
 
 /* Agent file picker modal — the overlay, sheet and desktop card come
    from the shared sheet idiom in frontend/src/sheets.css. This modal
