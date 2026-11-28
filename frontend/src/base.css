@@ -9,13 +9,13 @@
   --bg:           #0a0d12;   /* page background */
   --surface:      #121722;   /* cards, scrollers */
   --surface-2:    #1a2232;   /* hovered / pressed rows, deeper panels */
-  --surface-3:    #2c3852;   /* popovers, menus, code blocks */
+  --surface-3:    #20293c;   /* popovers, menus, code blocks */
 
   /* Borders + dividers. The hairline is an alpha so it recedes at
      mobile density (a solid #232a35 line on every row felt heavy);
      --border-strong stays solid for container edges and focus states. */
   --border:        rgba(220, 232, 255, 0.085);
-  --border-strong: #4a5a7a;
+  --border-strong: #394662;
 
   /* Text — crisp cool-neutral hierarchy with high legibility. */
   --fg:        #eff1f7;
