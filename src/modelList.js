@@ -29,6 +29,9 @@ const { findConnection, providerTypeOf } = require('./providerConnections.js');
 //                   defaults to `text`, so none of its 21 speech-to-text
 //                   models are in the chat list at all), and otherwise the
 //                   chat list, for the caller to filter;
+//   'live'          the realtime slice (Gemini rows answering
+//                   `bidiGenerateContent`), for the Live voice session; a
+//                   provider without one returns no rows;
 //   'image'         the image-generation slice, read through the provider's
 //                   `listImageModels` adapter when it has one (OpenRouter's
 //                   /images/models, and Gemini's /v1beta/models filtered to
@@ -58,8 +61,7 @@ async function liveModelsFor(provider, opts) {
     e.code = 'EUNKNOWN_PROVIDER';
     throw e;
   }
-  const purpose = opts && opts.purpose === 'transcription' ? 'transcription'
-    : (opts && opts.purpose === 'image' ? 'image' : 'chat');
+  const purpose = opts && ['transcription', 'image', 'live'].includes(opts.purpose) ? opts.purpose : 'chat';
 
   // Codex access tokens expire independently of the model-list cache. Chat
   // already refreshes them through requireApiKey(), but the picker used to
@@ -108,8 +110,12 @@ async function liveModelsFor(provider, opts) {
     // instead.
     const sliced = purpose === 'transcription'
     ? await ai.listTranscriptionModels(type, cred || null, ac.signal, baseUrl)
-    : (purpose === 'image' ? await ai.listImageModels(type, cred || null, ac.signal, baseUrl) : null);
-    const models = sliced || await ai.listModels(type, cred || null, ac.signal, baseUrl);
+    : purpose === 'image' ? await ai.listImageModels(type, cred || null, ac.signal, baseUrl)
+    : purpose === 'live' ? await ai.listLiveModels(type, cred || null, ac.signal, baseUrl)
+    : null;
+    // A provider with no realtime slice has no live models: falling back to
+    // its chat list would offer models the Live API cannot open.
+    const models = sliced || (purpose === 'live' ? [] : await ai.listModels(type, cred || null, ac.signal, baseUrl));
     clearTimeout(timer);
     // Discard the late result: the caller already saw the timeout.
     if (timedOut) {

@@ -174,6 +174,23 @@ const ENDPOINTS = {
       if (!r.ok) throw httpError(r);
       const body = await r.json();
       return parseGeminiModels(body, { slice: 'image' });
+    },
+    // The realtime slice: the same /v1beta/models response, read for the rows
+    // that answer `bidiGenerateContent` — the models a Live voice session can
+    // open (docs/features/live-voice.md).
+    listLiveModels: async (cred, signal, baseUrl) => {
+      const url = geminiModelsUrl(baseUrl)
+        + (cred ? '&key=' + encodeURIComponent(cred) : '');
+      let r;
+      try { r = await fetch(url, { signal }); }
+      catch (e) { throw unreachableError('gemini', e); }
+      if (r.status === 401 || r.status === 403) {
+        if (!cred) throw noApiKeyError('gemini');
+        throw httpError(r);
+      }
+      if (!r.ok) throw httpError(r);
+      const body = await r.json();
+      return parseGeminiModels(body, { slice: 'live' });
     }
   },
   'ollama': {
@@ -775,7 +792,7 @@ function parseGeminiModels(body, opts) {
   // 'image' additionally keeps `predict`-only rows (Imagen), so the image
   // slice can offer them without leaking an unusable chat model into the
   // picker's chat list.
-  const slice = opts && opts.slice === 'image' ? 'image' : 'chat';
+  const slice = opts && (opts.slice === 'image' || opts.slice === 'live') ? opts.slice : 'chat';
   const arr = Array.isArray(body && body.models) ? body.models : [];
   const out = [];
   for (const m of arr) {
@@ -787,9 +804,14 @@ function parseGeminiModels(body, opts) {
     // `predict` (its `:predict` image API). The chat list drops the
     // `predict`-only rows so it never offers a model that cannot chat; the
     // image slice keeps them so the agent editor's model picker can pin one.
+    // The live slice keeps the rows that answer the Live API's
+    // `bidiGenerateContent` (the realtime voice models, most of which answer
+    // nothing else); a row without a method list cannot be told apart, so it
+    // is left out of that slice rather than offered on a guess.
     const methodsOk = slice === 'image'
       ? ['generateContent', 'predict', 'predictLongRunning']
-      : ['generateContent'];
+      : (slice === 'live' ? ['bidiGenerateContent'] : ['generateContent']);
+    if (slice === 'live' && !methods.length) continue;
     if (methods.length && !methods.some((x) => methodsOk.includes(x))) continue;
     const rec = {
     id,
@@ -906,6 +928,15 @@ const models = normalizeModelList(await def.listImageModels(cred, signal, baseUr
 // These rows belong to the dedicated Image API, not chat completions.
 if (provider === 'openrouter') return models.map((m) => ({ ...m, imageEndpoint: 'images' }));
 return models;
+}
+
+// listLiveModels(provider, cred, signal, baseUrl) -> rows | null
+// The realtime (Live API) slice of a provider's catalog, or null when the
+// provider has none. Only Gemini has one today.
+async function listLiveModels(provider, cred, signal, baseUrl) {
+const def = ENDPOINTS[provider];
+if (!def || typeof def.listLiveModels !== 'function') return null;
+return normalizeModelList(await def.listLiveModels(cred, signal, baseUrl));
 }
 
 function endpointFor(model) {
@@ -2327,6 +2358,7 @@ ENDPOINTS,
 listModels,
 listTranscriptionModels,
 listImageModels,
+listLiveModels,
 endpointFor,
   requireApiKey,
   BUILDERS,
