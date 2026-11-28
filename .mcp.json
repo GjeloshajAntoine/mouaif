@@ -36,6 +36,22 @@
       "env": {},
       "cwd": "",
       "createdAt": "2026-07-17T23:45:00.000Z"
+    },
+    {
+      "id": "bbbba692",
+      "name": "agent-pulse",
+      "slug": "agent_pulse",
+      "command": "/home/ubuntu/.nvm/versions/node/v24.22.1/bin/node",
+      "url": "",
+      "headers": {},
+      "args": [
+        "/home/ubuntu/Actitool/mcp-server/src/cli.js"
+      ],
+      "env": {
+        "AGENT_PULSE_BRIDGE_URL": "http://127.0.0.1:8787"
+      },
+      "cwd": "",
+      "createdAt": "2026-11-28T14:50:29.830Z"
     }
   ],
   "authorization": {
@@ -51,6 +67,9 @@
       },
       "chrome_devtools_mcp": {
         "mode": "off"
+      },
+      "agent_pulse": {
+        "mode": "allow"
       }
     }
   }
