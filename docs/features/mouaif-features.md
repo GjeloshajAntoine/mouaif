@@ -61,6 +61,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 
 - [Chat working folders](chat-working-folder.md) — give one chat its own existing directory, or send it back to the project folder.
 - [Project card](project-card.md) — each project's chats, New chat, and options menu on the Chats tab.
+- [Returning from a chat to the list](chat-list-return.md) — the Chats tab keeps its scroll and state, and the chat slides in over it.
 - [Project card search](project-card-search.md) — the magnifier on a project card: search that project's chats, drafts, and messages.
 - [New-project folder picker](folder-picker.md) — browse to a folder or create one to add a project, and choose where its settings live.
 - [Projects in Settings](projects-in-settings.md) — the registered projects listed under Settings.
