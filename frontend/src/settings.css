@@ -70,8 +70,8 @@ width: 100%; min-width: 0; min-height: var(--tap); text-align: left; cursor: poi
 .prompts__picker-menu {
 position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0;
 max-height: min(18rem, 55dvh); overflow-y: auto; overscroll-behavior: contain;
-border: 1px solid var(--border); border-radius: var(--r-md);
-background: color-mix(in srgb, var(--surface-3) 90%, transparent);
+border: 1px solid var(--border-strong); border-radius: var(--r-md);
+background: color-mix(in srgb, var(--surface-3) 96%, var(--surface));
 backdrop-filter: blur(12px);
 -webkit-backdrop-filter: blur(12px);
 box-shadow: var(--shadow-lg);

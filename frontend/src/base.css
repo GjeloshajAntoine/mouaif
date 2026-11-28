@@ -9,13 +9,13 @@
   --bg:           #0a0d12;   /* page background */
   --surface:      #121722;   /* cards, scrollers */
   --surface-2:    #1a2232;   /* hovered / pressed rows, deeper panels */
-  --surface-3:    #252f44;   /* popovers, menus, code blocks */
+  --surface-3:    #2c3852;   /* popovers, menus, code blocks */
 
   /* Borders + dividers. The hairline is an alpha so it recedes at
      mobile density (a solid #232a35 line on every row felt heavy);
      --border-strong stays solid for container edges and focus states. */
   --border:        rgba(220, 232, 255, 0.085);
-  --border-strong: #323e56;
+  --border-strong: #4a5a7a;
 
   /* Text — crisp cool-neutral hierarchy with high legibility. */
   --fg:        #eff1f7;
@@ -49,8 +49,8 @@
 
   /* Effects — layered elevation so cards and popovers feel grounded. */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .36), 0 1px 0 rgba(255, 255, 255, .03) inset;
-  --shadow-md: 0 6px 20px rgba(0, 0, 0, .38), 0 1px 3px rgba(0, 0, 0, .28);
-  --shadow-lg: 0 16px 40px rgba(0, 0, 0, .50), 0 2px 8px rgba(0, 0, 0, .30);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, .46), 0 1px 3px rgba(0, 0, 0, .32);
+  --shadow-lg: 0 18px 44px rgba(0, 0, 0, .72), 0 4px 12px rgba(0, 0, 0, .48), 0 0 0 1px rgba(255, 255, 255, .06) inset;
 
   /* Layout */
   --safe-top:    env(safe-area-inset-top, 0px);

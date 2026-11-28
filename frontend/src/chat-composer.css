@@ -1297,7 +1297,7 @@ line-height: 0;
   min-width: 280px;
   max-width: min(380px, calc(100vw - 20px));
   max-height: min(60dvh, 400px);
-  background: var(--surface-2);
+  background: var(--surface-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   box-shadow: var(--shadow-lg);
