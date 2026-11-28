@@ -18,6 +18,7 @@
    11. chat-markdown.css — markdown content, reasoning, tables
    12. chat-composer.css — composer, file toolbar, tool popup, send button
    12b. dictation.css  — the dictation page and the composer mic button
+   12c. live-voice.css — the Live voice page's conversation list
    13. chat-at-mention.css — @-mention popup, arg bar
    14. tool-cards.css  — tool_call/result, ask_user, subagent, progress, previews
    14b. agent-network.css — delegation graph dock over the transcript
@@ -55,6 +56,7 @@
 @import './chat-composer.css';
 @import './screen-capture.css';
 @import './dictation.css';
+@import './live-voice.css';
 @import './chat-at-mention.css';
 @import './tool-cards.css';
 @import './agent-network.css';

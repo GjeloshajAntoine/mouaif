@@ -102,6 +102,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [Long-running agent mockup](long-running-agent-mockup.md) — an interactive proposal for a running agent's card, its live controls, and the run designer.
 - [Trace to file](trace.md) — save a chat's events to a file in the project.
 - [Dictation](dictation.md) — speech-to-text from a Settings page and from the composer microphone.
+- [Live voice](live-voice.md) — a spoken conversation with a Gemini Live model, transcribed both ways.
 - [Composer tool buttons](composer-tool-buttons.md) — show or hide the microphone, image button and composer status line.
 - [File button: glass orb](file-button-orb.md) — an optional animated look for the composer's file button.
 - [File toolbar](file-toolbar.md) — the composer menu for Files, Git, and the CLI.

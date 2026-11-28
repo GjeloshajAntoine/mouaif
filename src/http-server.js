@@ -74,6 +74,7 @@ const { handleChats } = require('./server-handlers-chats.js');
 const { handleProjects, handleFileEditor } = require('./server-handlers-projects.js');
 const { handleAI } = require('./server-handlers-ai.js');
 const { handleTranscribe } = require('./server-handlers-transcribe.js');
+const { handleRealtime, handleRealtimeUpgrade } = require('./server-handlers-realtime.js');
 const { handleAuth, handleOAuthCallback, handleOAuthCallbackPost } = require('./server-handlers-auth.js');
 const { handleAccess } = require('./server-handlers-access.js');
 const { handlePush } = require('./server-handlers-push.js');
@@ -320,6 +321,11 @@ function dispatchRequest(req, res, activePort = DEFAULT_PORT, sessionToken = '',
   // readable. See src/server-handlers-transcribe.js.
   if (urlPath === '/api/ai/transcribe' || urlPath.startsWith('/api/ai/transcribe/')) {
   return handleTranscribe(req, res, parsed);
+  }
+  // Live voice's model catalog; the session itself is a WebSocket upgrade
+  // (see the 'upgrade' handler below and src/server-handlers-realtime.js).
+  if (urlPath === '/api/ai/realtime' || urlPath.startsWith('/api/ai/realtime/')) {
+  return handleRealtime(req, res, parsed);
   }
   if (urlPath.startsWith('/api/ai/')) {
   return handleAI(req, res, parsed);
@@ -598,7 +604,7 @@ function createServer(port = DEFAULT_PORT, options = {}) {
   // SSE / keep-alive sockets that would otherwise hang server.close().
   server.on('connection', trackSocket);
   server.on('secureConnection', trackSocket);
-  // WebSocket upgrade routing. Only /api/inspector/proxy and /api/share are upgraded;
+  // WebSocket upgrade routing. Only /api/inspector/proxy, /api/ai/realtime and /api/share are upgraded;
   // any other upgrade is rejected so the rest of the server stays
   // untouched. The noServer WebSocketServer gives us manual
   // handleUpgrade() so we can decide per-request.
@@ -614,7 +620,9 @@ function createServer(port = DEFAULT_PORT, options = {}) {
       share.handleUpgrade(req, socket, head);
       return;
     }
-    if (u.startsWith('/api/inspector/proxy')) {
+    // A browser socket is held to what a REST call is: same origin, the
+    // session cookie, and the access session when sign-in is on.
+    const browserSessionOk = () => {
       const origin = requestOrigin(req);
       const expected = expectedOrigin(req, publicOrigin);
       const cookies = parseCookies(req.headers.cookie);
@@ -623,11 +631,21 @@ function createServer(port = DEFAULT_PORT, options = {}) {
         && crypto.timingSafeEqual(Buffer.from(actual), Buffer.from(sessionToken));
       const accessToken = cookies[ACCESS_COOKIE] || '';
       const validAccess = !serverConfig.authEnabled || !!accessAuth.session(accessToken);
-      if (!origin || origin !== expected || !validToken || !validAccess) {
-        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-        socket.end();
-        return;
-      }
+      return !!origin && origin === expected && validToken && validAccess;
+    };
+    const forbid = () => {
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      socket.end();
+    };
+    // A Live voice session (docs/features/live-voice.md). It spends the
+    // provider credential, so it is never reachable through a share either.
+    if (u === '/api/ai/realtime' || u.startsWith('/api/ai/realtime?')) {
+      if (!browserSessionOk()) return forbid();
+      handleRealtimeUpgrade(req, socket, head);
+      return;
+    }
+    if (u.startsWith('/api/inspector/proxy')) {
+      if (!browserSessionOk()) return forbid();
       // The inspector module does the heavy lifting. We pass `server`
       // so it can complete the upgrade on the browser side via
       // server.handleUpgrade().

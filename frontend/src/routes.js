@@ -115,6 +115,9 @@ const ROUTES = [
   // PWAs (both hashes build the same route).
   exact('settings/dictation', () => ({ name: 'settingsDictation' })),
   exact('dictation', () => ({ name: 'settingsDictation' })),
+  // Live voice — a spoken conversation with a realtime model
+  // (docs/features/live-voice.md). App-level like dictation.
+  exact('settings/live-voice', () => ({ name: 'settingsLiveVoice' })),
   exact('settings/projects', () => ({ name: 'settingsProjects' })),
   exact('settings/defaults', () => ({ name: 'settingsDefaults' })),
   exact('settings/notifications', () => ({ name: 'settingsNotifications' })),

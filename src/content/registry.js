@@ -218,6 +218,14 @@ const TYPES = [
     group: 'Dictation', page: 'settings/dictation',
     clientVisible: true, resettable: true, writers: ALL_WRITERS
   },
+  {
+    id: 'liveVoice', shape: 'value', scopes: ['app'], doc: 'settings', path: 'liveVoice',
+    field: { type: 'object' },
+    label: 'Live voice', description: 'The realtime model, voice and instructions a Live voice session uses.',
+    keywords: ['live', 'realtime', 'voice', 'conversation', 'gemini'],
+    group: 'Live voice', page: 'settings/live-voice',
+    clientVisible: true, resettable: true, writers: ALL_WRITERS
+  },
 
   // ---- Prompts ------------------------------------------------------------
   {

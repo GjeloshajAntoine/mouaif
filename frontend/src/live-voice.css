@@ -1,0 +1,53 @@
+/* Live voice page (docs/features/live-voice.md).
+
+   The page is built from the dictation page's cards (.dictation__*); this
+   file only adds the conversation list and the typed-message row. */
+
+.live-voice__type {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.live-voice__type .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.live-voice__turns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 50dvh;
+  overflow-y: auto;
+}
+
+.live-voice__turn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.live-voice__turn--user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--surface-3);
+}
+
+.live-voice__turn--model {
+  align-self: flex-start;
+  max-width: 85%;
+}
+
+.live-voice__who {
+  font-size: 0.72rem;
+  color: var(--muted);
+}

@@ -51,13 +51,13 @@ const EXPECTED_DEFAULTS = {
 
 const EXPECTED_CLIENT_KEYS = [
   'providers', 'models', 'projects', 'promptSize', 'enterForNewline', 'autoRetry',
-  'fileOrbButton', 'dictationButton', 'imageButton', 'statusBar', 'dictation', 'prompts',
+  'fileOrbButton', 'dictationButton', 'imageButton', 'statusBar', 'dictation', 'liveVoice', 'prompts',
   'profileLaunchers', 'githubCopilot', 'modelPricing', 'authAccounts', 'tools',
   'toolFeedbackMaxBytes', 'toolOutput', 'notifications', 'flags', 'subagentLimits'
 ];
 
 const EXPECTED_RESETTABLE = [
-  ...Object.keys(EXPECTED_DEFAULTS), 'modelPricing', 'githubCopilot', 'dictation', 'profileLaunchers'
+  ...Object.keys(EXPECTED_DEFAULTS), 'modelPricing', 'githubCopilot', 'dictation', 'liveVoice', 'profileLaunchers'
 ];
 
 const EXPECTED_PERMISSION_KEYS = ['tools', 'mcp', 'authAccounts', 'authPending'];

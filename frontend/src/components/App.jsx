@@ -51,6 +51,7 @@ const SettingsTagsView = lazyNamed(() => import('./SettingsTags.jsx'), 'Settings
 const SettingsPricingView = lazyNamed(() => import('./SettingsPricing.jsx'), 'SettingsPricingView');
 const SettingsProjectsView = lazyNamed(() => import('./SettingsProjects.jsx'), 'SettingsProjectsView');
 const DictationView = lazyNamed(() => import('./DictationPage.jsx'), 'DictationView');
+const LiveVoiceView = lazyNamed(() => import('./LiveVoicePage.jsx'), 'LiveVoiceView');
 const SettingsThemesView = lazyNamed(() => import('./SettingsThemes.jsx'), 'SettingsThemesView');
 const SettingsHooksView = lazyNamed(() => import('./SettingsHooks.jsx'), 'SettingsHooksView');
 const SettingsExtensionsView = lazyNamed(() => import('./SettingsExtensions.jsx'), 'SettingsExtensionsView');
@@ -66,6 +67,7 @@ chatReviewMockup: [ChatReviewMockupView],
 // composer shares live in `frontend/src/dictation.js`, not here, so the chat
 // path no longer pays for this page's code.
 settingsDictation: [DictationView],
+settingsLiveVoice: [LiveVoiceView],
 inspector: [InspectorView],
 picker: [ProjectPickerView, ({ dir }) => ({ dir })],
 sharedWithMe: [SharedWithMeView],
@@ -112,7 +114,7 @@ const FULL_PAGE_ROUTES = new Set([
 // Only these need a <Suspense> boundary; the eager views resolve
 // synchronously so the fallback never paints for them.
 const LAZY_ROUTE_NAMES = new Set([
-'inspector', 'settingsDictation',
+'inspector', 'settingsDictation', 'settingsLiveVoice',
 'settingsProviders', 'settingsProviderNew', 'settingsProviderEdit',
 'settingsProject', 'settingsProjectTechnical', 'settingsProjectOutput', 'settingsProjectPreview', 'settingsProjectAgentFiles', 'settingsProjectToolView', 'settingsProjectHide', 'settingsProjectShellReview', 'settingsProjectToolOverrides',
 'settingsDefaults', 'settingsNotifications', 'settingsAbout',

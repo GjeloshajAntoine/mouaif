@@ -102,6 +102,7 @@ One page per feature: what it does and how to use it.
 - [Chat error surfacing](features/chat-error-surfacing.md) — how a failed request shows up in the chat.
 - [Trace to file](features/trace.md) — save a chat's events to a file in the project.
 - [Dictation](features/dictation.md) — speech-to-text from a Settings page and from the composer microphone.
+- [Live voice](features/live-voice.md) — a spoken conversation with a Gemini Live model, transcribed both ways.
 - [Composer tool buttons](features/composer-tool-buttons.md) — show or hide the microphone, image button and composer status line.
 - [Chat screen capture](features/screen-capture.md) — review full or changed-area PNGs from screens, screenshots or imported videos, with ignored and masked zones.
 - [File button: glass orb](features/file-button-orb.md) — an optional animated look for the composer's file button.
