@@ -24,7 +24,7 @@ In the chat view and the composer tool popup, a row that has an `Off / Ask / All
 - Picking **Ask** or **Allow** on a row that is not fully on first selects it for the chat, through the same path the checkbox used (`toggleToolGroup`: it adds the tools to the selection and restores an Off family or server gate to Ask, keeping Off siblings Off), then saves the picked mode. On a family or server row, every tool of the row is selected.
 - Picking **Off** only writes the mode.
 
-Rows without a switch keep their checkbox: Agent files and Skills in the popup, and the categories of a [simplified tool view](simplified-tool-view.md). Project settings, the preset tree and the agent editor are unchanged and still show both. `ToolTree` takes `hideControlledCheckboxes` for this, and [toolSwitch.js](../../frontend/src/components/chat/toolSwitch.js) holds the switch rules both chat surfaces share.
+The categories of a [simplified tool view](simplified-tool-view.md) have no checkbox either, since every tool under them has its own switch. Rows without a switch keep their checkbox: Agent files and Skills in the popup. Project settings, the preset tree and the agent editor are unchanged and still show both. `ToolTree` takes `hideControlledCheckboxes` for this, and [toolSwitch.js](../../frontend/src/components/chat/toolSwitch.js) holds the switch rules both chat surfaces share.
 
 Each group row has:
 

@@ -3,9 +3,10 @@
 // One shared component for every place tools are listed:
 //   1. Chat view (below the system prompt) and the composer tool popup —
 //      each tool row shows only its Off/Ask/Allow switch, which also
-//      selects the tool for the chat (chat/toolSwitch.js); rows without a
-//      switch (agent files, skills, simplified-view categories) keep their
-//      checkbox, and group rows toggle every child at once.
+//      selects the tool for the chat (chat/toolSwitch.js). A group whose
+//      children all carry a switch (a simplified-view category) shows no
+//      checkbox either; rows without a switch (agent files, skills) keep
+//      theirs, and group rows toggle every child at once.
 //   2. Project settings — the same tree, but each group row also
 //      carries its authorization control (Off/Ask/Allow segment)
 //      on the same line, replacing the old stacked permissions list.
@@ -39,8 +40,10 @@
 //   onCollapseChange?: (collapsed: Set<string>) => void  // fired each flip
 //   alwaysExpanded?: boolean       // show children without collapse controls
 //   hideControlledCheckboxes?: boolean // a row with a `control` shows only
-//                                      // that control, no checkbox (the chat
-//                                      // trees: see chat/toolSwitch.js)
+//                                      // that control, no checkbox, and so
+//                                      // does a group whose children all
+//                                      // have one (the chat trees: see
+//                                      // chat/toolSwitch.js)
 //   class?: string
 
 import { h } from 'preact';
@@ -138,8 +141,11 @@ export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedBy
         // <label>, so tapping the name text does not flip anything.
         // A disabled group is a hard lock (server off, project
         // locked, …): the checkbox is inert and the row explains why.
-  // Groups can set `hideCheckbox: true` to omit the checkbox.
-        group.hideCheckbox || (hideControlledCheckboxes && group.control)
+        // Groups can set `hideCheckbox: true` to omit the checkbox. A chat
+        // tree (`hideControlledCheckboxes`) also drops it from a row whose
+        // children all carry a switch (a simplified-view category): the
+        // switches already select those tools.
+        group.hideCheckbox || (hideControlledCheckboxes && (group.control || (kids.length > 0 && kids.every((t) => t.control))))
           ? null
           : h('input', {
             type: 'checkbox',

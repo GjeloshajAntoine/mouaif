@@ -4,8 +4,9 @@
 // (authorization). In a chat both said the same thing — an Off tool reads
 // unchecked and checking it restores Ask — so the chat trees (the transcript
 // Tools card and the composer tool popup) drop the checkbox from every row
-// that has a switch (ToolTree's `hideControlledCheckboxes`). The switch then
-// carries the checkbox's job:
+// that has a switch, and from a simplified-view category whose tools all have
+// one (ToolTree's `hideControlledCheckboxes`). The switch then carries the
+// checkbox's job:
 //
 //   - a row that is not on (left out of the chat's selection, or its gate
 //     Off) reads Off, so a deselected tool never shows Ask while hidden;

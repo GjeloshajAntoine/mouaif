@@ -370,8 +370,9 @@ export function ToolPopup(props) {
             onToggleGroup: handleToggleGroup,
             onToggleTool: handleToggleTool,
             onReloadServer: handleReloadServer,
-            // Rows with a switch show only the switch (toolSwitch.js); agent
-            // files and skills have none, so they keep their checkboxes.
+            // Rows with a switch show only the switch, and a category of
+            // switched tools has no checkbox (toolSwitch.js); agent files
+            // and skills have no switch, so they keep their checkboxes.
             hideControlledCheckboxes: true,
             // Remount on a view switch so each view starts collapsed.
             key: simplified ? 'view' : 'all',
