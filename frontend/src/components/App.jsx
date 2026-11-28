@@ -141,8 +141,25 @@ const viewKey = view.name + '|' +
 const node = h(View, { key: viewKey, ...(getProps ? getProps(view) : null) });
 if (!LAZY_ROUTE_NAMES.has(view.name)) return node;
 return h(Suspense, {
+key: viewKey,
 fallback: h('p', { class: 'muted', role: 'status' }, 'Loading…')
 }, node);
+}
+// ---- The parked chat list -----------------------------------------------
+// Opening a chat used to unmount the Chats tab, so Back rebuilt it from the
+// network: every card showed "loading chats…", the cards replayed their
+// entrance, and the scroll position was gone. The list now stays mounted,
+// hidden, under every drill-in page reached from it (a chat, a settings page
+// opened from that chat, the folder picker…) and is shown again on the way
+// back. Leaving through anything else (the Settings or Inspector tab) drops
+// it. See docs/features/chat-list-return.md.
+let keepList = false;
+// The route shown before the current one, to tell a drill-in from the list
+// (which slides in) from any other way of reaching a chat.
+let shownView = null;
+let cameFrom = '';
+function isListRoute(view) {
+return view.name === 'chats' || !ROUTES[view.name];
 }
 // ---- Tab icons ---------------------------------------------------------
 const TabIcon = {
@@ -262,8 +279,13 @@ export function App() {
   useEffect(() => {
     if (chatDir && chatDir !== activeProject.value.dir) setActiveProject(chatDir, '');
   }, [chatDir]);
-    const showTabBar = !FULL_PAGE_ROUTES.has(view.name);
-  const body = renderRoute(view);
+  const showTabBar = !FULL_PAGE_ROUTES.has(view.name);
+  if (view !== shownView) { cameFrom = shownView ? (isListRoute(shownView) ? 'list' : shownView.name) : ''; shownView = view; }
+  const onList = isListRoute(view);
+  if (onList) keepList = true;
+  else if (!FULL_PAGE_ROUTES.has(view.name)) keepList = false;
+  const list = onList || keepList ? h(ProjectsView, { key: 'chat-list', parked: !onList }) : null;
+  const body = onList ? null : renderRoute(view);
   return h('div', { class: 'app__shell' },
     h(Header, null),
     h(PwaBanners, null),
@@ -271,7 +293,8 @@ export function App() {
       class: 'app__main'
         + (showTabBar ? '' : ' app__main--flush')
         + (view.name === 'chat' ? ' app__main--chat' : '')
-    }, body),
+        + (!onList && cameFrom === 'list' ? ' app__main--from-list' : '')
+    }, list, body),
     showTabBar ? h(BottomNav, null) : null,
     h(ExtensionShortcuts, { projectDir: (activeProject.value && activeProject.value.dir) || '' })
   );

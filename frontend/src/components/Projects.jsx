@@ -1,6 +1,6 @@
 // mouaif web — ProjectsView
 import { h, Fragment } from 'preact';
-import { useState, useEffect, useRef } from 'preact/hooks';
+import { useState, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { fetchJson, projectsReload, shareState, loadShareState, shareApi } from '../api.js';
 import { subscribeChanges } from '../liveEvents.js';
 import { ShareSheet } from './ShareSheet.jsx';
@@ -16,6 +16,8 @@ import { HOOK_ICON_PATH } from './chat/hookEvents.js';
 import { ProjectCardExtensions } from './ProjectCardExtensions.jsx';
 import { ExtensionMenu } from './chat/ExtensionMenu.jsx';
 const CHAT_PAGE_SIZE = 30;
+// The server's cap on one /api/chats page.
+const CHAT_PAGE_SIZE_MAX = 100;
 // A card's search is a peek, not a page: the card holds about three rows and
 // the server caps the list at its own maximum anyway.
 const CHAT_SEARCH_LIMIT = 30;
@@ -186,7 +188,7 @@ function OfflineChats({ project }) {
       project.shared.machine + ' is offline. Its chats come back when it reconnects.'));
 }
 
-function ChatList({ project, filter }) {
+function ChatList({ project, filter, revision = 0 }) {
   const [chats, setChats] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -208,19 +210,22 @@ const [results, setResults] = useState(null);
 const [searching, setSearching] = useState(false);
 const searchInputRef = useRef(null);
 const searchSeq = useRef(0);
-useEffect(() => {
-let canceled = false;
+// load(quiet, limit) — the first page of chats plus the card's launchers.
+// A quiet load (the list coming back from a chat, see `revision`) keeps the
+// rows on screen instead of flashing "loading chats…", and asks for as many
+// rows as were already loaded so the restored scroll position still exists.
+function load(quiet, limit, isCanceled) {
 async function init() {
-setLoading(true);
+if (!quiet) setLoading(true);
 try {
 const none = { status: 0, body: {} };
 const [r, promptRes, profileRes, resolvedRes] = await Promise.all([
-fetchJson('/api/chats?projectDir=' + encodeURIComponent(project.path) + '&offset=0&limit=' + CHAT_PAGE_SIZE + filterQuery),
+fetchJson('/api/chats?projectDir=' + encodeURIComponent(project.path) + '&offset=0&limit=' + limit + filterQuery),
 fetchJson('/api/prompts?projectDir=' + encodeURIComponent(project.path)).catch(() => none),
 fetchJson('/api/prompt-profiles').catch(() => none),
 fetchJson('/api/settings/resolved?projectDir=' + encodeURIComponent(project.path)).catch(() => none)
 ]);
-if (canceled) return;
+if (isCanceled()) return;
 setPrompts(promptRes.status === 200 ? (promptRes.body.prompts || []) : []);
 setPinnedBuiltins(pinnedProfiles(
 profileRes.status === 200 ? profileRes.body.profiles : [],
@@ -231,18 +236,32 @@ const list = r.body.chats || [];
           setChats(list);
           setTotal(r.body.total || list.length);
           setOffset(list.length);
-        } else {
+        } else if (!quiet) {
           setChats([]);
           setTotal(0);
         }
       } catch (err) {
-        if (!canceled) { setChats([]); setTotal(0); }
+        if (!isCanceled() && !quiet) { setChats([]); setTotal(0); }
       }
-      if (!canceled) setLoading(false);
+      if (!isCanceled()) setLoading(false);
     }
-    init();
+    return init();
+  }
+  useEffect(() => {
+    let canceled = false;
+    load(false, CHAT_PAGE_SIZE, () => canceled);
     return () => { canceled = true; };
   }, [project.path, filter]);
+  // `revision` moves when the parked list is shown again (ProjectsView): the
+  // chat that was open may have been renamed, created or deleted meanwhile.
+  const seenRevision = useRef(revision);
+  useEffect(() => {
+    if (revision === seenRevision.current) return;
+    seenRevision.current = revision;
+    let canceled = false;
+    load(true, Math.min(Math.max(CHAT_PAGE_SIZE, offset), CHAT_PAGE_SIZE_MAX), () => canceled);
+    return () => { canceled = true; };
+  }, [revision]);
 
   async function loadMore() {
     if (loadingMore || loading || offset >= total) return;
@@ -326,6 +345,9 @@ const r = await fetchJson('/api/chats', { method: 'POST', headers: { 'Content-Ty
       const chat = r.body && r.body.chat;
       if (chat && chat.id) {
         nav('chat/' + encodeURIComponent(chat.id) + '?projectDir=' + encodeURIComponent(project.path));
+        // The list stays mounted under the chat, so it must not come back
+        // with its buttons still disabled.
+        setIsCreating(false);
       } else {
         // Fallback: reload list
         const r2 = await fetchJson('/api/chats?projectDir=' + encodeURIComponent(project.path) + '&offset=0&limit=' + CHAT_PAGE_SIZE + filterQuery);
@@ -613,8 +635,45 @@ title: searchOpen ? 'Close search' : 'Search chats'
 // another mouaif — so the number always agrees with the list.
 const COUNT_STATUS = '\u0000count';
 
-export function ProjectsView() {
+// Each card's chat-list scroll offset, by project id. Hiding the section
+// (display: none) drops them.
+function readCardScroll(section) {
+  const cards = {};
+  if (!section) return cards;
+  section.querySelectorAll('[data-project-id] .project-card__chats').forEach((el) => {
+    const id = el.closest('[data-project-id]').getAttribute('data-project-id');
+    if (el.scrollTop) cards[id] = el.scrollTop;
+  });
+  return cards;
+}
+function restoreCardScroll(section, cards) {
+  if (!section || !cards) return;
+  section.querySelectorAll('[data-project-id] .project-card__chats').forEach((el) => {
+    const id = el.closest('[data-project-id]').getAttribute('data-project-id');
+    if (cards[id]) el.scrollTop = cards[id];
+  });
+}
+
+// ProjectsView({ parked }) — the Chats tab. App keeps it mounted but `parked`
+// (hidden, inert) under a chat or another drill-in page opened from it, so
+// Back shows the same list at the same scroll position instead of rebuilding
+// it from the network (docs/features/chat-list-return.md).
+export function ProjectsView({ parked = false }) {
   const [projects, setProjects] = useState([]);
+  const sectionRef = useRef(null);
+  const wasParked = useRef(false);
+  const savedCards = useRef(null);
+  // The main region's offset, kept by a scroll listener: by the time this view
+  // renders parked, App has already made the main region the chat's flex
+  // column, which is not a scroller, so its offset reads 0.
+  const mainScroll = useRef(0);
+  const parkedNow = useRef(parked);
+  parkedNow.current = parked;
+  // Bumped each time the list is shown again; every ChatList refreshes quietly.
+  const [revision, setRevision] = useState(0);
+  // Read the card offsets while the list is still laid out: this render is the
+  // one that hides it, and the section has not changed yet.
+  if (parked && !wasParked.current) savedCards.current = readCardScroll(sectionRef.current);
   // The project whose Share sheet is open (docs/features/share-project.md).
   const [sharing, setSharing] = useState(null);
   // Per-card chat filter ('all' | 'draft' | 'recurring' | 'webhook' | 'hooks'), by project id.
@@ -638,12 +697,16 @@ export function ProjectsView() {
   }
   useEffect(() => () => clearTimeout(statusTimer.current), []);
 
-  async function loadProjects() {
+  // loadProjects(quiet) — a quiet load (the list shown again) keeps the
+  // count in the status line instead of flashing "loading…".
+  async function loadProjects(quiet) {
     // A reload mid-drag would re-render the cards under the finger.
     if (reorder.isDragging()) return;
     clearTimeout(statusTimer.current);
-    setStatusText('loading…');
-    setStatusState('busy');
+    if (!quiet) {
+      setStatusText('loading…');
+      setStatusState('busy');
+    }
     try {
       const r = await fetchJson('/api/projects/registered');
       if (r.status !== 200) {
@@ -670,6 +733,33 @@ export function ProjectsView() {
     });
     loadShareState();
   }, [projectsReload.value]);
+
+  useEffect(() => {
+    const main = sectionRef.current && sectionRef.current.parentElement;
+    if (!main) return undefined;
+    const onScroll = () => { if (!parkedNow.current) mainScroll.current = main.scrollTop; };
+    main.addEventListener('scroll', onScroll, { passive: true });
+    return () => main.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (parked) { wasParked.current = true; return; }
+    if (!wasParked.current) return;
+    wasParked.current = false;
+    const section = sectionRef.current;
+    restoreCardScroll(section, savedCards.current);
+    savedCards.current = null;
+    if (section && section.parentElement) section.parentElement.scrollTop = mainScroll.current;
+    setRevision((n) => n + 1);
+    loadProjects(true).catch(() => {});
+    loadShareState();
+    // Slide back in from the left: the page under the chat, not a new one.
+    if (section) {
+      section.classList.remove('projects-view--return');
+      void section.offsetWidth;
+      section.classList.add('projects-view--return');
+    }
+  }, [parked]);
 
   // Shared projects come and go with the other machine: refresh their
   // online state when the server says it changed
@@ -736,7 +826,14 @@ export function ProjectsView() {
   const outgoingCount = (dir) => (share.outgoing || []).filter((s) => s.projectDir === dir).length;
   const cards = projectCards(projects, share);
 
-  return h('section', null,
+  return h('section', {
+    ref: sectionRef,
+    class: 'projects-view',
+    hidden: parked,
+    inert: parked,
+    'aria-hidden': parked ? 'true' : undefined,
+    onAnimationEnd: (e) => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('projects-view--return'); }
+  },
     sharing ? h(ShareSheet, { project: sharing, onClose: () => { setSharing(null); loadShareState(); } }) : null,
     h('div', { class: 'page-bar' },
       h('div', { class: 'page-bar__title' }, 'Chats'),
@@ -787,7 +884,7 @@ export function ProjectsView() {
             ),
             shared && !shared.online
               ? h(OfflineChats, { project: p })
-              : h(ChatList, { key: shared ? 'online' : 'local', project: p, filter: filters[p.id] || 'all' }),
+              : h(ChatList, { key: shared ? 'online' : 'local', project: p, filter: filters[p.id] || 'all', revision }),
             shared ? null : h(ProjectCardExtensions, { projectDir: p.path })
           );
       })

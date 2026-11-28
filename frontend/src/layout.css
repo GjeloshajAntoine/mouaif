@@ -279,6 +279,32 @@ chat view's fixed model-picker sheet. */
   animation: none;
 }
 
+/* ---- Into a chat and back to the list -----------------------------
+   The Chats list stays mounted, hidden, under a page opened from it
+   (App.jsx, docs/features/chat-list-return.md). `hidden` alone loses to
+   the `display: flex` the list section takes on a tall screen. */
+.app__main > section[hidden] { display: none !important; }
+/* A chat opened from the list slides in from the right; Back slides the
+   list in from the left, so the two read as one stack. Both are short,
+   and the transform is gone once they end, so the chat's fixed sheets
+   are only affected while it plays. */
+@keyframes mouaif-push-in {
+  from { opacity: 0; transform: translateX(2.5rem); }
+}
+@keyframes mouaif-return-in {
+  from { opacity: 0.35; transform: translateX(-1.75rem); }
+}
+.app__main--from-list > .chat-view {
+  animation: mouaif-push-in 220ms var(--ease-out);
+}
+.app__main > .projects-view--return {
+  animation: mouaif-return-in 220ms var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app__main--from-list > .chat-view,
+  .app__main > .projects-view--return { animation: none; }
+}
+
 /* On drill-in screens (--flush: chat, picker, project settings, ...)
    .app__main is a bounded flex column (see the .app__main--flush
    rule above). For the chat view, the section IS the chat-view

@@ -64,6 +64,7 @@ One page per feature: what it does and how to use it.
 - [Chat working folders](features/chat-working-folder.md) — switch a chat's coding directory or create an empty folder under `.mouaif/`; Git setup stays in the assistant workflow.
 
 - [Project card](features/project-card.md) — each project's chats, New chat, and options menu on the Chats tab.
+- [Returning from a chat to the list](features/chat-list-return.md) — Back from a chat keeps the list's scroll and search, with a slide in and out.
 - [Project card search](features/project-card-search.md) — the magnifier on a project card: search that project's chats, drafts, and messages.
 - [New-project folder picker](features/folder-picker.md) — browse to a folder or create one to add a project, and choose where its settings live (`.mouaif.json`, `.mouaif/`, or app DB).
 - [Projects in Settings](features/projects-in-settings.md) — the registered projects listed under Settings.
