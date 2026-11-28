@@ -57,6 +57,9 @@ try {
           { role: 'assistant', content: 'Refined the bird with a softer background.', images: [image] }
         ]
       } }, refs);
+      // Subagent cards start collapsed; open this one with a head tap, as a
+      // user would, or its images never lay out and decode() never settles.
+      root.querySelector('.tool-card--subagent .tool-card__head')?.click();
       // Fold only the system disclosure, like a user tapping its summary,
       // to keep selected input and returned artwork together in the frame.
       const disclosure = root.querySelector('.tool-card__subagent-chat details');
