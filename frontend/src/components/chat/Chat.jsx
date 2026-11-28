@@ -47,6 +47,7 @@ import { saveComposerDraftNow } from './composer.js';
 import { updateUsageSummary } from './usage.js';
 import { attributedCostAfter } from './costSummary.js';
 import { MicButton } from './MicButton.jsx';
+import { ChatLiveBar } from './ChatLiveBar.jsx';
 import {
 annotatedAttachment,
 annotationReset,
@@ -76,6 +77,15 @@ onToggleChatSwitcher, onChatSwitcherScroll, onSwitchChat, runCustomAction, refre
 } = s;
 
   const { projectDir, chatId } = props;
+  // Detect whether the chat's active model supports realtime Live mode.
+  const activePickerModel = (picker && Array.isArray(picker.models) && picker.modelId)
+    ? picker.models.find((m) => m && m.id === picker.modelId && (!picker.providerId || m.provider === picker.providerId))
+    : null;
+  const activeIsLive = !!(activePickerModel && activePickerModel.live);
+  const activeIsLiveOnly = !!(activePickerModel && activePickerModel.liveOnly);
+  const onLiveStatus = (text) => {
+    if (refs.status && refs.status.current) refs.status.current.textContent = text || '';
+  };
 // dictationCostRef — the running total of dictation runs attributed to this
 // chat since the last authoritative cost snapshot, keyed by *which* snapshot it
 // was accumulated against. A transcription is billed work that writes no
@@ -929,27 +939,41 @@ return h('div', {
         // user who never dictates, the image button for one who never attaches
         // a picture — and each is *hidden*, not disabled: nothing else about
         // the composer changes.
-        composerTools.dictation
+        composerTools.dictation && !activeIsLiveOnly
         ? h(MicButton, { projectDir, chatId, onTranscript, onStatus: onMicStatus, onProgress: onMicProgress })
         : null,
-        composerActions.length
+        composerActions.length && !activeIsLiveOnly
         ? h('span', { class: 'ext-composer-actions' }, composerActions.map((s) => h('button', {
-          key: s.extensionId + '/' + s.surfaceId, type: 'button', class: 'glyph-btn chat-view__iconbtn--round ext-composer-actions__btn',
-          onClick: () => setOpenSheet(s), 'aria-label': s.title, title: s.title + (s.command ? ' (/' + s.command + ')' : '')
+        key: s.extensionId + '/' + s.surfaceId, type: 'button', class: 'glyph-btn chat-view__iconbtn--round ext-composer-actions__btn',
+        onClick: () => setOpenSheet(s), 'aria-label': s.title, title: s.title + (s.command ? ' (/' + s.command + ')' : '')
         }, h(PuzzleIcon, { size: 18 }))))
         : null,
-        h('textarea', { ref: refs.promptInput, class: 'input chat-view__textarea', id: 'chatComposer', rows: 1, placeholder: imageAttachments.length ? 'Add a caption or send' : 'Type a message', 'aria-label': 'Message', onKeydown: onComposerKeyOrCommand, onPaste: onComposerPaste, onInput: onComposerInput }),
-        runningVisible
-          ? h('button', { ref: refs.stopBtn, class: 'btn btn--primary chat-view__send', type: 'button', onClick: onCancelRunning, 'aria-label': 'Stop' },
-              h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-                h('path', { d: 'M6 6h12v12H6Z', fill: 'currentColor' })
-              )
-            )
-          : h('button', { ref: refs.sendBtn, class: 'btn btn--primary chat-view__send', type: 'button', onClick: sendOrCommand, disabled: !composerText.trim() && !imageAttachments.length, 'aria-label': 'Send' },
-              h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-                h('path', { d: 'M3.4 20.6 21 12 3.4 3.4 3 10l13 2-13 2 .4 6.6Z', fill: 'currentColor' })
-              )
-            )
+        activeIsLive
+        ? h(ChatLiveBar, {
+        projectDir,
+        chatId,
+        modelId: picker.modelId,
+        providerId: picker.providerId,
+        liveOnly: activeIsLiveOnly,
+        onStatus: onLiveStatus
+        })
+        : null,
+        !activeIsLiveOnly
+        ? h('textarea', { ref: refs.promptInput, class: 'input chat-view__textarea', id: 'chatComposer', rows: 1, placeholder: imageAttachments.length ? 'Add a caption or send' : 'Type a message', 'aria-label': 'Message', onKeydown: onComposerKeyOrCommand, onPaste: onComposerPaste, onInput: onComposerInput })
+        : null,
+        !activeIsLiveOnly
+        ? (runningVisible
+        ? h('button', { ref: refs.stopBtn, class: 'btn btn--primary chat-view__send', type: 'button', onClick: onCancelRunning, 'aria-label': 'Stop' },
+        h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
+          h('path', { d: 'M6 6h12v12H6Z', fill: 'currentColor' })
+        )
+        )
+        : h('button', { ref: refs.sendBtn, class: 'btn btn--primary chat-view__send', type: 'button', onClick: sendOrCommand, disabled: !composerText.trim() && !imageAttachments.length, 'aria-label': 'Send' },
+        h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
+          h('path', { d: 'M3.4 20.6 21 12 3.4 3.4 3 10l13 2-13 2 .4 6.6Z', fill: 'currentColor' })
+        )
+        ))
+        : null
 )
 ),
 // The status span stays mounted when the line is hidden (Settings → Chat

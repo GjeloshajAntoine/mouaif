@@ -2,9 +2,9 @@
 
 ## Overview
 
-Live voice is a spoken conversation with a realtime model: you talk, the model answers out loud, and you can interrupt it mid-sentence. Both sides are transcribed while they speak, and the transcript can be copied or handed to a chat's draft afterwards.
+Live mode lets you have a spoken, interruptible realtime conversation directly inside any chat when you pick a Live-capable model (tagged **LIVE** in the chat model picker). Both sides are transcribed while they speak, completed turns are saved as real chat messages, existing chat history is sent as context when the session opens, and usage/cost are attributed to the chat and project.
 
-It runs on the **Gemini Live API**, through the models a Gemini connection lists as answering `bidiGenerateContent` (for example `gemini-live-2.5-flash` or a `*-native-audio-*` model). Those models are a separate slice of the Gemini catalog: they cannot chat over the normal endpoint, so they never appear in the chat picker, and chat models never appear here.
+It runs on the **Gemini Live API**, through the models a Gemini connection lists as answering `bidiGenerateContent` (for example `gemini-live-2.5-flash` or a `*-native-audio-*` model). Live-only models replace the text composer with the Live bar; dual-mode models show the Live bar alongside the normal composer. A standalone sandbox is also available under **Settings → App defaults → Live voice** (`#/settings/live-voice`) for voice/instructions defaults and quick tests.
 
 The provider key never reaches the browser. The page opens a WebSocket on mouaif (`/api/ai/realtime`), and the server opens the Live session upstream with the connection's key and relays between the two.
 

@@ -800,17 +800,15 @@ function parseGeminiModels(body, opts) {
     const id = String(m.name).replace(/^models\//, '');
     const methods = Array.isArray(m.supportedGenerationMethods) ? m.supportedGenerationMethods : [];
     // Keep a model that can answer a request this slice can send: a text/image
-    // chat model answers `generateContent`, and an Imagen model answers
-    // `predict` (its `:predict` image API). The chat list drops the
-    // `predict`-only rows so it never offers a model that cannot chat; the
-    // image slice keeps them so the agent editor's model picker can pin one.
-    // The live slice keeps the rows that answer the Live API's
-    // `bidiGenerateContent` (the realtime voice models, most of which answer
-    // nothing else); a row without a method list cannot be told apart, so it
-    // is left out of that slice rather than offered on a guess.
+    // chat model answers `generateContent`, a realtime Live model answers
+    // `bidiGenerateContent`, and an Imagen model answers `predict`.
+    // The chat slice includes both `generateContent` and `bidiGenerateContent`
+    // rows so Live-capable models appear directly in the chat model picker
+    // (tagged with `live: true` and `liveOnly: true` when they cannot answer
+    // `generateContent`).
     const methodsOk = slice === 'image'
-      ? ['generateContent', 'predict', 'predictLongRunning']
-      : (slice === 'live' ? ['bidiGenerateContent'] : ['generateContent']);
+    ? ['generateContent', 'predict', 'predictLongRunning']
+    : (slice === 'live' ? ['bidiGenerateContent'] : ['generateContent', 'bidiGenerateContent']);
     if (slice === 'live' && !methods.length) continue;
     if (methods.length && !methods.some((x) => methodsOk.includes(x))) continue;
     const rec = {
@@ -819,6 +817,10 @@ function parseGeminiModels(body, opts) {
     contextWindow: typeof m.inputTokenLimit === 'number' ? m.inputTokenLimit : undefined
     };
     if (methods.length) rec.generationMethods = methods;
+    if (methods.includes('bidiGenerateContent')) {
+    rec.live = true;
+    if (!methods.includes('generateContent')) rec.liveOnly = true;
+    }
     // Carry Gemini's own report of what a model produces so an image picker
     // can tell an Imagen row (produces an image) from a text model without
     // guessing on the id alone. A row that answers only `predict` (Imagen) or

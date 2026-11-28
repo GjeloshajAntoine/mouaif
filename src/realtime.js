@@ -120,6 +120,30 @@ function geminiTextFrame(text) {
   };
 }
 
+// geminiHistoryFrame(messages) -> clientContent frame | null
+// Seed a Live session with recent user/assistant text turns from an existing
+// chat so the model has conversation context. Capped to the last 24 turns and
+// 16000 chars total so setup stays fast.
+function geminiHistoryFrame(messages) {
+  if (!Array.isArray(messages) || !messages.length) return null;
+  const turns = [];
+  let chars = 0;
+  for (let i = messages.length - 1; i >= 0 && turns.length < 24; i--) {
+    const m = messages[i];
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+    const text = typeof m.content === 'string' ? m.content.trim() : '';
+    if (!text) continue;
+    if (chars + text.length > 16000 && turns.length > 0) break;
+    chars += text.length;
+    turns.unshift({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: text.slice(0, 4000) }]
+    });
+  }
+  if (!turns.length) return null;
+  return { clientContent: { turns, turnComplete: false } };
+}
+
 // geminiUsage(metadata) -> { promptTokens, completionTokens } | null
 // The same field names the chat path maps (src/ai-endpoints.js), plus the Live
 // API's own `responseTokenCount`.
@@ -217,14 +241,15 @@ function parseClientFrame(text) {
   if (!obj || typeof obj !== 'object') return null;
   switch (obj.type) {
     case 'start':
-      return {
-        type: 'start',
-        projectDir: typeof obj.projectDir === 'string' ? obj.projectDir : '',
-        modelId: typeof obj.modelId === 'string' ? obj.modelId.trim() : '',
-        providerId: typeof obj.providerId === 'string' ? obj.providerId.trim() : '',
-        instructions: cleanInstructions(obj.instructions),
-        voice: cleanVoice(obj.voice)
-      };
+    return {
+      type: 'start',
+      projectDir: typeof obj.projectDir === 'string' ? obj.projectDir : '',
+      chatId: typeof obj.chatId === 'string' ? obj.chatId.trim() : '',
+      modelId: typeof obj.modelId === 'string' ? obj.modelId.trim() : '',
+      providerId: typeof obj.providerId === 'string' ? obj.providerId.trim() : '',
+      instructions: cleanInstructions(obj.instructions),
+      voice: cleanVoice(obj.voice)
+    };
     case 'text': {
       const t = typeof obj.text === 'string' ? obj.text.trim() : '';
       return t ? { type: 'text', text: t.slice(0, 8000) } : null;
@@ -250,6 +275,7 @@ module.exports = {
   geminiAudioFrame,
   geminiAudioEndFrame,
   geminiTextFrame,
+  geminiHistoryFrame,
   geminiUsage,
   parseGeminiServerMessage,
   createUsageMeter,

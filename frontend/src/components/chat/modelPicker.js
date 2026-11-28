@@ -254,15 +254,20 @@ export function modelsForPicker(state) {
   const out = new Map();
   for (const m of (state.models || [])) {
     if (!m || !m.id || !m.provider) continue;
-    out.set(m.provider + '\u0000' + m.id, { id: m.id, provider: m.provider, label: m.label });
+    out.set(m.provider + '\u0000' + m.id, { id: m.id, provider: m.provider, label: m.label, live: !!m.live, liveOnly: !!m.liveOnly });
   }
   const live = state.liveByProvider || {};
   for (const provider of Object.keys(live)) {
     for (const m of (live[provider] || [])) {
       if (!m || !m.id) continue;
       const key = provider + '\u0000' + m.id;
-      if (out.has(key)) continue;
-      out.set(key, { id: m.id, provider, label: m.label });
+      const existing = out.get(key);
+      if (existing) {
+        if (m.live) existing.live = true;
+        if (m.liveOnly) existing.liveOnly = true;
+        continue;
+      }
+      out.set(key, { id: m.id, provider, label: m.label, live: !!m.live, liveOnly: !!m.liveOnly });
     }
   }
   return Array.from(out.values());

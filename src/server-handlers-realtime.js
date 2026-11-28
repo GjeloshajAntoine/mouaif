@@ -29,6 +29,8 @@ const {
 const realtime = require('./realtime.js');
 const modelList = require('./modelList.js');
 const usageMetrics = require('./usage.js');
+const messagesStore = require('./messages.js');
+const appEvents = require('./app-events.js');
 const { connectionType, connectionIdOf } = require('./providerConnections.js');
 
 const UNKNOWN_COST = Object.freeze({ input: 0, output: 0, total: 0, currency: 'USD', known: false });
@@ -139,7 +141,42 @@ function runSession(browserWs) {
   let model = null;
   let ready = false;
   let closed = false;
+  let chatContext = null; // { projectDir, chatId } when bound to a chat
+  let pendingUserText = '';
+  let pendingModelText = '';
   const meter = realtime.createUsageMeter();
+
+  // Persist completed turns into the bound chat transcript (when chatId is
+  // provided) and emit chat_rows / chat_cost events so open tabs stay in sync.
+  function persistTurn(usage, cost) {
+    if (!chatContext || !chatContext.projectDir || !chatContext.chatId) return;
+    const { projectDir, chatId } = chatContext;
+    const userText = pendingUserText.replace(/\s+/g, ' ').trim();
+    const modelText = pendingModelText.replace(/\s+/g, ' ').trim();
+    pendingUserText = '';
+    pendingModelText = '';
+    const saved = [];
+    try {
+      if (userText) {
+        const row = messagesStore.appendMessage(projectDir, chatId, { role: 'user', content: userText });
+        if (row) saved.push(row);
+      }
+      if (modelText) {
+        const meta = { role: 'assistant', content: modelText, modelId: model && model.id ? model.id : undefined };
+        if (usage && (usage.promptTokens || usage.completionTokens)) meta.usage = usage;
+        if (cost && cost.known && Number.isFinite(cost.total)) meta.cost = cost;
+        const row = messagesStore.appendMessage(projectDir, chatId, meta);
+        if (row) saved.push(row);
+      }
+      if (saved.length) {
+        sendEvent(browserWs, { type: 'saved', messages: saved });
+        if (typeof appEvents.notifyChatRows === 'function') appEvents.notifyChatRows(projectDir, chatId);
+      }
+      if (cost && cost.known && Number.isFinite(cost.total) && cost.total > 0 && !modelText) {
+        messagesStore.addChatCost(projectDir, chatId, cost.total);
+      }
+    } catch { /* chat may have been deleted; keep the live audio running */ }
+  }
 
   // A refused upgrade fires 'unexpected-response', then 'error', then
   // 'close': the browser is told the first, most specific reason only.
@@ -181,21 +218,40 @@ function runSession(browserWs) {
     }
     const parsed = realtime.parseGeminiServerMessage(obj);
     if (parsed.setupComplete && !ready) {
-      ready = true;
-      clearTimeout(setupTimer);
-      sendEvent(browserWs, { type: 'ready', model: { id: model.id, provider: connectionIdOf(model) } });
+    ready = true;
+    clearTimeout(setupTimer);
+    // Seed the Live session with recent chat history when bound to a chat.
+    if (chatContext && chatContext.projectDir && chatContext.chatId) {
+      try {
+      const hist = messagesStore.listMessages(chatContext.projectDir, chatContext.chatId);
+      const frame = realtime.geminiHistoryFrame(hist);
+      if (frame) sendUpstream(frame);
+      } catch { /* ignore history read failure */ }
+    }
+    sendEvent(browserWs, { type: 'ready', model: { id: model.id, provider: connectionIdOf(model) } });
     }
     for (const pcm of parsed.audio) {
-      if (browserWs.readyState !== WebSocket.OPEN) break;
-      try { browserWs.send(pcm, { binary: true }); } catch { /* closed under us */ }
+    if (browserWs.readyState !== WebSocket.OPEN) break;
+    try { browserWs.send(pcm, { binary: true }); } catch { /* closed under us */ }
     }
     meter.observe(parsed.usage);
     for (const event of parsed.events) {
-      sendEvent(browserWs, event);
-      if (event.type === 'turnComplete' && meter.completeTurn()) {
-        const usage = meter.snapshot();
-        sendEvent(browserWs, { type: 'usage', usage, cost: costOf(usage) });
+    if (event.type === 'transcript') {
+      if (event.role === 'user') pendingUserText += event.text;
+      else if (event.role === 'model') pendingModelText += event.text;
+    }
+    sendEvent(browserWs, event);
+    if (event.type === 'turnComplete') {
+      let turnUsage = null;
+      let turnCost = null;
+      if (meter.completeTurn()) {
+      const usage = meter.snapshot();
+      turnUsage = usage;
+      turnCost = costOf(usage);
+      sendEvent(browserWs, { type: 'usage', usage, cost: turnCost });
       }
+      persistTurn(turnUsage, turnCost);
+    }
     }
   }
 
@@ -208,6 +264,9 @@ function runSession(browserWs) {
       return;
     }
     model = session.model;
+    if (start.projectDir && start.chatId) {
+    chatContext = { projectDir: start.projectDir, chatId: start.chatId };
+    }
     try {
       upstream = new (loadWs().WebSocket)(session.upstreamUrl, { headers: session.headers, perMessageDeflate: false });
     } catch (e) {
@@ -271,7 +330,10 @@ function runSession(browserWs) {
       begin(frame);
       return;
     }
-    if (frame.type === 'text') sendUpstream(realtime.geminiTextFrame(frame.text));
+    if (frame.type === 'text') {
+    if (chatContext) pendingUserText += (pendingUserText ? ' ' : '') + frame.text;
+    sendUpstream(realtime.geminiTextFrame(frame.text));
+    }
     else if (frame.type === 'audioEnd') sendUpstream(realtime.geminiAudioEndFrame());
     else if (frame.type === 'stop') {
       closed = true;

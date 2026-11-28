@@ -33,7 +33,7 @@ function normalizeModels(list) {
     const provider = m.provider || '';
     const key = provider + '\u0000' + m.id;
     if (out.has(key)) continue;
-    out.set(key, { id: m.id, provider, label: m.label || '', ghost: !!m.ghost });
+    out.set(key, { id: m.id, provider, label: m.label || '', ghost: !!m.ghost, live: !!m.live, liveOnly: !!m.liveOnly });
   }
   return Array.from(out.values());
 }
@@ -538,7 +538,9 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
               'aria-label': 'Select model ' + m.id,
               onClick: () => pick(m)
               },
-              h('span', { class: 'mp__row-id' }, m.id),
+              h('span', { class: 'mp__row-id' }, m.id,
+              m.live ? h('span', { class: 'mp__badge mp__badge--live' }, 'LIVE') : null
+              ),
               m.label && m.label !== m.id ? h('span', { class: 'mp__row-label' }, m.label) : null,
               h('span', { class: 'mp__row-meta' }, m.ghost ? 'unavailable' : providerLabel(m.provider || ''))
               ),

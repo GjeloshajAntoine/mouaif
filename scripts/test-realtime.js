@@ -120,7 +120,7 @@ async function loadFrontendModule(rel) {
 
   check('client frames are validated, and anything else is dropped', () => {
     assert.deepEqual(realtime.parseClientFrame(JSON.stringify({ type: 'start', modelId: ' m ', providerId: 'gemini', voice: 'puck', extra: 1 })),
-      { type: 'start', projectDir: '', modelId: 'm', providerId: 'gemini', instructions: '', voice: 'Puck' });
+      { type: 'start', projectDir: '', chatId: '', modelId: 'm', providerId: 'gemini', instructions: '', voice: 'Puck' });
     assert.deepEqual(realtime.parseClientFrame('{"type":"text","text":" hi "}'), { type: 'text', text: 'hi' });
     assert.equal(realtime.parseClientFrame('{"type":"text","text":"  "}'), null);
     assert.equal(realtime.parseClientFrame('{"setup":{"model":"models/x"}}'), null, 'a raw provider frame is not forwarded');

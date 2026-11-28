@@ -51,3 +51,120 @@
   font-size: 0.72rem;
   color: var(--muted);
 }
+
+/* Model picker LIVE capability badge */
+.mp__badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+
+.mp__badge--live {
+  background: color-mix(in srgb, var(--accent, #2563eb) 18%, transparent);
+  color: var(--accent, #2563eb);
+}
+
+/* In-chat Live mode bar (ChatLiveBar.jsx) */
+.chat-live-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.chat-live-bar__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chat-live-bar__main {
+  flex: 1 1 auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.chat-live-bar__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.chat-live-bar__dot.is-live {
+  opacity: 1;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent);
+}
+
+.chat-live-bar__mute,
+.chat-live-bar__voice {
+  min-height: 44px;
+  flex: 0 0 auto;
+}
+
+.chat-live-bar__clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 0 6px;
+}
+
+.chat-live-bar__meter {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.chat-live-bar__meter-fill {
+  height: 100%;
+  background: var(--accent, #2563eb);
+  transition: width 80ms linear;
+}
+
+.chat-live-bar__draft {
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: var(--fg);
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  overflow-wrap: anywhere;
+}
+
+.chat-live-bar__type {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.chat-live-bar__type-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.chat-live-bar__meta,
+.chat-live-bar__hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.chat-live-bar__err {
+  font-size: 0.82rem;
+  color: var(--danger, #dc2626);
+}
+
