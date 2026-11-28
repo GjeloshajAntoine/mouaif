@@ -50,7 +50,25 @@ async function unit() {
   scope.dispatch('subagent_send', { callId: 'a', message: 'focus on tests' });
   assert.deepEqual(scope.drain(a.author), ['focus on tests']);
   assert.deepEqual(scope.drain(a.author), []);
-  for (const name of PARENT_TOOLS) assert.throws(() => scope.dispatch(name, { callId: 'a' }, a.author), { code: 'EPARENT_ONLY' });
+  for (const name of PARENT_TOOLS) assert.throws(() => scope.dispatch(name, { callId: 'a', ...(name === 'subagent_send' ? { message: 'nope' } : {}) }, a.author), { code: 'EPARENT_ONLY' });
+  // Group teammates can message each other via subagent_send (not themselves, not outsiders).
+  const grp = scope.dispatch('subagent_group_create', {
+    name: 'team', objective: 'coordinate',
+    members: [{ memberId: 'm1', role: 'api', workspace: 'w1' }, { memberId: 'm2', role: 'ui', workspace: 'w2' }]
+  });
+  let r1, r2;
+  const p1 = new Promise((res) => { r1 = res; });
+  const p2 = new Promise((res) => { r2 = res; });
+  const g1 = scope.start('g1', '', () => p1, () => {}, { groupId: grp.groupId, memberId: 'm1' });
+  const g2 = scope.start('g2', '', () => p2, () => {}, { groupId: grp.groupId, memberId: 'm2' });
+  const g1Scope = scope.child(g1);
+  const peerReceipt = g1Scope.dispatch('subagent_send', { callId: 'g2', message: 'endpoint ready' }, g1.author);
+  assert.equal(peerReceipt.state, 'queued');
+  assert.deepEqual(scope.drain(g2.author), ['[From teammate m1]: endpoint ready']);
+  assert.throws(() => g1Scope.dispatch('subagent_send', { callId: 'g1', message: 'self' }, g1.author), { code: 'EDEADLOCK' });
+  assert.throws(() => g1Scope.dispatch('subagent_send', { callId: 'a', message: 'outsider' }, g1.author), { code: 'EUNKNOWN_CALL' });
+  r1(result()); r2(result());
+  await g1.promise; await g2.promise;
   assert.throws(() => scope.get('alien'), { code: 'EUNKNOWN_CALL' });
   // A chat-scoped root via persistentScope() is persistent: it is not
   // finished by a turn and keeps accepting controls after "turn end".

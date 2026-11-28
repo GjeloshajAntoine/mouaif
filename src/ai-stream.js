@@ -181,7 +181,8 @@ async function runSingleToolCall(c, cx) {
   let exec;
   let callEmitted = false;
   // Reject forged parent controls before creating a nested approval wait.
-  if (opts?.nestedSubagent && (c.name === 'subagent' || require('./tools/subagent-orchestration.js').PARENT_TOOLS.includes(c.name)) && !opts.orchestrationScope?.owner) {
+  // Group members may still call subagent_send to message teammates in their own group.
+  if (opts?.nestedSubagent && (c.name === 'subagent' || (require('./tools/subagent-orchestration.js').PARENT_TOOLS.includes(c.name) && !(c.name === 'subagent_send' && opts.orchestrationScope?.owner?.groupId))) && !opts.orchestrationScope?.owner) {
     const result = { error: { code: 'EPARENT_ONLY', message: 'only the delegating parent can control runs' } };
     onEvent('tool_call', { id: c.id || null, name: c.name, args });
     onEvent('tool_result', { id: c.id || null, name: c.name, ok: false, result });
@@ -435,7 +436,7 @@ async function runSingleToolCall(c, cx) {
       summary = [args && args.callId, args && args.message].filter(Boolean).join(': ');
       }
       else if (c.name === 'subagent_read') {
-      summary = (args && args.name) || 'all handoffs';
+      summary = (args && args.name) || 'all shared notes';
       }
       else if (c.name === 'schedule_wake') {
       summary = [args && (args.in ? 'in ' + args.in : args.at ? 'at ' + args.at : ''), args && args.every ? 'every ' + args.every : '', args && args.time ? 'daily at ' + args.time : '', args && args.message].filter(Boolean).join(' \u2014 ');
@@ -1165,7 +1166,7 @@ const skillSpec = require('./agentSkills.js').buildSpec(opts && opts.projectDir,
   if (opts.nestedSubagent && scope.owner && scope.owner.depth >= (scope.owner.depthCap ?? scope.root.limits.maxDepth)) {
     for (let i = toolSpecs.length - 1; i >= 0; i--) {
       const name = toolSpecs[i]?.function?.name;
-      if (name === 'subagent' || orchestration.PARENT_TOOLS.includes(name)) toolSpecs.splice(i, 1);
+      if (name === 'subagent' || (orchestration.PARENT_TOOLS.includes(name) && !(name === 'subagent_send' && scope.owner.groupId))) toolSpecs.splice(i, 1);
     }
   }
   // `opts.noTools` — a caller that must not be given a tool surface at all.

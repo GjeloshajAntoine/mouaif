@@ -114,8 +114,9 @@ const SPECS = [
     since: { type: 'integer', minimum: 0, description: 'Cursor from a previous nextCursor (default 0).' },
     limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum lines to return (1–50, default 20).' }
   }, ['callId']),
-  spec('subagent_send', 'For a subagent started with background: true: send it guidance. The message is added to its context before its next model call; it does not interrupt the current one. The receipt says queued, delivered or undelivered (the subagent had already finished).', {
-    callId, message: { type: 'string', minLength: 1, maxLength: 4096, description: 'Guidance text (1–4096 chars).' }
+  spec('subagent_send', 'Send a message to a running background subagent (your child, or a teammate in the same group). The message is added to its context before its next model call; it does not interrupt the current one. The receipt says queued, delivered or undelivered (the subagent had already finished).', {
+    callId: { type: 'string', description: 'callId of your background subagent, or of a teammate in the same group (from subagent_group_status).' },
+    message: { type: 'string', minLength: 1, maxLength: 4096, description: 'Message text (1–4096 chars).' }
   }, ['callId', 'message']),
   spec('subagent_group_create', 'Plan a team of background subagents before starting them: a shared objective and the members, each with a role, the files it owns and the members it depends on. Then start each member with subagent (groupId, memberId, background: true); a member starts only once its dependencies succeeded. Members can propose shared decisions (subagent_decision) for you to approve, and escalate conflicts (subagent_conflict) for you to settle, both with subagent_group_update. Workspace and file ownership are notes for the members: they grant no permissions and create no checkout.', {
     name: { type: 'string', maxLength: 80, description: 'Unique group name: ' + keyDesc },
@@ -128,7 +129,7 @@ const SPECS = [
       dependsOn: { type: 'array', maxItems: 32, items: { type: 'string', maxLength: 80 }, description: 'Upstream memberId list in this group.' }
     } } }
   }, ['name', 'objective', 'members']),
-  spec('subagent_group_status', 'A group\u2019s state, returned at once: each member\u2019s progress, published handoffs, proposed and approved decisions, and conflicts. The agent that created groups sees all of them; a group member sees only its own group.', {
+  spec('subagent_group_status', 'A group\u2019s state, returned at once: each member\u2019s progress, shared notes, proposed and approved decisions, and conflicts. The agent that created groups sees all of them; a group member sees only its own group.', {
     groupId: { type: 'string', description: 'Optional groupId; omit to list local-parent groups or inspect your own assigned group.' }
   }),
   spec('subagent_group_update', 'For a group you created: approve or reject a member\u2019s proposed decision (an approved one becomes a contract the members see), settle an escalated conflict, or cancel the group. It records the outcome only: it never merges, rolls back or edits files.', {
@@ -149,13 +150,13 @@ const SPECS = [
     members: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'string', maxLength: 80 }, description: '1–32 declared memberIds involved in the conflict.' }
   }, ['name', 'summary', 'members']),
   spec('subagent_stop', 'For a subagent started with background: true: cancel it, with its own subagents and pending approvals; your other subagents keep running. Safe to call twice; the subagent stops at its next step.', { callId }, ['callId']),
-  spec('subagent_publish', 'Leave a named handoff for the agent that started you and for sibling subagents: a summary plus project-relative file paths, not file contents. It lasts for the current turn; a name cannot be reused. Members of another group cannot read it.', {
-    name: { type: 'string', maxLength: 80, description: 'Immutable artifact name: ' + keyDesc },
+  spec('subagent_publish', 'Leave a named shared note for the agent that started you and for sibling subagents: a summary plus project-relative file paths, not file contents. It lasts for the current turn; a name cannot be reused. Members of another group cannot read it.', {
+    name: { type: 'string', maxLength: 80, description: 'Immutable note name: ' + keyDesc },
     summary: { type: 'string', maxLength: 8192, description: 'What you found or did (max 8192 chars).' },
     files: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Optional project-relative paths (no leading /, \\, or ..).' }
   }, ['name', 'summary']),
-  spec('subagent_read', 'Read a named handoff published via subagent_publish (summary + file paths). Distinct from subagent_messages, which tails a background child\u2019s prose stream. Read actual file contents with read_file.', {
-    name: { type: 'string', maxLength: 80, description: 'Handoff name; omit to list every handoff you can read.' }
+  spec('subagent_read', 'Read a named shared note published via subagent_publish (summary + file paths). Distinct from subagent_messages, which tails a background child\u2019s prose stream. Read actual file contents with read_file.', {
+    name: { type: 'string', maxLength: 80, description: 'Shared note name; omit to list every shared note you can read.' }
   })
 ];
 
@@ -301,10 +302,27 @@ class Scope {
     if (row.childScope) row.childScope.abort();
     return { callId: row.callId, state: row.state, alreadyFinished };
   }
+  resolveSendTarget(callId, author) {
+    const localParent = !!this.owner && author === this.owner.author;
+    const sender = localParent ? this.owner : author && [...this.runs.values()].find((r) => r.author === author);
+    if (!author || localParent) {
+      if (this.runs.has(callId)) return { scope: this, row: this.get(callId) };
+    }
+    if (sender && sender.groupId && sender.scope) {
+      const peer = sender.scope.runs.get(callId);
+      if (peer && peer.groupId === sender.groupId && peer.callId !== sender.callId) return { scope: sender.scope, row: peer };
+    }
+    if (!author || localParent) return { scope: this, row: this.get(callId) };
+    throw error('EPARENT_ONLY', 'only the local parent or a member of the same group can message this worker');
+  }
   validateControl(name, args, author) {
     if (this.closed || this.root.closed || (!this.persistent && this.signal?.aborted)) throw error('EABORTED', 'scope ended');
+    if (name === 'subagent_send') {
+      this.resolveSendTarget(args.callId, author);
+      return;
+    }
     if (author && author !== this.owner?.author) throw error('EPARENT_ONLY', 'only the local parent controls children');
-    if (['subagent_stop', 'subagent_messages', 'subagent_send'].includes(name) || name === 'subagent_status' && args.callId) this.get(args.callId);
+    if (['subagent_stop', 'subagent_messages'].includes(name) || name === 'subagent_status' && args.callId) this.get(args.callId);
     if (name === 'subagent_group_update' && !this.groups.rows.has(args.groupId)) {
       const escalation = this.root.escalations.find((e) => e.groupId === args.groupId && e.name === args.name && this.isAncestorOf(e.scope));
       if (args.action !== 'arbitrate' || !escalation) throw error('EPARENT_ONLY', 'group is outside the local parent scope');
@@ -386,7 +404,7 @@ class Scope {
     const localParent = !!this.owner && author === this.owner.author;
     const child = localParent ? this.owner : author && [...this.runs.values()].find((r) => r.author === author);
     if (author && (!child || !(localParent ? this.parentScope.accepts(child) : this.accepts(child)))) throw error('EABORTED', 'child is no longer active');
-    if (PARENT_TOOLS.includes(name) && author && !localParent) throw error('EPARENT_ONLY', 'only the local parent can control its children');
+    if (PARENT_TOOLS.includes(name) && name !== 'subagent_send' && author && !localParent) throw error('EPARENT_ONLY', 'only the local parent can control its children');
     const toolSpec = SPECS.find((s) => s.function.name === name)?.function.parameters;
     if (!toolSpec || !args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some((k) => !Object.hasOwn(toolSpec.properties, k)) || toolSpec.required.some((k) => args[k] === undefined)) throw error('EBADINPUT', 'invalid tool arguments');
     if (['subagent_status', 'subagent_messages', 'subagent_group_status', 'subagent_read'].includes(name) && ++this.root.observations > 256) throw error('EPOLL_LIMIT', 'observation budget exhausted; stop polling this turn');
@@ -427,12 +445,14 @@ class Scope {
       return this.groups.update(args);
     }
     if (name === 'subagent_send') {
-      const row = this.get(args.callId);
-      if (typeof args.message !== 'string' || !args.message.trim() || args.message.length > 4096) throw error('EBADINPUT', 'message must contain 1–4096 characters');
-      if (row.receipts.length >= 64 || row.inbox.length >= 16) throw error('ETOOL_CAP', 'message budget exhausted');
-      const receipt = { messageId: randomUUID(), state: this.accepts(row) ? 'queued' : 'undelivered', message: args.message };
-      row.receipts.push(receipt); if (receipt.state === 'queued') row.inbox.push(receipt);
-      return { callId: row.callId, messageId: receipt.messageId, state: receipt.state };
+    const { scope: targetScope, row } = this.resolveSendTarget(args.callId, author);
+    if (typeof args.message !== 'string' || !args.message.trim() || args.message.length > 4096) throw error('EBADINPUT', 'message must contain 1–4096 characters');
+    if (row.receipts.length >= 64 || row.inbox.length >= 16) throw error('ETOOL_CAP', 'message budget exhausted');
+    const senderLabel = child && child.groupId === row.groupId && child.callId !== row.callId ? (child.memberId || child.name || child.callId) : null;
+    const body = senderLabel ? `[From teammate ${senderLabel}]: ${args.message}` : args.message;
+    const receipt = { messageId: randomUUID(), state: targetScope.accepts(row) ? 'queued' : 'undelivered', message: body };
+    row.receipts.push(receipt); if (receipt.state === 'queued') row.inbox.push(receipt);
+    return { callId: row.callId, messageId: receipt.messageId, state: receipt.state };
     }
     if (name === 'subagent_status') return args.callId ? this.status(this.get(args.callId)) : { runs: [...this.runs.values()].map((r) => this.status(r)), limits: { ...this.root.limits }, escalations: this.listEscalations() };
     if (name === 'subagent_stop') return this.stop(this.get(args.callId));
@@ -453,12 +473,12 @@ class Scope {
     if (typeof key !== 'string' || !/^[a-zA-Z0-9_.-]{1,80}$/.test(key)) throw error('EBADINPUT', 'name must be 1–80 letters, digits, dots, underscores or hyphens');
     if (name === 'subagent_read') {
       const item = readable.find((item) => item.name === key);
-      if (!item) throw error('EUNKNOWN_PUBLICATION', 'handoff not published in this scope');
+      if (!item) throw error('EUNKNOWN_PUBLICATION', 'shared note not found in this scope');
       return { ...item, files: item.files.slice() };
-    }
-    if (name !== 'subagent_publish') throw error('EUNKNOWN_TOOL', 'unknown orchestration tool');
-    if (bus.publications.has(key)) throw error('EEXISTS', 'handoff names are immutable; choose a new name');
-    if (this.root.publicationCount >= 64) throw error('ETOOL_CAP', 'handoff store is full');
+      }
+      if (name !== 'subagent_publish') throw error('EUNKNOWN_TOOL', 'unknown orchestration tool');
+      if (bus.publications.has(key)) throw error('EEXISTS', 'shared note names are immutable; choose a new name');
+      if (this.root.publicationCount >= 64) throw error('ETOOL_CAP', 'shared note store is full');
     if (typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 8192) throw error('EBADINPUT', 'summary must contain 1–8192 characters');
     const files = args.files ?? [];
     if (!Array.isArray(files) || files.length > 20 || files.some((file) => typeof file !== 'string' || !file || file.length > 512 || file.startsWith('/') || file.includes('\\') || file.split('/').includes('..'))) throw error('EBADINPUT', 'files must be bounded project-relative references');

@@ -29,7 +29,12 @@ const declaration = (name = 'build') => ({ name, objective: 'shared goal', membe
   assert.equal(a.inbox.length, 1);
   assert.deepEqual(s.drain(a.author), ['guidance']);
   assert.equal(s.dispatch('subagent_messages', { callId: 'a' }).deliveries[0].state, 'delivered');
-  for (const name of PARENT_TOOLS) assert.throws(() => s.dispatch(name, {}, a.author), { code: 'EPARENT_ONLY' });
+  // subagent_send is the one parent tool a group member may call (to message
+  // a teammate), so its refusal here is the argument check, not the role rule.
+  for (const name of PARENT_TOOLS) {
+  assert.throws(() => s.dispatch(name, name === 'subagent_send' ? { message: 'nope' } : {}, a.author),
+  { code: name === 'subagent_send' ? 'EBADINPUT' : 'EPARENT_ONLY' }, name);
+  }
   assert.throws(() => s.start('duplicate', '', async () => result(), () => {}, meta('a')), { code: 'EALREADY_FINISHED' });
   s.dispatch('subagent_publish', { name: 'api-contract', summary: 'metadata', files: ['src/a.js'] }, a.author);
   const artifact = s.dispatch('subagent_read', {}).artifacts[0];
