@@ -38,7 +38,9 @@ import { applyPinHeight, applyRailHeight, watchPin } from './pinnedStack.js';
 import { FILTERS, DEFAULT_FILTER, filterComputed, pageEnd, moreAfter, emptyMessage, statusLine } from './computedFilter.js';
 import { SECTIONS, activeSection, isAtEnd } from './sectionSpy.js';
 import { styledSources, sourceFor } from './styledProps.js';
-import { alternatives, unitOptions, classify, seedValue } from './valueKinds.js';
+import { alternatives, unitOptions, classify, seedValue, formatNumber } from './valueKinds.js';
+import { railRange, railWritable, familyStep, quantize } from './valueRail.js';
+import { parseColor } from './contrast.js';
 import { buildValueIndex, scaleFor, tokensFor, scaleNote, valuesFor } from './valueIndex.js';
 import { stepFor, snapValue, stepValue as stepValuePure } from './snapping.js';
 import { validateDeclaration } from './declaration.js';
@@ -372,6 +374,68 @@ function stepValue(value, dir, step) {
 if (!STEP_RE.test(String(value == null ? '' : value).trim())) return null;
 return stepValuePure(value, dir, step);
 }
+// PlainSlider — the inline editor's number control (the Styles mockup): one
+// full-width native range under the − value + line, on the same range and step
+// the value rail would use, keeping the value's unit. Native so it is keyboard-
+// and screen-reader-operable for free; the rail with its ticks, tokens and step
+// switch stays under Fine-tune.
+function PlainSlider(props) {
+const info = classify(props.prop, props.value);
+const range = railRange(props.prop, props.value, props.ctx);
+const step = range.step || familyStep(info.number, range.family);
+return h('input', {
+class: 'inspector__value-slider',
+type: 'range',
+min: String(range.min),
+max: String(range.max),
+step: String(step),
+value: String(info.number),
+'aria-label': props.prop,
+'aria-valuetext': props.value,
+onInput: (e) => {
+const n = quantize(parseFloat(e.currentTarget.value), step, range);
+props.onChange(formatNumber(n) + (info.unit || ''));
+}
+});
+}
+
+// SwatchGrid — the inline editor's colour control (the Styles mockup): the
+// colours this page already uses for the property, four to a row, the current
+// one ringed. Each is a 44 px button that writes on tap; the hue / saturation /
+// lightness rails and the contrast list stay under Fine-tune.
+// colourKey — one key per colour however it is written, so `#2b3a56` and
+// `rgb(43, 58, 86)` are one swatch and the current value rings whichever is shown.
+function colourKey(value) {
+const c = parseColor(value);
+return c ? [c.r, c.g, c.b, c.a == null ? 1 : c.a].map((n) => Math.round(n * 1000) / 1000).join(',')
+: String(value || '').trim().toLowerCase();
+}
+
+function SwatchGrid(props) {
+const now = colourKey(props.value);
+const seen = new Set();
+const colours = props.colours.filter((c) => {
+const key = colourKey(c);
+if (seen.has(key)) return false;
+seen.add(key);
+return true;
+});
+return h('div', { class: 'inspector__value-swatches', role: 'group', 'aria-label': 'Colours this page uses' },
+colours.map((c) => {
+const on = colourKey(c) === now;
+return h('button', {
+class: 'inspector__value-swatch' + (on ? ' is-on' : ''),
+type: 'button',
+key: c,
+title: c,
+style: { background: c },
+'aria-label': 'Set ' + props.prop + ' to ' + c,
+'aria-pressed': String(on),
+onClick: () => props.onPick(c)
+});
+}));
+}
+
 // StyleValueEditor — one property edited in the Styles card's scroll flow.
 // No portal, scrim or extra scroller. Apply stays open; Cancel/Done restores
 // the property-list position. Secondary controls are native disclosures.
@@ -591,32 +655,26 @@ const wasValue = props.from != null ? props.from : openedWith.current.value;
 const showReset = applied && !!wasValue && value !== wasValue;
 // valueInputRef — the typed field, which the rail's double-tap focuses.
 const valueInputRef = useRef(null);
-const valueChangers = [
-railShape
-? h(ValueRail, {
-key: 'rail',
-prop: propName,
-value,
-ctx: railCtx,
-from: props.from,
-hideUnits: true, // the sheet's explicit Choose/Convert picker owns this
-// The double-tap gesture: the rail writes the value under the finger, and a
-// second tap at the same place asks for the keypad, because "nearly 14px" is
-// the moment exact typing is the next move. The field is one tap away anyway;
-// this saves the tap and the aim.
-onKeypad: () => {
-const el = valueInputRef.current;
-if (!el) return;
-try { el.focus(); if (el.select) el.select(); } catch (err) { /* older engines */ }
-},
-onChange: onLive
-})
-: null,
-// The per-kind views (R2): the colour rails and palette, the shorthand fan-out,
-// the enum segments, the per-argument rails of a function list, the image
-// candidates. Same `onChange` contract, so every kind's edit stays one property
-// and one undo entry.
-h(ValueKindsView, {
+// Inline under a Declared row (the Styles mockup) the property's own control is
+// the plain one: a slider for a number, the page's colours as a swatch grid. The
+// full value rail and the hue / saturation / lightness rails move into the
+// "Fine-tune" disclosure, so nothing is lost but the row's first answer is one
+// control, not a dashboard.
+const swatches = (props.colourCandidates || []).map((c) => c && c.value).filter(Boolean).slice(0, 8);
+const hasSlider = railShape && railWritable(propName, value).ok;
+const isColour = shape === 'colour';
+const isTextOrKeyword = !railShape && !isColour;
+const steppers = down != null || up != null;
+
+// Unit pills for numeric values: one tap switches units without typing.
+const units = railShape ? unitOptions(propName, value, props.unitCtx || {}) : [];
+
+// Keyword / enum / fanout / function controls: one clean touch control per kind.
+// Colour and numeric values use their dedicated slider/swatch controls above;
+// layout & keyword properties (display, flex-direction, justify-content,
+// align-items, position, overflow, etc.) render tappable segmented chips.
+const kindsView = (!hasSlider && !isColour)
+? h(ValueKindsView, {
 key: 'shape',
 prop: propName,
 value,
@@ -625,10 +683,6 @@ format,
 onFormat: setFormat,
 ctx: railCtx,
 step: railCtx.step,
-// The keywords the page uses for the property *being edited*: the property field
-// is editable inside the sheet, so deriving this from the row it opened with
-// would rank a different property's values. The index is the panel's, so this
-// still costs no page read.
 used: props.valueIndex ? valuesFor(props.valueIndex, propName, 12) : [],
 hideUnits: true,
 candidates: props.colourCandidates,
@@ -636,7 +690,16 @@ background: props.contrastCtx && props.contrastCtx.bg,
 contrastCtx: props.contrastCtx,
 onChange: onLive
 })
-];
+: null;
+
+// Native colour picker value (#rrggbb) when the current value parses as a colour.
+const parsedColour = isColour ? parseColor(value) : null;
+const hexColour = parsedColour
+? '#' + [parsedColour.r, parsedColour.g, parsedColour.b]
+  .map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0'))
+  .join('')
+: '#000000';
+
 async function commit(p, v) {
 if (busy || !props.onApply) return;
 setBusy(true);
@@ -708,30 +771,104 @@ h('strong', null, propName || 'Add style'),
 h('button', { class: 'btn inspector__value-editor-close', type: 'button', disabled: busy, onClick: dismiss }, applied || !dirty ? 'Done' : 'Cancel')
 ),
 h('div', { class: 'inspector__value-editor-body' },
-// Mockup layout: − big value + on one line, then the property's own control
-// (rail, swatches or keyword segments) applying live, then "was … · Reset".
-h('div', { class: 'inspector__style-valuerow inspector__style-valuerow--big' },
-h('button', { class: 'inspector__style-step', type: 'button', disabled: busy || down == null,
-'aria-label': 'Decrease ' + (propName || 'value'), onClick: () => nudge(down) }, '−'),
-h('input', { class: 'input inspector__style-input inspector__style-input--value',
+// 1. Primary value row: easy to type any value directly, with −/+ steppers
+// for numeric properties and a native colour picker swatch for colours.
+h('div', { class: 'inspector__style-valuerow inspector__style-valuerow--big' + (steppers ? '' : ' is-text') },
+steppers ? h('button', { class: 'inspector__style-step', type: 'button', disabled: busy || down == null,
+'aria-label': 'Decrease ' + (propName || 'value'), onClick: () => nudge(down) }, '−') : null,
+isColour
+? h('label', { class: 'inspector__value-colorpick', title: 'Pick a colour' },
+h('input', {
+type: 'color',
+value: hexColour,
+'aria-label': 'Pick colour for ' + propName,
+onInput: (e) => onLive(e.currentTarget.value)
+}),
+h('span', { class: 'inspector__value-colorpick-swatch', style: { background: value || hexColour } })
+)
+: null,
+h('input', { class: 'input inspector__style-input inspector__style-input--value' + (isTextOrKeyword ? ' is-text' : ''),
 id: 'inspector-edit-value', type: 'text', ref: valueInputRef, value,
+placeholder: propName ? 'Value for ' + propName + '…' : 'CSS value…',
 'aria-label': 'Value for ' + propName, autocapitalize: 'off', autocorrect: 'off', spellcheck: false,
+enterkeyhint: 'done',
 onInput: (e) => { onField(e.currentTarget.value); setTyped(true); },
 onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } } }),
-h('button', { class: 'inspector__style-step', type: 'button', disabled: busy || up == null,
-'aria-label': 'Increase ' + (propName || 'value'), onClick: () => nudge(up) }, '+')
+steppers ? h('button', { class: 'inspector__style-step', type: 'button', disabled: busy || up == null,
+'aria-label': 'Increase ' + (propName || 'value'), onClick: () => nudge(up) }, '+') : null
 ),
-...valueChangers,
-(showReset || props.inline)
-? h('div', { class: 'inspector__value-was' },
-showReset ? h('span', null, 'was ' + wasValue) : h('span', null),
-h('div', { class: 'inspector__value-was-actions' },
-showReset ? h('button', { class: 'btn', type: 'button', disabled: busy, onClick: resetValue }, 'Reset') : null,
-props.inline && props.copyButton ? props.copyButton(value) : null,
-props.inline ? h('button', { class: 'btn inspector__value-editor-close', type: 'button', disabled: busy, onClick: dismiss }, applied || !dirty ? 'Done' : 'Cancel') : null))
+// 2. One focused touch control for the value's kind (no competing prototypes):
+//    - Numeric: one slider + one row of unit chips.
+//    - Colour: page colour swatch grid.
+//    - Layout / keyword / shorthand: tappable segmented chips / fanout.
+hasSlider ? h(PlainSlider, { key: 'slider', prop: propName, value, ctx: railCtx, onChange: onLive }) : null,
+units.length > 1
+? h('div', { class: 'inspector__value-unit-chips', role: 'group', 'aria-label': 'Units' },
+units.map((u) => h('button', {
+key: u.unit,
+type: 'button',
+class: 'inspector__unitchip' + (u.active ? ' is-on' : ''),
+'aria-pressed': String(!!u.active),
+disabled: busy || !u.value,
+title: u.value ? 'Use ' + u.value : u.reason || u.unit,
+onClick: () => { if (u.value) onLive(u.value); }
+}, u.label || u.unit))
+)
 : null,
-h('details', { class: 'inspector__value-editor-options' },
-h('summary', null, 'Units, suggestions & page values'),
+isColour && swatches.length
+? h(SwatchGrid, { key: 'swatches', prop: propName, value, colours: swatches, onPick: onLive })
+: null,
+kindsView,
+// 3. "was … · Reset" once changed.
+showReset
+? h('div', { class: 'inspector__value-was' },
+h('span', null, 'was ' + wasValue),
+h('button', { class: 'btn', type: 'button', disabled: busy, onClick: resetValue }, 'Reset'))
+: null,
+// 4. Fine-tune: the full changers the plain controls above stand in for, so
+//    nothing the panel could do before is lost — the value rail with its
+//    ticks, page tokens and step switch, or the colour rails with the format
+//    chips and contrast list, then the unit picker, the presets and the
+//    values this page already uses.
+h('details', { class: 'inspector__value-editor-options inspector__fine-tune' },
+h('summary', null, 'Fine-tune, units & suggestions'),
+railShape
+? h(ValueRail, {
+key: 'rail',
+prop: propName,
+value,
+ctx: railCtx,
+from: props.from,
+hideUnits: true, // the unit picker below owns this
+// The double-tap gesture: the rail writes the value under the finger, and a
+// second tap at the same place asks for the keypad, because "nearly 14px" is
+// the moment exact typing is the next move.
+onKeypad: () => {
+const el = valueInputRef.current;
+if (!el) return;
+try { el.focus(); if (el.select) el.select(); } catch (err) { /* older engines */ }
+},
+onChange: onLive
+})
+: null,
+isColour
+? h(ValueKindsView, {
+key: 'colour-rail',
+prop: propName,
+value,
+sticky: shape,
+format,
+onFormat: setFormat,
+ctx: railCtx,
+step: railCtx.step,
+used: props.valueIndex ? valuesFor(props.valueIndex, propName, 12) : [],
+hideUnits: true,
+candidates: props.colourCandidates,
+background: props.contrastCtx && props.contrastCtx.bg,
+contrastCtx: props.contrastCtx,
+onChange: onLive
+})
+: null,
 h(ValueUnitPicker, { prop: propName, value, ctx: props.unitCtx, onChange: onField,
 accepts: (next) => validateDeclaration(propName, next,
 typeof CSS !== 'undefined' && CSS.supports ? (p, v) => CSS.supports(p, v) : null).ok }),
@@ -741,7 +878,7 @@ index: props.valueIndex,
 prop: propName,
 value,
 contrastCtx: props.contrastCtx,
-ownColour: shape === 'colour',
+ownColour: isColour,
 shape: shape,
 siblings: siblings,
 onPick: onLive
@@ -754,51 +891,16 @@ snap.offScale && snap.nearest ? ' · nearest ' + snap.nearest.value : ''
 )
 : null
 ),
+// 5. More options: the property itself, the value type, and what an Apply
+//    disturbs (see scopeSummary). Priority, Copy and Remove sit in the action
+//    bar above, where they are one tap away.
 h('details', { class: 'inspector__value-editor-options' },
 h('summary', null, 'More options: property, type & priority'),
-props.inline && props.isRemove
-? h('button', { class: 'btn btn--danger inspector__style-remove', type: 'button', disabled: busy, onClick: remove }, 'Remove ' + propName)
-: null,
 h('label', { class: 'label', for: 'inspector-edit-property' }, 'Property'),
 h('input', { class: 'input inspector__style-input', id: 'inspector-edit-property', type: 'text', value: prop,
 'aria-label': 'CSS property', autocapitalize: 'off', autocorrect: 'off', spellcheck: false,
 onInput: (e) => { setProp(e.currentTarget.value); setApplied(false); setDirty(true); } }),
 h(ValueTypes, { prop: propName, value, ctx: props.unitCtx, onChange: onField }),
-// Priority — the `!important` toggle, as one 44 px hit target.
-//
-// It is a toggle rather than a checkbox so the state is the label: the button
-// reads "normal" or "!important", and the accessible name says which one a tap
-// will produce. This is the control that makes an edit stick against a
-// stylesheet rule marked `!important`, and the only way for the panel to say
-// that a declaration it is showing carries priority — which is why it sits with
-// the value rather than behind an overflow: a priority the user cannot see is a
-// cascade outcome they cannot explain.
-h('div', { class: 'inspector__style-priorityrow' },
-h('span', { class: 'inspector__style-prioritylabel' }, 'Priority'),
-h('button', {
-class: 'inspector__style-priority' + (priority === 'important' ? ' is-on' : ''),
-type: 'button',
-'aria-pressed': String(priority === 'important'),
-'aria-label': priority === 'important'
-? 'Priority important — tap to use a normal declaration'
-: 'Priority normal — tap to mark this declaration important',
-title: priority === 'important'
-? 'Written as !important — it beats other declarations on this element'
-: 'Normal declaration — a stylesheet rule marked !important will still win',
-onClick: () => { setPriority(priority === 'important' ? '' : 'important'); setDirty(true); setApplied(false); }
-}, priority === 'important' ? '!important' : 'normal'),
-h('span', { class: 'inspector__style-priorityhint' },
-priority === 'important'
-? 'Beats other declarations on this element'
-: 'A stylesheet !important rule still wins — tap to override it'
-)
-),
-// The scope block states what Apply will and will not do, in numbers computed
-// from the element's real declarations (see scopeSummary): one property
-// changes, the rest are kept, no stylesheet rule is touched and no other
-// element is affected. The generic hint underneath used to be the whole story
-// ("this sets the element's own inline style"), which answered a different
-// question than "what else does this disturb?".
 (() => {
 const scope = scopeSummary({ declared: props.declared || [], edited: propName });
 if (!props.isInline) return null;
@@ -809,8 +911,7 @@ h('span', null, 'Properties changed ', h('b', null, String(scope.changed))),
 h('span', null, 'Declarations kept ', h('b', null, String(scope.kept))),
 h('span', null, 'Rules edited ', h('b', null, String(scope.rulesEdited))),
 // Structurally zero: the write addresses the resolved element's own style
-// object, so no selector can match a second element. Printed rather than
-// implied because "did I just change something else?" is the question.
+// object, so no selector can match a second element.
 h('span', null, 'Other elements ', h('b', { class: 'inspector__scope-zero' }, '0'))
 ),
 scope.added
@@ -820,30 +921,46 @@ h('p', { class: 'inspector__scope-note inspector__scope-kept' }, 'Every other de
 );
 })()
 ),
-// The live verdict from declaration.js. Shown in place of the post-write error
-// while the user is still typing, so an invalid value is named *before*
-// Apply — the write path itself would silently discard it (see declaration.js).
-showCheck && !error ? h('p', { class: 'inspector__style-error', role: 'status' }, check.error) : null,
-error ? h('p', { class: 'inspector__style-error', role: 'alert' }, error) : null,
-(props.inline && !typed) ? null : h('div', { class: 'inspector__sheet-actions' },
-h('button', {
+// 6. Compact action bar: Apply (when typed or non-inline), !important, Copy, Remove.
+h('div', { class: 'inspector__value-quickbar' },
+(typed || !props.inline)
+? h('button', {
 class: 'btn inspector__style-apply',
 type: 'button',
-// Disabled on an invalid field as well as a busy one: a button that is
-// guaranteed to fail should not be tappable. The hint above says why.
 disabled: busy || !check.ok,
 title: check.ok ? 'Apply this declaration to the element' : check.error,
 onClick: apply
-}, busy ? 'Applying…' : 'Apply'),
-props.isRemove && !props.inline
+}, busy ? 'Applying…' : 'Apply')
+: null,
+h('button', {
+class: 'btn inspector__value-quickbtn' + (priority === 'important' ? ' is-on' : ''),
+type: 'button',
+'aria-pressed': String(priority === 'important'),
+title: priority === 'important' ? 'Remove !important' : 'Mark !important',
+onClick: () => {
+const nextPriority = priority === 'important' ? '' : 'important';
+setPriority(nextPriority);
+if (propName && value && props.onApply) {
+Promise.resolve(props.onApply(propName, value, nextPriority)).then(() => {
+if (alive.current) { setApplied(true); if (props.onRefreshShot) props.onRefreshShot(); }
+}).catch(() => {});
+}
+}
+}, '!important'),
+props.copyButton ? props.copyButton(value) : null,
+props.isRemove
 ? h('button', {
-class: 'btn btn--danger inspector__style-remove',
+class: 'btn btn--danger inspector__value-quickbtn',
 type: 'button',
 disabled: busy,
+title: 'Remove ' + propName,
 onClick: remove
 }, 'Remove')
 : null
-)
+),
+// The live verdict from declaration.js.
+showCheck && !error ? h('p', { class: 'inspector__style-error', role: 'status' }, check.error) : null,
+error ? h('p', { class: 'inspector__style-error', role: 'alert' }, error) : null
 ),
 // Discard confirmation stays in the same flow too; no second layer to exit.
 confirmDiscard
@@ -2471,6 +2588,17 @@ open: addOpen,
 ctx: { declared: inlineRows, computed: computedRows },
 suggestions: COMMON_CSS,
 onClose: () => setAddOpen(false),
+onQuickAdd: async (prop, value) => {
+const verdict = validateDeclaration(
+prop,
+value,
+typeof CSS !== 'undefined' && CSS.supports ? (p, v) => CSS.supports(p, v) : null
+);
+if (!verdict.ok) throw new Error(verdict.error);
+await applyEdit(verdict.prop, verdict.value, '');
+setAddOpen(false);
+captureShot();
+},
 onPick: (row) => {
 setAddOpen(false);
 openEditor({ prop: row.prop, value: row.isSet ? row.value : '' });
@@ -2482,11 +2610,23 @@ h('h3', { class: 'inspector__styles-h' }, 'Declared styles'),
 // The count is of declarations as written (a `border` row is one), the same
 // unit the list below renders — not the CSSOM's longhand count.
 inlineRows.length ? h('span', { class: 'inspector__rules-count' }, String(groupedRows.length)) : null,
-h('span', { class: 'inspector__declared-where' }, 'element.style')
+h('span', { class: 'inspector__declared-where' }, 'element.style'),
+h('button', {
+class: 'btn inspector__declared-add' + (addOpen ? ' is-open' : ''),
+type: 'button',
+'aria-expanded': String(addOpen),
+'aria-controls': 'inspector-addprop',
+title: addOpen ? 'Close Add property' : 'Add a CSS property to this element',
+onClick: () => setAddOpen((open) => !open)
+}, addOpen ? 'Close' : '+ Add')
 ),
 h('p', { class: 'inspector__styles-guide' }, 'Written on this element. Tap a value to edit it, or untick a property to switch it off.'),
 (inlineRows.length || offRows.length)
-? h('ul', { class: 'inspector__styles-list' },
+// The list reads as the CSS it is (the Styles mockup): the element's selector
+// and an opening brace, flat declaration rows, then the closing brace.
+? h('div', { class: 'inspector__decl-block' },
+h('div', { class: 'inspector__decl-brace', 'aria-hidden': 'true' }, identityParts(label), h('span', { class: 'inspector__decl-punct' }, ' {')),
+h('ul', { class: 'inspector__styles-list' },
 listedRows.map((row) => {
 const isOff = !!row.off;
 const isChangedRow = !isOff && groupChanged(row, changed);
@@ -2538,7 +2678,8 @@ h(ValueText, { value: row.value, kind: valueKindOf(row.prop, row.value) }))
 isEditing ? valueEditor : null
 );
 })
-)
+),
+h('div', { class: 'inspector__decl-brace inspector__decl-punct', 'aria-hidden': 'true' }, '}'))
 : h('p', { class: 'inspector__styles-none' }, 'No inline styles yet.', h('br'), 'Tap Add property above to set one.')
 ),
 h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['rules'] = el; } },

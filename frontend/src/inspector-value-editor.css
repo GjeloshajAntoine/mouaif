@@ -206,5 +206,190 @@
 .inspector__styles-row--off .inspector__styles-row-main:disabled { cursor: default; opacity: 1; }
 /* Inline editor sits flush under its row: no second accent frame. */
 .inspector__styles-row > .inspector__value-editor { border-width: 1px; border-color: var(--border); margin: 0 0 0.5rem; }
-.inspector__value-was-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; }
-.inspector__value-was-actions .btn { min-height: 2.75rem; }
+.inspector__value-was .btn { min-height: 2.75rem; }
+
+/* Styles mockup, second pass: the Declared list reads as one CSS block
+   (`section.card {` … `}`) of flat rows, and the open row and its editor share
+   one tint instead of a card inside a card. */
+.inspector__decl-block { display: flex; flex-direction: column; margin-top: 0.5rem; }
+.inspector__decl-brace {
+  padding: 0.375rem 0.75rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.inspector__decl-punct { color: var(--fg-soft); }
+.inspector__styles .inspector__decl-block .inspector__styles-list { gap: 0; }
+.inspector__styles .inspector__decl-block .inspector__styles-row--declared {
+  min-height: 3.25rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.inspector__styles .inspector__decl-block .inspector__styles-row--changed { background: transparent; }
+/* The panel itself sits on surface-2, so the open row is lifted with a faint
+   accent wash rather than a surface token it would vanish into. */
+.inspector__styles .inspector__decl-block .inspector__styles-row--declared.is-editing {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
+  border-radius: var(--r-sm);
+}
+.inspector__decl-block .inspector__decl-chip { min-height: 2.75rem; box-sizing: border-box; }
+.inspector__decl-block .inspector__styles-row > .inspector__value-editor {
+  margin: 0;
+  padding: 0.25rem 0.5rem 0.75rem 0.75rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+/* The inline editor's own controls: a full-width slider, and the page's
+   colours four to a row with the current one ringed. */
+.inspector__value-slider {
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.inspector__value-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+.inspector__value-swatch {
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.inspector__value-swatch.is-on { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--accent); }
+.inspector__value-editor-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.inspector__value-editor-actions .btn { min-height: 2.75rem; }
+/* A keyword segment in force reads as chosen: a solid accent fill (mockup). */
+.inspector__decl-block .inspector__value-editor .inspector__shape-chip.is-on {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+/* Native colour picker swatch beside the colour text input */
+.inspector__value-colorpick {
+  position: relative;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-strong, var(--border));
+  cursor: pointer;
+}
+.inspector__value-colorpick input[type="color"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.inspector__value-colorpick-swatch {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Text/keyword value input: left-aligned full width when steppers aren't shown. */
+.inspector__value-editor .inspector__style-valuerow--big.is-text {
+  align-items: center;
+  gap: 0.5rem;
+}
+.inspector__value-editor .inspector__style-valuerow--big .inspector__style-input--value.is-text {
+  text-align: left;
+  font-size: 1rem;
+  font-weight: 500;
+  padding: 0 0.75rem;
+}
+
+/* Inline quick action bar (Apply, !important, Copy, Remove) */
+.inspector__value-quickbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+.inspector__value-quickbar .btn {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  font-size: 0.82rem;
+}
+.inspector__value-quickbtn.is-on {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+/* Declared section "+ Add" button */
+.inspector__declared-add {
+  margin-left: auto;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.inspector__declared-add.is-open {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Quick inline `property: value` composer inside AddPropertyBrowser */
+.inspector__quickadd {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--r-md);
+}
+.inspector__quickadd-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+.inspector__quickadd-prop,
+.inspector__quickadd-val {
+  flex: 1 1 7.5rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.88rem;
+}
+.inspector__quickadd-colon {
+  flex: none;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 700;
+  color: var(--fg-soft);
+}
+.inspector__quickadd-go {
+  flex: 0 0 auto;
+  min-width: 3.75rem;
+  min-height: 2.75rem;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.inspector__quickadd-go:disabled {
+  color: var(--fg-soft);
+  background: var(--surface-3);
+  border-color: var(--border);
+  opacity: 1;
+}

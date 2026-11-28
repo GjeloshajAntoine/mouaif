@@ -68,6 +68,77 @@ h('span', { class: 'inspector__propcard-glyph' }, props.glyph || 'Aa')
 );
 }
 
+// QuickAddDeclaration — inline `property: value` composer at the top of the
+// Add-property browser so users can type any CSS declaration directly, or type
+// just a property name to open the full guided value editor.
+function QuickAddDeclaration(props) {
+const [prop, setProp] = useState('');
+const [val, setVal] = useState('');
+const [err, setErr] = useState('');
+const [busy, setBusy] = useState(false);
+
+async function submit(e) {
+if (e) e.preventDefault();
+const p = prop.trim();
+const v = val.trim();
+if (!p) { setErr('Enter a CSS property name.'); return; }
+if (!v) {
+if (props.onPickProp) props.onPickProp(p);
+return;
+}
+if (!props.onQuickAdd) {
+if (props.onPickProp) props.onPickProp(p, v);
+return;
+}
+setBusy(true);
+setErr('');
+try {
+await props.onQuickAdd(p, v);
+setProp('');
+setVal('');
+} catch (ex) {
+setErr((ex && ex.message) || 'Could not set ' + p);
+} finally {
+setBusy(false);
+}
+}
+
+return h('form', { class: 'inspector__quickadd', onSubmit: submit },
+h('div', { class: 'inspector__quickadd-fields' },
+h('input', {
+class: 'input inspector__quickadd-prop',
+type: 'text',
+value: prop,
+placeholder: 'property (e.g. gap)',
+'aria-label': 'New CSS property name',
+autocapitalize: 'off',
+autocorrect: 'off',
+spellcheck: false,
+onInput: (e) => { setProp(e.currentTarget.value); setErr(''); }
+}),
+h('span', { class: 'inspector__quickadd-colon', 'aria-hidden': 'true' }, ':'),
+h('input', {
+class: 'input inspector__quickadd-val',
+type: 'text',
+value: val,
+placeholder: 'value (e.g. 12px)',
+'aria-label': 'New CSS property value',
+autocapitalize: 'off',
+autocorrect: 'off',
+spellcheck: false,
+enterkeyhint: 'done',
+onInput: (e) => { setVal(e.currentTarget.value); setErr(''); }
+}),
+h('button', {
+class: 'btn inspector__quickadd-go',
+type: 'submit',
+disabled: busy || !prop.trim()
+}, val.trim() ? (busy ? '…' : 'Add') : 'Edit')
+),
+err ? h('p', { class: 'inspector__style-error', role: 'alert' }, err) : null
+);
+}
+
 // AddPropertyBrowser — the card list. `open` gates it so the panel can mount it
 // unconditionally; `ctx` is the same declared+computed pair the rest of the panel
 // reads, which is what lets a card say the value the element has ("Already added
@@ -135,7 +206,15 @@ title: 'Close the property list',
 onClick: props.onClose
 }, 'Close')
 ),
-h('label', { class: 'label', for: 'inspector-addprop-search' }, 'Search every property'),
+h(QuickAddDeclaration, {
+onQuickAdd: props.onQuickAdd,
+onPickProp: (p, v) => {
+const declared = readDeclared(p, ctx);
+const value = v != null ? v : (declared != null ? declared : (readValue(p, ctx) || ''));
+if (props.onPick) props.onPick({ prop: p, value, isSet: declared != null });
+}
+}),
+h('label', { class: 'label', for: 'inspector-addprop-search' }, 'Or browse & search properties'),
 h('input', {
 class: 'input inspector__addprop-search',
 id: 'inspector-addprop-search',

@@ -138,8 +138,10 @@ try {
   await evaluate(`(() => { const el = document.querySelector('#inspector-edit-value'); el.value = 'grid'; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await settle(); await click('.inspector__style-apply');
   assert.deepEqual(await evaluate('window.writes'), [{ prop: 'display', value: 'grid' }], 'Apply still writes just the selected property');
-  await click('.inspector__value-editor-close');
-  assert.equal(await evaluate('!!document.querySelector(".inspector__value-editor")'), false, 'Done returns to styles');
+  // The row is the editor's header: tapping it again closes the editor (the
+  // inline editor has no Done button).
+  await click('.inspector__styles-row--declared.is-editing .inspector__styles-row-main');
+  assert.equal(await evaluate('!!document.querySelector(".inspector__value-editor")'), false, 'tapping the open row returns to styles');
   // The row checkbox switches a declaration off (removed, still listed struck
   // through) and back on with the value it had.
   const toggle = async () => { await evaluate(`[...document.querySelectorAll('.inspector__styles-row--declared')].find(li => li.querySelector('.inspector__styles-prop').textContent === 'padding').querySelector('.inspector__decl-toggle input').click()`); for (let i = 0; i < 5; i++) await settle(); };
