@@ -88,6 +88,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [Chat](chat-ui.md) — the conversation view, composer, and per-chat controls.
 - [Chat scroll navigation](chat-scroll-nav.md) — arrows to step to the previous / next message or jump to the bottom.
 - [Chat switcher](chat-switcher.md) — jump between a project's chats from the chat header.
+- [Editable chat view header bar](editable-chat-header.md) — long-press the header to drag its elements between rows or into a tray.
 - [@-mentions](at-mention.md) — insert files, agents, actions, and tools from the composer.
 - [Message copy](message-copy.md) — copy any message with one tap.
 - [Full-screen images in the chat](chat-image-zoom.md) — tap any picture to open it full screen.

@@ -45,9 +45,12 @@ import { isLivePayload } from './webpreviewFrame.js';
 import { teardownImageLightbox } from './toolRender.js';
 import { saveComposerDraftNow } from './composer.js';
 import { updateUsageSummary } from './usage.js';
+import { updateMetaLine } from './meta.js';
 import { attributedCostAfter } from './costSummary.js';
 import { MicButton } from './MicButton.jsx';
 import { ChatLiveBar } from './ChatLiveBar.jsx';
+import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
+import { loadHeaderLayout, saveHeaderLayout, resetHeaderLayout } from './headerLayout.js';
 import {
 annotatedAttachment,
 annotationReset,
@@ -77,6 +80,39 @@ onToggleChatSwitcher, onChatSwitcherScroll, onSwitchChat, runCustomAction, refre
 } = s;
 
   const { projectDir, chatId } = props;
+  const [headerLayout, setHeaderLayout] = useState(loadHeaderLayout);
+  const [headerEditOpen, setHeaderEditOpen] = useState(false);
+  const headerRef = useRef(null);
+  const headerTrayRef = useRef(null);
+  const onChangeHeaderLayout = (next) => setHeaderLayout(saveHeaderLayout(next));
+  const onResetHeaderLayout = () => setHeaderLayout(resetHeaderLayout());
+
+  const activeChatTitle = (s.state.chat && s.state.chat.title) || '';
+
+  // Re-sync imperatively populated header DOM nodes (title, meta, usage,
+  // thinking select, maxOutputTokens) whenever header slots move or edit mode toggles.
+  useEffect(() => {
+    if (refs.chatName.current && activeChatTitle) {
+      refs.chatName.current.textContent = activeChatTitle;
+    }
+    updateMetaLine(refs, s.state);
+    updateUsageSummary(s.state, null, refs);
+    syncThinkingSelect(refs, s.state);
+    if (refs.maxOutputTokens && refs.maxOutputTokens.current) {
+      refs.maxOutputTokens.current.value = (s.state.chat && s.state.chat.maxOutputTokens) || '';
+    }
+  }, [headerLayout, headerEditOpen, chatId, activeChatTitle]);
+  const headerLongPress = useHeaderLongPress({
+    enabled: !headerEditOpen,
+    onTrigger: () => setHeaderEditOpen(true),
+  });
+  const headerDrag = useHeaderWysiwygDrag({
+    active: headerEditOpen,
+    layout: headerLayout,
+    headerRef,
+    trayRef: headerTrayRef,
+    onChange: onChangeHeaderLayout,
+  });
   // Detect whether the chat's active model supports realtime Live mode.
   const activePickerModel = (picker && Array.isArray(picker.models) && picker.modelId)
     ? picker.models.find((m) => m && m.id === picker.modelId && (!picker.providerId || m.provider === picker.providerId))
@@ -545,78 +581,78 @@ setPreviewPromptOpen(false);
     };
   }, [refs.promptInput, refs.promptInput.current, s.state.props && s.state.props.projectDir, s.state.props && s.state.props.chatId]);
 
-  return h('section', { class: 'chat-view' },
-    h('div', { class: 'chat-view__head' },
-      h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to projects' }, '←'),
-      h('div', { class: 'chat-view__title-stack', 'data-switcher': '1' },
-        h('button', {
-          ref: refs.chatSwitcherTrigger,
-          class: 'chat-view__chat-switcher-trigger',
-          type: 'button',
-          onClick: onToggleChatSwitcher,
-          'aria-label': 'Switch chat',
-          'aria-haspopup': 'true',
-          'aria-expanded': String(chatSwitcherOpen)
-        },
-          h('div', { class: 'chat-view__chat-switcher-title' },
-            h('div', { ref: refs.chatName, class: 'chat-view__name' }, '…'),
-            h('div', { ref: refs.chatMeta, class: 'chat-view__meta' }, '')
-          ),
-          h('span', { class: 'chat-view__chat-switcher-caret', 'aria-hidden': 'true' }, '▾')
-        ),
-        h('div', {
-          ref: refs.chatSwitcherPop,
-          class: 'chat-view__chat-switcher-pop',
-          hidden: !chatSwitcherOpen,
-          role: 'listbox',
-          'aria-label': 'Switch to a chat',
-          onScroll: onChatSwitcherScroll,
-        },
-          chatSwitcherList.map((c) =>
-            h('button', {
-              key: c.id,
-              class: 'chat-view__chat-switcher-item' + (c.id === chatId ? ' is-current' : ''),
-              type: 'button',
-              role: 'option',
-              'aria-selected': String(c.id === chatId),
-              onClick: () => onSwitchChat(c.id)
-            },
-              h('span', { class: 'chat-view__chat-switcher-item-title' }, (c.title && c.title.trim()) ? c.title : 'New chat'),
-              h('span', { class: 'chat-view__chat-switcher-item-model' }, c.modelId || ''),
-              c.id === chatId && runningVisible
-                ? h('span', { class: 'chat-view__chat-switcher-running', 'aria-hidden': 'true' })
-                : null
-            )
-          ),
-          !chatSwitcherList.length ? h('div', { class: 'chat-view__chat-switcher-empty' }, 'No other chats') : null,
-          h('div', {
-            class: 'chat-view__chat-switcher-more',
-            hidden: !chatSwitcherLoading
-          }, 'Loading more…')
-        ),
-        h('div', { ref: refs.usageSummaryRef, class: 'chat-view__usage-summary', 'aria-label': 'Chat usage and provider credit' },
-          h('span', null, 'Context --'),
-          h('span', null, 'Total --')
-        )
+  const headerSlots = {
+    title: h('div', { key: 'title', class: 'chat-view__title-stack', 'data-switcher': '1' },
+    h('button', {
+      ref: refs.chatSwitcherTrigger,
+      class: 'chat-view__chat-switcher-trigger',
+      type: 'button',
+      onClick: onToggleChatSwitcher,
+      'aria-label': 'Switch chat',
+      'aria-haspopup': 'true',
+      'aria-expanded': String(chatSwitcherOpen)
+    },
+      h('div', { class: 'chat-view__chat-switcher-title' },
+      h('div', { ref: refs.chatName, class: 'chat-view__name' }),
+      h('div', { ref: refs.chatMeta, class: 'chat-view__meta' })
       ),
-      h('div', { class: 'chat-view__model-row' },
-        h(ModelPickerField, {
-          models: picker.models,
-          value: picker.value,
-          variant: 'chat',
-          open: picker.open,
-          onOpenChange: onPickerOpenChange,
-          noProviders: !s.state.providers.length,
-          pinned: picker.pinned,
-          onTogglePin: onPickerTogglePin,
-          recent: picker.recent,
-          extraProviders: picker.providers,
-          refresh: onRefreshAllProviders,
-          refreshEmpty: 'Refresh models',
-          ariaLabel: 'Pick model',
-          onOpen: onPickerOpen,
-          onChange: onPickerPick
-        },
+      h('span', { class: 'chat-view__chat-switcher-caret', 'aria-hidden': 'true' }, '▾')
+    ),
+    h('div', {
+      ref: refs.chatSwitcherPop,
+      class: 'chat-view__chat-switcher-pop',
+      hidden: !chatSwitcherOpen,
+      role: 'listbox',
+      'aria-label': 'Switch to a chat',
+      onScroll: onChatSwitcherScroll,
+    },
+      chatSwitcherList.map((c) =>
+      h('button', {
+        key: c.id,
+        class: 'chat-view__chat-switcher-item' + (c.id === chatId ? ' is-current' : ''),
+        type: 'button',
+        role: 'option',
+        'aria-selected': String(c.id === chatId),
+        onClick: () => onSwitchChat(c.id)
+      },
+        h('span', { class: 'chat-view__chat-switcher-item-title' }, (c.title && c.title.trim()) ? c.title : 'New chat'),
+        h('span', { class: 'chat-view__chat-switcher-item-model' }, c.modelId || ''),
+        c.id === chatId && runningVisible
+        ? h('span', { class: 'chat-view__chat-switcher-running', 'aria-hidden': 'true' })
+        : null
+      )
+      ),
+      !chatSwitcherList.length ? h('div', { class: 'chat-view__chat-switcher-empty' }, 'No other chats') : null,
+      h('div', {
+      class: 'chat-view__chat-switcher-more',
+      hidden: !chatSwitcherLoading
+      }, 'Loading more…')
+    )
+    ),
+    usage: h('div', {
+    key: 'usage',
+    ref: refs.usageSummaryRef,
+    class: 'chat-view__usage-summary',
+    'aria-label': 'Chat usage and provider credit'
+    }),
+    model: h('div', { key: 'model', class: 'chat-view__model-slot' },
+      h(ModelPickerField, {
+        models: picker.models,
+        value: picker.value,
+        variant: 'chat',
+        open: picker.open,
+        onOpenChange: onPickerOpenChange,
+        noProviders: !s.state.providers.length,
+        pinned: picker.pinned,
+        onTogglePin: onPickerTogglePin,
+        recent: picker.recent,
+        extraProviders: picker.providers,
+        refresh: onRefreshAllProviders,
+        refreshEmpty: 'Refresh models',
+        ariaLabel: 'Pick model',
+        onOpen: onPickerOpen,
+        onChange: onPickerPick
+      },
         h('div', { class: 'chat-view__picker-maxout' },
           h('input', {
             ref: refs.maxOutputTokens,
@@ -637,7 +673,9 @@ setPreviewPromptOpen(false);
             }
           })
         )
-      ),
+      )
+    ),
+    thinking: h('div', { key: 'thinking', class: 'chat-view__thinking-slot' },
       h('select', {
         ref: refs.thinkingLevel,
         class: 'input chat-view__thinking-select',
@@ -645,9 +683,6 @@ setPreviewPromptOpen(false);
         'data-allow-custom': '1',
         onChange: (e) => {
           const v = e.currentTarget.value;
-          // Reveal / hide the free-form input. The open flag lives in
-          // the refs bag so a background re-sync (live model catalog)
-          // can see an entry in progress and leave the field alone.
           setThinkingCustomOpen(s.refs, v === '__custom__');
           if (v !== '__custom__') saveRunSettings(s.state, { thinkingLevel: v }, s.updateChat);
         }
@@ -660,32 +695,18 @@ setPreviewPromptOpen(false);
         placeholder: 'e.g. 4096, minimal, low, high',
         'aria-label': 'Custom thinking level',
         onInput: () => {
-        // A saved custom value remains visible after commit. Editing it
-        // starts a new draft, which must survive refresh and save on blur.
-        s.refs._thinkingCustomOpen = true;
+          s.refs._thinkingCustomOpen = true;
         },
         onBlur: (e) => {
-          // A blur is not a dismissal: tapping the composer, the
-          // keyboard opening and the closing native picker all fire
-          // one. Commit a typed value and let the sync reconcile
-          // visibility, but never hide a field the user has not
-          // finished with — hiding on blur is what made 'Custom…'
-          // flash and vanish, so the field never appeared.
           const v = e.currentTarget.value.trim();
           if (!thinkingCustomOpen(s.refs)) return;
-          if (!v) return;   // nothing typed yet: stay open, on 'Custom…'
+          if (!v) return;
           commitThinkingCustom(s.refs);
           saveRunSettings(s.state, { thinkingLevel: v }, s.updateChat);
-          // Safe now: the field only hides once it no longer holds an
-          // uncommitted entry. A known level closes it and shows its
-          // label; a free-form number keeps it open.
           syncThinkingSelect(s.refs, s.state);
         },
         onKeydown: (e) => {
           if (e.key === 'Enter') {
-            // Enter is the explicit commit — including an empty field,
-            // which resets to 'No thinking' (rather than leaving
-            // reasoning_effort empty on the next send).
             const v = e.currentTarget.value.trim();
             if (thinkingCustomOpen(s.refs)) {
               commitThinkingCustom(s.refs);
@@ -695,54 +716,137 @@ setPreviewPromptOpen(false);
             e.currentTarget.blur();
           }
         }
-      }),
+      })
     ),
-      h('div', { class: 'chat-view__head-icons' },
-          h('a', {
-            class: 'glyph-btn chat-view__iconbtn chat-view__iconbtn--round',
-            href: '#/settings/project?projectDir=' + encodeURIComponent(projectDir || '') + '&chatId=' + encodeURIComponent(chatId || ''),
-            'aria-label': 'Project settings',
-            title: 'Settings'
+    settings: h('a', {
+    key: 'settings',
+    class: 'glyph-btn chat-view__iconbtn chat-view__iconbtn--round',
+    href: '#/settings/project?projectDir=' + encodeURIComponent(projectDir || '') + '&chatId=' + encodeURIComponent(chatId || ''),
+    'aria-label': 'Project settings',
+    title: 'Settings'
+    },
+    h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'currentColor', 'aria-hidden': 'true' },
+      h('path', { d: 'M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.5.42l-.36 2.54a7.03 7.03 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.66 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88L2.78 14.16a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54c.58-.23 1.13-.55 1.63-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.04-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z', fill: 'currentColor' })
+    )
+    ),
+    tools: h('div', { key: 'tools', class: 'chat-view__tools-slot' },
+      h(ToolPopup, {
+        tools: s.state.tools,
+        mcpServers: s.state.mcpServers,
+        usedTools: s.state.usedTools,
+        agentFiles: s.state.agentFiles,
+        skills: s.state.skills,
+        toolAuth: s.state.toolAuth,
+        mcpAuth: s.state.mcpAuth,
+        onToggleTool: s.state._toggleTool,
+        onToggleToolGroup: s.state._toggleToolGroup,
+        onToggleAgentFiles: s.state._toggleAgentFiles,
+        onToggleAgentFile: s.state._toggleAgentFile,
+        onToggleSkills: s.state._toggleSkills,
+        onToggleSkill: s.state._toggleSkill,
+        onSaveToolAuth: s.state._saveToolAuth,
+        onSaveMcpAuth: s.state._saveMcpAuth,
+        onReloadMcpServer: s.state._startMcpServer,
+        mcpStartBusy,
+        mcpStartErrors: s.state._mcpStartErrors,
+        projectDir,
+        chatId,
+        draftCommand: composerText,
+        authStamp,
+        toolDataStamp
+      })
+    ),
+  };
+
+  const renderHeaderSlot = (id, zone) => {
+    const content = headerSlots[id];
+    if (!content) return null;
+    const isDragging = headerEditOpen && headerDrag.drag && headerDrag.drag.id === id;
+    return h('div', {
+      key: id,
+      class: 'chat-view__head-slot chat-view__head-slot--' + id +
+        (headerEditOpen ? ' is-editable' : '') +
+        (isDragging ? ' is-dragging' : ''),
+      'data-header-el': id,
+      onPointerDown: headerEditOpen ? (e) => headerDrag.startDrag(e, id, zone) : undefined,
+      onClickCapture: headerEditOpen ? (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      } : undefined,
+    }, content);
+  };
+
+  const renderTopRowItems = (ids) => {
+    const out = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      const next = ids[i + 1];
+      // Preserve the original stacked title+usage column and stacked
+      // settings+tools icon column when those pairs sit adjacent in the top row.
+      if (id === 'title' && next === 'usage') {
+        out.push(
+          h('div', { key: 'col-title-usage', class: 'chat-view__head-col chat-view__head-col--title' },
+            renderHeaderSlot('title', 'top'),
+            renderHeaderSlot('usage', 'top')
+          )
+        );
+        i++;
+        continue;
+      }
+      if ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings')) {
+        out.push(
+          h('div', { key: 'col-icons', class: 'chat-view__head-icons' },
+            renderHeaderSlot(id, 'top'),
+            renderHeaderSlot(next, 'top')
+          )
+        );
+        i++;
+        continue;
+      }
+      out.push(renderHeaderSlot(id, 'top'));
+    }
+    return out;
+  };
+
+  const isTopDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'top';
+  const isModelDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'model';
+
+  return h('section', { class: 'chat-view' },
+    h('div', {
+      ref: headerRef,
+      class: 'chat-view__head' + (headerEditOpen ? ' is-editing' : ''),
+      onPointerDown: headerLongPress.onPointerDown,
+      onContextMenu: (e) => { if (headerEditOpen) e.preventDefault(); },
+    },
+      h('div', {
+        class: 'chat-view__head-row chat-view__head-row--top' + (isTopDrop ? ' is-drop-target' : ''),
+        'data-header-row': 'top',
+      },
+        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to projects' }, '←'),
+        renderTopRowItems(headerLayout.top)
+      ),
+      (headerLayout.model.length > 0 || headerEditOpen)
+        ? h('div', {
+            class: 'chat-view__model-row chat-view__head-row chat-view__head-row--model' + (isModelDrop ? ' is-drop-target' : ''),
+            'data-header-row': 'model',
           },
-            h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'currentColor', 'aria-hidden': 'true' },
-              h('path', { d: 'M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.84a.5.5 0 0 0-.5.42l-.36 2.54a7.03 7.03 0 0 0-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.66 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88L2.78 14.16a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54c.58-.23 1.13-.55 1.63-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.04-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z', fill: 'currentColor' })
-            )
-          ),
-          h(ToolPopup, {
-            tools: s.state.tools,
-            mcpServers: s.state.mcpServers,
-usedTools: s.state.usedTools,
-agentFiles: s.state.agentFiles,
-skills: s.state.skills,
-toolAuth: s.state.toolAuth,
-mcpAuth: s.state.mcpAuth,
-onToggleTool: s.state._toggleTool,
-            onToggleToolGroup: s.state._toggleToolGroup,
-            onToggleAgentFiles: s.state._toggleAgentFiles,
-            onToggleAgentFile: s.state._toggleAgentFile,
-            onToggleSkills: s.state._toggleSkills,
-            onToggleSkill: s.state._toggleSkill,
-            onSaveToolAuth: s.state._saveToolAuth,
-            onSaveMcpAuth: s.state._saveMcpAuth,
-            // Start a stopped-but-enabled MCP server from the tree's "…"
-            // control. The popup rendered ToolTree without this handler,
-            // so its control was inert (the transcript card's twin worked).
-            onReloadMcpServer: s.state._startMcpServer,
-            mcpStartBusy,
-            // Last start failure per server id, shown under the row.
-            mcpStartErrors: s.state._mcpStartErrors,
-            // Shell review: the project/chat the review sheet is scoped to, and
-            // the composer draft that seeds its command field (a command typed
-            // for later review). See docs/features/shell-review.md.
-            projectDir,
-            chatId,
-            draftCommand: composerText,
-            // Render stamps keep ref-backed authorization and catalog data fresh.
-            authStamp,
-            toolDataStamp
-          })
-        )
+            headerLayout.model.length > 0
+              ? headerLayout.model.map((id) => renderHeaderSlot(id, 'model'))
+              : h('div', { class: 'chat-view__head-row-empty' }, 'Drop here for second row')
+          )
+        : null
     ),
+    h(HeaderEditPanel, {
+    open: headerEditOpen,
+    layout: headerLayout,
+    headerSlots,
+    trayRef: headerTrayRef,
+    drag: headerDrag.drag,
+    onStartDrag: headerDrag.startDrag,
+    onChange: onChangeHeaderLayout,
+    onReset: onResetHeaderLayout,
+    onClose: () => setHeaderEditOpen(false)
+    }),
 // The transcript fills the slot above the composer on its own: the scroll
 // navigation floats over its corner instead of taking a row of its own, so
 // no bar is reserved out of the reading area.
