@@ -1,8 +1,11 @@
 // mouaif web — ToolTree: hierarchical tool list with inline controls
 //
 // One shared component for every place tools are listed:
-//   1. Chat view (below the system prompt) — per-chat visibility
-//      checkboxes; group rows toggle every child at once.
+//   1. Chat view (below the system prompt) and the composer tool popup —
+//      each tool row shows only its Off/Ask/Allow switch, which also
+//      selects the tool for the chat (chat/toolSwitch.js); rows without a
+//      switch (agent files, skills, simplified-view categories) keep their
+//      checkbox, and group rows toggle every child at once.
 //   2. Project settings — the same tree, but each group row also
 //      carries its authorization control (Off/Ask/Allow segment)
 //      on the same line, replacing the old stacked permissions list.
@@ -35,6 +38,9 @@
 //   initialCollapsed?: Set<string>  // collision-start set to seed `collapsed`
 //   onCollapseChange?: (collapsed: Set<string>) => void  // fired each flip
 //   alwaysExpanded?: boolean       // show children without collapse controls
+//   hideControlledCheckboxes?: boolean // a row with a `control` shows only
+//                                      // that control, no checkbox (the chat
+//                                      // trees: see chat/toolSwitch.js)
 //   class?: string
 
 import { h } from 'preact';
@@ -46,7 +52,7 @@ import { TOOL_GROUPS, groupAuthKey, toolPermission } from '../toolGroups.js';
 // caller keeps importing what it needs from the tree module.
 export { TOOL_GROUPS, groupAuthKey, toolPermission };
 
-export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedByDefault = false, initialCollapsed, onCollapseChange, alwaysExpanded = false, class: className = '', onReloadServer = null }) {
+export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedByDefault = false, initialCollapsed, onCollapseChange, alwaysExpanded = false, class: className = '', onReloadServer = null, hideControlledCheckboxes = false }) {
   const [collapsed, setCollapsed] = useState(() => {
     // An explicit seed wins over the default so an imperative caller
     // (e.g. the chat tools card, which rebuilds the tree in place on
@@ -133,7 +139,7 @@ export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedBy
         // A disabled group is a hard lock (server off, project
         // locked, …): the checkbox is inert and the row explains why.
   // Groups can set `hideCheckbox: true` to omit the checkbox.
-        group.hideCheckbox
+        group.hideCheckbox || (hideControlledCheckboxes && group.control)
           ? null
           : h('input', {
             type: 'checkbox',
@@ -209,7 +215,7 @@ export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedBy
               kids.map((tool) =>
                 h('li', { key: tool.id, class: 'tool-tree__item', role: 'treeitem' },
                   h('div', { class: 'tool-tree__row tool-tree__row--leaf' + (tool.used ? ' is-used' : '') + (tool.disabled ? ' is-disabled' : ''), title: tool.title || (tool.disabled && tool.disabledReason ? tool.disabledReason : undefined) },
-                    h('input', {
+                    hideControlledCheckboxes && tool.control ? null : h('input', {
                     type: 'checkbox',
                     class: 'checkbox checkbox--sm',
                     checked: !!tool.checked,

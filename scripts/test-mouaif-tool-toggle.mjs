@@ -147,8 +147,10 @@ const cardsContext = vm.createContext({
 });
 const rendered = [];
 vm.runInContext(
-  // The simplified tool view helpers the card imports (frontend/src/toolView.js).
-  (fs.readFileSync('frontend/src/toolView.js', 'utf8') + '\n' + cardsSource)
+  // The simplified tool view helpers and the chat switch helpers the card
+  // imports (frontend/src/toolView.js, frontend/src/components/chat/toolSwitch.js).
+  (fs.readFileSync('frontend/src/toolView.js', 'utf8') + '\n'
+    + fs.readFileSync('frontend/src/components/chat/toolSwitch.js', 'utf8') + '\n' + cardsSource)
     .replace(/^import .*;$/gm, '')
     .replace(/^export \{.*?\};$/gms, '')
     .replace(/^export /gm, '')
@@ -160,6 +162,9 @@ const { toggleToolGroup, knownToolNames, buildToolsCard } = cardsContext;
 // ---- 3a. The card's own handlers resolve (the surface that was broken) ---
 // `buildToolsCard` renders the real ToolTree vnode through `render`, so this
 // reads the closures the card actually hands the tree — the ones a tap calls.
+function allChatsBut(name) {
+  return catalog.map((t) => t.name).filter((n) => n !== name);
+}
 function cardHandlers(filter, toolAuth) {
   rendered.length = 0;
   const treeState = { tools: { catalog: catalog.map((t) => Object.assign({}, t)), filter: filter === undefined ? null : filter }, mcpServers: [], toolAuth: toolAuth || {} };
@@ -218,8 +223,18 @@ assert.equal(FAMILY_OF.shell, undefined, 'a single tool is its own gate');
   seeded.state._saveToolAuth = (tool, mode, allowlist) => { picked.push([tool, mode, allowlist]); };
   const chatSeg = seeded.props.groups.find((g) => g.id === 'chats').control;
   assert.equal(chatSeg.props.mode, 'off', 'the segment shows the gate mode');
-  chatSeg.props.onPick('allow', []);
+  // The switch is the chat row's only control (no checkbox), so picking Allow
+  // on an Off family first selects it through the checkbox's old path, then
+  // writes the gate once (frontend/src/components/chat/toolSwitch.js).
+  await chatSeg.props.onPick('allow', []);
+  assert.equal(seeded.state._seenGroup && seeded.state._seenGroup.next, true, 'the pick turns the Off family on first');
+  same(seeded.state._seenGroup.names, groupToolNames(seeded.props.groups.find((g) => g.id === 'chats')), 'with every function of the family');
   same(picked, [['chats', 'allow', []]], 'the family segment writes its gate in one call');
+  // A deselected tool reads Off on its switch, even when its gate says Ask.
+  const deselected = cardHandlers(allChatsBut('list_chats'));
+  const leaf = deselected.props.groups.find((g) => g.id === 'chats').tools.find((t) => t.id === 'list_chats');
+  assert.equal(leaf.control.props.mode, 'off', 'a tool left out of the chat shows Off');
+  assert.equal(deselected.props.hideControlledCheckboxes, true, 'the chat tree shows only the switch on such rows');
   // A family gate Off unchecks every leaf, like `file`.
   const offGroups = buildToolGroups(catalog, [], null, new Set(), { native: { mouaif: { mode: 'off' } } });
   assert.ok(offGroups.find((g) => g.id === 'mouaif-settings').tools.every((t) => !t.checked), 'gate Off unchecks every leaf');

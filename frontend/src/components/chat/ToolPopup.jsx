@@ -14,6 +14,7 @@ import { ToolTree, buildToolGroups, groupToolNames, childToolName } from '../Too
 import { groupAuthKey, isBinaryTool, toolPermission } from '../../toolGroups.js';
 import { applyToolView, isToolViewActive } from '../../toolView.js';
 import { McpAuthSeg, ToolAuthSeg, TOOL_MODE_CHOICES, ASK_USER_MODE_CHOICES } from '../settings/toolAuth.js';
+import { rowState, shownMode, pickThrough, pickedMcpMode } from './toolSwitch.js';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { useBackClose } from '../../hooks/useBackClose.js';
 import { useVisualViewport } from '../../hooks/useVisualViewport.js';
@@ -24,19 +25,25 @@ import { useVisualViewport } from '../../hooks/useVisualViewport.js';
 // is the shared ToolAuthSeg (../settings/toolAuth.js) — the same
 // component the chat tools card and project settings render, so every
 // tool row (subagent included) is built by one code path.
-function AuthSegment({ toolName, groupId, current, onSave }) {
+// `row` (from toolSwitch.rowState) makes the switch the row's only control:
+// it reads Off for a row left out of the chat, and a pick that turns the row
+// on selects it first through `onSelect` (the checkbox's old path).
+function AuthSegment({ toolName, groupId, current, onSave, row, onSelect }) {
 if (!current || !current.mode) return null;
 return h(ToolAuthSeg, {
 tool: toolName,
 name: toolName,
-mode: current.mode,
+mode: row ? shownMode(row, current.mode) : current.mode,
 allowlist: Array.isArray(current.allowlist) ? current.allowlist : [],
 modes: isBinaryTool(toolName) || isBinaryTool(groupId) ? ASK_USER_MODE_CHOICES : TOOL_MODE_CHOICES,
 namePrefix: 'popup-auth-' + groupId,
 // Same contract as the transcript tools card: the popup's pick is a
 // per-chat override, written in ONE request (decisions §17). The old
 // clear-then-write pair raced, so a slow clear could revert the pick.
-onPick: (mode, allowlist) => { if (onSave) onSave(toolName, mode, allowlist); }
+onPick: (mode, allowlist) => {
+  const save = () => onSave && onSave(toolName, mode, allowlist);
+  return row ? pickThrough(row, mode, onSelect, save) : save();
+}
 });
 }
 
@@ -143,7 +150,9 @@ export function ToolPopup(props) {
         toolName: authName,
         groupId: g.id,
         current: { mode: segMode(cur.mode), allowlist: Array.isArray(cur.allowlist) ? cur.allowlist : [] },
-        onSave: onSaveToolAuth
+        onSave: onSaveToolAuth,
+        row: rowState(g),
+        onSelect: onToggleToolGroup
       });
       for (const child of (g.tools || [])) {
         const leafBinary = isBinaryTool(child.id);
@@ -157,7 +166,9 @@ export function ToolPopup(props) {
           toolName: child.id,
           groupId: g.id + '-' + child.id,
           current: { mode: segMode(leafMode), allowlist: Array.isArray(leafCur && leafCur.allowlist) ? leafCur.allowlist : (Array.isArray(cur.allowlist) ? cur.allowlist : []) },
-          onSave: onSaveToolAuth
+          onSave: onSaveToolAuth,
+          row: rowState(child, g),
+          onSelect: onToggleToolGroup
         });
       }
     }
@@ -172,28 +183,31 @@ export function ToolPopup(props) {
   for (const g of groups) {
     if (!g.id.startsWith('mcp-')) continue;
     const slug = g.id.slice(4);
+    const serverRow = rowState(g);
     g.control = h(McpAuthSeg, {
     name: g.name,
     slug,
     servers: mcpAuthState.servers,
     shared: mcpAuthState,
     namePrefix: 'popup-mcp',
-    onSave: (patch) => onSaveMcpAuth && onSaveMcpAuth(patch)
+    shownMode: serverRow.on ? null : 'off',
+    onSave: (patch) => pickThrough(serverRow, pickedMcpMode(patch, slug), onToggleToolGroup,
+      () => onSaveMcpAuth && onSaveMcpAuth(patch))
     });
     for (const child of (g.tools || [])) {
       const eff = toolPermission(child.id, auth, mcpAuthState);
       const childMode = eff && eff.mode ? eff.mode : 'ask';
       const childList = eff && Array.isArray(eff.allowlist) ? eff.allowlist : [];
+      const leafRow = rowState(child, g);
       child.control = h(ToolAuthSeg, {
         tool: child.id,
         name: child.name,
-        mode: childMode,
+        mode: shownMode(leafRow, childMode),
         allowlist: childList,
         modes: TOOL_MODE_CHOICES,
         namePrefix: 'popup-mcp-' + slug + '-leaf',
-        onPick: (mode, allowlist) => {
-          if (onSaveMcpAuth) onSaveMcpAuth({ tools: { [child.id]: { mode, allowlist } } });
-        }
+        onPick: (mode, allowlist) => pickThrough(leafRow, mode, onToggleToolGroup,
+          () => onSaveMcpAuth && onSaveMcpAuth({ tools: { [child.id]: { mode, allowlist } } }))
       });
     }
     // Busy marker for the row's "…" start control. Without it the button
@@ -356,6 +370,9 @@ export function ToolPopup(props) {
             onToggleGroup: handleToggleGroup,
             onToggleTool: handleToggleTool,
             onReloadServer: handleReloadServer,
+            // Rows with a switch show only the switch (toolSwitch.js); agent
+            // files and skills have none, so they keep their checkboxes.
+            hideControlledCheckboxes: true,
             // Remount on a view switch so each view starts collapsed.
             key: simplified ? 'view' : 'all',
             collapsedByDefault: true,

@@ -125,7 +125,7 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
   check('cards.js wires the native pick through _saveToolAuth once',
     (cards.match(/_saveToolAuth\(toolName, mode, allowlist\)/g) || []).length === 1);
   check('ToolPopup wires the native pick through onSave once',
-    /onPick: \(mode, allowlist\) => \{ if \(onSave\) onSave\(toolName, mode, allowlist\); \}/.test(popup));
+    (popup.match(/onSave\(toolName, mode, allowlist\)/g) || []).length === 1);
 }
 
 // ---- 4. The hook guards against out-of-order responses ----------------

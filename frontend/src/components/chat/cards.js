@@ -8,6 +8,7 @@ import { fetchJson } from '../../api.js';
 import { afterTranscriptAppend } from './scroll.js';
 import { h, render } from 'preact';
 import { ToolTree, buildToolGroups, groupToolNames, childToolName, toolPermission } from '../ToolTree.jsx';
+import { rowState, shownMode, pickThrough, pickedMcpMode } from './toolSwitch.js';
 import { groupAuthKey, isBinaryTool, FAMILY_OF, TOOL_GROUPS } from '../../toolGroups.js';
 import { applyToolView, isToolViewActive } from '../../toolView.js';
 import { approvalTitle, approvalText, permissionExplanation } from './approvalDetails.js';
@@ -138,10 +139,13 @@ function buildToolsCard(state) {
     if (!toolName) continue;
     const meta = isBinaryTool(g.id) ? ASK_USER_MODE_CHOICES : TOOL_MODE_CHOICES;
     const cur = auth[toolName] || { mode: 'ask' };
+    // The switch is the row's only control here (no checkbox): it reads Off
+    // for a row left out of the chat and turns it back on (toolSwitch.js).
+    const groupRow = rowState(g);
     g.control = h(ToolAuthSeg, {
       tool: toolName,
       name: g.name,
-      mode: cur.mode,
+      mode: shownMode(groupRow, cur.mode),
       allowlist: cur.allowlist,
       modes: meta,
       namePrefix: 'chat-auth-' + g.id,
@@ -149,9 +153,8 @@ function buildToolsCard(state) {
       // replaces the entry, so the stored value always equals the tap;
       // a separate "clear" write is both redundant and harmful — the two
       // un-awaited responses raced, and a slow clear reverted the pick.
-      onPick: (mode, allowlist) => {
-      if (state._saveToolAuth) state._saveToolAuth(toolName, mode, allowlist);
-      }
+      onPick: (mode, allowlist) => pickThrough(groupRow, mode, state._toggleToolGroup,
+        () => state._saveToolAuth && state._saveToolAuth(toolName, mode, allowlist))
       });
     for (const child of (g.tools || [])) {
       const leafBinary = isBinaryTool(child.id);
@@ -161,16 +164,16 @@ function buildToolsCard(state) {
         ? 'off'
         : ((leafCur && leafCur.mode) || inherited);
       const leafMode = leafBinary && rawMode === 'allow' ? 'ask' : rawMode;
+      const leafRow = rowState(child, g);
       child.control = h(ToolAuthSeg, {
         tool: child.id,
         name: child.name,
-        mode: leafMode,
+        mode: shownMode(leafRow, leafMode),
         allowlist: (leafCur && leafCur.allowlist) || cur.allowlist,
         modes: leafBinary ? ASK_USER_MODE_CHOICES : TOOL_MODE_CHOICES,
         namePrefix: 'chat-auth-' + g.id + '-leaf',
-        onPick: (mode, allowlist) => {
-          if (state._saveToolAuth) state._saveToolAuth(child.id, mode, allowlist);
-        }
+        onPick: (mode, allowlist) => pickThrough(leafRow, mode, state._toggleToolGroup,
+          () => state._saveToolAuth && state._saveToolAuth(child.id, mode, allowlist))
       });
     }
   }
@@ -183,30 +186,33 @@ function buildToolsCard(state) {
   for (const g of groups) {
     if (!g.id.startsWith('mcp-')) continue;
     const slug = g.id.slice(4);
+    const serverRow = rowState(g);
     g.control = h(McpAuthSeg, {
       name: g.name,
       slug,
       servers: mcpAuth.servers,
       shared: mcpAuth,
       namePrefix: 'chat-mcp',
+      shownMode: serverRow.on ? null : 'off',
       // One write per tap (see the native rows above): the clear-then-write
       // pair raced, and a slow clear reverted the segment.
-      onSave: (patch) => state._saveMcpAuth && state._saveMcpAuth(patch)
+      onSave: (patch) => pickThrough(serverRow, pickedMcpMode(patch, slug), state._toggleToolGroup,
+        () => state._saveMcpAuth && state._saveMcpAuth(patch))
       });
     for (const child of (g.tools || [])) {
       const eff = toolPermission(child.id, auth, mcpAuth);
       const childMode = eff && eff.mode ? eff.mode : 'ask';
       const childList = eff && Array.isArray(eff.allowlist) ? eff.allowlist : [];
+      const leafRow = rowState(child, g);
       child.control = h(ToolAuthSeg, {
         tool: child.id,
         name: child.name,
-        mode: childMode,
+        mode: shownMode(leafRow, childMode),
         allowlist: childList,
         modes: TOOL_MODE_CHOICES,
         namePrefix: 'chat-mcp-' + slug + '-leaf',
-        onPick: (mode, allowlist) => {
-          if (state._saveMcpAuth) state._saveMcpAuth({ tools: { [child.id]: { mode, allowlist } } });
-        }
+        onPick: (mode, allowlist) => pickThrough(leafRow, mode, state._toggleToolGroup,
+          () => state._saveMcpAuth && state._saveMcpAuth({ tools: { [child.id]: { mode, allowlist } } }))
       });
     }
   }
@@ -287,6 +293,8 @@ function buildToolsCard(state) {
     groups,
     onToggleGroup,
     onToggleTool,
+    // Rows with a switch show only the switch (toolSwitch.js).
+    hideControlledCheckboxes: true,
     collapsedByDefault: true,
     initialCollapsed: collapsed,
     onCollapseChange: captureCollapsed,

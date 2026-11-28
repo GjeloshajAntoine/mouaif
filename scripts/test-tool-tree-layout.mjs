@@ -20,6 +20,8 @@ const catalog = ['read_file', 'list_files', 'search_files', 'write_file', 'edit_
   .map(name => ({ name, kind: 'native', source: 'files', description: 'A long file-tool description that should truncate without moving the checkbox.' }));
 function Fixture() {
   const [filter, setFilter] = useState(null);
+  const [toolAuth, setToolAuth] = useState({ file: { mode: 'allow' } });
+  const saveToolAuth = (tool, mode, allowlist) => setToolAuth(auth => Object.assign({}, auth, { [tool]: { mode, allowlist: allowlist || [] } }));
   function toggle(names, checked) {
     setFilter(current => {
       const next = new Set(current || catalog.map(tool => tool.name));
@@ -29,10 +31,10 @@ function Fixture() {
   }
   return h('main', null,
     h('header', { class: 'chat-view__head', style: { padding: '0.625rem' } },
-      h(ToolPopup, { tools: { catalog, filter }, toolAuth: { file: { mode: 'allow' } },
+      h(ToolPopup, { tools: { catalog, filter }, toolAuth, onSaveToolAuth: saveToolAuth,
         onToggleTool: (name, checked) => toggle([name], checked), onToggleToolGroup: toggle })),
     ...['transcript', 'settings'].map(id => h('section', { id, style: { padding: '0.625rem' } },
-      h(ToolTree, { groups: buildToolGroups(catalog, [], filter),
+      h(ToolTree, { groups: buildToolGroups(catalog, [], filter, new Set(), { native: toolAuth }),
         onToggleTool: (group, name, checked) => toggle([name], checked),
         onToggleGroup: (group, checked) => toggle(catalog.map(tool => tool.name), checked) }))));
 }
@@ -113,14 +115,19 @@ try {
         const parent = tree.querySelector('.tool-tree__group > .tool-tree__row');
         const childRows = Array.from(tree.querySelectorAll('.tool-tree__row--leaf'));
         const left = (row, selector) => row.querySelector(selector).getBoundingClientRect().left;
-        return { children: childRows.length,
-          checkboxOffsets: childRows.map(row => left(row, '.checkbox') - left(parent, '.checkbox')),
+        // The chat popup's rows carry an Off/Ask/Allow switch and no checkbox
+        // (chat/toolSwitch.js); the bare trees keep their checkboxes.
+        const boxes = tree.querySelectorAll('.tool-tree__row .checkbox').length;
+        return { children: childRows.length, popup: !!tree.closest('.tool-popup'), boxes,
+          checkboxOffsets: boxes ? childRows.map(row => left(row, '.checkbox') - left(parent, '.checkbox')) : [],
           nameOffsets: childRows.map(row => left(row, '.tool-tree__name') - left(parent, '.tool-tree__name')),
           overflow: tree.scrollWidth > tree.clientWidth };
       })`);
       assert.equal(trees.length, 3, 'popup, transcript, and settings use the shared tree');
       for (const tree of trees) {
         assert.equal(tree.children, 7, 'all file tools rendered');
+        if (tree.popup) assert.equal(tree.boxes, 0, 'chat popup rows with a switch show no checkbox');
+        else assert.equal(tree.boxes, 8, 'trees without switches keep every checkbox');
         assert.ok(tree.checkboxOffsets.every(offset => Math.abs(offset) < 0.1), `checkbox columns align at ${width}px / ${fontSize}px font: ${tree.checkboxOffsets}`);
         assert.ok(tree.nameOffsets.every(offset => Math.abs(offset) < 0.1), 'tool names align with the group name');
         assert.equal(tree.overflow, false, 'tree has no horizontal overflow');
@@ -131,15 +138,26 @@ try {
   await evaluate('document.querySelector(".tool-popup__tree .tool-tree__row--leaf .tool-tree__name").click()');
   await settle();
   assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__count").textContent'), '7/7', 'text taps remain inert');
-  await evaluate('document.querySelector(".tool-popup__tree .tool-tree__row--leaf .checkbox").click()');
+  // The popup rows carry only the Off/Ask/Allow switch: Off turns one tool
+  // off, and Ask turns it back on (frontend/src/components/chat/toolSwitch.js).
+  await evaluate('document.querySelector(".tool-popup__tree .tool-tree__row--leaf input[value=off]").click()');
   await settle();
-  assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__count").textContent'), '6/7', 'child checkbox toggles only that tool');
-  assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__group > .tool-tree__row .checkbox").indeterminate'), true, 'parent shows partial selection');
+  assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__count").textContent'), '6/7', 'child switch turns only that tool off');
+  assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__row--leaf input[value=off]").checked'), true, 'the switch reads Off');
+  await evaluate('document.querySelector(".tool-popup__tree .tool-tree__row--leaf input[value=ask]").click()');
+  await settle();
+  assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__count").textContent'), '7/7', 'Ask turns the tool back on');
+  // Trees without switches keep their checkboxes and the half-check.
+  await evaluate('document.querySelector("#transcript .tool-tree__row--leaf .checkbox").click()');
+  await settle();
+  assert.equal(await evaluate('document.querySelector("#transcript .tool-tree__count").textContent'), '6/7', 'child checkbox toggles only that tool');
+  assert.equal(await evaluate('document.querySelector("#transcript .tool-tree__group > .tool-tree__row .checkbox").indeterminate'), true, 'parent shows partial selection');
+  assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__row--leaf input[value=off]").checked'), true, 'a tool left out of the chat reads Off in the popup');
   await evaluate('document.querySelector(".tool-popup__tree .tool-tree__chev").click()');
   await settle();
   assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__children")'), null, 'chevron collapses the child list');
   assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__count").textContent'), '6/7', 'collapse preserves selection');
-  console.log('tool tree layout: aligned checkboxes and names at 360–1280px, enlarged text, toggles, and collapse passed');
+  console.log('tool tree layout: aligned checkboxes and names at 360–1280px, enlarged text, switch-only chat rows, toggles, and collapse passed');
 } finally {
   cdp?.close();
   if (chrome) { const exited = new Promise(resolve => chrome.once('exit', resolve)); chrome.kill(); await exited; }

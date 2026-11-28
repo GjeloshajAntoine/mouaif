@@ -174,9 +174,11 @@ export function mcpEffective(servers, slug, shared) {
 // `onSave()`, two un-awaited PUTs whose responses both overwrote the whole
 // auth state; whichever landed last won, so a slow clear reverted the tap.
 // The endpoint replaces the entry, so the single save is sufficient.
-export function McpAuthSeg({ name, slug, servers, shared, namePrefix = 'mcp', onSave }) {
+// `shownMode` (optional) replaces the displayed mode only: the chat trees
+// pass 'off' for a server whose every tool is left out of the chat.
+export function McpAuthSeg({ name, slug, servers, shared, namePrefix = 'mcp', onSave, shownMode = null }) {
   const eff = slug ? mcpEffective(servers, slug, shared) : { overridden: false, mode: (shared && shared.mode) || 'ask', allowlist: (shared && shared.allowlist) || [] };
-  const active = segMode(eff.mode);
+  const active = segMode(shownMode || eff.mode);
   const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': name + ' authorization' },
     TOOL_MODE_CHOICES.map((m) =>
       h('label', { key: m.value, class: 'seg__item' + (active === m.value ? ' seg__item--on' : '') },
