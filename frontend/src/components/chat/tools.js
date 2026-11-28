@@ -272,7 +272,7 @@ export function formatToolArgs(args, toolName) {
   }
   if (name === 'subagent_group_update') return [args.action, args.name, args.contract].filter(Boolean).join(' · ');
   if (name === 'subagent_publish') return [args.name, args.summary].filter(Boolean).join(': ');
-  if (name === 'subagent_read') return args.name || 'all handoffs';
+  if (name === 'subagent_read') return args.name || 'all shared notes';
   if (name === 'subagent_group_status') return /^group-[0-9a-f]{8}-/i.test(String(args.groupId || '')) ? String(args.groupId).slice(0, 14) + '…' : (args.groupId || 'current group');
   if (name === 'subagent_decision') return [args.name, args.proposal].filter(Boolean).join(': ');
   if (name === 'subagent_conflict') return [args.name, args.summary].filter(Boolean).join(': ');
@@ -530,7 +530,7 @@ export function formatResultSummary(name, r) {
   }
   if (n === 'subagent_publish') return r.name || null;
   if (n === 'subagent_read') {
-    if (Array.isArray(r.artifacts)) return r.artifacts.length + ' handoff' + (r.artifacts.length === 1 ? '' : 's');
+    if (Array.isArray(r.artifacts)) return r.artifacts.length + ' shared note' + (r.artifacts.length === 1 ? '' : 's');
     return r.name || null;
   }
   if (n === 'subagent_conflict') return r.state || (r.conflict && r.conflict.state) || null;

@@ -36,7 +36,7 @@ const STATUS_TEXT = {
 
 const KIND_TEXT = {
   delegate: 'assigned', message: 'message', result: 'answered', error: 'failed', report: 'reported',
-  handoff: 'handoff', decision: 'decision', conflict: 'conflict', stop: 'stop'
+  handoff: 'shared note', decision: 'decision', conflict: 'conflict', stop: 'stop'
 };
 
 function reducedMotion() {

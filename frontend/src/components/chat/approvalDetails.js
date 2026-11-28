@@ -8,8 +8,8 @@ const TITLES = {
   get_settings: 'Read settings', update_settings: 'Change settings', list_projects: 'List projects', get_app_info: 'Read app info',
   restart_app: 'Restart app', schedule_wake: 'Schedule a wake-up', schedule_list: 'List wake-ups', schedule_cancel: 'Cancel wake-up', webhook_create: 'Create a webhook', webhook_status: 'Read the webhook', webhook_delete: 'Delete the webhook', hook_create: 'Add a hook', hook_list: 'List hooks', hook_delete: 'Delete a hook', run_start: 'Start a long-running run', run_status: 'Read run status', run_end: 'End the run', create_mcp_app: 'Create MCP App', task: 'Update tasks', webpreview: 'Open preview',
   subagent_messages: 'Read worker messages', subagent_status: 'Check worker', subagent_stop: 'Stop worker', subagent_send: 'Message worker',
-  subagent_group_create: 'Create worker group', subagent_group_update: 'Update worker group', subagent_publish: 'Publish handoff',
-  subagent_read: 'Read handoff', subagent_group_status: 'Check worker group', subagent_decision: 'Propose group decision', subagent_conflict: 'Report group conflict'
+  subagent_group_create: 'Create worker group', subagent_group_update: 'Update worker group', subagent_publish: 'Share note',
+  subagent_read: 'Read shared note', subagent_group_status: 'Check worker group', subagent_decision: 'Propose group decision', subagent_conflict: 'Report group conflict'
 };
 const SECRET = /api.?key|authorization|password|secret|token|cookie|credential/i;
 function redacted(value, depth = 0, budget = { nodes: 0, chars: 60000 }) {
@@ -41,7 +41,7 @@ export function approvalTitle(request) {
   if (request.tool === 'create_mcp_app' && args.path !== undefined && args.source !== undefined) return 'Update MCP App';
   if (request.tool === 'task') return ({ list: 'List tasks', create: 'Create task', update_progress: 'Update task', complete: 'Complete task' })[args.action] || 'Manage task';
   if (request.tool === 'subagent_group_update') return ({ approve: 'Approve group decision', reject: 'Reject group decision', arbitrate: 'Arbitrate group conflict', cancel: 'Cancel worker group' })[args.action] || 'Update worker group';
-  if (request.tool === 'subagent_read' && !args.name) return 'List handoffs';
+  if (request.tool === 'subagent_read' && !args.name) return 'List shared notes';
   if (request.tool === 'subagent_status' && !args.callId) return 'Check all workers';
   if (request.tool === 'subagent_group_status' && !args.groupId) return 'Check worker groups';
   const count = args.edits?.length || (request.tool === 'group_read' && args.files?.length) || args.commands?.length || (request.tool === 'subagent_group_create' && args.members?.length);
@@ -126,7 +126,7 @@ export function approvalText(request) {
     lines.push((args.name ? args.name + ': ' : '') + (args.summary || ''));
     if (Array.isArray(args.files) && args.files.length) lines.push('Files: ' + args.files.join(', '));
   } else if (tool === 'subagent_read') {
-    lines.push(args.name ? 'Artifact: ' + args.name : 'List all published handoffs');
+    lines.push(args.name ? 'Note: ' + args.name : 'List all shared notes');
   } else if (tool === 'subagent_decision') {
     lines.push((args.name || 'decision') + (args.groupId ? ' (' + shortGroupId(args.groupId) + ')' : '') + ': ' + (args.proposal || ''));
   } else if (tool === 'subagent_conflict') {

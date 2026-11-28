@@ -927,8 +927,8 @@ const TOOL_VERBS = {
   subagent_send: 'Sent to worker',
   subagent_group_create: 'Created group',
   subagent_group_update: 'Updated group',
-  subagent_publish: 'Published',
-  subagent_read: 'Read handoff',
+  subagent_publish: 'Shared note',
+  subagent_read: 'Read note',
   subagent_group_status: 'Group status',
   subagent_decision: 'Decision',
   subagent_conflict: 'Conflict'
