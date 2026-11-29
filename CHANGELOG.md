@@ -7,19 +7,38 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
-## [Unreleased]
+## [0.12.0] — 2026-11-29
 
 ### Added
 
-- **Add a header element that did not exist** — the chat header's long-press panel can now add a **Trace switch** with one tap: it turns this chat's trace file on or off and shows the current state, with two shapes (`On / off text`, `Dot only`). The panel's tray chips carry a ＋ to add and a variant button to switch shape, and the header row wraps instead of clipping when the added control needs room. See [editable chat header](docs/features/editable-chat-header.md).
+- **Talk to a Gemini Live model** — Settings → App defaults → Live voice (`#/settings/live-voice`) opens a realtime session you can speak to, interrupt and transcribe, and the chat model picker now tags Live-capable models **LIVE**: picking one mounts a Live bar in the composer (mic, mute, voice, typed turns, meter), seeds the session with the chat's history and saves completed turns back as chat messages. The provider key stays server-side: the browser talks to mouaif's `/api/ai/realtime` and the server relays to the Live API. See [live voice](docs/features/live-voice.md).
+- **An editable chat header** — long-pressing the chat header opens an in-place WYSIWYG editor with a tray below it: elements can be dragged within a row, moved between the top and model rows, or parked in the tray, and a tray chip's ＋ adds an element that was not in the header at all (the first is the Trace switch). Elements that declare more than one shape get a variant button, so the same control can be a dot on a phone and labelled on a wider frame. The layout and the variants survive a reload, and a layout saved before an element existed upgrades instead of resetting. See [editable chat header](docs/features/editable-chat-header.md).
+- **Group members can message each other** — `subagent_send` was parent-only, so two members of a cooperative group could share notes but not talk about them. A member may now send to a teammate of its own group, with the same receipts. See [cooperative subagent groups](docs/features/cooperative-subagent-groups.md).
+- **Agent file names match a pattern** — the agent file checklist gained a name box beside it, so files beyond the built-in `AGENTS.md` / `CLAUDE.md` / Copilot names can be picked up by pattern. See [agent file picker](docs/features/agent-file-picker.md).
 - **Type straight into the CLI terminal** — the CLI sheet now works like a terminal window by default: every keystroke goes to the shell as you type it, the shell's own line editor echoes and completes, and the cursor is drawn on screen. A header button switches to the old textbox (the choice is remembered). The sheet follows the on-screen keyboard, so the prompt stays visible. See [CLI modal](docs/features/cli-modal.md).
 - **The model can choose a subagent's model** — the `subagent` tool takes optional `providerId` and `modelId` (found with `search_models`), so a subagent made on the fly can run on any connected model, not only on one pinned in Settings. The approval card shows the choice and can still change it. See [agents](docs/features/agents.md#subagents-made-on-the-fly).
 - **`search_models` knows your favorite and latest models** — every result says whether you pinned it (★) and when you last used it, and `only: "pinned"` or `only: "recent"` lists just those, so "use my favorite model" works without guessing. Pins are now kept on the server as well as in the browser, so they also follow you to another browser. See [chat model tools](docs/features/chat-model-tools.md#search-options).
 
+### Changed
+
+- **The Styles editor answers one question per row** — the Inspector's inline value editor had grown a typed field, a value rail, per-kind rails, a unit row, presets, suggestions and a type switch at once in a 352 px panel; it is now one control per value kind. See [Inspector Styles](docs/features/inspector-styles.md).
+- **Tool wording is one workspace card** — the page is rebuilt around a horizontal set deck (Built-in, each set with a changed-tool badge, ＋ New set, Import) and one card with inline rename, Active/Make default, an Edit/Compare toggle, 1-tap Duplicate and a More menu, with per-row *vs Built-in* diffs and inline diffs in Compare. See [tool overrides](docs/features/tool-overrides.md).
+- **Subagent cards start collapsed** like every other tool card and open on a head tap; a failed run opens itself and the open/closed choice survives the settle.
+- **The Files editor has a path row and a breadcrumb strip**, and its actions wrap onto their own line on a phone.
+- **The Chats list stays mounted under a chat** and slides between the two, so Back no longer replays every card, refetches the list or loses the scroll position. See [chat list return](docs/features/chat-list-return.md).
+- **The built-in tool descriptions are shorter** — action-first wording for `report_progress`, `task`, `schedule_wake`, `hook_create`, `create_mcp_app`, `subagent`, `subagent_read` and `search_models`, with names, enums and behaviour unchanged.
+
 ### Fixed
 
+- **Menus, popovers and edges sit on their own surface**, the menu surface and edge tokens are calmer, and tool cards have a readable surface with a steadier summary width.
+- **The simplified-view category rows dropped their checkbox**, and a chat tool row's Off/Ask/Allow switch is its only control.
+- **Settings:** a provider that is not set up says so instead of showing its form, "No project selected" is shown on Custom actions and File tags, and `?` help popovers close on an outside tap or Escape.
+- **The CLI sheet accepts a paste** after copying from the terminal screen, the file editor keeps Close at the end of the header and in path edit, and the composer attachment chips are tidier.
+- **A sheet whose code chunk cannot be loaded reports it** instead of failing silently.
 - **The Inspector preview appears on its own** — the Preview panel could sit on `capturing…` with an empty frame for up to three seconds after picking a target, because its first capture ran before the CDP socket had opened and the 3 s safety poll was the next retry. It now retries a connecting socket quickly, so the page shows up without pressing Refresh. See [inspector](docs/features/inspector.md).
 - **App images set from script now load** — an MCP App that sets `img.src = 'artifact:logo.png'` (or keeps the name in its JSON data) showed a broken image, because only `src`/`href`/`poster` attributes and CSS `url()` were inlined. A whole quoted `artifact:` string is now a link too. See [chat artifacts](docs/features/chat-artifacts.md).
+- **The Inspector preview fills every segment row**, and its Styles panel no longer leaves a dead cell.
+- **A tool-wording overlay/gesture compare panel added in this cycle was reverted** before release.
 
 ## [0.11.0] — 2026-11-23
 
