@@ -1003,6 +1003,11 @@ border-radius: var(--r-lg) var(--r-lg) 0 0;
 
 .chat-view__head-row--top {
   justify-content: flex-start;
+  /* A user-added element (the trace switch) can make the top row wider than a
+     390 px phone. Wrapping keeps every control reachable instead of clipping
+     the last one off the edge; the model row keeps `flex: 1 1 100%` and order
+     3, so it stays below whatever the top row needed. */
+  flex-wrap: wrap;
 }
 
 .chat-view__head-row--top > .chat-view__back {
@@ -1098,6 +1103,95 @@ border-radius: var(--r-lg) var(--r-lg) 0 0;
 .chat-view__head-slot--settings,
 .chat-view__head-slot--tools {
   flex: 0 0 auto;
+}
+
+/* ---- Addable header elements ------------------------------------- */
+/* The trace switch. A compact pill so a header holding it still fits a
+   360 px row: a 28 px control on a phone, a 44 px tap target on a wide
+   frame, with the variant deciding whether the label is rendered. */
+.chat-view__head-slot--trace {
+  /* Never shrink: a squeezed slot keeps its border box but lets its button
+     overflow onto the icon column (measured: 8.9 px of slot under 28 px of
+     button). The row wraps instead, and a long label truncates inside the
+     button, which is the only part allowed to give way. */
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.chat-view__headbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: var(--tap-sm);
+  min-width: var(--tap-sm);
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface-1, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.74rem;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  max-width: 100%;
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.chat-view__headbtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.chat-view__headbtn:active {
+  background: var(--surface-3);
+}
+
+.chat-view__headbtn--icon {
+  padding: 0;
+}
+
+/* The label is the part that gives way on a narrow header: it truncates
+   inside the button instead of overflowing it. */
+.chat-view__headbtn-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 9rem;
+}
+
+/* Trace: the dot carries the state, so the icon-only variant still says
+   on or off without a label. */
+.chat-view__headbtn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+  box-shadow: 0 0 0 2px transparent;
+  transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+.chat-view__headbtn--trace.is-on {
+  border-color: color-mix(in srgb, var(--success, #2e9e5b) 55%, var(--border));
+  color: var(--success, #2e9e5b);
+}
+
+.chat-view__headbtn--trace.is-on .chat-view__headbtn-dot {
+  background: var(--success, #2e9e5b);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success, #2e9e5b) 22%, transparent);
+}
+
+/* Any of these controls grows to a full tap target once there is room. */
+@media (min-width: 481px) {
+  .chat-view__headbtn {
+    min-height: var(--tap, 44px);
+    min-width: var(--tap, 44px);
+  }
+  .chat-view__headbtn--icon {
+    width: var(--tap, 44px);
+  }
 }
 
 .chat-view__head.is-editing {
@@ -1256,6 +1350,27 @@ border-radius: var(--r-lg) var(--r-lg) 0 0;
   opacity: 0.3;
 }
 
+/* The variant button names the element's current shape, so the tray says
+   whether adding it now gives an icon or a labelled control. */
+.chat-header-tray__variant {
+  min-height: 1.75rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2, transparent);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: auto;
+  white-space: nowrap;
+}
+
+.chat-header-tray__variant:active {
+  background: var(--surface-3);
+}
+
 .chat-header-tray__grip {
   color: var(--muted);
   font-size: 0.88rem;
@@ -1276,6 +1391,9 @@ border-radius: var(--r-lg) var(--r-lg) 0 0;
   min-height: 2rem;
   padding: 0;
   border: 0;
+  /* Tapping is a pointer action on the chip's drag surface, so it must
+     keep receiving events rather than joining the drag. */
+  touch-action: auto;
   border-radius: var(--r-sm, 6px);
   background: transparent;
   color: var(--accent);

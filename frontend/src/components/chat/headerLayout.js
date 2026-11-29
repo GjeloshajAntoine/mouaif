@@ -5,6 +5,12 @@
 // within or across rows, hide optional items (moving them to the editor tray),
 // or reset to the default layout. The back button stays anchored at the start
 // of the top row so navigation is never lost.
+//
+// An element may also declare `variants` — the shapes it can take (icon only,
+// icon + text, …). The variant is a per-element setting stored with the layout,
+// so the same element can be small on a phone and explicit on a wider frame.
+// Elements marked `defaultHidden` start in the editor tray: they exist but the
+// user adds them to the header, usually with the tray's ＋ button.
 
 export const HEADER_LAYOUT_STORAGE_KEY = 'mouaif_chat_header_layout_v3';
 
@@ -51,6 +57,19 @@ export const HEADER_ELEMENTS = [
     defaultRow: 'top',
     required: false,
   },
+  {
+    id: 'trace',
+    label: 'Trace switch',
+    hint: "Turn this chat's trace file on or off",
+    defaultRow: 'model',
+    required: false,
+    defaultHidden: true,
+    defaultVariant: 'label',
+    variants: [
+      { id: 'label', label: 'On / off text' },
+      { id: 'icon', label: 'Dot only' },
+    ],
+  },
 ];
 
 export const HEADER_ELEMENT_MAP = Object.fromEntries(
@@ -60,16 +79,52 @@ export const HEADER_ELEMENT_MAP = Object.fromEntries(
 export const DEFAULT_HEADER_LAYOUT = {
   top: ['title', 'usage', 'settings', 'tools'],
   model: ['model', 'thinking'],
-  hidden: [],
+  // Elements that exist but are not in the header until the user adds them.
+  hidden: ['trace'],
+  variants: { trace: 'label' },
 };
 
 const VALID_IDS = new Set(HEADER_ELEMENTS.map((item) => item.id));
+
+// elementVariant(layout, id) -> variant id ('' when the element has none)
+//
+// Falls back to the element's default variant when the stored one is missing
+// or no longer declared, so a renamed variant never leaves an element blank.
+export function elementVariant(layout, id) {
+  const meta = HEADER_ELEMENT_MAP[id];
+  if (!meta || !Array.isArray(meta.variants) || !meta.variants.length) return '';
+  const stored = layout && layout.variants && layout.variants[id];
+  if (stored && meta.variants.some((v) => v.id === stored)) return stored;
+  return meta.defaultVariant || meta.variants[0].id;
+}
+
+// elementVariantLabel(id, variant) -> human label, for the tray's variant button.
+export function elementVariantLabel(id, variant) {
+  const meta = HEADER_ELEMENT_MAP[id];
+  if (!meta || !Array.isArray(meta.variants)) return '';
+  const found = meta.variants.find((v) => v.id === variant);
+  return found ? found.label : '';
+}
+
+// nextElementVariant(layout, id) -> layout with the element's next variant.
+// Cycles, so one button walks every shape of the element.
+export function nextElementVariant(layout, id) {
+  const meta = HEADER_ELEMENT_MAP[id];
+  if (!meta || !Array.isArray(meta.variants) || meta.variants.length < 2) return layout;
+  const current = elementVariant(layout, id);
+  const idx = meta.variants.findIndex((v) => v.id === current);
+  const next = meta.variants[(idx + 1) % meta.variants.length].id;
+  return Object.assign(cloneLayout(layout), {
+    variants: Object.assign({}, layout && layout.variants, { [id]: next }),
+  });
+}
 
 export function cloneLayout(layout) {
   return {
     top: [...layout.top],
     model: [...layout.model],
     hidden: [...layout.hidden],
+    variants: Object.assign({}, layout.variants),
   };
 }
 
@@ -99,13 +154,23 @@ export function normalizeHeaderLayout(raw) {
     return true;
   });
 
-  // Append any newly introduced elements to their default row.
+  // Append any newly introduced elements: hidden-by-default ones join the
+  // tray (they are opt-in), the rest their default row.
   for (const item of HEADER_ELEMENTS) {
     if (seen.has(item.id)) continue;
-    if (item.defaultRow === 'model') model.push(item.id);
+    if (item.defaultHidden) hidden.push(item.id);
+    else if (item.defaultRow === 'model') model.push(item.id);
     else top.push(item.id);
   }
-  return { top, model, hidden };
+
+  // Keep only variants of known elements that the element still declares.
+  const variants = {};
+  const rawVariants = raw.variants && typeof raw.variants === 'object' ? raw.variants : {};
+  for (const item of HEADER_ELEMENTS) {
+    if (!Array.isArray(item.variants) || !item.variants.length) continue;
+    variants[item.id] = elementVariant({ variants: rawVariants }, item.id);
+  }
+  return { top, model, hidden, variants };
 }
 
 export function loadHeaderLayout() {
@@ -173,9 +238,11 @@ export function moveHeaderElement(layout, id, targetZone, targetIndex) {
 
 export function isDefaultHeaderLayout(layout) {
   const n = normalizeHeaderLayout(layout);
+  const d = normalizeHeaderLayout(DEFAULT_HEADER_LAYOUT);
   return (
-    n.top.join(',') === DEFAULT_HEADER_LAYOUT.top.join(',') &&
-    n.model.join(',') === DEFAULT_HEADER_LAYOUT.model.join(',') &&
-    n.hidden.join(',') === DEFAULT_HEADER_LAYOUT.hidden.join(',')
+    n.top.join(',') === d.top.join(',') &&
+    n.model.join(',') === d.model.join(',') &&
+    n.hidden.join(',') === d.hidden.join(',') &&
+    HEADER_ELEMENTS.every((item) => elementVariant(n, item.id) === elementVariant(d, item.id))
   );
 }

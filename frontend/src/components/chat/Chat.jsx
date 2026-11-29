@@ -6,7 +6,7 @@
 // file's only job is to wire props, return the JSX, and forward
 // the action callbacks to the right elements.
 import { h } from 'preact';
-import { useRef, useEffect, useState } from 'preact/hooks';
+import { useRef, useEffect, useMemo, useState } from 'preact/hooks';
 import { useChatState } from './useChatState.js';
 import { setThinkingCustomOpen, commitThinkingCustom, thinkingCustomOpen, syncThinkingSelect, saveRunSettings } from './thinking.js';
 import {
@@ -50,7 +50,7 @@ import { attributedCostAfter } from './costSummary.js';
 import { MicButton } from './MicButton.jsx';
 import { ChatLiveBar } from './ChatLiveBar.jsx';
 import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
-import { loadHeaderLayout, saveHeaderLayout, resetHeaderLayout } from './headerLayout.js';
+import { loadHeaderLayout, saveHeaderLayout, resetHeaderLayout, elementVariant, elementVariantLabel, nextElementVariant, moveHeaderElement, HEADER_ELEMENT_MAP } from './headerLayout.js';
 import {
 annotatedAttachment,
 annotationReset,
@@ -82,12 +82,35 @@ onToggleChatSwitcher, onChatSwitcherScroll, onSwitchChat, runCustomAction, refre
   const { projectDir, chatId } = props;
   const [headerLayout, setHeaderLayout] = useState(loadHeaderLayout);
   const [headerEditOpen, setHeaderEditOpen] = useState(false);
+  // Bumped after a header element writes to the chat record, so the slots that
+  // read `state.chat` (the trace switch) re-render from the fresh
+  // value without waiting for an unrelated state change.
+  const [chatHeadStamp, setChatHeadStamp] = useState(0);
   const headerRef = useRef(null);
   const headerTrayRef = useRef(null);
   const onChangeHeaderLayout = (next) => setHeaderLayout(saveHeaderLayout(next));
   const onResetHeaderLayout = () => setHeaderLayout(resetHeaderLayout());
+  const onCycleHeaderVariant = useMemo(() => (id) => {
+    setHeaderLayout(saveHeaderLayout(nextElementVariant(headerLayout, id)));
+  }, [headerLayout]);
+  // Add a tray element with one tap (the tray's ＋ button), into the row it
+  // prefers rather than the row it happened to be dragged from.
+  const onAddHeaderElement = useMemo(() => (id) => {
+    const meta = HEADER_ELEMENT_MAP[id];
+    const zone = meta && meta.defaultRow === 'model' ? 'model' : 'top';
+    setHeaderLayout(saveHeaderLayout(moveHeaderElement(headerLayout, id, zone)));
+  }, [headerLayout]);
 
   const activeChatTitle = (s.state.chat && s.state.chat.title) || '';
+
+  // A header element wrote to the chat record (trace switch): re-apply the
+  // imperative slots that mirror it, now that `state.chat` holds the saved
+  // value. Declared before the layout effect below so it runs first.
+  useEffect(() => {
+    if (!chatHeadStamp) return;
+    updateMetaLine(refs, s.state);
+    updateUsageSummary(s.state, null, refs);
+  }, [chatHeadStamp]);
 
   // Re-sync imperatively populated header DOM nodes (title, meta, usage,
   // thinking select, maxOutputTokens) whenever header slots move or edit mode toggles.
@@ -581,6 +604,23 @@ setPreviewPromptOpen(false);
     };
   }, [refs.promptInput, refs.promptInput.current, s.state.props && s.state.props.projectDir, s.state.props && s.state.props.chatId]);
 
+  // ---- Data for the addable header elements --------------------------------
+  //
+  // Trace switch: reflected from the chat record, written through the same
+  // PATCH the settings page uses, then re-read so the pill and the meta line
+  // agree with what the server stored.
+  const chatRecord = s.state.chat || {};
+  const traceOn = chatRecord.trace === true;
+  const [traceBusy, setTraceBusy] = useState(false);
+  const onToggleTrace = useMemo(() => () => {
+    if (!chatId || traceBusy) return;
+    setTraceBusy(true);
+    updateChat({ trace: !traceOn })
+      .then(() => setChatHeadStamp((v) => v + 1))
+      .catch(() => {})
+      .then(() => setTraceBusy(false));
+  }, [chatId, traceBusy, traceOn, updateChat]);
+
   const headerSlots = {
     title: h('div', { key: 'title', class: 'chat-view__title-stack', 'data-switcher': '1' },
     h('button', {
@@ -756,18 +796,39 @@ setPreviewPromptOpen(false);
         toolDataStamp
       })
     ),
+    // "Trace switch" — the per-chat NDJSON trace toggle that otherwise only
+    // exists in project settings and the meta line's "trace on" note.
+    trace: h('button', {
+      key: 'trace',
+      type: 'button',
+      class: 'chat-view__headbtn chat-view__headbtn--trace'
+        + (traceOn ? ' is-on' : '')
+        + (elementVariant(headerLayout, 'trace') === 'icon' ? ' chat-view__headbtn--icon' : ''),
+      onClick: onToggleTrace,
+      disabled: traceBusy,
+      'aria-pressed': String(traceOn),
+      title: traceOn ? 'Trace file is being written — tap to stop' : 'Write this chat to a trace file',
+      'aria-label': 'Trace to file: ' + (traceOn ? 'on' : 'off')
+    },
+      h('span', { class: 'chat-view__headbtn-dot', 'aria-hidden': 'true' }),
+      elementVariant(headerLayout, 'trace') === 'label'
+        ? h('span', { class: 'chat-view__headbtn-text' }, traceOn ? 'trace on' : 'trace off')
+        : null
+    ),
   };
 
   const renderHeaderSlot = (id, zone) => {
     const content = headerSlots[id];
     if (!content) return null;
     const isDragging = headerEditOpen && headerDrag.drag && headerDrag.drag.id === id;
+    const variant = elementVariant(headerLayout, id);
     return h('div', {
-      key: id,
+      key: id + '-' + variant,
       class: 'chat-view__head-slot chat-view__head-slot--' + id +
         (headerEditOpen ? ' is-editable' : '') +
         (isDragging ? ' is-dragging' : ''),
       'data-header-el': id,
+      'data-header-variant': variant || undefined,
       onPointerDown: headerEditOpen ? (e) => headerDrag.startDrag(e, id, zone) : undefined,
       onClickCapture: headerEditOpen ? (e) => {
         e.preventDefault();
@@ -839,10 +900,11 @@ setPreviewPromptOpen(false);
     h(HeaderEditPanel, {
     open: headerEditOpen,
     layout: headerLayout,
-    headerSlots,
     trayRef: headerTrayRef,
     drag: headerDrag.drag,
     onStartDrag: headerDrag.startDrag,
+    onAdd: onAddHeaderElement,
+    onCycleVariant: onCycleHeaderVariant,
     onChange: onChangeHeaderLayout,
     onReset: onResetHeaderLayout,
     onClose: () => setHeaderEditOpen(false)

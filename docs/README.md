@@ -21,7 +21,7 @@ One page per feature: what it does and how to use it.
 - [Subagent orchestration](features/subagent-tools.md) — background handles, parent steering/cancellation and turn-scoped sibling handoffs.
 
 - [mouaif feature reference](features/mouaif-features.md) — every feature on one page, in one-line summaries, so you can hand the link to an AI agent.
-- [Editable chat view header bar](features/editable-chat-header.md) — customize the chat header elements with a drag-and-drop panel across rows and an available-elements tray.
+- [Editable chat view header bar](features/editable-chat-header.md) — customize the chat header elements with a drag-and-drop panel across rows, an available-elements tray with one-tap add, and per-element variants.
 
 ### Install and access
 
