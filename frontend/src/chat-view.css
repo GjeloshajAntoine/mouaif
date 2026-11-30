@@ -760,10 +760,10 @@ width: 3px;
 border-radius: 0 var(--r-sm) var(--r-sm) 0;
 background: var(--accent);
 }
-.mp__row-id { font-weight: 500; flex: 1 1 auto; }
+.mp__row-id { font-weight: 500; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp__row.is-active .mp__row-id { color: var(--accent); }
-.mp__row-label { font-size: 0.72rem; color: var(--fg-soft); flex: 0 1 45%; }
-.mp__row-meta { font-size: 0.62rem; color: var(--muted); flex: 0 0 auto; }
+.mp__row-label { font-size: 0.72rem; color: var(--fg-soft); flex: 0 1 45%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp__row-meta { font-size: 0.62rem; color: var(--muted); flex: 0 0 auto; white-space: nowrap; }
 .mp__empty {
 margin: 14px 12px;
 padding: 16px 14px;
@@ -954,11 +954,11 @@ padding: 0;
 color: var(--fg);
 font: inherit;
 top: var(--model-picker-anchor-top, 0px);
-left: clamp(0px, var(--model-picker-anchor-left, 0px), max(0px, calc(100% - 30rem)));
+left: clamp(8px, var(--model-picker-anchor-left, 0px), max(8px, calc(100vw - min(30rem, calc(100vw - 16px)) - 8px)));
 right: auto;
 bottom: auto;
-width: min(30rem, 100%);
-max-width: 100%;
+width: min(30rem, calc(100vw - 16px));
+max-width: calc(100vw - 16px);
 max-height: min(60dvh, var(--model-picker-available-height, 100dvh));
 min-height: min(280px, var(--model-picker-available-height, 100dvh));
 }
@@ -972,6 +972,7 @@ left: 0;
 right: 0;
 bottom: auto;
 width: 100%;
+max-width: 100%;
 max-height: none;
 min-height: 0;
 height: max(0px, calc(var(--model-picker-viewport-height, 100dvh) - 48px - var(--safe-top, 0px)));

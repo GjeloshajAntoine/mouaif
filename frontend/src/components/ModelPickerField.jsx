@@ -248,18 +248,21 @@ export function ModelPickerField(props) {
     // later just because focus changes. Viewport changes only clamp it.
     const anchor = triggerRef.current && triggerRef.current.getBoundingClientRect();
     const sync = () => {
-      const height = vv && vv.height ? vv.height : window.innerHeight;
-      const top = vv ? Math.max(0, vv.offsetTop) : 0;
-      pop.style.setProperty('--model-picker-viewport-height', height + 'px');
-      pop.style.setProperty('--model-picker-viewport-top', top + 'px');
-      // Desktop remains anchored near the trigger, but the native top layer
-      // cannot inherit its coordinates from a positioned/scrolled ancestor.
-      if (anchor) {
-        const bottom = Math.min(Math.max(top, anchor.bottom + 4), top + height - Math.min(280, height));
-        pop.style.setProperty('--model-picker-anchor-top', bottom + 'px');
-        pop.style.setProperty('--model-picker-anchor-left', anchor.left + 'px');
-        pop.style.setProperty('--model-picker-available-height', Math.max(0, top + height - bottom) + 'px');
-      }
+    const height = vv && vv.height ? vv.height : window.innerHeight;
+    const top = vv ? Math.max(0, vv.offsetTop) : 0;
+    pop.style.setProperty('--model-picker-viewport-height', height + 'px');
+    pop.style.setProperty('--model-picker-viewport-top', top + 'px');
+    // Desktop remains anchored near the trigger, but the native top layer
+    // cannot inherit its coordinates from a positioned/scrolled ancestor.
+    // Re-measure the trigger on viewport resize/orientation so the dropdown
+    // stays aligned when the window width changes.
+    const rect = (triggerRef.current && triggerRef.current.getBoundingClientRect()) || anchor;
+    if (rect) {
+      const bottom = Math.min(Math.max(top, rect.bottom + 4), top + height - Math.min(280, height));
+      pop.style.setProperty('--model-picker-anchor-top', bottom + 'px');
+      pop.style.setProperty('--model-picker-anchor-left', rect.left + 'px');
+      pop.style.setProperty('--model-picker-available-height', Math.max(0, top + height - bottom) + 'px');
+    }
     };
     const scheduleSync = () => {
       cancelAnimationFrame(frame);
