@@ -37,7 +37,7 @@ Each group row has:
 
 Checkbox changes save immediately and stick even when you tap quickly, while MCP servers are still starting, or before the tool list has finished loading — a later catalog load never puts back an older selection.
 
-Leaf rows are individual tools. Their checkboxes (or, in chats, their names, since the rows carry only a switch) and names align with the parent row’s columns, while a branch line shows the hierarchy. The alignment is shared by the popup, transcript card, and settings tree, including when text is enlarged. Only the checkbox and the switch are clickable — the row text is inert, so tapping a name never toggles anything accidentally. Tools that have been called in the current chat show a blue dot (`●`). Calling a tool never checks it: the server refuses a call to a tool you switched off, and that refusal no longer switches the tool back on for later turns.
+Leaf rows are individual tools. Their checkboxes (or, in chats, their names, since the rows carry only a switch) and names indent one step (`0.5rem`) under the parent row’s column, with a vertical branch line showing the hierarchy. The indentation is shared by the popup, transcript card, and settings tree, including when text is enlarged. Only the checkbox and the switch are clickable — the row text is inert, so tapping a name never toggles anything accidentally. Tools that have been called in the current chat show a blue dot (`●`). Calling a tool never checks it: the server refuses a call to a tool you switched off, and that refusal no longer switches the tool back on for later turns.
 
 A project can replace these groups in the chat with its own categories: see [Simplified tool view](simplified-tool-view.md).
 

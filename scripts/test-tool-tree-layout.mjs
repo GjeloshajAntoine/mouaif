@@ -1,4 +1,4 @@
-// Browser regression: nested tool checkboxes must share their parent's column.
+// Browser regression: nested tool checkboxes and names indent under their parent.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -125,12 +125,13 @@ try {
       })`);
       assert.equal(trees.length, 3, 'popup, transcript, and settings use the shared tree');
       for (const tree of trees) {
-        assert.equal(tree.children, 7, 'all file tools rendered');
-        if (tree.popup) assert.equal(tree.boxes, 0, 'chat popup rows with a switch show no checkbox');
-        else assert.equal(tree.boxes, 8, 'trees without switches keep every checkbox');
-        assert.ok(tree.checkboxOffsets.every(offset => Math.abs(offset) < 0.1), `checkbox columns align at ${width}px / ${fontSize}px font: ${tree.checkboxOffsets}`);
-        assert.ok(tree.nameOffsets.every(offset => Math.abs(offset) < 0.1), 'tool names align with the group name');
-        assert.equal(tree.overflow, false, 'tree has no horizontal overflow');
+      assert.equal(tree.children, 7, 'all file tools rendered');
+      if (tree.popup) assert.equal(tree.boxes, 0, 'chat popup rows with a switch show no checkbox');
+      else assert.equal(tree.boxes, 8, 'trees without switches keep every checkbox');
+      const expectedIndent = fontSize * 0.5; // --tool-tree-indent: 0.5rem
+      assert.ok(tree.checkboxOffsets.every(offset => Math.abs(offset - expectedIndent) < 0.5), `child checkboxes indent by 0.5rem at ${width}px / ${fontSize}px font: ${tree.checkboxOffsets}`);
+      assert.ok(tree.nameOffsets.every(offset => Math.abs(offset - expectedIndent) < 0.5), `tool names indent by 0.5rem under the group name: ${tree.nameOffsets}`);
+      assert.equal(tree.overflow, false, 'tree has no horizontal overflow');
       }
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'page fits the viewport');
     }
@@ -157,7 +158,7 @@ try {
   await settle();
   assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__children")'), null, 'chevron collapses the child list');
   assert.equal(await evaluate('document.querySelector(".tool-popup__tree .tool-tree__count").textContent'), '6/7', 'collapse preserves selection');
-  console.log('tool tree layout: aligned checkboxes and names at 360–1280px, enlarged text, switch-only chat rows, toggles, and collapse passed');
+  console.log('tool tree layout: indented checkboxes and names at 360–1280px, enlarged text, switch-only chat rows, toggles, and collapse passed');
 } finally {
   cdp?.close();
   if (chrome) { const exited = new Promise(resolve => chrome.once('exit', resolve)); chrome.kill(); await exited; }
