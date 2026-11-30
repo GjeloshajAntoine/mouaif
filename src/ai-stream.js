@@ -305,6 +305,9 @@ async function runSingleToolCall(c, cx) {
   // picked on the card ('chat' or 'app'); the runner can only lower the
   // model's request with it (src/tools/hooks.js).
   let callOptsHookScope = null;
+  // Set when this call asked for access to the user's terminal and the user
+  // allowed it: { level: 'read' | 'write', history } (src/tools/cliSession.js).
+  let callOptsCliGrant = null;
   const pushToolMessage = (name, content) => {
     if (convo) convo.push({ role: 'tool', tool_call_id: c.id || undefined, name, content });
   };
@@ -505,6 +508,32 @@ async function runSingleToolCall(c, cx) {
       + '\nSource: ' + (args.path || args.filename || '(missing filename)')
       + '\nNo installs, Node execution of app source, MCP server registration or permission changes.';
       }
+      // The user's own terminal (cli_read / cli_send): a chat without access
+      // gets a forced card asking for it, whatever the tool's permission; a
+      // chat with access goes through the permission as usual. No terminal
+      // open: answered at once, nothing to ask about.
+      let cliAccessRequest = null;
+      if (c.name === 'cli_read' || c.name === 'cli_send') {
+        const cliAccess = require('./tools/cliSession.js');
+        const access = cliAccess.accessCheck(opts && opts.projectDir, opts && opts.chatId, c.name);
+        if (access.error) {
+          exec = access.error;
+          onEvent('tool_call', { id: c.id || null, name: c.name, args });
+          callEmitted = true;
+          onEvent('tool_result', { id: c.id || null, name: c.name, ok: false, result: exec.result });
+          pushToolMessage(c.name, modelContentForTool(c.name, exec));
+          return { exec, imageParts: [] };
+        }
+        if (access.request) {
+          cliAccessRequest = access.request;
+          forcePrompt = true;
+          summary = cliAccess.describeRequest(c.name, args, access.request);
+        } else {
+          summary = c.name === 'cli_send'
+            ? 'Type in your terminal: ' + cliAccess.previewInput(args && args.input, !!(args && args.raw))
+            : 'Read your terminal output';
+        }
+      }
       // A copy of an artifact is a new file in the project: this tool's family
       // Allow must not stand in for the file tools' own permission.
       if (c.name === 'export_artifact') {
@@ -670,9 +699,15 @@ async function runSingleToolCall(c, cx) {
         // For every other tool the payload is undefined and the
         // runner ignores it.
         const authDecision = await authResult.wait;
+        // An access card answered without a picker (an older page): grant
+        // what the call needed, without earlier output.
+        if (cliAccessRequest && !(authDecision && authDecision.payload)) callOptsCliGrant = { level: cliAccessRequest.need, history: false };
         if (authDecision && authDecision.payload) {
           if (c.name === 'ask_user') {
             callOptsAnswerPayload = authDecision.payload;
+          } else if (cliAccessRequest) {
+            const p = authDecision.payload;
+            callOptsCliGrant = { level: p.cliAccess === 'write' || p.cliAccess === 'read' ? p.cliAccess : cliAccessRequest.need, history: p.cliHistory === true };
           } else if (c.name === 'hook_create') {
             if (authDecision.payload.hookScope === 'chat' || authDecision.payload.hookScope === 'app') {
               callOptsHookScope = authDecision.payload.hookScope;
@@ -700,7 +735,7 @@ async function runSingleToolCall(c, cx) {
       // appeared permanently stuck on a tool call with no messages.
       onEvent('tool_call', { id: c.id || null, name: c.name, args });
       callEmitted = true;
-      exec = await dispatchTool(c.name, args, Object.assign({}, opts, { callId: c.id || null, toolTimeoutMs: clampedTimeoutMs, answerPayload: callOptsAnswerPayload, modelOverride: callOptsModelOverride, thinkingLevel: callOptsThinkingLevel, hookScope: callOptsHookScope, workingFolderDestination }));
+      exec = await dispatchTool(c.name, args, Object.assign({}, opts, { callId: c.id || null, toolTimeoutMs: clampedTimeoutMs, answerPayload: callOptsAnswerPayload, modelOverride: callOptsModelOverride, thinkingLevel: callOptsThinkingLevel, hookScope: callOptsHookScope, cliGrant: callOptsCliGrant, workingFolderDestination }));
     }
   } catch (e) {
     // Denied/disabled/error calls still need a call card immediately
@@ -1048,6 +1083,8 @@ catch { /* task tool module unavailable; skip */ }
 try { toolSpecs.push(require('./tools/restart.js').SPEC); }
 catch { /* restart tool module unavailable; skip */ }
 try { toolSpecs.push(require('./tools/groupCli.js').SPEC); } catch { /* unavailable */ }
+try { toolSpecs.push(...Object.values(require('./tools/cliSession.js').SPECS)); }
+catch { /* cliSession tools module unavailable; skip */ }
 try { toolSpecs.push(...Object.values(require('./tools/schedule.js').SPECS)); }
 catch { /* schedule tools module unavailable; skip */ }
 try { toolSpecs.push(...Object.values(require('./tools/webhook.js').SPECS)); }
@@ -2438,6 +2475,10 @@ async function streamChatInScope(opts) {
   const r = { ok: false, code, error: { code, message: e.message || String(e) } };
   return { ok: false, content: JSON.stringify(r), result: r };
   }
+  }
+  // Native interactive CLI handoff tools: read/write the user's open CLI when shared.
+  if (require('./tools/cliSession.js').NAMES.includes(name)) {
+    return await require('./tools/cliSession.js').runCliTool(name, args, callOpts || {});
   }
   // Native schedule tools: queue, list and cancel wake-ups for this chat.
   if (require('./tools/schedule.js').NAMES.includes(name)) {

@@ -72,6 +72,8 @@
       "restart_app",
       "list_features",
       "group_cli",
+      "cli_read",
+      "cli_send",
       "schedule_wake",
       "schedule_list",
       "schedule_cancel",

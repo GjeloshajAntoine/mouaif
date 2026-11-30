@@ -846,6 +846,43 @@ function buildHookScopePicker(request) {
   return host;
 }
 
+// The first terminal call in a chat asks for access to the user's own terminal
+// (cli_read / cli_send, docs/features/background-terminal.md). The card picks
+// the level — preselected to what the call needs — and whether the agent may
+// read output from before the grant. Both ride the decision payload.
+function buildCliAccessPicker(request) {
+  const access = request && request.details && request.details.cliAccess;
+  if (!access) return null;
+  let level = access.need === 'write' ? 'write' : 'read';
+  let history = false;
+  const host = document.createElement('fieldset');
+  host.className = 'tool-card__hook-scope tool-card__cli-access';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Access for this chat';
+  host.appendChild(legend);
+  const name = 'cli-access-' + String(request.callId || Math.random()).replace(/[^A-Za-z0-9_-]/g, '');
+  const option = (type, value, text, checked, onChange) => {
+    const label = document.createElement('label');
+    label.className = 'tool-card__hook-scope-option';
+    const input = document.createElement('input');
+    input.type = type; input.name = type === 'radio' ? name : name + '-' + value; input.value = value; input.checked = checked;
+    input.addEventListener('change', () => onChange(input.checked));
+    const span = document.createElement('span');
+    span.textContent = text;
+    label.append(input, span);
+    host.appendChild(label);
+  };
+  option('radio', 'read', 'Read only', level === 'read', (on) => { if (on) level = 'read'; });
+  option('radio', 'write', 'Read and type', level === 'write', (on) => { if (on) level = 'write'; });
+  option('checkbox', 'history', 'Include earlier output', false, (on) => { history = on; });
+  const note = document.createElement('p');
+  note.className = 'tool-card__cli-access-note';
+  note.textContent = 'Until you revoke it in Cli, the shell stops, or 30 min unused.';
+  host.appendChild(note);
+  host._selected = () => ({ cliAccess: level, cliHistory: history });
+  return host;
+}
+
 export function authorizationCard(request, projectDir, chatId, refs, resume, state, { autoFocus = true, autoScroll = true } = {}) {
   return new Promise((resolve) => {
     if (!refs.transcript.current || request.signal?.aborted) return resolve('deny');
@@ -894,6 +931,7 @@ export function authorizationCard(request, projectDir, chatId, refs, resume, sta
     // executes on that model (this call only; see buildAuthModelPicker).
     const modelPicker = buildAuthModelPicker(state, request, projectDir);
     const scopePicker = buildHookScopePicker(request);
+    const cliPicker = buildCliAccessPicker(request);
     const actions = document.createElement('div');
     actions.className = 'tool-card__actions';
     const feedback = document.createElement('p');
@@ -906,7 +944,12 @@ export function authorizationCard(request, projectDir, chatId, refs, resume, sta
     let settled = false;
     let retryDecision = null;
     const buttons = [];
-    const choices = sub ? [
+    // An access request is one yes/no; how each later command is approved
+    // stays with the tool's permission (and that card's Session / Always).
+    const choices = cliPicker ? [
+    ['allow-once', 'Allow', 'Allow access', '1'],
+    ['deny', 'Deny', 'Deny', '4']
+    ] : sub ? [
     ['allow-once', 'Once', 'Allow once', '1'],
     ['allow-session', 'Subagent', 'Allow for this ' + subLabel + ' and its subagents', '2'],
     ['deny', 'Deny', 'Deny', '4']
@@ -921,7 +964,7 @@ export function authorizationCard(request, projectDir, chatId, refs, resume, sta
     button.type = 'button';
     button.className = 'btn' + (decision === 'deny' ? ' btn--danger' : '');
     button.textContent = label;
-    button.title = fullLabel + ' (' + shortcut + ')' + (!sub && (decision === 'allow-session' || decision === 'allow-always') ? ' · ' + scopeHint : '');
+    button.title = fullLabel + ' (' + shortcut + ')' + (!sub && !cliPicker && (decision === 'allow-session' || decision === 'allow-always') ? ' · ' + scopeHint : '');
     button.setAttribute('aria-label', fullLabel + ' (' + shortcut + ')');
     button.dataset.shortcut = shortcut;
     button.addEventListener('click', async () => {
@@ -951,6 +994,7 @@ export function authorizationCard(request, projectDir, chatId, refs, resume, sta
       if (Object.keys(payload).length) body.payload = payload;
       }
       if (scopePicker && decision !== 'deny') body.payload = Object.assign({}, body.payload, { hookScope: scopePicker._selected() });
+      if (cliPicker && decision !== 'deny') body.payload = Object.assign({}, body.payload, cliPicker._selected());
       try {
       const r = await fetchJson('/api/tools/authorization/decision', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
@@ -1005,7 +1049,7 @@ function onKey(e) {
 // A key that originated in a text field belongs to that field: neither the
 // digits nor Escape may resolve the prompt from under the user's cursor.
 if (isTypingTarget(e.target)) return;
-if (e.key === 'Escape' && buttons[3]) { buttons[3].click(); return; }
+if (e.key === 'Escape') { const deny = buttons.find((b) => b.dataset.shortcut === '4'); if (deny) deny.click(); return; }
 const b = buttons.find((b) => b.dataset.shortcut === e.key);
 if (b) { b.click(); }
 }
@@ -1039,6 +1083,7 @@ card.addEventListener('keydown', onKey);
     }
     if (modelPicker) card.appendChild(modelPicker);
     if (scopePicker) card.appendChild(scopePicker);
+    if (cliPicker) card.appendChild(cliPicker);
     card.appendChild(actions); card.appendChild(feedback); card.appendChild(retry);
     refs.transcript.current.appendChild(card);
     afterTranscriptAppend(refs, true);

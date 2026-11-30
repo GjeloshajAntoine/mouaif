@@ -1031,6 +1031,7 @@ h('div', { class: 'chat-view__composer-row' },
 h('div', { class: 'chat-view__composer-tool' },
 h(FileToolbar, {
 projectDir,
+chatId,
 orb: fileOrb,
 onOpenFileEditor: () => { setFileEditorInitialPath(''); fileEditor.load(); setFileEditorOpen(true); },
 onOpenPreview: () => setPreviewPromptOpen(true),

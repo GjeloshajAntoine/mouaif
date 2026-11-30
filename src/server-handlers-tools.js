@@ -158,7 +158,15 @@ function ensureCliSession(projectDir) {
     pty: isPty,
     // Record the platform so command writes use the correct line
     // terminator: CRLF for cmd.exe on Windows, LF for sh/bash on POSIX.
-    windows: !!meta.windows
+    windows: !!meta.windows,
+    // Chats the user let read (or read and type in) this terminal, keyed by
+    // chat id (src/tools/cliSession.js). They live and die with the session.
+    agentGrants: new Map(),
+    // When the user last typed here: an agent send waits for a quiet gap.
+    lastUserInputAt: 0,
+    // True once the shell marked its prompt (bracketed paste), so an agent
+    // send can wait for the prompt instead of guessing from quiet output.
+    promptMarker: false
   };
   hookCliExit();
   cliSessions.set(key, session);
@@ -186,6 +194,11 @@ function findCliSessionById(id) {
   return null;
 }
 
+function getCliSessionForProject(projectDir) {
+  if (!projectDir) return null;
+  return cliSessions.get(cliSessionKey(projectDir)) || cliSessions.get(String(projectDir)) || null;
+}
+
 function isCliRunning(session) {
   return !!(session && session.child && !session.child.killed && !session.exited);
 }
@@ -200,6 +213,7 @@ function describeCliSession(s) {
     interactive: !!s.pty,
     startedAt: s.startedAt,
     running: isCliRunning(s),
+    agentGrants: require('./tools/cliSession.js').publicGrants(s),
     seq: buf.seq,
     bytes: buf.bytes
   };
@@ -254,10 +268,13 @@ function ensureCliBuffer(session) {
   return session.output;
 }
 
-// Append one chunk and return the stored entry (with its seq).
-function bufferCliChunk(session, stream, data) {
+// Append one chunk and return the stored entry (with its seq). `meta` rides
+// along on non-output chunks (the `agent` marker); `data` stays the text a
+// client paints, so an older client paints nothing for them.
+function bufferCliChunk(session, stream, data, meta) {
   const buf = ensureCliBuffer(session);
   const entry = { seq: ++buf.seq, stream, data: String(data) };
+  if (meta && typeof meta === 'object') entry.meta = meta;
   buf.chunks.push(entry);
   buf.bytes += entry.data.length;
   // Drop from the front, but always keep the newest chunk even if it alone
@@ -289,8 +306,14 @@ function readCliBuffer(session, since) {
 function attachCliStream(session, broadcast) {
   if (!session || !session.child || !broadcast) return;
   ensureCliBuffer(session);
+  session._broadcast = broadcast;
+  // Agent-access state (grants, "waiting to type") for open sheets. Not
+  // buffered and without a seq: a reopening sheet reads the current state
+  // from GET /cli/session instead of replaying old ones.
+  session.emitMeta = (meta) => broadcast('cli_output', { id: session.id, stream: 'meta', data: '', meta });
   const send = (stream, data) => {
     const entry = bufferCliChunk(session, stream, data);
+    if (!session.promptMarker && stream === 'stdout' && entry.data.includes('\x1b[?2004h')) session.promptMarker = true;
     broadcast('cli_output', { id: session.id, stream, data: entry.data, seq: entry.seq });
   };
   // Output arrives in arbitrary byte chunks, so a multi-byte UTF-8 character
@@ -321,6 +344,18 @@ function attachCliStream(session, broadcast) {
   session.child.stdout.on('data', (d) => emit('stdout', d));
   session.child.stderr.on('data', (d) => emit('stderr', d));
   session.child.on('exit', (code) => { flush(); emit('exit', String(code)); });
+}
+
+// The marker an agent send leaves in the output stream, just before its keys
+// reach the shell: the sheet marks the row the echo lands on, and cli_read
+// never returns it (it reads stdout/stderr only).
+function bufferAgentInput(session, meta) {
+  if (!session) return null;
+  const entry = bufferCliChunk(session, 'agent', '', meta);
+  if (typeof session._broadcast === 'function') {
+    try { session._broadcast('cli_output', { id: session.id, stream: 'agent', data: '', seq: entry.seq, meta }); } catch { /* best-effort */ }
+  }
+  return entry;
 }
 
 // ---- Tools API ---------------------------------------------------------------
@@ -391,6 +426,10 @@ pushNativeTool(tools, { load: './tools/webpreview.js', name: 'webpreview', sourc
 // trees do not render.
 pushNativeTool(tools, { load: './tools/restart.js', name: 'restart_app', source: 'mouaif', fallback: 'Gracefully restart mouaif from the current chat.', spec: (m) => m.SPEC && m.SPEC.function });
 pushNativeTool(tools, { load: './tools/groupCli.js', name: 'group_cli', source: 'mouaif', fallback: 'Run an ordered group of shell commands.', spec: (m) => m.SPEC && m.SPEC.function });
+// cli_read and cli_send work in the user's own terminal, for a chat the user granted access.
+for (const [name, spec] of Object.entries(require('./tools/cliSession.js').SPECS)) {
+  pushNativeTool(tools, { load: './tools/cliSession.js', name, source: 'mouaif', fallback: spec.function.description, spec: () => spec.function });
+}
 // schedule_wake, schedule_list and schedule_cancel queue wake-ups for the chat.
 for (const [name, spec] of Object.entries(require('./tools/schedule.js').SPECS)) {
   pushNativeTool(tools, { load: './tools/schedule.js', name, source: 'mouaif', fallback: spec.function.description, spec: () => spec.function });
@@ -663,12 +702,39 @@ async function handleTools(req, res, parsed, sessionToken = '') {
       // (src/pty.js tries util-linux script, BSD script, then python3).
       // Diagnostic only: the modal no longer shows a badge for it.
       interactive: !!session.pty,
+      // Chats that may read / type here (src/tools/cliSession.js).
+      agentGrants: require('./tools/cliSession.js').publicGrants(session),
       startedAt: session.startedAt,
       defaultDir: real,
       // The newest buffered seq. A reopening modal replays up to here via
       // GET /api/tools/cli/output, then keeps only live frames above it.
       seq: ensureCliBuffer(session).seq
     });
+  }
+
+  // POST /api/tools/cli/share  body: { projectDir, chatId?, level, history? }
+  // Give a chat access to this project's terminal, change it, or take it
+  // back: level 'read' | 'write' grants (chatId required), 'off' revokes that
+  // chat's grant, or every grant when chatId is omitted.
+  if (urlPath === '/api/tools/cli/share' && method === 'POST') {
+    const body = await readJsonOr400(req, res);
+    if (!body) return;
+    const projectDir = typeof body.projectDir === 'string' ? body.projectDir : '';
+    const chatId = typeof body.chatId === 'string' ? body.chatId : '';
+    const level = body.level;
+    if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
+    if (level !== 'read' && level !== 'write' && level !== 'off') return sendJSON(res, 400, { error: "level must be 'read', 'write' or 'off'" });
+    if (level !== 'off' && !chatId) return sendJSON(res, 400, { error: 'chatId is required to grant access' });
+    const session = getCliSessionForProject(projectDir);
+    if (!session || !isCliRunning(session)) return sendJSON(res, 404, { error: 'No terminal is open in this project — reopen Cli', code: 'ENOSESSION' });
+    const access = require('./tools/cliSession.js');
+    if (level === 'off') access.revoke(session, chatId || undefined);
+    else {
+      access.setGrant(session, chatId, level, body.history === true);
+      // Reading is covered by the grant, as when it is allowed on the card.
+      try { require('./tools/authorization.js').grantForSession(projectDir, chatId, 'cli_read'); } catch { /* the gate still asks */ }
+    }
+    return sendJSON(res, 200, { ok: true, id: session.id, agentGrants: access.publicGrants(session) });
   }
 
   // GET /api/tools/cli/sessions
@@ -713,6 +779,7 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
     const session = cliSessions.get(cliSessionKey(projectDir)) || cliSessions.get(String(projectDir));
     if (!session) return sendJSON(res, 404, { error: 'cli session not found — reopen the command prompt', code: 'ENOSESSION' });
+    session.lastUserInputAt = Date.now();
     try {
       if (!writeCliCommand(session, cmd, raw)) {
         return sendJSON(res, 410, { ok: false, error: 'cli session is not accepting input — reopen the command prompt', code: 'ENOWRITE' });
@@ -1066,9 +1133,9 @@ async function handleTools(req, res, parsed, sessionToken = '') {
 module.exports = {
   handleTools, ensureCliSession, closeCliSession, writeCliCommand, cliShellMeta, attachCliStream, cliSessionKey,
   // shared projects: which project a terminal session belongs to
-  findCliSessionById,
+  findCliSessionById, getCliSessionForProject, isCliRunning,
   // background terminal (docs/features/background-terminal.md)
-  bufferCliChunk, readCliBuffer, CLI_BUFFER_BYTES,
+  bufferCliChunk, readCliBuffer, bufferAgentInput, CLI_BUFFER_BYTES,
   // native tool catalog (shared with the agent feature summary)
   listNativeTools
 };

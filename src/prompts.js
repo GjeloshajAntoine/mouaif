@@ -71,7 +71,7 @@ return typeof icon === 'string' && PROMPT_ICONS.has(icon) ? icon : DEFAULT_ICON;
 // authorization gate (off/ask/allow) stays authoritative, so listing a
 // tool here can never turn on something the project turned off.
 const FILE_TOOL_NAMES = require('./tools/files.js').FILE_TOOL_NAMES;
-const PRESET_TOOL_NAMES = new Set(['shell', ...FILE_TOOL_NAMES, 'subagent', ...require('./tools/subagent-orchestration.js').TOOL_NAMES, 'report_progress', 'task', 'ask_user', 'webpreview', 'restart_app', 'list_features', 'group_cli', ...require('./tools/schedule.js').NAMES, ...require('./tools/webhook.js').NAMES, ...require('./tools/hooks.js').NAMES, ...require('./tools/appToolNames.js').TOOL_NAMES]);
+const PRESET_TOOL_NAMES = new Set(['shell', ...FILE_TOOL_NAMES, 'subagent', ...require('./tools/subagent-orchestration.js').TOOL_NAMES, 'report_progress', 'task', 'ask_user', 'webpreview', 'restart_app', 'list_features', 'group_cli', ...require('./tools/cliSession.js').NAMES, ...require('./tools/schedule.js').NAMES, ...require('./tools/webhook.js').NAMES, ...require('./tools/hooks.js').NAMES, ...require('./tools/appToolNames.js').TOOL_NAMES]);
 // `file` is the family name, not a tool the model is sent. Older presets
 // may list it; it stands for every file operation.
 const LEGACY_FILE_FAMILY = 'file';

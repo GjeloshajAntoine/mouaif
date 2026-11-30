@@ -82,7 +82,8 @@ function writeTextboxPref(on) {
 // the shell's cursor as a <span> when `cursor` is an index into `text`. The
 // cursor cell shows the character under it (a space past the end of a line),
 // so the caret sits on the text rather than pushing it along.
-function paintScreen(el, text, cursor) {
+function paintScreen(el, text, cursor, marks) {
+  if (marks && marks.length) { paintMarked(el, text, cursor, new Set(marks)); return; }
   if (cursor == null || cursor < 0) { el.textContent = text; return; }
   const at = Math.min(cursor, text.length);
   const under = text.charAt(at);
@@ -95,6 +96,42 @@ function paintScreen(el, text, cursor) {
   el.appendChild(caret);
   const rest = text.slice(onText ? at + 1 : at);
   if (rest) el.appendChild(document.createTextNode(rest));
+}
+
+// paintMarked — paintScreen with the agent's rows (cli_send) set apart: each
+// sits in a span the stylesheet tints and prefixes with ✦, so the marker is
+// never part of the text (copying, the cursor index and widths are unchanged).
+function paintMarked(el, text, cursor, marked) {
+  el.textContent = '';
+  const lines = text.split('\n');
+  let offset = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const host = marked.has(i) ? document.createElement('span') : el;
+    if (host !== el) { host.className = 'cli__agent-line'; el.appendChild(host); }
+    const at = cursor != null && cursor >= offset && cursor <= offset + line.length ? cursor - offset : -1;
+    if (at === -1) {
+      if (line) host.appendChild(document.createTextNode(line));
+    } else {
+      if (at) host.appendChild(document.createTextNode(line.slice(0, at)));
+      const caret = document.createElement('span');
+      caret.className = 'cli__cursor';
+      caret.textContent = at < line.length ? line.charAt(at) : ' ';
+      host.appendChild(caret);
+      if (at + 1 < line.length) host.appendChild(document.createTextNode(line.slice(at + 1)));
+    }
+    if (i < lines.length - 1) el.appendChild(document.createTextNode('\n'));
+    offset += line.length + 1;
+  }
+}
+
+// The agent-access mark (header button, strip rows). An SVG rather than the
+// ✦ character, which some phone and container fonts lack.
+function agentSparkle(size) {
+  return h('svg', { viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': 'true' },
+    h('path', { d: 'M12 3c-.35 3.1-1.85 4.6-4.95 4.95 3.1.35 4.6 1.85 4.95 4.95.35-3.1 1.85-4.6 4.95-4.95C13.85 7.6 12.35 6.1 12 3Z', fill: 'currentColor' }),
+    h('path', { d: 'M18.5 12.5c-.2 1.6-.9 2.3-2.5 2.5 1.6.2 2.3.9 2.5 2.5.2-1.6.9-2.3 2.5-2.5-1.6-.2-2.3-.9-2.5-2.5Z', fill: 'currentColor' })
+  );
 }
 
 function completionNotice(report) {
@@ -135,7 +172,9 @@ function jobStateLabel(state, exitCode) {
 }
 
 export function CliModal(props) {
-  const { projectDir, onClose } = props;
+  // `chatId`: the chat the sheet was opened from — the one a grant made here
+  // goes to (docs/features/background-terminal.md, "Agent access").
+  const { projectDir, chatId, onClose } = props;
 
   // 'shell' shows the interactive terminal; a jobId shows that background CLI's log.
   const [activeTarget, setActiveTarget] = useState('shell');
@@ -153,6 +192,14 @@ export function CliModal(props) {
   // pty (a piped child echoes nothing) and the choice not made.
   const [textbox, setTextbox] = useState(readTextboxPref);
   const [interactive, setInteractive] = useState(false);
+  // Chats that may read / type in this terminal (server: src/tools/cliSession.js),
+  // the chats whose send is held while the user types, and the grant row.
+  const [grants, setGrants] = useState([]);
+  const [agentWaiting, setAgentWaiting] = useState({});
+  const [offerOpen, setOfferOpen] = useState(false);
+  const [offerHistory, setOfferHistory] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState('');
   const direct = interactive && !textbox;
   const directRef = useRef(null);       // the shadow field direct mode types into
   const [directFocused, setDirectFocused] = useState(false);
@@ -225,6 +272,12 @@ const pinnedRef = useRef(true);
   }, []);
   const appendOut = useCallback((text, stream) => {
     if (!screenRef.current) screenRef.current = new CliScreen();
+    // The agent is about to type (cli_send): mark the row its keys echo on.
+    if (stream === 'agent') {
+      screenRef.current.markAgentRow();
+      setOutBuffer(screenRef.current.render());
+      return;
+    }
     if (stream === 'exit') {
       // Record the exit status as a trailing scrollback line below the current
       // frame (a TUI leaves its last frame in the grid, so it stays readable).
@@ -275,7 +328,7 @@ const el = outRef.current;
 if (!el) return;
 // Direct mode draws the shell's cursor; the textbox has its own caret.
 const shot = direct && screenRef.current ? screenRef.current.renderWithCursor() : null;
-const paint = () => paintScreen(el, shot ? shot.text : outBuffer, shot ? shot.cursor : -1);
+const paint = () => paintScreen(el, shot ? shot.text : outBuffer, shot ? shot.cursor : -1, shot ? shot.marks : (screenRef.current && screenRef.current.lastAgentLines));
 const wasNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
 const full = screenRef.current ? screenRef.current.isFullScreen : false;
 if (full) {
@@ -370,6 +423,7 @@ return () => detachOut(outRef.current);
         sessionIdRef.current = r.body.id;
         interactiveRef.current = !!r.body.interactive;
         setInteractive(!!r.body.interactive);
+        setGrants(Array.isArray(r.body.agentGrants) ? r.body.agentGrants : []);
         // A piped child has no line editor and cannot prompt: every line is a
         // command. A pty starts unknown until the shell's first marker.
         setOwnerBoth(r.body.interactive ? null : 'piped');
@@ -398,6 +452,15 @@ return () => detachOut(outRef.current);
         let data;
         try { data = JSON.parse(e.data); } catch { return; }
         if (!data || data.id !== sessionIdRef.current) return;
+        // Agent-access state: current, never replayed (no seq).
+        if (data.stream === 'meta') {
+          const meta = data.meta || {};
+          if (meta.kind === 'grants' && Array.isArray(meta.grants)) setGrants(meta.grants);
+          if (meta.kind === 'waiting' && meta.chatId) {
+            setAgentWaiting((prev) => Object.assign({}, prev, { [meta.chatId]: !!meta.waiting }));
+          }
+          return;
+        }
         if (!replayed) { pending.push(data); return; }
         deliver(data);
         });
@@ -1090,6 +1153,30 @@ return () => detachOut(outRef.current);
     }, 0);
   }, []);
 
+  // setAccess(level, forChat) — grant this chat 'read' / 'write', or 'off' to
+  // revoke: one chat's grant with forChat, every grant without.
+  const setAccess = useCallback(async (level, forChat) => {
+    if (shareBusy) return;
+    setShareBusy(true);
+    setShareError('');
+    try {
+      const r = await fetchJson('/api/tools/cli/share', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectDir, chatId: forChat || undefined, level, history: level !== 'off' && offerHistory })
+      });
+      if (r.status === 200 && r.body && r.body.ok) {
+        setGrants(Array.isArray(r.body.agentGrants) ? r.body.agentGrants : []);
+        setOfferOpen(false);
+        setOfferHistory(false);
+      } else {
+        setShareError((r.body && r.body.error) || ('Could not change access (HTTP ' + r.status + ')'));
+      }
+    } catch {
+      setShareError('Could not change access \u2014 check the connection and try again.');
+    } finally { setShareBusy(false); }
+  }, [shareBusy, projectDir, offerHistory]);
+
   // applySuggestion(text) — a chip only rewrites the field. Enter still runs it,
   // so a suggestion is exactly as reversible as anything typed — the rule the
   // inspector's value suggestions follow for a property.
@@ -1140,7 +1227,7 @@ return () => detachOut(outRef.current);
         // Type into the terminal itself, or into a line field under it.
         // Hidden on a piped session, which only has the field, and when viewing a background job.
         !viewingJob && !loading && !error && interactive ? h('button', {
-          class: 'icon-btn cli__iconbtn cli__mode' + (textbox ? ' is-on' : ''),
+          class: 'icon-btn cli__iconbtn cli__iconbtn--sm cli__mode' + (textbox ? ' is-on' : ''),
           type: 'button',
           onClick: toggleTextbox,
           'aria-pressed': textbox ? 'true' : 'false',
@@ -1150,6 +1237,19 @@ return () => detachOut(outRef.current);
           h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
             h('path', { d: 'M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm1 2v8h16V8H4Zm2 2h2v4H6v-4Z', fill: 'currentColor' })
           )
+        ) : null,
+        // Agent access: opens the strip below to give this chat access (or
+        // change it). Lit while any chat has access to this terminal.
+        !viewingJob && !loading && !error && chatId ? h('button', {
+          class: 'icon-btn cli__iconbtn cli__iconbtn--sm cli__agent-btn' + (grants.length ? ' is-on' : ''),
+          type: 'button',
+          onClick: () => { setShareError(''); setOfferOpen((o) => !o); },
+          'aria-expanded': offerOpen ? 'true' : 'false',
+          'aria-label': grants.length ? 'Agent access is on \u2014 change it' : 'Give this chat access to the terminal',
+          title: grants.length ? 'Agent access is on \u2014 change it' : 'Give this chat access to the terminal'
+        },
+          agentSparkle(16),
+          grants.length ? h('span', { class: 'cli__agent-btn-dot', 'aria-hidden': 'true' }) : null
         ) : null,
         // Stop kills the shell or the selected running background command;
         // the close button only hides the sheet.
@@ -1179,6 +1279,30 @@ return () => detachOut(outRef.current);
           )
         )
       ),
+      // Who can use this terminal, and the row that grants access. Shown only
+      // while a chat has access, the row is open, or a change failed.
+      !viewingJob && !loading && !error && (grants.length || offerOpen || shareError) ? h('div', { class: 'cli__agent-strip' },
+        grants.map((g) => h('div', { key: g.chatId, class: 'cli__agent-row', role: 'status' },
+          h('span', { class: 'cli__agent-mark', 'aria-hidden': 'true' }, agentSparkle(12)),
+          h('span', { class: 'cli__agent-text' },
+            (g.chatId === chatId ? 'This chat' : '\u201c' + (g.chatTitle || 'Another chat') + '\u201d')
+            + (g.level === 'write' ? ' can read and type here' : ' can read this terminal')
+            + (g.history ? '' : ' (from ' + new Date(g.grantedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')')
+            + (agentWaiting[g.chatId] ? ' \u00b7 waiting for you to stop typing' : '')
+          ),
+          h('button', { class: 'cli__agent-link', type: 'button', disabled: shareBusy, onClick: () => setAccess('off', g.chatId) }, 'Revoke')
+        )),
+        offerOpen ? h('div', { class: 'cli__agent-row cli__agent-offer' },
+          h('span', { class: 'cli__agent-text cli__agent-text--label' }, 'Let this chat'),
+          h('button', { class: 'btn cli__agent-pick', type: 'button', disabled: shareBusy, onClick: () => setAccess('read', chatId) }, 'Read'),
+          h('button', { class: 'btn cli__agent-pick', type: 'button', disabled: shareBusy, onClick: () => setAccess('write', chatId) }, 'Read & type'),
+          h('label', { class: 'cli__agent-hist' },
+            h('input', { type: 'checkbox', checked: offerHistory, onChange: (e) => setOfferHistory(e.currentTarget.checked) }),
+            'earlier output'
+          )
+        ) : null,
+        shareError ? h('p', { class: 'cli__agent-error', role: 'alert' }, shareError) : null
+      ) : null,
       h('div', { class: 'cli__body' },
         viewingJob
           ? (jobLoading && !jobText

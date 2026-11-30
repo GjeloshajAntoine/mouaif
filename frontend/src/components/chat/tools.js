@@ -245,6 +245,8 @@ export function formatToolArgs(args, toolName) {
   if (name === 'schedule_list') return 'pending wake-ups';
   if (name === 'webpreview') return args.url || '';
   if (name === 'restart_app') return args.reason || '';
+  if (name === 'cli_send') return String(args.input || '') + (args.raw ? ' (keys)' : '');
+  if (name === 'cli_read') return 'terminal output';
   if (name === 'mouaif') return mouaifArgSummary(args);
   if (name === 'get_settings') return (args.scope || 'app') + (Array.isArray(args.keys) && args.keys.length ? ': ' + args.keys.join(', ') : '');
   if (name === 'update_settings') {
@@ -326,6 +328,8 @@ export function formatToolArgsFull(args, toolName) {
   if (name === 'schedule_list') return 'pending wake-ups';
   if (name === 'webpreview') return String(args.url || '');
   if (name === 'restart_app') return String(args.reason || '');
+  if (name === 'cli_send') return '$ ' + String(args.input || '') + (args.raw ? '   [keys, no Enter]' : '');
+  if (name === 'cli_read') return 'Read terminal output' + (args.since ? ' after #' + args.since : '');
   if (name === 'mouaif') return mouaifArgSummary(args);
   if (args && typeof args === 'object' && !Array.isArray(args)) {
     const entries = Object.entries(args).filter(([, v]) => v !== undefined);
@@ -491,6 +495,8 @@ export function formatResultSummary(name, r) {
   }
   if (n === 'create_mcp_app') return (r.mode === 'request' || r.chatId) ? 'draft' : r.mode === 'message' ? 'sent' : r.relinked ? 'data link updated' : r.updated ? 'updated' : (r.path ? 'ready' : null);
   if (n === 'webpreview') return r.mode || null;
+  if (n === 'cli_send') return ({ prompt: 'done', settled: 'done', quiet: 'output stopped', timeout: 'still running', exited: 'shell exited', sent: 'sent', cancelled: 'cancelled' })[r.state] || null;
+  if (n === 'cli_read') return typeof r.output === 'string' ? (r.output ? r.output.split('\n').length + ' lines' : 'no new output') : null;
   if (n === 'schedule_wake' && r.recurring) return (r.repeat || 'recurring').toLowerCase() + (r.replacedPrevious ? ' · replaced the previous' : '');
   if (n === 'schedule_wake') return r.dueInSeconds != null ? 'due in ' + (r.dueInSeconds >= 3600 ? Math.round(r.dueInSeconds / 360) / 10 + 'h' : r.dueInSeconds >= 60 ? Math.round(r.dueInSeconds / 60) + 'm' : r.dueInSeconds + 's') + (r.every ? ' · every ' + r.every : '') : null;
   if (n === 'schedule_list') return Array.isArray(r.schedules) ? r.schedules.length + ' pending' : null;

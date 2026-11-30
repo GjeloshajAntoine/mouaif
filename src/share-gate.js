@@ -81,6 +81,7 @@ const ROUTES = [
   R(['GET'], exact('/api/tools/cli/sessions'), 'full'),
   R(['GET'], exact('/api/tools/cli/output'), 'full', { noProject: 'cliSession' }),
   R(['POST'], exact('/api/tools/cli/command'), 'full'),
+  R(['POST'], exact('/api/tools/cli/share'), 'full'),
   R(['POST'], exact('/api/tools/cli/close'), 'full'),
   R(['GET'], exact('/api/tools/cli/jobs'), 'full'),
   R(['GET'], exact('/api/tools/cli/job-output'), 'full'),
@@ -187,7 +188,7 @@ const NEVER = new Set(['restart_app', 'list_projects']);
 // (scheduled wakes, webhooks and hooks start turns or commands outside this
 // request), plus MCP servers and the sharing machine's browser.
 const FILES_ONLY_DENIED = new Set([
-  'shell', 'group_cli', 'webpreview',
+  'shell', 'group_cli', 'cli_read', 'cli_send', 'webpreview',
   'schedule_wake', 'schedule_cancel',
   'webhook_create', 'webhook_delete',
   'hook_create', 'hook_delete'

@@ -883,6 +883,8 @@ const TOOL_VERBS = {
   subagent: 'Subagent',
   ask_user: 'Question',
   restart_app: 'Restarted',
+  cli_send: 'Typed in terminal',
+  cli_read: 'Read terminal',
   job_status: 'Job status',
   job_cancel: 'Cancelled job',
   schedule_wake: 'Scheduled wake',

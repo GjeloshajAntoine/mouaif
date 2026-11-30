@@ -176,7 +176,15 @@ this.row = 1;     // 1-based cursor row
 this.col = 1;     // 1-based cursor column
 this.pending = ''; // escape bytes not yet terminated (split across frames)
 this.fullScreen = false; // true once a program enters the alternate screen
+// Grid rows (0-based) where the agent typed (cli_send). Painted with a ✦
+// beside the text, never inside it, so cursor maths and copied text are
+// unchanged. A cleared grid forgets them.
+this.agentRows = new Set();
+// The rendered line indexes of those rows, from the last render.
+this.lastAgentLines = [];
 }
+// markAgentRow() — the agent's keys are about to echo on the cursor's row.
+markAgentRow() { this.agentRows.add(Math.max(0, this.row - 1)); }
 // True when the current output belongs to a full-screen TUI (alt screen).
 get isFullScreen() { return this.fullScreen; }
 // leaveFullScreen() — forget the alternate screen without having seen
@@ -246,7 +254,7 @@ break;
 }
 case 'J': { // erase display
 const mode = nums.length ? nums[0] : 0;
-if (mode === 2 || mode === 3) { this.grid = []; }
+if (mode === 2 || mode === 3) { this.grid = []; this.agentRows.clear(); }
 else if (mode === 1) {
 for (let r = 0; r < this.row - 1; r++) { const l = this.grid[r]; if (l) for (let k = 0; k < l.length; k++) l[k] = ' '; }
 const line = this._ensureRow(this.row);
@@ -267,6 +275,7 @@ if (final === 'h') {
 // a fresh frame and mark the output as full-screen so the modal can
 // preserve the scroll position instead of pinning to the bottom.
 this.grid = [];
+this.agentRows.clear();
 this.row = 1; this.col = 1;
 this.fullScreen = true;
 } else {
@@ -373,13 +382,18 @@ i += 1;
 // trailing whitespace per row and dropping entirely blank trailing rows.
 render() {
 const lines = [];
+const marks = [];
 for (let r = 0; r < this.grid.length; r++) {
 const line = this.grid[r];
 let s = '';
 for (let k = 0; k < line.length; k++) s += (line[k] || ' ');
 s = s.replace(/\s+$/, '');
-if (s.length) lines.push(s);
+if (s.length) {
+if (this.agentRows.has(r)) marks.push(lines.length);
+lines.push(s);
 }
+}
+this.lastAgentLines = marks;
 return lines.join('\n');
 }
 // renderWithCursor() → { text, cursor }
@@ -392,6 +406,7 @@ return lines.join('\n');
 // grid is empty and there is nothing to point into.
 renderWithCursor() {
 const lines = [];
+const marks = [];
 let cursor = -1;
 let offset = 0;
 const curRow = this.row - 1;
@@ -405,6 +420,7 @@ if (r === curRow) {
 while (s.length < this.col - 1) s += ' ';
 cursor = offset + this.col - 1;
 } else if (!s.length) continue;
+if (this.agentRows.has(r)) marks.push(lines.length);
 lines.push(s);
 offset += s.length + 1;
 }
@@ -414,6 +430,7 @@ const pad = ' '.repeat(Math.max(0, this.col - 1));
 lines.push(pad);
 cursor = offset + pad.length;
 }
-return { text: lines.join('\n'), cursor };
+this.lastAgentLines = marks;
+return { text: lines.join('\n'), cursor, marks };
 }
 }

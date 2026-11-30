@@ -828,6 +828,32 @@ export function renderGroupCliToolResult(body, r, args) {
   }
 }
 
+// renderCliTerminalResult(body, r, args, name)
+//
+// cli_send / cli_read: the agent working in the user's own terminal. A send
+// shows what was typed and what came back, in the same terminal box as a
+// shell card, so the transcript says exactly what the agent did there.
+export function renderCliTerminalResult(body, r, args, name) {
+  body.classList.add('tool-preview', 'tool-preview--terminal');
+  if (typeof r === 'string') r = coerceToolResult(r, name);
+  if (!r || r.error) {
+    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__terminal');
+  }
+  const state = ({ prompt: 'prompt is back', settled: 'done', quiet: 'output stopped — may be waiting for input', timeout: 'still running', exited: 'shell exited', sent: 'sent, not waited', cancelled: 'cancelled' })[r.state];
+  renderToolMeta(body, [
+    name === 'cli_send' ? 'your terminal' : 'your terminal · read' + (r.level === 'write' ? ' & type' : ' only'),
+    state,
+    r.truncated ? 'tail only' : null,
+    r.dropped ? 'some output was dropped' : null
+  ]);
+  const lines = [];
+  // A command is echoed by the shell itself; keys (Ctrl+C, y) are not.
+  if (name === 'cli_send' && r.raw) lines.push('[keys sent: ' + (r.input != null ? r.input : '') + ']');
+  if (r.output) lines.push(r.output.replace(/\s+$/, ''));
+  else if (name === 'cli_read' || r.state !== 'sent') lines.push('(no output)');
+  return renderPreviewPre(body, lines.join('\n'), 'tool-preview__terminal');
+}
+
 // renderToolResultBody(body, toolResult, isSubagentFn)
 //
 // The dispatcher called by appendToolResultCard in transcript.js.
@@ -854,6 +880,7 @@ export function renderToolResultBody(body, toolResult, isSubagentFn) {
   if (r && typeof r === 'object' && r.code === 'EHOOK_BLOCKED') return renderHookBlockedResult(body, r);
   if (name === 'shell') return renderShellToolResult(body, r, args);
   if (name === 'group_cli') return renderGroupCliToolResult(body, r, args);
+  if (name === 'cli_send' || name === 'cli_read') return renderCliTerminalResult(body, r, args, name);
   if (name === 'read_file') return renderReadFileToolResult(body, r);
   if (name === 'group_read' || name === 'group_edit') return renderFileBatchToolResult(body, r, name);
   if (name === 'list_files') return renderListFilesToolResult(body, r, args);

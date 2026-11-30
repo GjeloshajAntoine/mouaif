@@ -90,7 +90,7 @@ async function fetchGitStats(projectDir) {
 }
 
 export function FileToolbar(props) {
-const { projectDir, onOpenFileEditor, onOpenPreview, onOpenScreenCapture, onOpenArtifacts, customActions, onRunCustomAction, onRefreshCustomActions, orb, extensionSheets, onOpenExtensionSheet } = props;
+const { projectDir, chatId, onOpenFileEditor, onOpenPreview, onOpenScreenCapture, onOpenArtifacts, customActions, onRunCustomAction, onRefreshCustomActions, orb, extensionSheets, onOpenExtensionSheet } = props;
 const [menuOpen, setMenuOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
   const [cliOpen, setCliOpen] = useState(false);
@@ -98,6 +98,9 @@ const [menuOpen, setMenuOpen] = useState(false);
   // Number of live background shells + running background CLI commands for this
   // project (docs/features/background-terminal.md).
   const [cliRunningCount, setCliRunningCount] = useState(0);
+  // Chats with access to this project's terminal (cli_read / cli_send): the
+  // badge keeps saying so after the sheet is closed.
+  const [cliAgentCount, setCliAgentCount] = useState(0);
   const menuRef = useRef(null);
 
   // Lazy-load the git and CLI modals on first open, mirroring how the
@@ -143,8 +146,10 @@ const [menuOpen, setMenuOpen] = useState(false);
       const runningSessions = list.filter((s) => s && s.running).length;
       const runningJobs = jobs.filter((j) => j && j.state === 'running').length;
       setCliRunningCount(runningSessions + runningJobs);
+      setCliAgentCount(list.reduce((n, s) => n + (s && s.running && Array.isArray(s.agentGrants) ? s.agentGrants.length : 0), 0));
     } catch (_) {
       setCliRunningCount(0);
+      setCliAgentCount(0);
     }
   }, [projectDir]);
 
@@ -455,11 +460,13 @@ h('span', null, 'Files')
         cliRunningCount > 0 ? h('span', {
           class: 'file-toolbar__run-badge',
           role: 'status',
-          'aria-label': cliRunningCount === 1 ? '1 CLI running' : (cliRunningCount + ' CLIs running'),
-          title: cliRunningCount === 1 ? '1 CLI running in this project' : (cliRunningCount + ' CLIs running in this project')
+          'aria-label': (cliRunningCount === 1 ? '1 CLI running' : (cliRunningCount + ' CLIs running')) + (cliAgentCount ? ', agent has access' : ''),
+          title: (cliRunningCount === 1 ? '1 CLI running in this project' : (cliRunningCount + ' CLIs running in this project')) + (cliAgentCount ? ' \u00b7 an agent can use the terminal' : '')
         },
           h('span', { class: 'file-toolbar__run-dot', 'aria-hidden': 'true' }),
-          h('span', { class: 'file-toolbar__run-count' }, String(cliRunningCount))
+          h('span', { class: 'file-toolbar__run-count' }, String(cliRunningCount)),
+          cliAgentCount ? h('svg', { class: 'file-toolbar__run-agent', viewBox: '0 0 24 24', width: 11, height: 11, 'aria-hidden': 'true' },
+            h('path', { d: 'M12 3c-.35 3.1-1.85 4.6-4.95 4.95 3.1.35 4.6 1.85 4.95 4.95.35-3.1 1.85-4.6 4.95-4.95C13.85 7.6 12.35 6.1 12 3Z', fill: 'currentColor' })) : null
         ) : null
       )
 ),
@@ -471,7 +478,7 @@ gitOpen
   cliOpen
 ? (cli.status === 'error'
 ? h(LazySheetError, { label: 'the CLI sheet', error: cli.error, onClose: handleCliClose })
-: cli.View ? h(cli.View, { projectDir, onClose: handleCliClose }) : null)
+: cli.View ? h(cli.View, { projectDir, chatId, onClose: handleCliClose }) : null)
 : null
   );
 }

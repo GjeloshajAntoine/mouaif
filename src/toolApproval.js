@@ -68,6 +68,14 @@ function buildApprovalDetails(input) {
       details.before = safeValue(Object.fromEntries(keys.map(key => [key, current[key] ?? null])));
     } catch { details.beforeUnavailable = true; }
   }
+  // The user's own terminal: a chat without access is asked for it, and the
+  // card offers the access level and whether earlier output is included.
+  if (input.tool === 'cli_read' || input.tool === 'cli_send') {
+    try {
+      const access = require('./tools/cliSession.js').accessCheck(input.projectDir, input.chatId, input.tool);
+      if (access.request) details.cliAccess = access.request;
+    } catch { /* the plain card still shows the call */ }
+  }
   // The persistent grant currently resolves native leaves to their family.
   // Expose the actual scope instead of suggesting it only covers this call.
   const auth = require('./tools/authorization.js');

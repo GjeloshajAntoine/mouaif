@@ -1050,6 +1050,10 @@ description — it reads exactly like the chat header's picker. */
   cursor: pointer;
 }
 .tool-card__hook-scope-option input { width: 1.1rem; height: 1.1rem; margin: 0; flex-shrink: 0; }
+/* cli_read / cli_send: access to the user's terminal (cards.js buildCliAccessPicker).
+   Same frame as the hook scope; the rows are compact. */
+.tool-card__cli-access .tool-card__hook-scope-option { min-height: 32px; }
+.tool-card__cli-access-note { margin: 2px 0 0; color: var(--muted); font-size: 0.72rem; }
 .tool-card--authorization .tool-card__auth-model {
 display: flex;
 flex-direction: column;

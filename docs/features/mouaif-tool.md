@@ -2,7 +2,7 @@
 
 ## Overview
 
-36 ordinary native functions in two families let the assistant manage this project's chats and working folders, model discovery and background turns, image attachments, chat artifacts, app and project settings, the registered project list, and the app itself (restart, feature report, wake-ups, webhooks and hooks): **20 in the Chats family** and **16 in mouaif**. Each tool has its own function name, argument schema, checkbox, and Off / Ask / Allow permission—just like the other native tools. There is no `mouaif` function or `action` argument. Two more are advertised without a row of their own: `activate_skill`, gated by the Skills switches in **Settings → Project**, and the `mcp__<server>__<tool>` specs, gated through `.mcp.json`. See [Tool groups](./tool-groups.md) for the complete native surface.
+38 ordinary native functions in two families let the assistant manage this project's chats and working folders, model discovery and background turns, image attachments, chat artifacts, app and project settings, the registered project list, and the app itself (restart, feature report, grouped/interactive CLI, wake-ups, webhooks and hooks): **20 in the Chats family** and **18 in mouaif**. Each tool has its own function name, argument schema, checkbox, and Off / Ask / Allow permission—just like the other native tools. There is no `mouaif` function or `action` argument. Two more are advertised without a row of their own: `activate_skill`, gated by the Skills switches in **Settings → Project**, and the `mcp__<server>__<tool>` specs, gated through `.mcp.json`. See [Tool groups](./tool-groups.md) for the complete native surface.
 
 ## Usage
 
@@ -47,6 +47,8 @@ What is my default prompt size, and switch this project to agentFiles off.
 | `report_progress` | Report real-time progress on a long-running operation, drawn as the chat's progress bar. Read-only UI metadata — answered without an approval card. See [Progress tool](./progress-tool.md). |
 | `webpreview` | Show the user a preview of a URL, taken in the debug Chrome the Inspector uses. The screenshot goes to the user only; the model never sees it. `viewport` is a preset (`phone`, `phone+`, `tablet`, `laptop`) or `WIDTHxHEIGHT`; `mode: "live"` shows the interactive page instead of a screenshot. See [Web preview](./webpreview.md). |
 | `group_cli` | Run an ordered group of shell commands, optionally in the background. Entries always run in order. |
+| `cli_read` | Read output from the user's own terminal (the CLI sheet). The first call in a chat asks for access ([agent access](background-terminal.md#agent-access)). |
+| `cli_send` | Type a command or keys in the user's own terminal and return what it printed, waiting for the prompt by default. Needs read-and-type access. |
 | `schedule_wake` | Run a prompt in this chat later (`in` or `at`) or at a regular time (`every`, or `time` with `days` and `timezone`), until cancelled. See [Scheduled wake-ups and recurring tasks](scheduled-wakes.md). |
 | `schedule_list` | List this chat's pending wake-ups. |
 | `schedule_cancel` | Cancel one of this chat's wake-ups by `id`. |
@@ -80,7 +82,7 @@ The tools appear in two families in Settings → Project → Tools, the chat Too
 | Family (gate) | Native functions |
 | --- | --- |
 | **Chats** (`tools.chats`) | `list_chats`, `get_chat`, `create_chat`, `update_chat`, `change_working_folder`, `search_models`, `start_chat`, `delete_chat`, `search_chats`, `attach_chat_image`, `list_chat_attachments`, `list_artifacts`, `read_artifact`, `save_artifact`, `delete_artifact`, `export_artifact`, `ask_user`, `task`, `report_progress`, `webpreview` |
-| **mouaif** (`tools.mouaif`) | `create_mcp_app`, `get_settings`, `update_settings`, `list_projects`, `restart_app`, `list_features`, `group_cli`, `schedule_wake`, `schedule_list`, `schedule_cancel`, `webhook_create`, `webhook_status`, `webhook_delete`, `hook_create`, `hook_list`, `hook_delete` |
+| **mouaif** (`tools.mouaif`) | `create_mcp_app`, `get_settings`, `update_settings`, `list_projects`, `restart_app`, `list_features`, `group_cli`, `cli_read`, `cli_send`, `schedule_wake`, `schedule_list`, `schedule_cancel`, `webhook_create`, `webhook_status`, `webhook_delete`, `hook_create`, `hook_list`, `hook_delete` |
 
 The Chats family carries the app functions above *and* the four tools the model uses inside one chat: **Ask user** (`ask_user`, binary Off / Ask), **Task** (`task`), **Report progress** (`report_progress`) and **Web preview** (`webpreview`, see [Web preview](./webpreview.md)). They used to be rows of their own; a stored `tools.<leaf>` still works as that leaf's override.
 

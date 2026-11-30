@@ -1549,12 +1549,100 @@ line-height: 1;
   height: var(--tap);
   min-height: var(--tap);
 }
+/* The compact header controls (textbox toggle, agent access): --tap-sm, so the
+   terminal picker keeps its width on a phone. Close keeps the full size. */
+.cli__iconbtn--sm {
+  width: var(--tap-sm);
+  min-width: var(--tap-sm);
+  height: var(--tap-sm);
+  min-height: var(--tap-sm);
+}
+/* Agent access (docs/features/background-terminal.md): lit, with a dot, while
+   any chat has access to this terminal. */
+.cli__agent-btn { position: relative; }
+.cli__agent-btn.is-on { color: var(--accent); }
+.cli__agent-btn-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* The strip under the header: who can use this terminal, Revoke, and the row
+   that grants access. Thin and tinted so it reads as state, not a toolbar. */
+.cli__agent-strip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px 10px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+.cli__agent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-height: 24px;
+}
+.cli__agent-mark { flex: 0 0 auto; display: inline-flex; color: var(--accent); }
+.cli__agent-text { flex: 1 1 auto; min-width: 0; color: var(--fg); }
+.cli__agent-text--label { flex: 0 0 auto; color: var(--muted); }
+.cli__agent-link {
+  flex: 0 0 auto;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cli__agent-link:disabled { opacity: 0.5; cursor: default; }
+.cli__agent-pick {
+  flex: 0 0 auto;
+  min-height: var(--tap-xs);
+  padding: 0 8px;
+  font-size: 0.74rem;
+}
+.cli__agent-hist {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.cli__agent-hist input { margin: 0; }
+.cli__agent-error { margin: 0; color: var(--danger); }
+/* A row the agent typed on (cli_send): tinted, with the sparkle in the left
+   padding so the text itself does not move. A mask, not the ✦ character,
+   which monospace fonts often lack. */
+.cli__agent-line {
+  position: relative;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 2px;
+}
+.cli__agent-line::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+  top: 0.3em;
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12%203c-.35%203.1-1.85%204.6-4.95%204.95%203.1.35%204.6%201.85%204.95%204.95.35-3.1%201.85-4.6%204.95-4.95C13.85%207.6%2012.35%206.1%2012%203Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12%203c-.35%203.1-1.85%204.6-4.95%204.95%203.1.35%204.6%201.85%204.95%204.95.35-3.1%201.85-4.6%204.95-4.95C13.85%207.6%2012.35%206.1%2012%203Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 /* Stop: the explicit kill of a background terminal. Closing only detaches. */
 .cli__stop {
   flex: 0 0 auto;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 12px;
+  min-height: var(--tap-sm);
+  padding: 0 8px;
   font-size: 0.8rem;
 }
 
@@ -1584,6 +1672,8 @@ line-height: 1;
 .file-toolbar__run-count {
   font-variant-numeric: tabular-nums;
 }
+/* An agent can use the terminal (cli_read / cli_send). */
+.file-toolbar__run-agent { flex: 0 0 auto; color: var(--accent); }
 
 .cli__body {
   flex: 1 1 auto;
