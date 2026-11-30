@@ -7,6 +7,22 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.13.0] — 2026-11-30
+
+### Added
+
+- **The agent can work in your own terminal** — two native mouaif tools, `cli_read` and `cli_send`, let the model read the CLI sheet's shell and type into it, for the things only your live session has: a venv or env vars you set, a program waiting for input such as an npm one-time code or a `y/n` question. Access is granted per chat, explicitly, either by approving the "Use your terminal" card (read only / read and type, earlier output off by default) or with the sheet's ✦ button, and it ends when revoked, when the shell stops, or after 30 minutes unused. Typing waits while you type, sends detect the prompt return, and every agent line is marked. See [background terminal](docs/features/background-terminal.md#agent-access).
+- **Background CLI commands in the CLI sheet** — the sheet's header title is now a dropdown that switches between the interactive shell and any background command started by `shell` or `group_cli` with `async: true`, tailing its log file live with its state (`running`, `done`, `stopped`, `exit <code>`), its pid and a **Stop** action. The File menu's **Cli** row shows a badge with the running count. Three routes are added: `GET /api/tools/cli/jobs`, `GET /api/tools/cli/job-output` and `POST /api/tools/cli/job-stop`.
+- **A wording set can re-word a single parameter** — next to the existing tool description and field renames, a set can now give any top-level parameter its own description; the model is sent the custom wording, the Edit workspace gets a description box per field, and Compare, normalization, pruning, copy and reset all carry it. See [tool wording](docs/features/tool-overrides.md).
+
+### Changed
+
+- **Child tools indent under their group row** in the tool tree, one 0.5 rem step past the parent column, keeping the branch line that shows the hierarchy.
+
+### Fixed
+
+- **The model picker stays inside the viewport** — the trigger is re-measured when the visual viewport changes, the popup's left offset and width are clamped with an 8 px margin, and long model ids and labels truncate instead of pushing the popup off-screen.
+
 ## [0.12.0] — 2026-11-29
 
 ### Added
