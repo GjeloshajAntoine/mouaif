@@ -175,19 +175,22 @@ function SetDescription({ tool, value, setLabel, onChange }) {
   );
 }
 
-// A tool's fields: read-only (Built-in), rename inputs (Edit), or diff (Compare).
-function FieldList({ tool, fields, mode, renames, left, right }) {
+// A tool's fields: read-only (Built-in), rename + description inputs (Edit), or diff (Compare).
+function FieldList({ tool, fields, mode, renames, descriptions, left, right, leftDescs, rightDescs, leftLabel, rightLabel, unifiedDiff }) {
   if (!fields.length) return h('div', { class: 'settings-project__item-note' }, 'This tool takes no fields.');
   const properties = {};
   for (const f of fields) properties[f.name] = true;
   return h('div', { class: 'tool-ov__fieldbox' },
-    h('div', { class: 'tool-ov__label' }, 'Field names'),
-    mode === 'set' ? h('div', { class: 'settings-project__item-note' }, 'Leave empty to keep the original field name.') : null,
+    h('div', { class: 'tool-ov__label' }, 'Fields'),
+    mode === 'set' ? h('div', { class: 'settings-project__item-note' }, 'Leave a field name or description empty to keep the built-in wording.') : null,
     h('ul', { class: 'tool-ov__fields' }, fields.map((f) => {
       const value = (mode === 'set' && renames.fields[f.name]) || '';
+      const descValue = (mode === 'set' && descriptions.values[f.name]) || '';
       const problem = mode === 'set' ? fieldProblem(f.name, value, properties, renames.fields) : '';
       const a = mode === 'compare' ? (left[f.name] || f.name) : '';
       const b = mode === 'compare' ? (right[f.name] || f.name) : '';
+      const descA = mode === 'compare' ? ((leftDescs && leftDescs[f.name]) || f.description || '') : '';
+      const descB = mode === 'compare' ? ((rightDescs && rightDescs[f.name]) || f.description || '') : '';
       return h('li', { key: f.name, class: 'tool-ov__field' },
         h('div', { class: 'tool-ov__field-head' },
           mode === 'compare'
@@ -198,20 +201,37 @@ function FieldList({ tool, fields, mode, renames, left, right }) {
           f.type ? h('span', { class: 'tool-ov__type' }, f.type) : null,
           f.required ? h('span', { class: 'tool-ov__type' }, 'required') : null
         ),
-        f.description && mode !== 'compare' ? h('div', { class: 'settings-project__item-note' }, f.description) : null,
+        mode === 'builtin' && f.description ? h('div', { class: 'settings-project__item-note' }, f.description) : null,
+        mode === 'compare' && (descA || descB)
+          ? (descA === descB
+            ? h('div', { class: 'settings-project__item-note' }, descB)
+            : h(DiffView, { left: descA, right: descB, leftLabel, rightLabel, unified: unifiedDiff }))
+          : null,
         mode === 'set'
-          ? h('input', {
-            class: 'input settings-project__mono',
-            type: 'text',
-            value,
-            placeholder: f.name,
-            autocapitalize: 'off',
-            autocomplete: 'off',
-            spellcheck: false,
-            'aria-label': 'Custom name for field ' + f.name + ' of ' + tool.name,
-            'aria-invalid': problem ? 'true' : undefined,
-            onInput: (e) => renames.set(f.name, e.currentTarget.value)
-          })
+          ? h(Fragment, null,
+            h('input', {
+              class: 'input settings-project__mono',
+              type: 'text',
+              value,
+              placeholder: f.name,
+              autocapitalize: 'off',
+              autocomplete: 'off',
+              spellcheck: false,
+              'aria-label': 'Custom name for field ' + f.name + ' of ' + tool.name,
+              'aria-invalid': problem ? 'true' : undefined,
+              onInput: (e) => renames.set(f.name, e.currentTarget.value)
+            }),
+            h('textarea', {
+              class: 'input settings-project__mono tool-ov__field-desc',
+              rows: 2,
+              maxLength: MAX_DESCRIPTION_CHARS,
+              spellcheck: false,
+              value: descValue,
+              placeholder: f.description || ('Describe ' + f.name + ' for the model.'),
+              'aria-label': 'Description for field ' + f.name + ' of ' + tool.name,
+              onInput: (e) => descriptions.set(f.name, e.currentTarget.value)
+            })
+          )
           : null,
         problem ? h('div', { class: 'settings-project__item-status', 'data-state': 'error', role: 'alert' }, problem) : null
       );
@@ -227,6 +247,7 @@ function ToolRow({
   const fields = useMemo(() => fieldList(tool), [tool]);
   const current = entry || {};
   const renameMap = current.fields || {};
+  const fieldDescMap = current.fieldDescriptions || {};
   const previewText = useMemo(() => {
     const text = mode === 'set'
       ? effectiveEntry(tool, entry).description
@@ -237,12 +258,17 @@ function ToolRow({
   }, [tool, mode, entry, right]);
 
   function setDescription(value) {
-    onChange(tool.name, { description: value, fields: renameMap });
+    onChange(tool.name, { description: value, fields: renameMap, fieldDescriptions: fieldDescMap });
   }
   function setField(original, value) {
     const next = Object.assign({}, renameMap);
     if (value) next[original] = value; else delete next[original];
-    onChange(tool.name, { description: current.description || '', fields: next });
+    onChange(tool.name, { description: current.description || '', fields: next, fieldDescriptions: fieldDescMap });
+  }
+  function setFieldDesc(original, value) {
+    const next = Object.assign({}, fieldDescMap);
+    if (value) next[original] = value; else delete next[original];
+    onChange(tool.name, { description: current.description || '', fields: renameMap, fieldDescriptions: next });
   }
 
   let body = null;
@@ -265,12 +291,18 @@ function ToolRow({
     body = h('div', { class: 'tool-ov__body' },
       description,
       h(FieldList, {
-        tool,
-        fields,
-        mode,
-        renames: { fields: renameMap, set: setField },
-        left: (left && left.fields) || {},
-        right: (right && right.fields) || {}
+      tool,
+      fields,
+      mode,
+      renames: { fields: renameMap, set: setField },
+      descriptions: { values: fieldDescMap, set: setFieldDesc },
+      left: (left && left.fields) || {},
+      right: (right && right.fields) || {},
+      leftDescs: (left && left.fieldDescriptions) || {},
+      rightDescs: (right && right.fieldDescriptions) || {},
+      leftLabel,
+      rightLabel,
+      unifiedDiff
       }),
       mode === 'set' && (dirty || entry)
         ? h('div', { class: 'tool-ov__actions' },
@@ -491,7 +523,8 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
       const current = next.sets[id];
       const toolsMap = Object.assign({}, current.tools);
       const hasFields = entry && entry.fields && Object.keys(entry.fields).length;
-      if (entry && (entry.description || hasFields)) toolsMap[name] = entry;
+      const hasFieldDescs = entry && entry.fieldDescriptions && Object.keys(entry.fieldDescriptions).length;
+      if (entry && (entry.description || hasFields || hasFieldDescs)) toolsMap[name] = entry;
       else delete toolsMap[name];
       next.sets[id] = { name: current.name, tools: toolsMap };
     });
@@ -517,11 +550,12 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
       updateTool(toolName, null);
       say('Reset “' + toolName + '” in “' + currentSet.name + '” to Built-in.');
     } else {
-      const copy = {
-        description: leftEntry.description || '',
-        fields: leftEntry.fields ? Object.assign({}, leftEntry.fields) : {}
-      };
-      updateTool(toolName, copy);
+    const copy = {
+      description: leftEntry.description || '',
+      fields: leftEntry.fields ? Object.assign({}, leftEntry.fields) : {},
+      fieldDescriptions: leftEntry.fieldDescriptions ? Object.assign({}, leftEntry.fieldDescriptions) : {}
+    };
+    updateTool(toolName, copy);
       say('Copied “' + toolName + '” from “' + labelOf(left) + '” into “' + currentSet.name + '”.');
     }
     bump(toolName);
@@ -685,9 +719,11 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
 
   const differs = (tool) => {
     if (comparing) {
-      const a = effectiveEntry(tool, entryOf(left, tool.name));
-      const b = effectiveEntry(tool, entryOf(effectiveSelected, tool.name));
-      return a.description !== b.description || JSON.stringify(a.fields) !== JSON.stringify(b.fields);
+    const a = effectiveEntry(tool, entryOf(left, tool.name));
+    const b = effectiveEntry(tool, entryOf(effectiveSelected, tool.name));
+    return a.description !== b.description
+      || JSON.stringify(a.fields) !== JSON.stringify(b.fields)
+      || JSON.stringify(a.fieldDescriptions) !== JSON.stringify(b.fieldDescriptions);
     }
     if (currentSet) return differsFromBuiltIn(tool, currentSet.tools[tool.name]) || dirtyTools.has(tool.name);
     return false;

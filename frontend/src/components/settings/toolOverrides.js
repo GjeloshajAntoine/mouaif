@@ -53,7 +53,16 @@ export function normalizeOverrides(raw) {
       }
       if (Object.keys(fields).length) clean.fields = fields;
     }
-    if (clean.description || clean.fields) out[tool] = clean;
+    if (isPlain(entry.fieldDescriptions)) {
+      const fieldDescriptions = {};
+      for (const field of Object.keys(entry.fieldDescriptions)) {
+      const desc = typeof entry.fieldDescriptions[field] === 'string' ? entry.fieldDescriptions[field].trim() : '';
+      if (!desc) continue;
+      fieldDescriptions[field] = desc.slice(0, MAX_DESCRIPTION_CHARS);
+      }
+      if (Object.keys(fieldDescriptions).length) clean.fieldDescriptions = fieldDescriptions;
+    }
+    if (clean.description || clean.fields || clean.fieldDescriptions) out[tool] = clean;
   }
   return out;
 }
@@ -126,7 +135,11 @@ export function fieldList(tool) {
 
 // isCustomized(entry) -> true when the entry changes anything.
 export function isCustomized(entry) {
-  return !!(entry && (entry.description || (entry.fields && Object.keys(entry.fields).length)));
+  return !!(entry && (
+    entry.description
+    || (entry.fields && Object.keys(entry.fields).length)
+    || (entry.fieldDescriptions && Object.keys(entry.fieldDescriptions).length)
+  ));
 }
 
 // searchTools(tools, query) -> tools whose name or description contains every
@@ -217,7 +230,12 @@ export function changedTools(a, b) {
   const key = (entry) => {
     if (!entry) return '';
     const fields = entry.fields || {};
-    return JSON.stringify([entry.description || '', Object.keys(fields).sort().map((f) => [f, fields[f]])]);
+    const fieldDescriptions = entry.fieldDescriptions || {};
+    return JSON.stringify([
+      entry.description || '',
+      Object.keys(fields).sort().map((f) => [f, fields[f]]),
+      Object.keys(fieldDescriptions).sort().map((f) => [f, fieldDescriptions[f]])
+    ]);
   };
   const names = new Set(Object.keys(a || {}).concat(Object.keys(b || {})));
   return [...names].filter((name) => key((a || {})[name]) !== key((b || {})[name])).sort();
@@ -300,12 +318,19 @@ export function snapshotBuiltIn(tools) {
   return out;
 }
 
-// effectiveEntry(tool, entry) -> { description, fields } the model is sent
-// for `tool` under a set entry (or Built-in when there is none).
+// effectiveEntry(tool, entry) -> { description, fields, fieldDescriptions }
+// the model is sent for `tool` under a set entry (or Built-in when there is none).
 export function effectiveEntry(tool, entry) {
+  const fieldDescriptions = {};
+  const custom = (entry && entry.fieldDescriptions) || {};
+  for (const f of fieldList(tool)) {
+    const val = typeof custom[f.name] === 'string' && custom[f.name].trim() ? custom[f.name] : f.description;
+    if (val) fieldDescriptions[f.name] = val;
+  }
   return {
     description: (entry && typeof entry.description === 'string' && entry.description.trim()) ? entry.description : (tool.description || ''),
-    fields: (entry && entry.fields) || {}
+    fields: (entry && entry.fields) || {},
+    fieldDescriptions
   };
 }
 
@@ -316,7 +341,13 @@ export function differsFromBuiltIn(tool, entry) {
   const fields = entry.fields && Object.keys(entry.fields).some((f) => entry.fields[f] && entry.fields[f] !== f);
   const description = typeof entry.description === 'string' && entry.description.trim()
     && entry.description.trim() !== String(tool.description || '').trim();
-  return !!(fields || description);
+  const builtInFields = {};
+  for (const f of fieldList(tool)) builtInFields[f.name] = f.description.trim();
+  const fieldDescs = entry.fieldDescriptions && Object.keys(entry.fieldDescriptions).some((f) => {
+    const val = typeof entry.fieldDescriptions[f] === 'string' ? entry.fieldDescriptions[f].trim() : '';
+    return val && val !== (builtInFields[f] || '');
+  });
+  return !!(fields || description || fieldDescs);
 }
 
 // wordingChanges(draft, saved) -> what Save would write, for the Save bar:

@@ -3,12 +3,19 @@
 // Per-project tool wording overrides (docs/features/tool-overrides.md).
 //
 // A project can re-word what the model is told about a tool without touching
-// what the tool does: a replacement description, and a replacement name for
-// any top-level parameter ("field"). A project keeps named wording sets and
-// picks one (or Built-in) in the resolved setting `toolWording`:
+// what the tool does: a replacement description, a replacement name for any
+// top-level parameter ("field"), and a replacement description for any
+// top-level parameter. A project keeps named wording sets and picks one (or
+// Built-in) in the resolved setting `toolWording`:
 //
 //   { active: "<set id>" | "", sets: { "<set id>": { name, tools: OVERRIDES } } }
-//   OVERRIDES = { "<tool>": { description?: string, fields?: { "<field>": "<new name>" } } }
+//   OVERRIDES = {
+//     "<tool>": {
+//       description?: string,
+//       fields?: { "<field>": "<new name>" },
+//       fieldDescriptions?: { "<field>": "<description>" }
+//     }
+//   }
 //
 // A project saved before sets existed has a flat `toolOverrides` (one
 // OVERRIDES map), which applies until the project has any set.
@@ -53,7 +60,16 @@ function normalize(raw) {
       }
       if (Object.keys(fields).length) clean.fields = fields;
     }
-    if (clean.description || clean.fields) out[tool] = clean;
+    if (isPlain(entry.fieldDescriptions)) {
+      const fieldDescriptions = {};
+      for (const field of Object.keys(entry.fieldDescriptions)) {
+      const desc = entry.fieldDescriptions[field];
+      if (typeof desc !== 'string' || !desc.trim()) continue;
+      fieldDescriptions[field] = desc.trim().slice(0, MAX_DESCRIPTION_CHARS);
+      }
+      if (Object.keys(fieldDescriptions).length) clean.fieldDescriptions = fieldDescriptions;
+    }
+    if (clean.description || clean.fields || clean.fieldDescriptions) out[tool] = clean;
   }
   return out;
 }
@@ -103,7 +119,15 @@ function prune(specs, overrides) {
       }
       if (Object.keys(fields).length) entry.fields = fields; else delete entry.fields;
     }
-    if (entry.description || entry.fields) out[tool] = entry;
+    if (entry.fieldDescriptions) {
+      const fieldDescriptions = {};
+      for (const field of Object.keys(entry.fieldDescriptions)) {
+      if (field in props) fieldDescriptions[field] = entry.fieldDescriptions[field];
+      }
+      if (Object.keys(fieldDescriptions).length) entry.fieldDescriptions = fieldDescriptions;
+      else delete entry.fieldDescriptions;
+    }
+    if (entry.description || entry.fields || entry.fieldDescriptions) out[tool] = entry;
   }
   return out;
 }
@@ -115,12 +139,18 @@ function applyToSpec(spec, entry) {
   const fn = Object.assign({}, spec.function);
   if (entry.description) fn.description = entry.description;
   const params = fn.parameters;
-  if (entry.fields && isPlain(params) && isPlain(params.properties)) {
-    const rename = (key) => (Object.prototype.hasOwnProperty.call(entry.fields, key) ? entry.fields[key] : key);
+  if ((entry.fields || entry.fieldDescriptions) && isPlain(params) && isPlain(params.properties)) {
+    const fields = entry.fields || {};
+    const fieldDescriptions = entry.fieldDescriptions || {};
+    const rename = (key) => (Object.prototype.hasOwnProperty.call(fields, key) ? fields[key] : key);
     const properties = {};
-    for (const key of Object.keys(params.properties)) properties[rename(key)] = params.properties[key];
+    for (const key of Object.keys(params.properties)) {
+      const prop = params.properties[key];
+      const hasDesc = Object.prototype.hasOwnProperty.call(fieldDescriptions, key) && isPlain(prop);
+      properties[rename(key)] = hasDesc ? Object.assign({}, prop, { description: fieldDescriptions[key] }) : prop;
+    }
     const next = Object.assign({}, params, { properties });
-    if (Array.isArray(params.required)) next.required = params.required.map(rename);
+    if (entry.fields && Array.isArray(params.required)) next.required = params.required.map(rename);
     fn.parameters = next;
   }
   return Object.assign({}, spec, { function: fn });

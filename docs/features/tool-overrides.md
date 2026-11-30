@@ -2,7 +2,7 @@
 
 ## Overview
 
-Every tool the model can call comes with a description and a list of fields (its parameters). **Tool wording** lets a project re-word both: a custom description for any tool, and a custom name for any of its top-level fields. It is for tuning how a model reads a tool — a shorter description, a field called `command` instead of `cmd` — without changing what the tool does.
+Every tool the model can call comes with a description and a list of fields (its parameters). **Tool wording** lets a project re-word all of them: a custom description for any tool, a custom name for any of its top-level fields, and a custom description for any of its top-level fields. It is for tuning how a model reads a tool — a shorter description, a field called `command` instead of `cmd`, or a clearer parameter hint — without changing what the tool does.
 
 Wording is kept in **sets**. **Built-in** is the wording every tool ships with and can't be edited. A project can have up to 20 sets of its own. You create a set as a copy of Built-in, a copy of another set, or empty, then name it, edit it and compare it in one workspace card: a horizontal set deck picks the set, an **Edit / Compare** toggle switches between editing it and diffing it against Built-in or another set, and search and filter pills narrow the tool list. Each project makes one set, or Built-in, the default for its chats.
 
@@ -67,7 +67,8 @@ Nothing is saved as you type. Creating, editing, renaming, deleting, importing a
   "tools": {
     "shell": {
       "description": "Run a command",
-      "fields": { "cmd": "command" }
+      "fields": { "cmd": "command" },
+      "fieldDescriptions": { "cmd": "POSIX shell command to run" }
     }
   }
 }

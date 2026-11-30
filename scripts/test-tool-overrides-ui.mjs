@@ -15,7 +15,9 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const m = context.__m;
 
 // ---- helpers --------------------------------------------------------------
-assert.deepEqual(plain(m.normalizeOverrides({ t: { description: ' d ', fields: { a: 'b', c: 'bad name' } } })), { t: { description: 'd', fields: { a: 'b' } } });
+assert.deepEqual(plain(m.normalizeOverrides({
+  t: { description: ' d ', fields: { a: 'b', c: 'bad name' }, fieldDescriptions: { a: ' param desc ', b: '   ' } }
+})), { t: { description: 'd', fields: { a: 'b' }, fieldDescriptions: { a: 'param desc' } } });
 assert.deepEqual(plain(m.overridesFromResolved(null)), {});
 assert.deepEqual(plain(m.overridesFromResolved({ toolOverrides: { t: { description: 'x' } } })), { t: { description: 'x' } });
 
@@ -94,10 +96,12 @@ assert.deepEqual(plain(m.searchTools([{ name: 'read_file', description: 'Read a 
   assert.equal(m.uniqueSetName('  ', {}), 'Untitled');
   assert.deepEqual(plain(m.snapshotBuiltIn(tools)), { shell: { description: 'Run a command' }, read: { description: 'Read' } },
     'a copy of Built-in freezes every description');
-  assert.deepEqual(plain(m.effectiveEntry(tools[0], undefined)), { description: 'Run a command', fields: {} });
-  assert.deepEqual(plain(m.effectiveEntry(tools[0], { description: 'Go', fields: { cmd: 'c' } })), { description: 'Go', fields: { cmd: 'c' } });
+  assert.deepEqual(plain(m.effectiveEntry(tools[0], undefined)), { description: 'Run a command', fields: {}, fieldDescriptions: {} });
+  assert.deepEqual(plain(m.effectiveEntry(tools[0], { description: 'Go', fields: { cmd: 'c' }, fieldDescriptions: { cmd: 'Command text' } })),
+    { description: 'Go', fields: { cmd: 'c' }, fieldDescriptions: { cmd: 'Command text' } });
   assert.equal(m.differsFromBuiltIn(tools[0], { description: 'Run a command ' }), false, 'a frozen copy that still matches does not differ');
   assert.equal(m.differsFromBuiltIn(tools[0], { description: 'Run a command' , fields: { cmd: 'command' } }), true);
+  assert.equal(m.differsFromBuiltIn(tools[0], { fieldDescriptions: { cmd: 'Custom param desc' } }), true);
   assert.equal(m.differsFromBuiltIn(tools[0], { description: 'Go' }), true);
   const saved = { active: 'a', sets: { a: { name: 'A', tools: { shell: { description: 'x' } } }, b: { name: 'B', tools: {} } } };
   assert.deepEqual(plain(m.wordingChanges(saved, saved)), { count: 0, active: false, sets: [] });

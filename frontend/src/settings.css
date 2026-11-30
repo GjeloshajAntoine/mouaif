@@ -1478,6 +1478,7 @@ textarea#projectEditor {
 }
 .tool-ov__desc { width: 100%; min-width: 0; line-height: 1.48; font-size: 0.76rem; resize: vertical; }
 .tool-ov__desc--grow { min-height: 6.5em; max-height: 55vh; overflow-y: auto; resize: none; }
+.tool-ov__field-desc { width: 100%; min-width: 0; min-height: 3.4em; line-height: 1.42; font-size: 0.74rem; resize: vertical; }
 .tool-ov__descfoot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .tool-ov__count { color: var(--muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tool-ov__count--full { color: var(--danger); }
