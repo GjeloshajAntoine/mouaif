@@ -112,8 +112,40 @@ function completionNotice(report) {
   }
 }
 
+function jobDisplayName(job) {
+  if (!job) return 'Background CLI';
+  if (job.label) return job.label;
+  if (job.cmd) return job.cmd;
+  if (job.logPath) {
+    const base = String(job.logPath).split('/').pop() || '';
+    const m = base.match(/^\d+-\d+-(.+)\.log$/);
+    if (m && m[1]) return m[1].replace(/-/g, ' ');
+    if (base) return base;
+  }
+  return job.jobId || 'Background CLI';
+}
+
+function jobStateLabel(state, exitCode) {
+  if (state === 'running') return 'running';
+  if (state === 'completed') return 'done';
+  if (state === 'cancelled') return 'stopped';
+  if (state === 'lost') return 'lost';
+  if (state === 'failed') return exitCode != null ? ('exit ' + exitCode) : 'failed';
+  return state || '';
+}
+
 export function CliModal(props) {
   const { projectDir, onClose } = props;
+
+  // 'shell' shows the interactive terminal; a jobId shows that background CLI's log.
+  const [activeTarget, setActiveTarget] = useState('shell');
+  const [bgJobs, setBgJobs] = useState([]);
+  const [jobText, setJobText] = useState('');
+  const [jobLoading, setJobLoading] = useState(false);
+  const [jobState, setJobState] = useState(null);
+  const jobOffsetRef = useRef(0);
+  const jobOutRef = useRef(null);
+  const jobPinnedRef = useRef(true);
 
   const [loading, setLoading] = useState(true);
   // `textbox` — the user's choice of the line field over typing into the
@@ -411,6 +443,90 @@ return () => detachOut(outRef.current);
       if (evtSource) evtSource.close();
     };
   }, [projectDir]);
+
+  // Poll background CLI jobs for this project so the title dropdown stays up to date.
+  const refreshBgJobs = useCallback(async () => {
+    if (!projectDir) { setBgJobs([]); return; }
+    try {
+      const r = await fetchJson('/api/tools/cli/jobs?projectDir=' + encodeURIComponent(projectDir));
+      if (r.status === 200 && r.body && Array.isArray(r.body.jobs)) {
+        setBgJobs(r.body.jobs);
+      }
+    } catch { /* best-effort */ }
+  }, [projectDir]);
+
+  useEffect(() => {
+    refreshBgJobs();
+    const timer = setInterval(refreshBgJobs, 3000);
+    return () => clearInterval(timer);
+  }, [refreshBgJobs]);
+
+  // Poll the selected background CLI job's log file incrementally.
+  useEffect(() => {
+    if (activeTarget === 'shell' || !projectDir) return;
+    let cancelled = false;
+    jobOffsetRef.current = 0;
+    jobPinnedRef.current = true;
+    setJobText('');
+    setJobLoading(true);
+    const current = bgJobs.find((j) => j.jobId === activeTarget) || null;
+    setJobState(current ? current.state : null);
+
+    let timer = null;
+    async function poll() {
+      try {
+        const url = '/api/tools/cli/job-output?projectDir=' + encodeURIComponent(projectDir)
+          + '&jobId=' + encodeURIComponent(activeTarget)
+          + '&offset=' + jobOffsetRef.current;
+        const r = await fetchJson(url);
+        if (cancelled) return;
+        setJobLoading(false);
+        if (r.status === 200 && r.body) {
+          if (typeof r.body.offset === 'number') jobOffsetRef.current = r.body.offset;
+          if (r.body.data) {
+            setJobText((prev) => prev + r.body.data);
+          }
+          if (r.body.state) {
+            setJobState(r.body.state);
+            setBgJobs((prev) => prev.map((j) => j.jobId === activeTarget
+              ? Object.assign({}, j, { state: r.body.state, exitCode: r.body.exitCode, finishedAt: r.body.finishedAt })
+              : j));
+          }
+          if (r.body.state === 'running') {
+            timer = setTimeout(poll, 1000);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setJobLoading(false);
+          timer = setTimeout(poll, 2000);
+        }
+      }
+    }
+    poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [activeTarget, projectDir]);
+
+  useEffect(() => {
+    const el = jobOutRef.current;
+    if (!el || !jobPinnedRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [jobText]);
+
+  const stopBgJob = useCallback(() => {
+    if (activeTarget === 'shell') return;
+    const ok = typeof window === 'undefined' || typeof window.confirm !== 'function'
+      || window.confirm('Stop this background command?');
+    if (!ok) return;
+    fetchJson('/api/tools/cli/job-stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectDir, jobId: activeTarget })
+    }).catch(() => {}).then(() => { refreshBgJobs(); });
+  }, [activeTarget, projectDir, refreshBgJobs]);
 
   // stop() — the header's Stop action: the only way the UI kills the shell.
   // Closing the sheet merely detaches (see the effect above).
@@ -998,37 +1114,60 @@ return () => detachOut(outRef.current);
   // a program entering or leaving the alternate screen.
   const isProgram = owner === 'program' || !!(screenRef.current && screenRef.current.isFullScreen);
 
+  const activeJob = activeTarget === 'shell' ? null : (bgJobs.find((j) => j.jobId === activeTarget) || null);
+  const viewingJob = activeTarget !== 'shell';
+  const activeJobState = jobState || (activeJob && activeJob.state) || '';
+
   return h('div', { class: 'cli__overlay', ref: overlayRef, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Command prompt' },
     h('div', { class: 'cli__sheet', ref: sheetRef },
       h('div', { class: 'cli__head' },
         h('div', { class: 'cli__title-stack' },
-          h('span', { class: 'cli__title' }, shellLabel ? ('CLI — ' + shellLabel) : 'CLI'),
-          h('span', { class: 'cli__dir', title: dirLabel }, dirLabel)
+          h('select', {
+            class: 'cli__title-select',
+            'aria-label': 'Select terminal or background CLI',
+            value: activeTarget,
+            onChange: (e) => setActiveTarget(e.target.value)
+          },
+            h('option', { value: 'shell' }, shellLabel ? ('CLI — ' + shellLabel) : 'CLI'),
+            bgJobs.map((j) => h('option', { key: j.jobId, value: j.jobId },
+              (j.state === 'running' ? '\u25CF ' : '') + jobDisplayName(j) + ' (' + jobStateLabel(j.state, j.exitCode) + ')'
+            ))
           ),
-          // Type into the terminal itself, or into a line field under it.
-          // Hidden on a piped session, which only has the field.
-          !loading && !error && interactive ? h('button', {
+          h('span', { class: 'cli__dir', title: viewingJob && activeJob && activeJob.logPath ? activeJob.logPath : dirLabel },
+            viewingJob && activeJob && activeJob.logPath ? activeJob.logPath : dirLabel
+          )
+        ),
+        // Type into the terminal itself, or into a line field under it.
+        // Hidden on a piped session, which only has the field, and when viewing a background job.
+        !viewingJob && !loading && !error && interactive ? h('button', {
           class: 'icon-btn cli__iconbtn cli__mode' + (textbox ? ' is-on' : ''),
           type: 'button',
           onClick: toggleTextbox,
           'aria-pressed': textbox ? 'true' : 'false',
           'aria-label': 'Type in a textbox',
           title: textbox ? 'Textbox on — tap to type straight into the terminal' : 'Type in a textbox instead of straight into the terminal'
-          },
+        },
           h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
             h('path', { d: 'M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm1 2v8h16V8H4Zm2 2h2v4H6v-4Z', fill: 'currentColor' })
           )
-          ) : null,
-          // Stop kills the shell; the close button only hides the sheet and
-          // leaves the session running in the background.
-          !loading && !error ? h('button', {
+        ) : null,
+        // Stop kills the shell or the selected running background command;
+        // the close button only hides the sheet.
+        !viewingJob && !loading && !error ? h('button', {
           class: 'btn btn--danger cli__stop',
           type: 'button',
           onClick: stop,
           'aria-label': 'Stop shell',
           title: 'Stop shell (kills running commands)'
-          }, 'Stop') : null,
-          h('button', {
+        }, 'Stop') : null,
+        viewingJob && activeJobState === 'running' ? h('button', {
+          class: 'btn btn--danger cli__stop',
+          type: 'button',
+          onClick: stopBgJob,
+          'aria-label': 'Stop background command',
+          title: 'Stop background command'
+        }, 'Stop') : null,
+        h('button', {
           class: 'icon-btn icon-btn--close cli__iconbtn',
           type: 'button',
           onClick: onClose,
@@ -1041,7 +1180,27 @@ return () => detachOut(outRef.current);
         )
       ),
       h('div', { class: 'cli__body' },
-        loading
+        viewingJob
+          ? (jobLoading && !jobText
+              ? h('div', { class: 'cli__empty' }, 'Loading background CLI output\u2026')
+              : h('div', { class: 'cli__terminal' },
+                  h('pre', {
+                    ref: jobOutRef,
+                    class: 'cli__out',
+                    'aria-label': 'Background CLI output',
+                    tabindex: '-1',
+                    onScroll: (e) => {
+                      const el = e.currentTarget;
+                      jobPinnedRef.current = (el.scrollHeight - el.scrollTop - el.clientHeight) <= 12;
+                    }
+                  }, jobText || (activeJobState === 'running' ? 'Waiting for output\u2026' : '(no output)')),
+                  h('p', { class: 'cli__hint' },
+                    (activeJob && activeJob.cmd ? activeJob.cmd + ' \u2014 ' : '')
+                    + jobStateLabel(activeJobState, activeJob && activeJob.exitCode)
+                    + (activeJob && activeJob.pid ? ' (pid ' + activeJob.pid + ')' : '')
+                  )
+                ))
+          : loading
           ? h('div', { class: 'cli__empty' }, 'Starting command prompt\u2026')
           : error
             ? h('div', { class: 'cli__error' },

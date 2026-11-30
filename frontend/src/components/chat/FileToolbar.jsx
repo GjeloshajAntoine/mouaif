@@ -95,9 +95,9 @@ const [menuOpen, setMenuOpen] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
   const [cliOpen, setCliOpen] = useState(false);
   const [gitStats, setGitStats] = useState(null);
-  // True while this project has a live background shell (the CLI sheet was
-  // closed but the shell kept running — docs/features/background-terminal.md).
-  const [cliRunning, setCliRunning] = useState(false);
+  // Number of live background shells + running background CLI commands for this
+  // project (docs/features/background-terminal.md).
+  const [cliRunningCount, setCliRunningCount] = useState(0);
   const menuRef = useRef(null);
 
   // Lazy-load the git and CLI modals on first open, mirroring how the
@@ -132,13 +132,19 @@ const [menuOpen, setMenuOpen] = useState(false);
   }, [projectDir]);
 
   const refreshCliRunning = useCallback(async () => {
-    if (!projectDir) { setCliRunning(false); return; }
+    if (!projectDir) { setCliRunningCount(0); return; }
     try {
-      const r = await fetchJson('/api/tools/cli/sessions?projectDir=' + encodeURIComponent(projectDir));
+      const [r, jr] = await Promise.all([
+        fetchJson('/api/tools/cli/sessions?projectDir=' + encodeURIComponent(projectDir)),
+        fetchJson('/api/tools/cli/jobs?projectDir=' + encodeURIComponent(projectDir))
+      ]);
       const list = r.status === 200 && r.body && Array.isArray(r.body.sessions) ? r.body.sessions : [];
-      setCliRunning(list.some((s) => s && s.running));
+      const jobs = jr.status === 200 && jr.body && Array.isArray(jr.body.jobs) ? jr.body.jobs : [];
+      const runningSessions = list.filter((s) => s && s.running).length;
+      const runningJobs = jobs.filter((j) => j && j.state === 'running').length;
+      setCliRunningCount(runningSessions + runningJobs);
     } catch (_) {
-      setCliRunning(false);
+      setCliRunningCount(0);
     }
   }, [projectDir]);
 
@@ -444,15 +450,18 @@ h('span', null, 'Files')
         h('span', null, 'Git')
       ),
       h('button', { class: 'file-toolbar__menu-item', role: 'menuitem', type: 'button', onClick: handleCli },
-h('span', { class: 'file-toolbar__menu-icon' }, '\u{1F5A5}'),
-h('span', null, 'Cli'),
-cliRunning ? h('span', {
-  class: 'file-toolbar__run-dot',
-  role: 'status',
-  'aria-label': 'A shell is still running',
-  title: 'A shell is still running in this project'
-}) : null
-)
+        h('span', { class: 'file-toolbar__menu-icon' }, '\u{1F5A5}'),
+        h('span', null, 'Cli'),
+        cliRunningCount > 0 ? h('span', {
+          class: 'file-toolbar__run-badge',
+          role: 'status',
+          'aria-label': cliRunningCount === 1 ? '1 CLI running' : (cliRunningCount + ' CLIs running'),
+          title: cliRunningCount === 1 ? '1 CLI running in this project' : (cliRunningCount + ' CLIs running in this project')
+        },
+          h('span', { class: 'file-toolbar__run-dot', 'aria-hidden': 'true' }),
+          h('span', { class: 'file-toolbar__run-count' }, String(cliRunningCount))
+        ) : null
+      )
 ),
 gitOpen
 ? (git.status === 'error'

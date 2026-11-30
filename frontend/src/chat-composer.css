@@ -1497,6 +1497,40 @@ line-height: 1;
   color: var(--fg);
   letter-spacing: 0.01em;
 }
+.cli__title-select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 2px 24px 2px 6px;
+  margin-left: -6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%238a92a6' d='M1.5 3l3.5 4 3.5-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 10px 10px;
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--fg);
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cli__title-select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  background-color: var(--surface-3);
+}
+.cli__title-select option {
+  background: var(--surface-2);
+  color: var(--fg);
+}
 .cli__dir {
   font-size: 0.64rem;
   line-height: 1.2;
@@ -1524,15 +1558,31 @@ line-height: 1;
   font-size: 0.8rem;
 }
 
-/* File → Cli row: a dot while the project has a live background shell. */
+/* File → Cli row: badge with dot + running count while a shell or background CLI is active. */
+.file-toolbar__run-badge {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill, 999px);
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
 .file-toolbar__run-dot {
   flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  margin-left: auto;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--success);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 30%, transparent);
+}
+.file-toolbar__run-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .cli__body {

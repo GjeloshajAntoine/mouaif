@@ -187,7 +187,12 @@ async function startBackgroundCommand(root, entry, shared) {
 
   let job;
   try {
-    job = backgroundJobs.create(shared.jobScope, { workingDir: root, logPath: log && log.relPath });
+    job = backgroundJobs.create(shared.jobScope, {
+      workingDir: root,
+      logPath: log && log.relPath,
+      label: entryLabel(entry),
+      cmd: cmd.length > 120 ? cmd.slice(0, 120) + '\u2026' : cmd
+    });
   } catch (e) {
     if (logger) await logger.close();
     return { ok: false, error: { code: e.code || 'ETOOL_CAP', message: e.message } };
@@ -307,10 +312,19 @@ async function startBackgroundCommand(root, entry, shared) {
 // the state at call time; it settles as 'cancelled' once the process exits.
 function cancelBackgroundJob(scope, jobId) {
   const job = backgroundJobs.get(scope, jobId);
+  return stopJobChild(job);
+}
+
+function cancelBackgroundJobByProject(projectDir, jobId) {
+  const job = backgroundJobs.getByProject(projectDir, jobId);
+  return stopJobChild(job);
+}
+
+function stopJobChild(job) {
   if (job.state !== 'running') return { alreadyFinished: true, job };
-  const child = jobChildren.get(jobId);
+  const child = jobChildren.get(job.jobId);
   if (!child) throw err('ENOTARGET', 'The background job has no live process to cancel');
-  cancelRequested.add(jobId);
+  cancelRequested.add(job.jobId);
   const kill = (signal) => {
     try {
       if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, signal);
@@ -542,6 +556,7 @@ module.exports = {
   runGroupCli,
   formatGroupCliResult,
   cancelBackgroundJob,
+  cancelBackgroundJobByProject,
   MAX_BATCH_ENTRIES,
   DEFAULT_TOTAL_BUDGET_MS,
   BACKGROUND_LOG_DIR,

@@ -86,6 +86,21 @@ function createJobStore({ getDb = () => require('../settings.js').getDb(), now =
     list(scope) {
       return guard((handle) => handle.prepare('SELECT * FROM background_job WHERE scope = ? ORDER BY started_at')
         .all(scope).map(rowToJob), []);
+    },
+    listByProject(projectDir) {
+      return guard((handle) => {
+        const prefix = JSON.stringify([projectDir]).slice(0, -1) + ',';
+        return handle.prepare('SELECT * FROM background_job WHERE scope LIKE ? ORDER BY started_at DESC LIMIT 50')
+          .all(prefix + '%').map(rowToJob);
+      }, []);
+    },
+    getByProject(projectDir, jobId) {
+      return guard((handle) => {
+        const prefix = JSON.stringify([projectDir]).slice(0, -1) + ',';
+        const row = handle.prepare('SELECT * FROM background_job WHERE job_id = ? AND scope LIKE ?')
+          .get(jobId, prefix + '%');
+        return row ? rowToJob(row) : null;
+      }, null);
     }
   };
 }

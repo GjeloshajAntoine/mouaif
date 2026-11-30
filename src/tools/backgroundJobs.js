@@ -47,6 +47,42 @@ function createRegistry({ now = Date.now, retentionMs = RETENTION_MS, maxJobs = 
     const { scope, ...value } = job;
     return { ...value };
   }
+  function listByProject(projectDir) {
+    if (typeof projectDir !== 'string' || !path.isAbsolute(projectDir)) {
+      throw err('EBADINPUT', 'projectDir must be an absolute path');
+    }
+    prune();
+    const resolved = path.resolve(projectDir);
+    const matchesProject = (scopeStr) => {
+      try { const arr = JSON.parse(scopeStr); return Array.isArray(arr) && arr[0] === resolved; }
+      catch { return false; }
+    };
+    const live = Array.from(jobs.values()).filter((job) => matchesProject(job.scope));
+    const seen = new Set(live.map((job) => job.jobId));
+    const saved = store && typeof store.listByProject === 'function'
+      ? store.listByProject(resolved).filter((job) => !seen.has(job.jobId)).map((job) => ({ ...job }))
+      : [];
+    return [...saved, ...live].map(snapshot).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+  }
+  function findByProject(projectDir, jobId) {
+    if (typeof projectDir !== 'string' || !path.isAbsolute(projectDir)) {
+      throw err('EBADINPUT', 'projectDir must be an absolute path');
+    }
+    prune();
+    const resolved = path.resolve(projectDir);
+    const matchesProject = (scopeStr) => {
+      try { const arr = JSON.parse(scopeStr); return Array.isArray(arr) && arr[0] === resolved; }
+      catch { return false; }
+    };
+    const job = jobs.get(jobId);
+    if (job) {
+      if (!matchesProject(job.scope)) throw err('ENOTARGET', 'Unknown or expired background job');
+      return job;
+    }
+    const saved = store && typeof store.getByProject === 'function' ? store.getByProject(resolved, jobId) : null;
+    if (!saved) throw err('ENOTARGET', 'Unknown or expired background job');
+    return saved;
+  }
   return {
     create(scope, metadata) {
       const key = scopeOf(scope);
@@ -57,7 +93,8 @@ function createRegistry({ now = Date.now, retentionMs = RETENTION_MS, maxJobs = 
       const job = {
         scope: key, jobId: 'job-' + randomUUID(), state: 'running',
         startedAt: now(), finishedAt: null, exitCode: null, signal: null,
-        logPath: metadata.logPath || null, workingDir: metadata.workingDir, pid: null
+        logPath: metadata.logPath || null, workingDir: metadata.workingDir, pid: null,
+        label: metadata.label || null, cmd: metadata.cmd || null
       };
       jobs.set(job.jobId, job);
       if (store) store.save(job);
@@ -85,6 +122,7 @@ function createRegistry({ now = Date.now, retentionMs = RETENTION_MS, maxJobs = 
       return snapshot(job);
     },
     get(scope, jobId) { return snapshot(find(scope, jobId)); },
+    getByProject(projectDir, jobId) { return snapshot(findByProject(projectDir, jobId)); },
     list(scope) {
       const key = scopeOf(scope);
       prune();
@@ -92,7 +130,8 @@ function createRegistry({ now = Date.now, retentionMs = RETENTION_MS, maxJobs = 
       const seen = new Set(live.map((job) => job.jobId));
       const saved = store ? store.list(key).filter((job) => !seen.has(job.jobId)).map((job) => ({ ...job, scope: key })) : [];
       return [...saved, ...live].map(snapshot);
-    }
+    },
+    listByProject
   };
 }
 

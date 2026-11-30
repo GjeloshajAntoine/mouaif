@@ -736,6 +736,121 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     return sendJSON(res, 200, { ok: true });
   }
 
+  // GET /api/tools/cli/jobs?projectDir=<abs>
+  // List background CLI commands (started via shell / group_cli with async: true)
+  // for this project, newest first, so the CLI modal can show them in its switcher.
+  if (urlPath === '/api/tools/cli/jobs' && method === 'GET') {
+    const projectDir = qs(q, 'projectDir');
+    if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const backgroundJobs = require('./tools/backgroundJobs.js');
+    const resolved = path.resolve(projectDir);
+    let jobs = [];
+    try { jobs = backgroundJobs.listByProject(resolved); } catch { jobs = []; }
+    // Also check realpath if different from lexical path (symlinked project dir).
+    try {
+      const real = fs.realpathSync(resolved);
+      if (real !== resolved) {
+        const seen = new Set(jobs.map((j) => j.jobId));
+        for (const j of backgroundJobs.listByProject(real)) {
+          if (!seen.has(j.jobId)) jobs.push(j);
+        }
+        jobs.sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+      }
+    } catch { /* ignore */ }
+    return sendJSON(res, 200, { jobs });
+  }
+
+  // GET /api/tools/cli/job-output?projectDir=<abs>&jobId=<id>&offset=<bytes>
+  // Read a background CLI command's log file incrementally from `offset` bytes.
+  if (urlPath === '/api/tools/cli/job-output' && method === 'GET') {
+    const projectDir = qs(q, 'projectDir');
+    const jobId = qs(q, 'jobId');
+    if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
+    if (!jobId) return sendJSON(res, 400, { error: 'jobId is required' });
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const backgroundJobs = require('./tools/backgroundJobs.js');
+    let job = null;
+    const resolved = path.resolve(projectDir);
+    try { job = backgroundJobs.getByProject(resolved, jobId); } catch { /* try realpath */ }
+    if (!job) {
+      try {
+        const real = fs.realpathSync(resolved);
+        if (real !== resolved) job = backgroundJobs.getByProject(real, jobId);
+      } catch { /* not found */ }
+    }
+    if (!job) return sendJSON(res, 404, { error: 'background job not found', code: 'ENOTARGET' });
+    const reqOffset = Math.max(0, parseInt(qs(q, 'offset') || '0', 10) || 0);
+    let data = '';
+    let nextOffset = reqOffset;
+    if (job.logPath && job.workingDir) {
+      const absLog = path.resolve(job.workingDir, job.logPath);
+      const base = path.resolve(job.workingDir) + path.sep;
+      if (absLog.startsWith(base)) {
+        try {
+          const st = fs.statSync(absLog);
+          const size = st.size;
+          if (size > reqOffset) {
+            const maxRead = 256 * 1024;
+            const start = size - reqOffset > maxRead ? size - maxRead : reqOffset;
+            const len = size - start;
+            const buf = Buffer.alloc(len);
+            const fd = fs.openSync(absLog, 'r');
+            try { fs.readSync(fd, buf, 0, len, start); } finally { fs.closeSync(fd); }
+            data = buf.toString('utf8');
+            nextOffset = size;
+          } else {
+            nextOffset = size;
+          }
+        } catch { /* log may not exist yet */ }
+      }
+    }
+    return sendJSON(res, 200, {
+      jobId: job.jobId,
+      state: job.state,
+      exitCode: job.exitCode,
+      signal: job.signal,
+      pid: job.pid,
+      startedAt: job.startedAt,
+      finishedAt: job.finishedAt,
+      logPath: job.logPath,
+      label: job.label || null,
+      cmd: job.cmd || null,
+      offset: nextOffset,
+      data
+    });
+  }
+
+  // POST /api/tools/cli/job-stop  body: { projectDir, jobId }
+  // Cancel a running background CLI command for this project.
+  if (urlPath === '/api/tools/cli/job-stop' && method === 'POST') {
+    const body = await readJsonOr400(req, res);
+    if (!body) return;
+    const projectDir = body && typeof body.projectDir === 'string' ? body.projectDir : '';
+    const jobId = body && typeof body.jobId === 'string' ? body.jobId : '';
+    if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
+    if (!jobId) return sendJSON(res, 400, { error: 'jobId is required' });
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const groupCli = require('./tools/groupCli.js');
+    const resolved = path.resolve(projectDir);
+    try {
+      const result = groupCli.cancelBackgroundJobByProject(resolved, jobId);
+      return sendJSON(res, 200, Object.assign({ ok: true }, result));
+    } catch (e) {
+      try {
+        const real = fs.realpathSync(resolved);
+        if (real !== resolved) {
+          const result = groupCli.cancelBackgroundJobByProject(real, jobId);
+          return sendJSON(res, 200, Object.assign({ ok: true }, result));
+        }
+      } catch { /* fall through */ }
+      return sendJSON(res, e.code === 'ENOTARGET' ? 404 : 500, { ok: false, error: e.message, code: e.code });
+    }
+  }
+
   // POST /api/tools/webpreview  body: { projectDir, chatId, url, viewport?, mode? }
   // Direct user-facing refresh of the web preview from the full-screen
   // viewer (and the dock's Dismiss/Refresh cycle). The user may change the
