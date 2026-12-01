@@ -1067,6 +1067,9 @@ if (customAction) return runCustomAction(customAction, state, refs);
   setChatStatus(refs, 'streaming…', 'busy');
 if (!retry) {
 if (refs.promptInput.current) refs.promptInput.current.value = '';
+// The chips above the composer (@file, @terminal) read the composer state,
+// which otherwise only catches up once the whole reply has finished.
+if (typeof state._setComposerText === 'function') state._setComposerText('');
 if (setImageAttachments) setImageAttachments([]);
 if (refs.imageInput.current) refs.imageInput.current.value = '';
 refs._autoresize();
