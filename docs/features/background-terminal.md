@@ -11,7 +11,7 @@ The CLI modal's shell keeps running after you close the sheet. An `npm install`,
 3. While the shell or any background CLI command (`shell` / `group_cli` with `async: true`) runs, the **Cli** row in the File menu shows a green badge with the running count.
 4. Reopen **Cli**. The screen replays the buffered output, then continues live.
 5. Use the title dropdown in the sheet header to switch between the interactive shell (`CLI — <shell>`) and any background CLI command for this project. Selecting a background command tails its log file live and lets you tap **Stop** to cancel it while running.
-6. To let the chat's agent use this terminal, approve its request in the chat, or tap the ✦ button in the sheet header and pick **Read** or **Read & type** (see [Agent access](#agent-access)).
+6. To let the chat's agent use this terminal, ask it in the chat (for example `@cli_read what failed?`) and approve its request (see [Agent access](#agent-access)).
 7. Tap **Stop** in the sheet header (and confirm) to kill the shell or the selected running background command.
 
 ## Behavior
@@ -37,12 +37,12 @@ The agent can work in your own terminal, the one this sheet shows, with two tool
 
 Then tap **Allow** or **Deny**. Allowing also runs the call that asked. Commands after that follow the tool's permission like any other tool: with **Ask** (the default), each `cli_send` shows its input on a card with **Once / Session / Always**; reading never asks again while access lasts. With no terminal open the tools answer at once and the agent is told to use `shell` or ask you to open **Cli**.
 
-**You can also start it from the sheet.** The ✦ button in the header opens a row: **Let this chat** **Read** / **Read & type**, plus an **earlier output** checkbox. It grants access to the chat the sheet was opened from.
+**Pointing the agent at it with `@`.** Name the tool in your message: type `@cli` and pick `cli_read` (look) or `cli_send` (type) from **Tools**, then write your question, for example `@cli_read why did the build fail?`. The agent calls the tool and the access card above appears. The sheet itself has no grant button: access is always asked for, and approved, in the chat.
 
 **What you see while access is on:**
 
 - A tinted strip under the header: *This chat can read and type here (from 14:05)* with **Revoke**, one row per chat. It updates live in every open tab.
-- The ✦ button is lit with a dot, and the **Cli** badge in the File menu shows ✦ even after the sheet is closed.
+- The **Cli** badge in the File menu shows ✦, even after the sheet is closed.
 - Every line the agent typed is tinted with a ✦ in the left margin of the terminal.
 - In the chat, each `cli_send` card shows what was typed and the output it got back (raw keys as `[keys sent: ^C]`), and each `cli_read` card the output it read.
 

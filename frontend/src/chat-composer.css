@@ -1557,21 +1557,8 @@ line-height: 1;
   height: var(--tap-sm);
   min-height: var(--tap-sm);
 }
-/* Agent access (docs/features/background-terminal.md): lit, with a dot, while
-   any chat has access to this terminal. */
-.cli__agent-btn { position: relative; }
-.cli__agent-btn.is-on { color: var(--accent); }
-.cli__agent-btn-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-/* The strip under the header: who can use this terminal, Revoke, and the row
-   that grants access. Thin and tinted so it reads as state, not a toolbar. */
+/* The strip under the header (docs/features/background-terminal.md): who can
+   use this terminal, with Revoke. Thin and tinted so it reads as state, not a toolbar. */
 .cli__agent-strip {
   flex: 0 0 auto;
   display: flex;
@@ -1592,7 +1579,6 @@ line-height: 1;
 }
 .cli__agent-mark { flex: 0 0 auto; display: inline-flex; color: var(--accent); }
 .cli__agent-text { flex: 1 1 auto; min-width: 0; color: var(--fg); }
-.cli__agent-text--label { flex: 0 0 auto; color: var(--muted); }
 .cli__agent-link {
   flex: 0 0 auto;
   padding: 2px 4px;
@@ -1604,20 +1590,6 @@ line-height: 1;
   cursor: pointer;
 }
 .cli__agent-link:disabled { opacity: 0.5; cursor: default; }
-.cli__agent-pick {
-  flex: 0 0 auto;
-  min-height: var(--tap-xs);
-  padding: 0 8px;
-  font-size: 0.74rem;
-}
-.cli__agent-hist {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--muted);
-  cursor: pointer;
-}
-.cli__agent-hist input { margin: 0; }
 .cli__agent-error { margin: 0; color: var(--danger); }
 /* A row the agent typed on (cli_send): tinted, with the sparkle in the left
    padding so the text itself does not move. A mask, not the ✦ character,

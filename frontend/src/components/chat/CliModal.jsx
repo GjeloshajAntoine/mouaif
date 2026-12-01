@@ -172,8 +172,8 @@ function jobStateLabel(state, exitCode) {
 }
 
 export function CliModal(props) {
-  // `chatId`: the chat the sheet was opened from — the one a grant made here
-  // goes to (docs/features/background-terminal.md, "Agent access").
+  // `chatId`: the chat the sheet was opened from, named "This chat" in the
+  // access strip (docs/features/background-terminal.md, "Agent access").
   const { projectDir, chatId, onClose } = props;
 
   // 'shell' shows the interactive terminal; a jobId shows that background CLI's log.
@@ -193,11 +193,10 @@ export function CliModal(props) {
   const [textbox, setTextbox] = useState(readTextboxPref);
   const [interactive, setInteractive] = useState(false);
   // Chats that may read / type in this terminal (server: src/tools/cliSession.js),
-  // the chats whose send is held while the user types, and the grant row.
+  // and the chats whose send is held while the user types. A chat gets access
+  // by asking for it in the chat (cli_read / cli_send); the sheet only revokes.
   const [grants, setGrants] = useState([]);
   const [agentWaiting, setAgentWaiting] = useState({});
-  const [offerOpen, setOfferOpen] = useState(false);
-  const [offerHistory, setOfferHistory] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareError, setShareError] = useState('');
   const direct = interactive && !textbox;
@@ -1153,9 +1152,8 @@ return () => detachOut(outRef.current);
     }, 0);
   }, []);
 
-  // setAccess(level, forChat) — grant this chat 'read' / 'write', or 'off' to
-  // revoke: one chat's grant with forChat, every grant without.
-  const setAccess = useCallback(async (level, forChat) => {
+  // revokeAccess(forChat) — drop one chat's grant.
+  const revokeAccess = useCallback(async (forChat) => {
     if (shareBusy) return;
     setShareBusy(true);
     setShareError('');
@@ -1163,19 +1161,17 @@ return () => detachOut(outRef.current);
       const r = await fetchJson('/api/tools/cli/share', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectDir, chatId: forChat || undefined, level, history: level !== 'off' && offerHistory })
+        body: JSON.stringify({ projectDir, chatId: forChat, level: 'off' })
       });
       if (r.status === 200 && r.body && r.body.ok) {
         setGrants(Array.isArray(r.body.agentGrants) ? r.body.agentGrants : []);
-        setOfferOpen(false);
-        setOfferHistory(false);
       } else {
-        setShareError((r.body && r.body.error) || ('Could not change access (HTTP ' + r.status + ')'));
+        setShareError((r.body && r.body.error) || ('Could not revoke access (HTTP ' + r.status + ')'));
       }
     } catch {
-      setShareError('Could not change access \u2014 check the connection and try again.');
+      setShareError('Could not revoke access \u2014 check the connection and try again.');
     } finally { setShareBusy(false); }
-  }, [shareBusy, projectDir, offerHistory]);
+  }, [shareBusy, projectDir]);
 
   // applySuggestion(text) — a chip only rewrites the field. Enter still runs it,
   // so a suggestion is exactly as reversible as anything typed — the rule the
@@ -1238,19 +1234,6 @@ return () => detachOut(outRef.current);
             h('path', { d: 'M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm1 2v8h16V8H4Zm2 2h2v4H6v-4Z', fill: 'currentColor' })
           )
         ) : null,
-        // Agent access: opens the strip below to give this chat access (or
-        // change it). Lit while any chat has access to this terminal.
-        !viewingJob && !loading && !error && chatId ? h('button', {
-          class: 'icon-btn cli__iconbtn cli__iconbtn--sm cli__agent-btn' + (grants.length ? ' is-on' : ''),
-          type: 'button',
-          onClick: () => { setShareError(''); setOfferOpen((o) => !o); },
-          'aria-expanded': offerOpen ? 'true' : 'false',
-          'aria-label': grants.length ? 'Agent access is on \u2014 change it' : 'Give this chat access to the terminal',
-          title: grants.length ? 'Agent access is on \u2014 change it' : 'Give this chat access to the terminal'
-        },
-          agentSparkle(16),
-          grants.length ? h('span', { class: 'cli__agent-btn-dot', 'aria-hidden': 'true' }) : null
-        ) : null,
         // Stop kills the shell or the selected running background command;
         // the close button only hides the sheet.
         !viewingJob && !loading && !error ? h('button', {
@@ -1279,9 +1262,9 @@ return () => detachOut(outRef.current);
           )
         )
       ),
-      // Who can use this terminal, and the row that grants access. Shown only
-      // while a chat has access, the row is open, or a change failed.
-      !viewingJob && !loading && !error && (grants.length || offerOpen || shareError) ? h('div', { class: 'cli__agent-strip' },
+      // Who can use this terminal, each with Revoke. Shown only while a chat
+      // has access or a revoke failed.
+      !viewingJob && !loading && !error && (grants.length || shareError) ? h('div', { class: 'cli__agent-strip' },
         grants.map((g) => h('div', { key: g.chatId, class: 'cli__agent-row', role: 'status' },
           h('span', { class: 'cli__agent-mark', 'aria-hidden': 'true' }, agentSparkle(12)),
           h('span', { class: 'cli__agent-text' },
@@ -1290,17 +1273,8 @@ return () => detachOut(outRef.current);
             + (g.history ? '' : ' (from ' + new Date(g.grantedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')')
             + (agentWaiting[g.chatId] ? ' \u00b7 waiting for you to stop typing' : '')
           ),
-          h('button', { class: 'cli__agent-link', type: 'button', disabled: shareBusy, onClick: () => setAccess('off', g.chatId) }, 'Revoke')
+          h('button', { class: 'cli__agent-link', type: 'button', disabled: shareBusy, onClick: () => revokeAccess(g.chatId) }, 'Revoke')
         )),
-        offerOpen ? h('div', { class: 'cli__agent-row cli__agent-offer' },
-          h('span', { class: 'cli__agent-text cli__agent-text--label' }, 'Let this chat'),
-          h('button', { class: 'btn cli__agent-pick', type: 'button', disabled: shareBusy, onClick: () => setAccess('read', chatId) }, 'Read'),
-          h('button', { class: 'btn cli__agent-pick', type: 'button', disabled: shareBusy, onClick: () => setAccess('write', chatId) }, 'Read & type'),
-          h('label', { class: 'cli__agent-hist' },
-            h('input', { type: 'checkbox', checked: offerHistory, onChange: (e) => setOfferHistory(e.currentTarget.checked) }),
-            'earlier output'
-          )
-        ) : null,
         shareError ? h('p', { class: 'cli__agent-error', role: 'alert' }, shareError) : null
       ) : null,
       h('div', { class: 'cli__body' },
