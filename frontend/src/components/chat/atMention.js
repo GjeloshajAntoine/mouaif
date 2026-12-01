@@ -14,7 +14,7 @@ import { parseDirectRestartInvocation } from './tools.js';
 // ---- Categories ---------------------------------------------------------
 
 const CATEGORY = { FILES: 'files', ARTIFACTS: 'artifacts', AGENTS: 'agents', ACTIONS: 'actions', TOOLS: 'tools', MCP: 'mcp', MODEL: 'model' };
-const ICON_MAP = { file: '📄', artifact: '📦', agent: '🧑‍🔧', action: '⚡', tool: '🛠️', mcp: '🔌', model: '🤖' };
+const ICON_MAP = { file: '📄', artifact: '📦', agent: '🧑‍🔧', action: '⚡', tool: '🛠️', mcp: '🔌', model: '🤖', terminal: '🖥️' };
 const MAX_FILE_RESULTS = 200;
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024;
 // At rest (empty query), show only this many items per category so the
@@ -313,6 +313,24 @@ params: { properties: props, required }
 }
 }
 
+// 3a. Terminal — the user's own open terminal (the Cli sheet), in words
+// rather than a tool name. Picking it inserts a plain `@terminal`, shown as a
+// chip; the server turns it into a note that sends the agent to cli_read,
+// which asks the user for access (src/tools/cliSession.js mentionMessage).
+if (toolNames.has('cli_read')) {
+  out.push({
+    id: 'terminal',
+    label: 'Terminal',
+    subtitle: 'Your open terminal \u2014 the agent asks before it reads it',
+    category: CATEGORY.TOOLS,
+    icon: 'terminal',
+    insert: TERMINAL_MENTION,
+    pinned: true,
+    searchText: 'terminal cli shell console command prompt output',
+    params: null
+  });
+}
+
   // 3b. Project custom actions — named CLI/MCP shortcuts. These are
 // directly invocable even when they take no user-supplied arguments.
 try {
@@ -377,6 +395,7 @@ const catOrder = { files: 0, artifacts: 0.5, agents: 1, actions: 2, tools: 3, mc
 const ca = catOrder[a.category] ?? 6;
 const cb = catOrder[b.category] ?? 6;
     if (ca !== cb) return ca - cb;
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
     return a.label.localeCompare(b.label);
   });
   return out;
@@ -898,6 +917,27 @@ export function subscribeAtMentionItems(fn) {
   if (typeof fn !== 'function') return () => {};
   itemListeners.add(fn);
   return () => { itemListeners.delete(fn); };
+}
+
+// ---- Terminal mention ---------------------------------------------------
+
+// The token the "Terminal" row inserts. Same rule as the server's
+// TERMINAL_MENTION_RE in src/tools/cliSession.js.
+export const TERMINAL_MENTION = 'terminal';
+const TERMINAL_TOKEN_RE = /(^|\s)@terminal(?=$|[\s.,;:!?)])/i;
+
+// mentionsTerminal(text) — the draft points the agent at the terminal.
+export function mentionsTerminal(text) {
+  return typeof text === 'string' && TERMINAL_TOKEN_RE.test(text);
+}
+
+// removeTerminalMention(text) — the chip's ×: drop every `@terminal`.
+export function removeTerminalMention(text) {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(/(^|\s)@terminal(?=$|[\s.,;:!?)])/gi, '$1')
+    .replace(/ {2,}/g, ' ')
+    .replace(/^ +/, '');
 }
 
 // ---- Composer file context chips ----------------------------------------

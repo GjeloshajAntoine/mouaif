@@ -1218,6 +1218,15 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
       if (traceStream) trace.write(traceStream, 'artifacts', { files: mentioned.map(m => ({ path: m.relPath })) });
     }
   } catch { /* non-fatal; stream proceeds without artifacts */ }
+  // @terminal (src/tools/cliSession.js): the user points the agent at their
+  // open terminal; the note tells it to look with cli_read, which asks for access.
+  try {
+    const termMsg = require('./tools/cliSession.js').mentionMessage(projectDir, chatId, content);
+    if (termMsg) {
+      upstreamMessages.push(termMsg);
+      if (traceStream) trace.write(traceStream, 'terminal-mention', {});
+    }
+  } catch { /* non-fatal; stream proceeds without the terminal note */ }
   // The custom prompt, read from the chat's PINNED snapshot rather than
   // from the prompt store: a chat keeps the text it was attached with, so
   // editing a shared prompt never rewrites an existing chat. Chats written

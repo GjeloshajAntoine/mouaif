@@ -12,6 +12,7 @@ The chat composer supports `@` autocomplete: typing `@` followed by text shows a
 - **Agents** — the project's subagent personas (from Settings → Project → Agents), with their pinned model in the subtitle when set.
 - **Actions** — only the project's saved custom actions from Settings → Project → Custom actions. Rows show the user-facing label and description, not whether the saved implementation uses CLI or MCP.
 - **Tools** — native tools such as shell, file tools, `ask_user`, and `task`. They remain selectable but are no longer mislabeled as actions.
+  - **Terminal** is listed first here, in plain words: picking it inserts `@terminal` and shows a 🖥️ **Terminal** chip above the composer. It points the agent at your open terminal without naming a tool. See [Background terminal](./background-terminal.md#agent-access). It only appears while the `cli_read` tool is available.
 - **MCP** — tools exposed directly by running MCP servers. Each row uses a plug icon and shows its server and description.
 - **Model** — the currently selected model ID.
 - Narrow the list by typing any part of a file name or folder path (case-insensitive search against label, full relative path, and tags). The 200-file display cap is applied after matching, so files and folders later in large project scans remain searchable.

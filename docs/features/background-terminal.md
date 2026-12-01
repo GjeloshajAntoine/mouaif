@@ -11,7 +11,7 @@ The CLI modal's shell keeps running after you close the sheet. An `npm install`,
 3. While the shell or any background CLI command (`shell` / `group_cli` with `async: true`) runs, the **Cli** row in the File menu shows a green badge with the running count.
 4. Reopen **Cli**. The screen replays the buffered output, then continues live.
 5. Use the title dropdown in the sheet header to switch between the interactive shell (`CLI — <shell>`) and any background CLI command for this project. Selecting a background command tails its log file live and lets you tap **Stop** to cancel it while running.
-6. To let the chat's agent use this terminal, ask it in the chat (for example `@cli_read what failed?`) and approve its request (see [Agent access](#agent-access)).
+6. To let the chat's agent use this terminal, type `@`, pick **Terminal** and ask your question, then approve its request (see [Agent access](#agent-access)).
 7. Tap **Stop** in the sheet header (and confirm) to kill the shell or the selected running background command.
 
 ## Behavior
@@ -37,7 +37,7 @@ The agent can work in your own terminal, the one this sheet shows, with two tool
 
 Then tap **Allow** or **Deny**. Allowing also runs the call that asked. Commands after that follow the tool's permission like any other tool: with **Ask** (the default), each `cli_send` shows its input on a card with **Once / Session / Always**; reading never asks again while access lasts. With no terminal open the tools answer at once and the agent is told to use `shell` or ask you to open **Cli**.
 
-**Pointing the agent at it with `@`.** Name the tool in your message: type `@cli` and pick `cli_read` (look) or `cli_send` (type) from **Tools**, then write your question, for example `@cli_read why did the build fail?`. The agent calls the tool and the access card above appears. The sheet itself has no grant button: access is always asked for, and approved, in the chat.
+**Pointing the agent at it with `@`.** Type `@` in the composer and pick **Terminal** (first under **Tools**). The message gets a 🖥️ **Terminal** chip; its × takes it back out. Write your question as usual (*why did the build fail?*) and send. That turn the agent gets a note that you mean your open terminal, with whether this chat already has access, so it calls `cli_read` and the access card above appears. With no terminal open the note says so and the agent asks you to open **Cli**; with `cli_read` turned off for the chat it tells you that instead. Picking `cli_read` or `cli_send` from the tools list still works for calling a tool by hand. The sheet itself has no grant button: access is always asked for, and approved, in the chat.
 
 **What you see while access is on:**
 

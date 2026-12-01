@@ -417,6 +417,49 @@ async function runCliSend(args, callOpts) {
   return { ok: true, content: JSON.stringify(result), result };
 }
 
+// ---- @terminal ---------------------------------------------------------------
+
+// The composer's @ list offers "Terminal": picking it puts `@terminal` in the
+// message (a chip in the composer), so the user points the agent at their open
+// terminal without naming a tool. Like an @-mentioned file, it adds a context
+// message for that turn; the access card still comes from the agent's cli_read.
+const TERMINAL_MENTION_RE = /(^|\s)@terminal(?=$|[\s.,;:!?)])/i;
+
+function mentionsTerminal(text) {
+  return typeof text === 'string' && TERMINAL_MENTION_RE.test(text);
+}
+
+function toolIsOff(projectDir, chatId, tool) {
+  try {
+    const cfg = require('./authorization.js').effectiveConfig(projectDir, tool, chatId);
+    return !!cfg && (cfg.enabled === false || cfg.mode === 'off');
+  } catch { return false; }
+}
+
+// mentionMessage(projectDir, chatId, text) -> { role, content } | null
+function mentionMessage(projectDir, chatId, text) {
+  if (!mentionsTerminal(text)) return null;
+  const head = '# Terminal (@terminal)\nThe user pointed you at their own terminal, the Cli sheet in mouaif.';
+  if (toolIsOff(projectDir, chatId, 'cli_read')) {
+    return { role: 'user', content: head + '\nThe cli_read tool is turned off for this chat, so you cannot see it. Tell the user to turn cli_read on in the chat\'s Tools, or to paste the output.' };
+  }
+  const h = handlers();
+  const session = h.getCliSessionForProject(projectDir);
+  if (!session || !h.isCliRunning(session)) {
+    return { role: 'user', content: head + '\nNo terminal is open in this project. Ask the user to open File \u2192 Cli, then call cli_read.' };
+  }
+  const grant = grantFor(session, chatId);
+  const where = h.cliShellMeta().label + ' in ' + session.projectDir;
+  const access = grant
+    ? 'This chat can already ' + (grant.level === 'write' ? 'read and type in' : 'read') + ' it.'
+    : 'This chat has no access yet: your first cli_read (or cli_send) shows the user a card asking for it, with your `reason`.';
+  return {
+    role: 'user',
+    content: head + ' It is open: ' + where + '.\n' + access
+      + '\nCall cli_read to see what it shows before you answer. Use cli_send only when the user wants you to type there.'
+  };
+}
+
 async function runCliTool(name, args, callOpts) {
   if (name === 'cli_read') return runCliRead(args, callOpts);
   if (name === 'cli_send') return runCliSend(args, callOpts);
@@ -427,5 +470,6 @@ module.exports = {
   NAMES, SPECS, runCliTool,
   accessCheck, describeRequest, previewInput, toPlainText,
   setGrant, revoke, grantFor, publicGrants, notifyGrants,
+  mentionsTerminal, mentionMessage,
   GRANT_IDLE_MS, USER_QUIET_MS
 };

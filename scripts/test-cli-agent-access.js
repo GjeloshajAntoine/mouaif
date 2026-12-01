@@ -31,6 +31,9 @@ const opts = (chatId, extra) => Object.assign({ projectDir: projDir, chatId }, e
 // ---- unit: plain text --------------------------------------------------------
 check('escape codes are removed', access.toPlainText('\x1b[31mred\x1b[0m \x1b]0;title\x07ok') === 'red ok');
 check('CRLF folds and a redrawn line keeps its last state', access.toPlainText('a\r\n10%\r50%\r100%\nb') === 'a\n100%\nb');
+check('@terminal is found as a word', access.mentionsTerminal('look at @terminal, please') && access.mentionsTerminal('@terminal')
+  && !access.mentionsTerminal('a@terminal') && !access.mentionsTerminal('@terminals') && !access.mentionsTerminal('terminal'));
+check('no @terminal, no note', access.mentionMessage(projDir, 'chatA', 'hello') === null);
 check('raw keys preview as names', access.previewInput('\u0003', true) === '^C' && access.previewInput('ls', false) === 'ls');
 
 (async () => {
@@ -38,6 +41,8 @@ check('raw keys preview as names', access.previewInput('\u0003', true) === '^C' 
     // ---- no terminal ---------------------------------------------------------
     const none = access.accessCheck(projDir, 'chatA', 'cli_read');
     check('no terminal: answered at once, no card', !!none.error && none.error.result.code === 'ENOSESSION');
+    const noneNote = access.mentionMessage(projDir, 'chatA', '@terminal why?');
+    check('@terminal with no terminal open says to open Cli', noneNote && noneNote.role === 'user' && /No terminal is open/.test(noneNote.content));
 
     // ---- a live session with a fake event stream ------------------------------
     const session = tools.ensureCliSession(projDir);
@@ -50,6 +55,9 @@ check('raw keys preview as names', access.previewInput('\u0003', true) === '^C' 
     tools.writeCliCommand(session, 'echo BEFORE_$((20+1))');
     check('user output before any grant', await waitFor(/BEFORE_21/));
 
+    const openNote = access.mentionMessage(projDir, 'chatA', 'what failed? @terminal');
+    check('@terminal on an open terminal sends the agent to cli_read', openNote && /It is open/.test(openNote.content) && /no access yet/.test(openNote.content) && /cli_read/.test(openNote.content));
+
     const reqA = access.accessCheck(projDir, 'chatA', 'cli_read');
     check('a chat without access is asked (read)', !!reqA.request && reqA.request.need === 'read' && reqA.request.current === null);
     const details = buildApprovalDetails({ tool: 'cli_send', args: { input: 'ls' }, projectDir: projDir, chatId: 'chatA' });
@@ -60,6 +68,7 @@ check('raw keys preview as names', access.previewInput('\u0003', true) === '^C' 
 
     // Approved on the card: read only, no earlier output.
     const r1 = await access.runCliTool('cli_read', {}, opts('chatA', { cliGrant: { level: 'read', history: false } }));
+    check('@terminal after a grant says the chat can read it', /can already read it/.test(access.mentionMessage(projDir, 'chatA', '@terminal').content));
     check('read grant recorded from the card answer', r1.ok && access.grantFor(session, 'chatA').level === 'read');
     check('earlier output stays private', !/BEFORE_21/.test(r1.result.output), JSON.stringify(r1.result.output));
     check('grant change reaches open sheets', frames.some((f) => f.stream === 'meta' && f.meta.kind === 'grants' && f.meta.grants.some((g) => g.chatId === 'chatA')));

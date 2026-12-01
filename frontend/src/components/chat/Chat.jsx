@@ -16,7 +16,9 @@ import {
   subscribeAtMentionItems,
   resolveMentionedFiles,
   removeMentionedFileFromText,
-  formatMentionFileMeta
+  formatMentionFileMeta,
+  mentionsTerminal,
+  removeTerminalMention
 } from './atMention.js';
 import { FileToolbar } from './FileToolbar.jsx';
 import { ToolPopup } from './ToolPopup.jsx';
@@ -486,6 +488,20 @@ draftAttachments: toPublicImageAttachments(shifted)
 }
 }
 const mentionedFiles = resolveMentionedFiles(composerText, atMentionItems);
+// `@terminal` (the @ list's Terminal row): a chip like a file's, so the user
+// sees the agent will be pointed at their terminal (src/tools/cliSession.js).
+const terminalMentioned = mentionsTerminal(composerText);
+function onRemoveTerminalMention() {
+  const currentText = refs.promptInput.current ? refs.promptInput.current.value : composerText;
+  const nextText = removeTerminalMention(currentText);
+  syncComposer(nextText);
+  if (updateChat) {
+    saveComposerDraftNow(nextText, refs, updateChat).catch(() => {});
+  }
+  if (refs.promptInput.current) {
+    try { refs.promptInput.current.focus(); } catch { /* ignore */ }
+  }
+}
 function onRemoveMentionedFile(file) {
   const currentText = refs.promptInput.current ? refs.promptInput.current.value : composerText;
   const nextText = removeMentionedFileFromText(currentText, file, atMentionItems);
@@ -1059,7 +1075,23 @@ h('span', null, '×')
 )
 ))
 ) : null,
-mentionedFiles.length ? h('div', { class: 'chat-view__file-preview', 'aria-label': 'Files attached by @-mention' },
+mentionedFiles.length || terminalMentioned ? h('div', { class: 'chat-view__file-preview', 'aria-label': 'Attached by @-mention' },
+terminalMentioned ? h('div', { key: '@terminal', class: 'chat-view__file-chip' },
+  h('span', {
+    class: 'chat-view__file-chipbody chat-view__file-chipbody--static',
+    title: 'The agent will look at your open terminal; it asks before it reads it'
+  },
+    h('span', { class: 'chat-view__file-chipicon', 'aria-hidden': 'true' }, '\ud83d\udda5\ufe0f'),
+    h('span', { class: 'chat-view__file-chippath' }, 'Terminal')
+  ),
+  h('button', {
+    class: 'chat-view__file-chipremove',
+    type: 'button',
+    onClick: onRemoveTerminalMention,
+    title: 'Remove @terminal',
+    'aria-label': 'Remove @terminal from message'
+  }, '\u00d7')
+) : null,
 mentionedFiles.map((file) => {
 const meta = formatMentionFileMeta(file);
 const titleText = file.oversized

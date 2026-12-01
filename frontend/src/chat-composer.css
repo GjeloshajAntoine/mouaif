@@ -1156,6 +1156,10 @@ pointer-events: none;
   .chat-view__file-chipbody:hover { background: var(--surface-3); }
 }
 .chat-view__file-chipbody:active { background: var(--accent-soft); }
+/* The Terminal chip (@terminal) has nothing to open: no tap feedback. */
+.chat-view__file-chipbody--static,
+.chat-view__file-chipbody--static:hover,
+.chat-view__file-chipbody--static:active { cursor: default; background: transparent; }
 .chat-view__file-chipicon {
   flex: 0 0 auto;
   font-size: 0.75rem;
