@@ -13,8 +13,10 @@ import { parseDirectRestartInvocation } from './tools.js';
 
 // ---- Categories ---------------------------------------------------------
 
-const CATEGORY = { FILES: 'files', ARTIFACTS: 'artifacts', AGENTS: 'agents', ACTIONS: 'actions', TOOLS: 'tools', MCP: 'mcp', MODEL: 'model' };
+const CATEGORY = { FILES: 'files', ARTIFACTS: 'artifacts', AGENTS: 'agents', ACTIONS: 'actions', CLI: 'cli', TOOLS: 'tools', MCP: 'mcp', MODEL: 'model' };
 const ICON_MAP = { file: '📄', artifact: '📦', agent: '🧑‍🔧', action: '⚡', tool: '🛠️', mcp: '🔌', model: '🤖', terminal: '🖥️' };
+// Native tools that act on the user's own terminal (src/tools/cliSession.js).
+const CLI_TOOL_NAMES = new Set(['cli_read', 'cli_send']);
 const MAX_FILE_RESULTS = 200;
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024;
 // At rest (empty query), show only this many items per category so the
@@ -55,6 +57,7 @@ const FILTER_ORDER = [
   { key: CATEGORY.ARTIFACTS, label: 'Artifacts' },
   { key: CATEGORY.AGENTS, label: 'Agents' },
   { key: CATEGORY.ACTIONS, label: 'Actions' },
+  { key: CATEGORY.CLI, label: 'CLI' },
   { key: CATEGORY.TOOLS, label: 'Tools' },
   { key: CATEGORY.MCP, label: 'MCP' },
   { key: CATEGORY.MODEL, label: 'Model' },
@@ -298,13 +301,16 @@ const params = t.parameters || (t.inputSchema) || null;
 const props = (params && params.properties) || {};
 const required = (params && Array.isArray(params.required)) ? params.required : [];
 const isMcp = t.kind === 'mcp';
+// cli_read / cli_send work in the user's own terminal, so they sit in the
+// CLI category with the Terminal row rather than among the other tools.
+const isCli = !isMcp && CLI_TOOL_NAMES.has(t.name);
 out.push({
 id: (isMcp ? 'mcp:' : 'tool:') + t.name,
 label: t.name,
 subtitle: isMcp
 ? ((t.source ? t.source + ' · ' : '') + (t.description || 'MCP tool'))
 : (t.description || 'Native tool'),
-category: isMcp ? CATEGORY.MCP : CATEGORY.TOOLS,
+category: isMcp ? CATEGORY.MCP : (isCli ? CATEGORY.CLI : CATEGORY.TOOLS),
 icon: isMcp ? 'mcp' : 'tool',
 insert: t.name,
 searchText: (t.name + ' ' + (t.source || '') + ' ' + (t.description || '') + (isMcp ? ' mcp' : ' native tool')).toLowerCase(),
@@ -322,7 +328,7 @@ if (toolNames.has('cli_read')) {
     id: 'terminal',
     label: 'Terminal',
     subtitle: 'Your open terminal \u2014 the agent asks before it reads it',
-    category: CATEGORY.TOOLS,
+    category: CATEGORY.CLI,
     icon: 'terminal',
     insert: TERMINAL_MENTION,
     pinned: true,
@@ -391,7 +397,7 @@ params: null
   }
 
   out.sort((a, b) => {
-const catOrder = { files: 0, artifacts: 0.5, agents: 1, actions: 2, tools: 3, mcp: 4, model: 5 };
+const catOrder = { files: 0, artifacts: 0.5, agents: 1, actions: 2, cli: 2.5, tools: 3, mcp: 4, model: 5 };
 const ca = catOrder[a.category] ?? 6;
 const cb = catOrder[b.category] ?? 6;
     if (ca !== cb) return ca - cb;
@@ -616,7 +622,7 @@ if (!item || !textarea || !range) return;
   // fall-through. So it inserts the bare `@restart_app` command that the
   // direct-dispatch path does accept.
   const takesParams = item.insert !== 'restart_app';
-  if (takesParams && (item.category === CATEGORY.TOOLS || item.category === CATEGORY.MCP) && item.params && Object.keys(item.params.properties).length > 0) {
+  if (takesParams && (item.category === CATEGORY.TOOLS || item.category === CATEGORY.CLI || item.category === CATEGORY.MCP) && item.params && Object.keys(item.params.properties).length > 0) {
     const props = item.params.properties;
     const required = item.params.required;
     // Pick the first required param, or the first param if none required
