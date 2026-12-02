@@ -2796,8 +2796,12 @@ onClick: () => openEditor({ prop: row.prop, value: row.value })
 h('span', { class: 'inspector__computed-line' },
 h('span', { class: 'inspector__styles-prop' }, row.prop),
 changedRow ? h('span', { class: 'inspector__styles-changed', 'aria-hidden': 'true' }, 'changed') : null,
+// Swatch and value travel together: the swatch belongs to the value, so it
+// sits at the value's right-aligned end rather than beside the property.
+h('span', { class: 'inspector__value-cell' },
 valueSwatch(row.prop, row.value),
 h(ValueText, { value: row.value, kind: valueKindOf(row.prop, row.value) })
+)
 ),
 h('span', { class: 'inspector__computed-source', 'aria-hidden': 'true' }, sourceText)
 )

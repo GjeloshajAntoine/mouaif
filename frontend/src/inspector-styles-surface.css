@@ -7,6 +7,14 @@
 .inspector__styles {
   /* Captions are readable text, never the dimmer tertiary grey. */
   --muted-2: var(--muted);
+  /* Control boundaries in this card have to be *controls*: the app-wide
+     --border-strong (#394662) is a container edge pulled back to 1.5–1.9:1 on
+     these surfaces, which is below the 3:1 WCAG 1.4.11 asks of a boundary you
+     must be able to see (a select, an input, a chip, a swatch). The stronger
+     value stays scoped to the Styles card — everywhere else the same token is a
+     menu edge, where the old note ("a bright outline on mobile") still holds —
+     and scripts/test-inspector-styles-mobile.mjs measures these pairs. */
+  --border-strong: #64749a;
   --tap: 2.75rem;
   color: var(--fg);
   background: var(--surface-2);
@@ -144,30 +152,136 @@
   font-size: 0.75rem;
   line-height: 1.5;
 }
-.inspector__styles .inspector__styles-list { gap: 0.5rem; }
+.inspector__styles .inspector__styles-list { gap: 0.375rem; }
 .inspector__styles .inspector__styles-row {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   padding: 0 0.5rem;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
 }
-/* Property above value: long custom names must not steal the value's column. */
+/* One declaration per row: the property and its value on one line, the value
+   pushed to the right edge over a label column that never grows past it — the
+   `padding: 16px` shape a stylesheet prints. This replaced "property above
+   value" on every row, which cost a card per declaration, ~85 px per computed
+   row (three stacked lines: name, value, source) and left the two halves of
+   the same declaration unaligned: at 390 px a screen held three rows and the
+   values started at the left edge, so nothing could be compared down the
+   column. A long custom property name still cannot steal the value's column
+   (it is capped and ellipsized); only the value wraps. */
 .inspector__styles .inspector__styles-row-main {
   min-height: var(--tap);
   flex-wrap: wrap;
-  gap: 0.25rem 0.375rem;
-  padding: 0.625rem 0;
+  gap: 0 0.5rem;
+  padding: 0.4rem 0;
 }
 .inspector__styles .inspector__styles-prop {
-  flex: 1 1 100%;
+  flex: 0 1 auto;
+  max-width: 52%;
   min-width: 0;
   overflow-wrap: anywhere;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.inspector__styles .inspector__styles-val {
+  flex: 0 1 auto;
+  margin-left: auto;
+  font-size: 0.82rem;
   color: var(--fg);
 }
-.inspector__styles .inspector__computed-line { flex-wrap: wrap; }
+/* A declared row is writable, so its name keeps the weight that says so (the
+   computed read-out above deliberately softens its ~400 names, but those rows
+   are read, not renamed). */
+.inspector__styles .inspector__styles-row--declared .inspector__styles-prop {
+  font-weight: 600;
+  color: var(--fg);
+  /* The value is never truncated and never wrapped for a name's sake: the chip
+     beside it is `flex: 0 0 auto` (its natural width), so the name is the cell
+     that gives way — it ellipsizes with the full text still in the row's
+     accessible name and in the editor. Only a genuinely long name (a
+     60-character custom property) reaches the ellipsis at phone width. */
+  flex: 1 1 auto;
+  max-width: none;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The computed list is a read-out, not a stack of cards: no per-row surface, no
+   border box, and one hairline between rows (inspector-styles.css draws it).
+   Without this the card treatment above turned each of ~400 rows into its own
+   card and the flat list read as a wall of boxes. */
+.inspector__styles .inspector__styles-row--computed {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.inspector__styles .inspector__computed-rowbtn {
+  /* A column, and *not* wrapping: `flex-wrap: wrap` inherited from the row rule
+     above turns a column into side-by-side columns, which put the source label
+     beside the value instead of under it. */
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  padding: 0.4rem 0.25rem;
+}
+.inspector__styles .inspector__computed-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  min-width: 0;
+}
+.inspector__styles .inspector__computed-line .inspector__styles-prop {
+  flex: 0 1 auto;
+  max-width: 48%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inspector__styles .inspector__computed-line .inspector__styles-val {
+  /* The value box hugs its text and is pushed to the right edge, so a column of
+     short values lines up there. `text-align: start`, not `right`: a long value
+     (`font-family`, `transition`) wraps inside that box, and right-aligned
+     wrapped text leaves a ragged *left* edge, which is harder to read than the
+     ragged right the property column above already has. */
+  flex: 0 1 auto;
+  max-width: 68%;
+  min-width: 0;
+  margin-left: auto;
+  text-align: start;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+/* The value and its colour swatch are one cell at the right edge: the swatch is
+   part of the value, not of the property, so it cannot sit next to the name and
+   leave the value to start somewhere else. */
+.inspector__styles .inspector__value-cell {
+  flex: 1 1 6rem;
+  min-width: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+.inspector__styles .inspector__value-cell .inspector__styles-val {
+  /* `0 1 auto`, not `1 1 auto`: a growing value would take the whole cell and
+     push its own swatch back to the left edge, which is exactly the split this
+     cell exists to avoid. Both parts hug the right edge together. */
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 .inspector__styles .inspector__computed-source {
+  padding-left: 0.25rem;
   font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--muted);
   white-space: normal;
   overflow-wrap: anywhere;
 }
