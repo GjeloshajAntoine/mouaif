@@ -26,9 +26,11 @@ const MAX_MODEL_SCRIPT = 8 * 1024;
 
 const EVENT_TEXT = Object.freeze({
   'prompt.submit': 'when a prompt is sent',
+  'context.build': 'before model dispatch',
   'tool.before': 'before',
   'tool.after': 'after',
   'turn.start': 'when a turn starts',
+  'turn.retry': 'when a failed turn is retried',
   'turn.end': 'when a turn finishes',
   'turn.error': 'when a turn fails or is stopped',
   'subagent.end': 'when a subagent finishes',

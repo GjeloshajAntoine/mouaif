@@ -933,6 +933,19 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // history sent upstream.
   if (body && body.retry === true) {
     try {
+      const retryOutcome = await require('./hooks.js').runHooks('turn.retry', {
+        model: model.id,
+        provider: model.provider,
+        attempt: Number.isInteger(body.retryAttempt) ? body.retryAttempt : 1,
+        code: typeof body.retryCode === 'string' ? body.retryCode : '',
+        message: typeof body.retryMessage === 'string' ? body.retryMessage : '',
+        origin: internal.origin || 'user'
+      }, { projectDir, chatId, cwd: workingDir, disabled: internal.noHooks });
+      if (retryOutcome.decision === 'block') {
+        return sendJSON(res, 403, { error: retryOutcome.reason || 'Retry blocked by hook', code: 'EHOOK_BLOCK', hook: retryOutcome.by || null });
+      }
+    } catch { /* best-effort */ }
+    try {
       userMsg = messages.retryableUserRow(messages.listMessagesWindow(projectDir, chatId, { limit: 20 }), content, attachments.length) || undefined;
     } catch { userMsg = undefined; }
   }
@@ -1267,6 +1280,23 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
     toolFeedbackMaxBytes,
     toolOutput: resolvedToolOutput
   }));
+
+  // `context.build` hooks run right before model dispatch so extensions and
+  // hooks can inject ephemeral context for this turn without mutating the saved
+  // transcript.
+  try {
+    const hooksMod = require('./hooks.js');
+    const ctxOutcome = await hooksMod.runHooks('context.build', {
+      model: model.id,
+      provider: model.provider,
+      messageCount: upstreamMessages.length,
+      toolNames: Array.isArray(enabledToolNames) ? enabledToolNames.slice() : [],
+      origin: internal.origin || 'user'
+    }, { projectDir, chatId, cwd: workingDir, disabled: internal.noHooks });
+    if (ctxOutcome.context) {
+      upstreamMessages.push({ role: 'system', content: ctxOutcome.context });
+    }
+  } catch { /* best-effort */ }
 
   let assistantContent = '';
   let assistantReasoning = '';

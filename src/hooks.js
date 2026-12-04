@@ -46,14 +46,16 @@ const { Worker } = require('node:worker_threads');
 const settings = require('./settings.js');
 
 const STORE_KEY = 'hooks';
-const EVENTS = Object.freeze(['prompt.submit', 'tool.before', 'tool.after', 'turn.start', 'turn.end', 'turn.error', 'subagent.end', 'attention', 'chat.create', 'chat.delete', 'model.change']);
+const EVENTS = Object.freeze(['prompt.submit', 'context.build', 'tool.before', 'tool.after', 'turn.start', 'turn.retry', 'turn.end', 'turn.error', 'subagent.end', 'attention', 'chat.create', 'chat.delete', 'model.change']);
 const TOOL_EVENTS = Object.freeze(['tool.before', 'tool.after']);
 // Events whose `block` stops something; elsewhere a block is just a note.
-const BLOCKING_EVENTS = Object.freeze(['prompt.submit', 'tool.before']);
-const CONTEXT_EVENTS = Object.freeze(['prompt.submit', 'tool.before', 'tool.after', 'subagent.end']);
+const BLOCKING_EVENTS = Object.freeze(['prompt.submit', 'tool.before', 'turn.retry']);
+const CONTEXT_EVENTS = Object.freeze(['prompt.submit', 'context.build', 'tool.before', 'tool.after', 'subagent.end']);
 // The fields each non-tool event sends besides the common ones.
 const EVENT_FIELDS = Object.freeze({
+  'context.build': ['model', 'provider', 'messageCount', 'toolNames'],
   'turn.start': ['model', 'provider', 'thinkingLevel'],
+  'turn.retry': ['model', 'provider', 'attempt', 'code', 'message'],
   'turn.end': ['text', 'usage', 'cost', 'toolCount', 'followUpDepth'],
   'turn.error': ['code', 'message', 'stopped'],
   'subagent.end': ['callId', 'agent', 'task', 'background', 'state', 'ok', 'text', 'error', 'model', 'depth', 'parentCallId', 'groupId', 'memberId', 'durationMs'],

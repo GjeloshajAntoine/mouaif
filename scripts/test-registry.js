@@ -97,12 +97,41 @@ function run() {
   assert.strictEqual(registry.commands.get('ticket', { projectDir }), null);
   extensions.removeApp('cmd-ext');
 
-  console.log('test-registry: OK');
+  // 4. Pipeline hooks: context.build and turn.retry
+  const hooks = require('../src/hooks.js');
+  assert.ok(hooks.EVENTS.includes('context.build'), 'context.build is a valid hook event');
+  assert.ok(hooks.EVENTS.includes('turn.retry'), 'turn.retry is a valid hook event');
+
+  const pipeManifest = {
+    mouaifExtension: 1,
+    id: 'pipe-ext',
+    name: 'Pipeline Extension',
+    hooks: [
+      { id: 'ctx', event: 'context.build', handler: { kind: 'command', shell: 'bash', script: 'echo "extra-turn-context"' } },
+      { id: 'stop-retry', event: 'turn.retry', handler: { kind: 'command', shell: 'bash', script: 'echo "no more retries" >&2; exit 2' } }
+    ]
+  };
+  extensions.importApp(pipeManifest);
+  extensions.setAppEnabled('pipe-ext', true);
+  return (async () => {
+    const ctxOut = await hooks.runHooks('context.build', { model: 'm', provider: 'p', messageCount: 2, toolNames: ['shell'] }, { projectDir, chatId: 'c1' });
+    assert.ok(ctxOut.context && ctxOut.context.includes('extra-turn-context'), 'context.build returns context');
+    const retryOut = await hooks.runHooks('turn.retry', { model: 'm', provider: 'p', attempt: 2, code: 'EUPSTREAM', message: 'fail' }, { projectDir, chatId: 'c1' });
+    assert.strictEqual(retryOut.decision, 'block', 'turn.retry blocks');
+    assert.ok(retryOut.reason && retryOut.reason.includes('no more retries'));
+    extensions.setAppEnabled('pipe-ext', false);
+    extensions.removeApp('pipe-ext');
+    console.log('test-registry: OK');
+  })();
 }
 
 try {
-  run();
-} finally {
+  Promise.resolve(run()).finally(() => {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+} catch (err) {
   fs.rmSync(tmpHome, { recursive: true, force: true });
   fs.rmSync(projectDir, { recursive: true, force: true });
+  throw err;
 }
