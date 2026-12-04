@@ -2,8 +2,8 @@
 
 // Unified domain registries for mouaif.
 //
-// Each extensible domain (agents, skills, prompts, and later tools, commands,
-// providers) is a registry of named sources ordered by numeric priority.
+// Each extensible domain is a registry of named sources ordered by numeric
+// priority.
 // Built-in, extension, app, and project sources register through the same API:
 //
 //   registry.agents.registerSource('project', 30, (ctx) => [...]);
@@ -92,7 +92,14 @@ const commands = createDomainRegistry({
   keyOf: (c) => c.command
 });
 
+// Provider type adapters are trusted server code, not saved connections.
+const providers = createDomainRegistry({
+  name: 'providers',
+  keyOf: (p) => p.id
+});
+
 module.exports = {
+  providers,
   createDomainRegistry,
   PRIORITIES,
   agents,

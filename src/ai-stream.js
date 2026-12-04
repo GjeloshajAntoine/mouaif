@@ -8,7 +8,7 @@
 // Provider definitions, request builders and event parsers live in
 // src/ai-endpoints.js; the public facade is src/ai.js.
 
-const { endpointFor, requireApiKey, BUILDERS, PARSERS, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
+const { providerFor, requireApiKey, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
 const { supportsOpenAIToolLoop, isOpenAIShaped } = require('./providerShapes.js');
 const { projectModelRecord } = require('./util.js');
 const toolFeedback = require('./toolFeedback.js');
@@ -841,7 +841,7 @@ function reminderFoldsIntoSystemPrefix(model) {
 // and by the adding mouaif serving a borrowed call (src/share.js), so both
 // build exactly the same request.
 function buildUpstreamRequest(model, messages, specs, requestOpts, build) {
-  const builder = build || BUILDERS[model.provider];
+  const builder = build || providerFor(model).buildRequest;
   if (!builder) throw Object.assign(new Error('No builder for ' + model.provider), { code: 'EUNKNOWN_PROVIDER' });
   const req = builder(model, messages, true, specs, requestOpts);
   // Which connections carry the OpenAI `/chat/completions` tool contract. The
@@ -1269,15 +1269,16 @@ async function streamChatInScope(opts) {
 
   let def, build, parse;
   try {
-    def = endpointFor(model);
+    const adapter = providerFor(model);
+    def = adapter.endpoint;
     // requireApiKey is async on the OAuth path (proactive refresh);
     // sync-fast on the API-key path. We always `await` it here.
     // A borrowed model (a shared project used through the mouaif it was
     // added on) has no credential here: the adding mouaif resolves its own
     // when it builds the request (src/share.js → serveBorrow).
     if (!model.borrowed) await requireApiKey(model, def);
-    build = BUILDERS[model.provider];
-    parse = PARSERS[model.provider];
+    build = adapter.buildRequest;
+    parse = adapter.parseEvent;
   } catch (e) {
     return { ok: false, error: { code: e.code || 'EBADMODEL', message: e.message } };
   }

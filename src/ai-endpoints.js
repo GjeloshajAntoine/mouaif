@@ -17,6 +17,7 @@
 
 const { joinUrl, firstStringField } = require('./util.js');
 const codex = require('./ai-codex.js');
+const { providers, PRIORITIES } = require('./registry');
 
 // openAIShapedListModels(def, cred, signal) — shared fetch + error
 // mapping for the OpenAI-shaped /models adapters (openai-compatible,
@@ -888,7 +889,7 @@ return dedup;
 // LM Studio server must be asked for its own models rather than the hosted
 // OpenAI default; adapters that hard-code a public URL ignore it.
 async function listModels(provider, cred, signal, baseUrl) {
-const def = ENDPOINTS[provider];
+const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listModels !== 'function') {
 const e = new Error('no listModels for provider: ' + provider);
 e.code = 'ENO_LIST';
@@ -908,7 +909,7 @@ return normalizeModelList(await def.listModels(cred, signal, baseUrl));
 // what every provider but OpenRouter needs. Throws the same typed errors as
 // listModels.
 async function listTranscriptionModels(provider, cred, signal, baseUrl) {
-const def = ENDPOINTS[provider];
+const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listTranscriptionModels !== 'function') return null;
 return normalizeModelList(await def.listTranscriptionModels(cred, signal, baseUrl));
 }
@@ -924,7 +925,7 @@ return normalizeModelList(await def.listTranscriptionModels(cred, signal, baseUr
 // falls back to the chat list. OpenRouter and Gemini have one; every other
 // provider does not.
 async function listImageModels(provider, cred, signal, baseUrl) {
-const def = ENDPOINTS[provider];
+const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listImageModels !== 'function') return null;
 const models = normalizeModelList(await def.listImageModels(cred, signal, baseUrl));
 // These rows belong to the dedicated Image API, not chat completions.
@@ -936,13 +937,13 @@ return models;
 // The realtime (Live API) slice of a provider's catalog, or null when the
 // provider has none. Only Gemini has one today.
 async function listLiveModels(provider, cred, signal, baseUrl) {
-const def = ENDPOINTS[provider];
+const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listLiveModels !== 'function') return null;
 return normalizeModelList(await def.listLiveModels(cred, signal, baseUrl));
 }
 
-function endpointFor(model) {
-  const def = ENDPOINTS[model.provider];
+function providerFor(model) {
+  const def = providers.get(model.provider);
   if (!def) {
     const e = new Error('Unknown provider: ' + model.provider);
     e.code = 'EUNKNOWN_PROVIDER';
@@ -2355,13 +2356,19 @@ function* parseOllamaNDJSON(_eventName, data) {
   }
 }
 
+const builtinProviders = Object.entries(ENDPOINTS).map(([id, endpoint]) => Object.freeze({
+  id, endpoint, buildRequest: BUILDERS[id], parseEvent: PARSERS[id]
+}));
+providers.registerSource('builtin', PRIORITIES.builtin, () => builtinProviders);
+
 module.exports = {
 ENDPOINTS,
 listModels,
 listTranscriptionModels,
 listImageModels,
 listLiveModels,
-endpointFor,
+providerFor,
+endpointFor: (model) => providerFor(model).endpoint,
   requireApiKey,
   BUILDERS,
   PARSERS,

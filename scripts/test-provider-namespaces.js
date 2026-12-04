@@ -46,6 +46,34 @@ async function check(name, fn) {
 async function main() {
   const web = await import(pathToFileURL(path.resolve(__dirname, '..', 'frontend', 'src', 'api.js')).href);
 
+  await check('provider registry carries every built-in endpoint, builder, and parser', () => {
+    const { providers } = require('../src/registry');
+    assert.deepEqual(providers.list().map((p) => p.id), Object.keys(ai.ENDPOINTS));
+    for (const { id, endpoint, buildRequest, parseEvent } of providers.list()) {
+      assert.equal(endpoint, ai.ENDPOINTS[id]);
+      assert.equal(buildRequest, ai.BUILDERS[id]);
+      assert.equal(parseEvent, ai.PARSERS[id]);
+      assert.equal(typeof buildRequest, 'function');
+      assert.equal(typeof parseEvent, 'function');
+      assert.equal(ai.providerFor({ provider: id }), providers.get(id));
+    }
+    assert.throws(() => ai.providerFor({ provider: 'unregistered' }), { code: 'EUNKNOWN_PROVIDER' });
+  });
+
+  await check('catalog dispatch resolves the registry adapter', async () => {
+    const { providers } = require('../src/registry');
+    const original = providers.get('openrouter');
+    const unregister = providers.registerSource('test', 1, () => [{
+      ...original, endpoint: { listModels: async () => [{ id: 'registry-test', label: 'Registry test' }] }
+    }]);
+    try {
+      assert.equal((await ai.listModels('openrouter'))[0].id, 'registry-test');
+    } finally {
+      unregister();
+    }
+    assert.equal(providers.get('openrouter'), original);
+  });
+
   await check('every ENDPOINTS provider has a Settings row', () => {
     const ids = web.SETTINGS_PROVIDERS.map((p) => p.id).sort();
     assert.deepEqual(ids, Object.keys(ai.ENDPOINTS).sort());

@@ -43,5 +43,9 @@ In Settings → Providers, OAuth sign-in selects the account just authenticated,
 
 - **`POST /api/ai/chat` takes an optional `providerId` pin.** A project model is looked up by `id`, which is not unique across providers; when the caller knows which connection a model came from it also sends `providerId`, and resolution requires `provider === providerId` (falling back to the same id-plus-provider rule that already lets a live-catalog model be used without persisting it). The chat itself omits the pin — a chat stores its own `providerId`/`modelId` pair — while surface-level callers such as the Inspector's Intent panel send it.
 
+## Implementation notes
+
+The server registers the built-in provider adapters in `registry.providers` when `src/ai-endpoints.js` loads. Chat streaming and model catalog dispatch look up adapters by provider **type**, not by saved connection ID. Each adapter groups the endpoint metadata, request builder, and stream parser. The existing provider tables remain available for compatibility. This is an internal registry: extension manifests cannot register adapters, and saved connections, credential handling, and public API responses are unchanged.
+
 ## Related
 - Settings storage: [docs/features/app-and-project-settings.md](./app-and-project-settings.md).
