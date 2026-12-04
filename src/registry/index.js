@@ -82,10 +82,22 @@ const prompts = createDomainRegistry({
   keyOf: (p) => p.id
 });
 
+const tools = createDomainRegistry({
+  name: 'tools',
+  keyOf: (t) => t.name
+});
+
+const commands = createDomainRegistry({
+  name: 'commands',
+  keyOf: (c) => c.command
+});
+
 module.exports = {
   createDomainRegistry,
   PRIORITIES,
   agents,
   skills,
-  prompts
+  prompts,
+  tools,
+  commands
 };

@@ -662,6 +662,26 @@ function runtimePrompts(projectDir) {
   return out;
 }
 
+function runtimeCommands(projectDir) {
+  const out = [];
+  const seen = new Set();
+  for (const { ext, scope } of active(projectDir)) {
+    for (const ui of ext.ui || []) {
+      if (ui.slot !== 'composer.action' || !ui.command || seen.has(ui.command)) continue;
+      seen.add(ui.command);
+      out.push({
+        command: ui.command,
+        title: ui.title,
+        kind: 'extension-ui',
+        extension: ext.id,
+        surfaceId: ui.id,
+        scope
+      });
+    }
+  }
+  return out;
+}
+
 // App extensions show in every project's chats: a change tells open pages.
 function notifyingApp(fn) {
   return function appWrite(...args) {
@@ -671,9 +691,12 @@ function notifyingApp(fn) {
   };
 }
 
+const registry = require('./registry/index.js');
+registry.commands.registerSource('extensions', registry.PRIORITIES.extension, ({ projectDir } = {}) => runtimeCommands(projectDir));
+
 module.exports = {
   surfaces,
-  runtimeAgents, runtimeSkills, runtimePrompts,
+  runtimeAgents, runtimeSkills, runtimePrompts, runtimeCommands,
   FORMAT, PERMISSIONS, SLOTS, CHAT_SLOTS, SHORTCUT_SLOTS, UI_EVENTS, SUFFIX, PROJECT_DIR,
   validate, summary,
   importApp: notifyingApp(importApp),

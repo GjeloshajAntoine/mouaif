@@ -75,6 +75,28 @@ function run() {
   assert.strictEqual(prompts.getPrompt(projectDir, 'bundle-ext/review'), null);
 
   extensions.removeApp('bundle-ext');
+
+  // 3. Tools & commands registries
+  require('../src/server-handlers-tools.js');
+  const toolList = registry.tools.list({ projectDir });
+  assert.ok(toolList.some((t) => t.name === 'shell' && t.kind === 'native'), 'native tools registered');
+  assert.ok(toolList.some((t) => t.name === 'read_file' && t.kind === 'native'), 'file tools registered');
+
+  const cmdManifest = {
+    mouaifExtension: 1,
+    id: 'cmd-ext',
+    name: 'Command Extension',
+    ui: [{ id: 'pick', slot: 'composer.action', title: 'Pick', command: 'ticket', html: '<!doctype html><p>ok</p>' }]
+  };
+  extensions.importApp(cmdManifest);
+  assert.strictEqual(registry.commands.get('ticket', { projectDir }), null);
+  extensions.setAppEnabled('cmd-ext', true);
+  const cmd = registry.commands.get('ticket', { projectDir });
+  assert.ok(cmd && cmd.extension === 'cmd-ext' && cmd.surfaceId === 'pick', 'extension command registered');
+  extensions.setAppEnabled('cmd-ext', false);
+  assert.strictEqual(registry.commands.get('ticket', { projectDir }), null);
+  extensions.removeApp('cmd-ext');
+
   console.log('test-registry: OK');
 }
 

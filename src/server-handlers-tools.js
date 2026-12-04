@@ -20,6 +20,7 @@ const {
   broadcast
 } = require('./server-shared.js');
 const { notifyAttention } = require('./attention-push.js');
+const registry = require('./registry/index.js');
 
 // ---- Interactive CLI session ------------------------------------------------
 //
@@ -462,6 +463,23 @@ try {
   return tools;
 }
 
+registry.tools.registerSource('native', registry.PRIORITIES.builtin, () => listNativeTools());
+registry.tools.registerSource('mcp', registry.PRIORITIES.extension, ({ projectDir } = {}) => {
+  if (!projectDir) return [];
+  try {
+    const mcpMod = require('./mcp.js');
+    const specs = mcpMod.listComposedToolSpecs(projectDir);
+    return (specs || []).map((s) => ({
+      name: s.name,
+      kind: 'mcp',
+      source: s.serverSlug || '',
+      serverId: s.serverId || '',
+      description: s.description || '',
+      parameters: s.parameters || null
+    }));
+  } catch { return []; }
+});
+
 async function handleTools(req, res, parsed, sessionToken = '') {
   const urlPath = parsed.pathname;
   const method = req.method;
@@ -493,22 +511,7 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     // broken MCP process does not fail the native-tool catalog.
     // Both MCP calls are project-scoped — skipped when no project is given.
     if (projectDir) await mcp.ensureServersRunning(projectDir).catch(() => []);
-    const tools = listNativeTools();
-    try {
-    const mcpMod = require('./mcp.js');
-    // No projectDir -> no MCP tools to advertise (they are per-project).
-    const specs = projectDir ? mcpMod.listComposedToolSpecs(projectDir) : [];
-    for (const s of (specs || [])) {
-        tools.push({
-          name: s.name,
-          kind: 'mcp',
-          source: s.serverSlug || '',
-          serverId: s.serverId || '',
-          description: s.description || '',
-          parameters: s.parameters || null
-        });
-      }
-    } catch { /* mcp module not loaded; no MCP tools */ }
+    const tools = registry.tools.list({ projectDir });
     // A shared project used from another mouaif: the catalog lists only what
     // the share allows, from the same gate the tool loop enforces, so the
     // chat's Tools card matches what the model is offered
