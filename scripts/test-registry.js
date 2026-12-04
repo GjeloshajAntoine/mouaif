@@ -1,0 +1,86 @@
+'use strict';
+
+// Tests for src/registry/index.js and extension-contributed agents, skills, and prompts.
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-reg-home-'));
+const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-reg-proj-'));
+process.env.MOUAIF_HOME = tmpHome;
+
+const registry = require('../src/registry/index.js');
+const extensions = require('../src/extensions.js');
+const agents = require('../src/agents.js');
+const agentSkills = require('../src/agentSkills.js');
+const prompts = require('../src/prompts.js');
+
+function run() {
+  // 1. Generic domain registry priority & unregister
+  const custom = registry.createDomainRegistry({ name: 'test', keyOf: (x) => x.id });
+  const offLow = custom.registerSource('low', 10, () => [{ id: 'a', v: 1 }, { id: 'b', v: 1 }]);
+  custom.registerSource('high', 20, () => [{ id: 'a', v: 2 }]);
+  assert.deepStrictEqual(custom.list(), [{ id: 'a', v: 2 }, { id: 'b', v: 1 }]);
+  assert.deepStrictEqual(custom.get('a'), { id: 'a', v: 2 });
+  offLow();
+  assert.deepStrictEqual(custom.list(), [{ id: 'a', v: 2 }]);
+
+  // 2. Extension manifest validation & summary for agents, skills, prompts
+  const manifest = {
+    mouaifExtension: 1,
+    id: 'bundle-ext',
+    name: 'Bundle Extension',
+    agents: [{ name: 'ext-reviewer', content: 'Review carefully.', tools: ['read_file'] }],
+    skills: [{ name: 'ext-skill', description: 'Do extension skill', body: '# Ext skill\nFollow steps.' }],
+    prompts: [{ id: 'review', title: 'Code Review', content: 'You are a reviewer.' }]
+  };
+  const imported = extensions.importApp(manifest);
+  assert.strictEqual(imported.summary.agents.length, 1);
+  assert.strictEqual(imported.summary.skills.length, 1);
+  assert.strictEqual(imported.summary.prompts.length, 1);
+
+  // Off by default: nothing contributes yet
+  assert.strictEqual(agents.get(projectDir, 'ext-reviewer'), null);
+  assert.strictEqual(agentSkills.discover(projectDir).find((s) => s.name === 'ext-skill'), undefined);
+  assert.strictEqual(prompts.getPrompt(projectDir, 'bundle-ext/review'), null);
+
+  // Turn on: all three appear through their normal APIs
+  extensions.setAppEnabled('bundle-ext', true);
+  const extAgent = agents.get(projectDir, 'ext-reviewer');
+  assert.ok(extAgent, 'extension agent should resolve');
+  assert.strictEqual(extAgent.extension, 'bundle-ext');
+  assert.deepStrictEqual(extAgent.tools, ['read_file']);
+
+  const extSkill = agentSkills.discover(projectDir).find((s) => s.name === 'ext-skill');
+  assert.ok(extSkill, 'extension skill should resolve');
+  assert.strictEqual(extSkill.extension, 'bundle-ext');
+
+  const extPrompt = prompts.getPrompt(projectDir, 'bundle-ext/review');
+  assert.ok(extPrompt, 'extension prompt should resolve');
+  assert.strictEqual(extPrompt.extension, 'bundle-ext');
+  assert.strictEqual(extPrompt.scope, 'extension');
+
+  // Project agent with the same name overrides extension agent; remove restores it
+  agents.create(projectDir, { name: 'ext-reviewer', content: 'Project override.' });
+  assert.strictEqual(agents.get(projectDir, 'ext-reviewer').content, 'Project override.');
+  agents.remove(projectDir, 'ext-reviewer');
+  assert.strictEqual(agents.get(projectDir, 'ext-reviewer').content, 'Review carefully.');
+
+  // Turn off: all three disappear
+  extensions.setAppEnabled('bundle-ext', false);
+  assert.strictEqual(agents.get(projectDir, 'ext-reviewer'), null);
+  assert.strictEqual(agentSkills.discover(projectDir).find((s) => s.name === 'ext-skill'), undefined);
+  assert.strictEqual(prompts.getPrompt(projectDir, 'bundle-ext/review'), null);
+
+  extensions.removeApp('bundle-ext');
+  console.log('test-registry: OK');
+}
+
+try {
+  run();
+} finally {
+  fs.rmSync(tmpHome, { recursive: true, force: true });
+  fs.rmSync(projectDir, { recursive: true, force: true });
+}

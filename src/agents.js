@@ -41,6 +41,7 @@
 
 const settings = require('./settings.js');
 const collection = require('./content/collection.js');
+const registry = require('./registry/index.js');
 
 const MAX_BYTES = 64 * 1024;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -218,10 +219,26 @@ function readRawList(project) {
   return [];
 }
 
-function list(projectDir) {
+function listProjectAgents(projectDir) {
   if (!projectDir) return [];
   const project = settings.getProject(projectDir);
   return readRawList(project).map(normalizeAgent).filter(Boolean);
+}
+
+registry.agents.registerSource('extensions', registry.PRIORITIES.extension, ({ projectDir } = {}) => {
+  try {
+    return require('./extensions.js').runtimeAgents(projectDir).map((a) => {
+      const normalized = normalizeAgent(a);
+      return normalized ? Object.assign(normalized, { extension: a.extension, scope: 'extension' }) : null;
+    }).filter(Boolean);
+  } catch { return []; }
+});
+
+registry.agents.registerSource('project', registry.PRIORITIES.project, ({ projectDir } = {}) => listProjectAgents(projectDir));
+
+function list(projectDir) {
+  if (!projectDir) return [];
+  return registry.agents.list({ projectDir });
 }
 
 function get(projectDir, name) {
@@ -244,7 +261,7 @@ function create(projectDir, opts) {
     throw error;
   }
   const content = opts && typeof opts.content === 'string' ? opts.content : '';
-  const agents = list(projectDir);
+  const agents = listProjectAgents(projectDir);
   if (agents.some((a) => a.name === name)) {
     const error = new Error('Agent "' + name + '" already exists');
     error.code = 'EBADINPUT';
@@ -270,7 +287,7 @@ function create(projectDir, opts) {
 function update(projectDir, name, patch) {
   checkLimits(patch);
   if (!isValidName(name)) return null;
-  const agents = list(projectDir);
+  const agents = listProjectAgents(projectDir);
   const idx = agents.findIndex((a) => a.name === name);
   if (idx < 0) return null;
   const current = agents[idx];
@@ -377,7 +394,7 @@ function updateDefault(projectDir, patch) {
 
 function remove(projectDir, name) {
   if (!isValidName(name)) return false;
-  const agents = list(projectDir);
+  const agents = listProjectAgents(projectDir);
   const idx = agents.findIndex((a) => a.name === name);
   if (idx < 0) return false;
   agents.splice(idx, 1);

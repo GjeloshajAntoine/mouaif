@@ -64,6 +64,9 @@ A repository can ship extensions as `.mouaif/extensions/<id>.mouaif-extension.js
 | `permissions` | what its UI may do: `chat.read` (read the chat's recent messages as text), `composer.insert` (put text in your message box, never send), `chat.message` (send a message), `storage` (its own 64 KB of settings), `model.context` (add context the model sees on the next turns) |
 | `hooks` | hook entries as in [Hooks](hooks.md). One more kind, `{ "kind": "mcp", "tool": "<name>" }`, calls a tool on the extension's server with the event as its arguments and reads the answer from `structuredContent` (or the first text block). |
 | `ui` | surfaces: `id`, `slot` (`chat.dock`, `chat.sheet`, `settings.page`, `tool.renderer` with `match.tool`, `project.card`, `composer.action` with an optional `command`, `message.action` with an optional `match.role`, `files.action`, `git.action`, `inspector.panel`, `app.panel`, `app.route`, `chat.list.action`), `title`, and `resourceUri` (a `ui://` resource on the server) or `html` (a single-file page, up to 512 KB). Optional `collapsed` (`chip` or `open`), `events` and `shortcut` (see [Shortcuts](#shortcuts)). |
+| `agents` | optional list of subagent personas (`name`, `content`, optional `tools`, `modelId`, `providerId`, `thinkingLevel`) contributed while the extension is active; project agents with the same name take precedence. |
+| `skills` | optional list of Agent Skills (`name`, `description`, `body`) contributed while the extension is active; project skills with the same name take precedence. |
+| `prompts` | optional list of custom system prompts (`id`, `title`, `content`, optional `icon`, `preset`) exposed as `<extension>/<id>` while the extension is active. |
 
 The whole file is at most 1 MiB. Keys mouaif does not know are kept, so a newer file still imports, and **Export** writes the file back unchanged plus `exportedAt`.
 

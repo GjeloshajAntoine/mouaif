@@ -44,6 +44,7 @@
 const crypto = require('crypto');
 const settings = require('./settings.js');
 const collection = require('./content/collection.js');
+const registry = require('./registry/index.js');
 
 // ---- Helpers ------------------------------------------------------------
 
@@ -150,6 +151,34 @@ function savePromptsList(projectDir, list) {
     : collection.replace('prompts', 'app', undefined, list);
 }
 
+registry.prompts.registerSource('extensions', registry.PRIORITIES.extension, ({ projectDir } = {}) => {
+  try {
+    return require('./extensions.js').runtimePrompts(projectDir).map((p) => {
+      const n = normalizePrompt(p);
+      return n ? { ...n, scope: 'extension', extension: p.extension } : null;
+    }).filter(Boolean);
+  } catch { return []; }
+});
+
+registry.prompts.registerSource('app', registry.PRIORITIES.app, () => {
+  const out = [];
+  for (const p of getPromptsList('')) {
+    const n = normalizePrompt(p);
+    if (n) out.push({ ...n, scope: 'app' });
+  }
+  return out;
+});
+
+registry.prompts.registerSource('project', registry.PRIORITIES.project, ({ projectDir } = {}) => {
+  if (!projectDir) return [];
+  const out = [];
+  for (const p of getPromptsList(projectDir)) {
+    const n = normalizePrompt(p);
+    if (n) out.push({ ...n, scope: 'project' });
+  }
+  return out;
+});
+
 function listPrompts(projectDir, opts = {}) {
   // If no projectDir is provided, returns app-level prompts with scope: 'app'.
   if (!projectDir) {
@@ -182,27 +211,8 @@ function listPrompts(projectDir, opts = {}) {
     return out;
   }
 
-  // Merged: project prompts take precedence over app prompts with the same id.
-  const appRaw = getPromptsList('');
-  const projRaw = getPromptsList(projectDir);
-  const out = [];
-  const seenIds = new Set();
-
-  for (const p of projRaw) {
-    const n = normalizePrompt(p);
-    if (n) {
-      out.push({ ...n, scope: 'project' });
-      seenIds.add(n.id);
-    }
-  }
-  for (const p of appRaw) {
-    const n = normalizePrompt(p);
-    if (n && !seenIds.has(n.id)) {
-      out.push({ ...n, scope: 'app' });
-      seenIds.add(n.id);
-    }
-  }
-  return out;
+  // Merged via registry: project > app > extension.
+  return registry.prompts.list({ projectDir });
 }
 
 function getPrompt(projectDir, promptId, opts = {}) {

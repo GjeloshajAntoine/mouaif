@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const settings = require('./settings.js');
+const registry = require('./registry/index.js');
 const MAX_BYTES = 512 * 1024;
 const NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // The bundled fallback catalog, shipped inside the package. It holds the
@@ -181,20 +182,22 @@ function discoverIn(baseDir, root) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+registry.skills.registerSource('builtin', registry.PRIORITIES.builtin, () => discoverIn(BUILTIN_DIR, BUILTIN_DIR));
+registry.skills.registerSource('extensions', registry.PRIORITIES.extension, ({ projectDir } = {}) => {
+  try { return require('./extensions.js').runtimeSkills(projectDir); }
+  catch { return []; }
+});
+registry.skills.registerSource('project', registry.PRIORITIES.project, ({ projectDir } = {}) => {
+  if (!projectDir || typeof projectDir !== 'string') return [];
+  return discoverIn(projectDir, path.join(projectDir, '.agents', 'skills'));
+});
+
 // discover(projectDir) -> skill[]
 //
-// The project's own skills plus the bundled ones it does not shadow. A
-// project skill whose name matches a bundled skill replaces it, so the
-// merged list has one entry per name and a `disabledSkills` opt-out keeps
-// working across both sources.
+// The project's own skills, active extension skills, and the bundled ones
+// they do not shadow. Priority order: project > extension > builtin.
 function discover(projectDir) {
-  const merged = new Map();
-  for (const skill of discoverIn(BUILTIN_DIR, BUILTIN_DIR)) merged.set(skill.name, skill);
-  if (projectDir && typeof projectDir === 'string') {
-    const root = path.join(projectDir, '.agents', 'skills');
-    for (const skill of discoverIn(projectDir, root)) merged.set(skill.name, skill);
-  }
-  return [...merged.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return registry.skills.list({ projectDir });
 }
 
 // normalizeDisabledSkills(raw) -> Set<string>

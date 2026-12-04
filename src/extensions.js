@@ -36,6 +36,12 @@ const MAX_FILE = 1024 * 1024;
 const MAX_HTML = 512 * 1024;
 const MAX_HOOKS = 50;
 const MAX_UI = 20;
+const MAX_AGENTS = 16;
+const MAX_SKILLS = 16;
+const MAX_PROMPTS = 16;
+const MAX_TEXT_ITEM = 64 * 1024;
+const AGENT_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PROJECT_DIR = path.join('.mouaif', 'extensions');
 const SUFFIX = '.mouaif-extension.json';
 
@@ -156,6 +162,75 @@ function normalizeUi(raw, hasServer) {
   });
 }
 
+function normalizeAgents(raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw fail('agents must be a list');
+  if (raw.length > MAX_AGENTS) throw fail('at most ' + MAX_AGENTS + ' agents');
+  const seen = new Set();
+  return raw.map((a, i) => {
+    const at = 'agents[' + i + ']';
+    if (!isObject(a)) throw fail(at + ' must be an object');
+    const name = str(a.name, at + '.name', 64, { required: true }).trim();
+    if (!AGENT_NAME_RE.test(name)) throw fail(at + '.name must match ' + AGENT_NAME_RE);
+    if (seen.has(name)) throw fail('agent name "' + name + '" is used twice');
+    seen.add(name);
+    const content = str(a.content, at + '.content', MAX_TEXT_ITEM, { required: true });
+    const out = { name, content };
+    if (a.tools !== undefined) {
+      if (!Array.isArray(a.tools) || !a.tools.every((t) => typeof t === 'string' && t.trim())) {
+        throw fail(at + '.tools must be a list of tool names');
+      }
+      if (a.tools.length) out.tools = a.tools.map((t) => t.trim());
+    }
+    if (a.modelId !== undefined) out.modelId = str(a.modelId, at + '.modelId', 128).trim() || undefined;
+    if (a.providerId !== undefined) out.providerId = str(a.providerId, at + '.providerId', 80).trim() || undefined;
+    if (a.thinkingLevel !== undefined) out.thinkingLevel = str(a.thinkingLevel, at + '.thinkingLevel', 40).trim() || undefined;
+    return out;
+  });
+}
+
+function normalizeSkills(raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw fail('skills must be a list');
+  if (raw.length > MAX_SKILLS) throw fail('at most ' + MAX_SKILLS + ' skills');
+  const seen = new Set();
+  return raw.map((s, i) => {
+    const at = 'skills[' + i + ']';
+    if (!isObject(s)) throw fail(at + ' must be an object');
+    const name = str(s.name, at + '.name', 64, { required: true }).trim();
+    if (!SKILL_NAME_RE.test(name)) throw fail(at + '.name must be lowercase letters, digits and hyphens');
+    if (seen.has(name)) throw fail('skill name "' + name + '" is used twice');
+    seen.add(name);
+    const description = str(s.description, at + '.description', 500, { required: true }).trim();
+    const body = str(s.body, at + '.body', MAX_TEXT_ITEM, { required: true });
+    return { name, description, body };
+  });
+}
+
+function normalizePrompts(raw) {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw fail('prompts must be a list');
+  if (raw.length > MAX_PROMPTS) throw fail('at most ' + MAX_PROMPTS + ' prompts');
+  const seen = new Set();
+  return raw.map((p, i) => {
+    const at = 'prompts[' + i + ']';
+    if (!isObject(p)) throw fail(at + ' must be an object');
+    const id = str(p.id, at + '.id', 40, { required: true }).trim();
+    if (!ID_RE.test(id)) throw fail(at + '.id must be lowercase letters, digits and - (max 40)');
+    if (seen.has(id)) throw fail('prompt id "' + id + '" is used twice');
+    seen.add(id);
+    const title = str(p.title, at + '.title', 80, { required: true }).trim();
+    const content = str(p.content, at + '.content', MAX_TEXT_ITEM, { required: true });
+    const out = { id, title, content };
+    if (p.icon !== undefined) out.icon = str(p.icon, at + '.icon', 32).trim() || undefined;
+    if (p.preset !== undefined) {
+      if (!isObject(p.preset)) throw fail(at + '.preset must be an object');
+      out.preset = p.preset;
+    }
+    return out;
+  });
+}
+
 // validate(raw, { scope }) -> ext (normalized view). The raw object is what
 // is stored and exported; this view is what mouaif runs.
 function validate(raw, { scope = 'app' } = {}) {
@@ -189,6 +264,9 @@ function validate(raw, { scope = 'app' } = {}) {
     return hook;
   });
   ext.ui = normalizeUi(raw.ui, !!ext.server);
+  ext.agents = normalizeAgents(raw.agents);
+  ext.skills = normalizeSkills(raw.skills);
+  ext.prompts = normalizePrompts(raw.prompts);
   return ext;
 }
 
@@ -257,7 +335,10 @@ function summary(ext) {
       u.match && u.match.tool ? { tools: u.match.tool.slice() } : {},
       u.match && u.match.role ? { role: u.match.role } : {},
       u.command ? { command: u.command } : {},
-      u.shortcut ? { shortcut: u.shortcut } : {}))
+      u.shortcut ? { shortcut: u.shortcut } : {})),
+    agents: ext.agents.map((a) => ({ name: a.name, tools: a.tools || null })),
+    skills: ext.skills.map((s) => ({ name: s.name, description: s.description })),
+    prompts: ext.prompts.map((p) => ({ id: p.id, title: p.title }))
   };
 }
 
@@ -536,6 +617,51 @@ function surfaces(projectDir, slot) {
   return out;
 }
 
+function runtimeAgents(projectDir) {
+  const out = [];
+  for (const { ext, scope } of active(projectDir)) {
+    for (const a of ext.agents || []) {
+      out.push(Object.assign({}, a, { scope: 'extension', extension: ext.id, extensionScope: scope }));
+    }
+  }
+  return out;
+}
+
+function runtimeSkills(projectDir) {
+  const out = [];
+  for (const { ext, scope } of active(projectDir)) {
+    for (const s of ext.skills || []) {
+      out.push({
+        name: s.name,
+        description: s.description,
+        body: s.body,
+        root: projectDir || '',
+        absPath: '',
+        scope: 'extension',
+        extension: ext.id,
+        extensionScope: scope
+      });
+    }
+  }
+  return out;
+}
+
+function runtimePrompts(projectDir) {
+  const out = [];
+  for (const { ext, scope } of active(projectDir)) {
+    for (const p of ext.prompts || []) {
+      out.push(Object.assign({}, p, {
+        id: ext.id + '/' + p.id,
+        role: 'system',
+        scope: 'extension',
+        extension: ext.id,
+        extensionScope: scope
+      }));
+    }
+  }
+  return out;
+}
+
 // App extensions show in every project's chats: a change tells open pages.
 function notifyingApp(fn) {
   return function appWrite(...args) {
@@ -547,6 +673,7 @@ function notifyingApp(fn) {
 
 module.exports = {
   surfaces,
+  runtimeAgents, runtimeSkills, runtimePrompts,
   FORMAT, PERMISSIONS, SLOTS, CHAT_SLOTS, SHORTCUT_SLOTS, UI_EVENTS, SUFFIX, PROJECT_DIR,
   validate, summary,
   importApp: notifyingApp(importApp),
