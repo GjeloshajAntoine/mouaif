@@ -1143,13 +1143,13 @@ async function startServer(projectDir, serverId) {
     throw err('EMCP_START', 'Failed to start MCP server: ' + (e && e.message || e), startStderr ? { serverId, stderr: startStderr } : { serverId });
   }
 
-  // Discover tools. Some servers return a paginated list; walk cursors
-  // until exhausted. A failure here is non-fatal — the server may be
-  // a "resources only" server that exposes no tools.
+  // Discover tools only if the server advertises the capability. MCP
+  // servers can expose resources or prompts without implementing tools/list.
+  const supportsTools = Boolean(client.getServerCapabilities()?.tools);
   let discovered = [];
   try {
     let cursor;
-    for (let i = 0; i < 16; i++) { // 16 pages * 100 = 1600 tools; more than any real server
+    for (let i = 0; supportsTools && i < 16; i++) {
       const page = await client.listTools(cursor ? { cursor } : undefined, { timeout: 10000 });
       const list = (page && page.tools) || [];
       discovered = discovered.concat(list);
@@ -1268,7 +1268,8 @@ async function listDiscoveredTools(projectDir, serverId) {
   let discovered = [];
   try {
     let cursor;
-    for (let i = 0; i < 16; i++) {
+    const supportsTools = Boolean(session.client.getServerCapabilities()?.tools);
+    for (let i = 0; supportsTools && i < 16; i++) {
       const page = await session.client.listTools(cursor ? { cursor } : undefined, { timeout: 10000 });
       discovered = discovered.concat((page && page.tools) || []);
       cursor = page && page.nextCursor;

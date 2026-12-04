@@ -33,7 +33,8 @@ const TOOLS = [
 ];
 
 const SERVER_INFO = { name: 'mouaif-test-mcp', version: '1.0.0' };
-const CAPABILITIES = { tools: {} };
+const resourcesOnly = process.argv.includes('--resources-only');
+const CAPABILITIES = resourcesOnly ? { resources: {} } : { tools: {} };
 
 function send(msg) {
   process.stdout.write(JSON.stringify(msg) + '\n');
@@ -76,7 +77,7 @@ rl.on('line', (line) => {
     // no-op
   } else if (method === 'ping') {
     reply(id, {});
-  } else if (method === 'tools/list') {
+  } else if (method === 'tools/list' && !resourcesOnly) {
     reply(id, { tools: TOOLS });
   } else if (method === 'tools/call') {
     const result = callTool(params && params.name, params && params.arguments);

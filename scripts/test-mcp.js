@@ -229,6 +229,22 @@ async function main() {
   check('legacy toolCache stripped from .mcp.json', cfgAfter.servers.every(s => !Object.prototype.hasOwnProperty.call(s, 'toolCache')));
   mcp.removeServer(projectDir, legacy.id);
 
+  const resources = mcp.addServer(projectDir, {
+    scope: mcp.PROJECT_SCOPE,
+    name: 'Resources only',
+    command: process.execPath,
+    args: [path.join(__dirname, 'test-mcp-server.js'), '--resources-only'],
+  });
+  try {
+    const ready = await mcp.startServer(projectDir, resources.id);
+    check('resource-only server starts without tools/list', ready.status === 'ready' && ready.tools.length === 0);
+    const refreshed = await mcp.listDiscoveredTools(projectDir, resources.id);
+    check('resource-only server refresh returns no tools', refreshed.length === 0);
+  } finally {
+    await mcp.stopServer(projectDir, resources.id);
+    mcp.removeServer(projectDir, resources.id);
+  }
+
   settings.close();
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   // Best-effort cleanup of the project dir; the temp MOUAIF_HOME is
