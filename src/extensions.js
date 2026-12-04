@@ -593,7 +593,7 @@ function surface(projectDir, extensionId, surfaceId) {
 // active extension's surface (no HTML or URIs: mounts resolve those server-side).
 function surfaces(projectDir, slot) {
   const out = [];
-  const commands = new Map();
+  const commands = new Map((!slot || slot === 'composer.action' ? registry.commands.list({ projectDir }) : []).map((c) => [c.command, c]));
   const shortcuts = new Map();
   for (const { ext, scope } of active(projectDir)) {
     for (const ui of ext.ui) {
@@ -604,9 +604,9 @@ function surfaces(projectDir, slot) {
       if (ui.events) item.events = ui.events.slice();
       if (ui.match) item.match = ui.match;
       if (ui.command) {
-        // One command name per project: the first active extension keeps it.
-        if (commands.has(ui.command)) item.commandTaken = commands.get(ui.command);
-        else { commands.set(ui.command, ext.id); item.command = ui.command; }
+        const owner = commands.get(ui.command);
+        if (owner?.extension === ext.id && owner.surfaceId === ui.id && owner.scope === scope) item.command = ui.command;
+        else if (owner) item.commandTaken = owner.extension || 'built-in';
       }
       if (ui.shortcut) {
         // One shortcut per project too: the first active extension keeps it.
@@ -695,6 +695,10 @@ function notifyingApp(fn) {
 
 const registry = require('./registry/index.js');
 registry.commands.registerSource('extensions', registry.PRIORITIES.extension, ({ projectDir } = {}) => runtimeCommands(projectDir));
+// Built-in composer commands always win; their execution path is unchanged.
+registry.commands.registerSource('reserved-builtins', registry.PRIORITIES.project + 1, () => [
+  { command: 'shell', kind: 'builtin' }
+]);
 
 module.exports = {
   surfaces,

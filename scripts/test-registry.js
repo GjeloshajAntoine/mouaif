@@ -93,8 +93,14 @@ function run() {
   extensions.setAppEnabled('cmd-ext', true);
   const cmd = registry.commands.get('ticket', { projectDir });
   assert.ok(cmd && cmd.extension === 'cmd-ext' && cmd.surfaceId === 'pick', 'extension command registered');
+  assert.strictEqual(extensions.surfaces(projectDir, 'composer.action').find(s => s.extensionId === 'cmd-ext').command, 'ticket');
+  assert.strictEqual(registry.commands.get('shell', { projectDir }).kind, 'builtin');
+  extensions.setProjectOff(projectDir, 'cmd-ext', true);
+  assert.ok(!extensions.surfaces(projectDir, 'composer.action').some(s => s.command === 'ticket'));
+  extensions.setProjectOff(projectDir, 'cmd-ext', false);
   extensions.setAppEnabled('cmd-ext', false);
   assert.strictEqual(registry.commands.get('ticket', { projectDir }), null);
+  assert.ok(!extensions.surfaces(projectDir, 'composer.action').some(s => s.command === 'ticket'));
   extensions.removeApp('cmd-ext');
 
   // 4. Pipeline hooks: context.build and turn.retry

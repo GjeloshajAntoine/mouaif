@@ -44,7 +44,11 @@ async function handleExtensions(req, res, parsed) {
     if (urlPath === '/api/extensions/surfaces' && method === 'GET') {
       if (!projectDirOk(query.projectDir)) return sendJSON(res, 200, { surfaces: [] });
       const slot = typeof query.slot === 'string' && query.slot ? query.slot : '';
-      return sendJSON(res, 200, { surfaces: extensions.surfaces(query.projectDir, slot) });
+      const surfaces = extensions.surfaces(query.projectDir, slot);
+      if (typeof query.command === 'string') {
+      return sendJSON(res, 200, { surfaces: surfaces.filter((surface) => surface.command === query.command) });
+      }
+      return sendJSON(res, 200, { surfaces });
     }
     // The model context extension views set in a chat (src/app-context.js):
     //   GET    /api/extensions/context?projectDir=&chatId=        -> { entries }

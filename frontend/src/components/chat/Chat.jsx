@@ -40,7 +40,7 @@ import { PreviewUrlPrompt } from './PreviewUrlPrompt.jsx';
 import { authorizationCard } from './cards.js';
 import { useLazySheet } from '../../hooks/useLazySheet.js';
 import { LazySheetError } from './LazySheetError.jsx';
-import { requestWebpreview, setStatus } from '../../api.js';
+import { fetchJson, requestWebpreview, setStatus } from '../../api.js';
 import { formatCost } from '../../usage.js';
 import { subscribe as subscribeWebPreview, clearActive as clearWebPreview, getActivePayload, publish as publishWebPreview, requestReload as reloadWebPreview, readAutoRefresh, writeAutoRefresh } from './webpreviewState.js';
 import { isLivePayload } from './webpreviewFrame.js';
@@ -192,10 +192,26 @@ const commandAction = (text) => {
   const m = /^\/([a-z][a-z0-9-]{0,30})\s*$/.exec(String(text || '').trim());
   return m ? composerActions.find((s) => s.command === m[1]) || null : null;
 };
-const runCommandAction = (action) => {
-  if (refs.promptInput.current) refs.promptInput.current.value = '';
-  setComposerText('');
-  setOpenSheet(action);
+const commandContext = useRef(null);
+commandContext.current = JSON.stringify([projectDir, chatId]);
+const runCommandAction = async (action) => {
+  const context = commandContext.current;
+  const input = refs.promptInput.current;
+  const draft = input?.value;
+  try {
+    const { status, body } = await fetchJson('/api/extensions/surfaces?' + new URLSearchParams({
+      projectDir, slot: 'composer.action', command: action.command
+    }));
+    if (context !== commandContext.current || input !== refs.promptInput.current || input?.value !== draft) return;
+    if (status !== 200) throw new Error('Extension command lookup failed');
+    const current = body?.surfaces?.find((s) => s.extensionId === action.extensionId && s.surfaceId === action.surfaceId && s.scope === action.scope);
+    if (!current) { setStatus(refs.status, 'This extension command is no longer available.', 'error'); return; }
+    if (input) input.value = '';
+    setComposerText('');
+    setOpenSheet(current);
+  } catch {
+    if (context === commandContext.current) setStatus(refs.status, 'Could not resolve the extension command.', 'error');
+  }
 };
 const sendOrCommand = () => {
   const action = commandAction(refs.promptInput.current ? refs.promptInput.current.value : composerText);
