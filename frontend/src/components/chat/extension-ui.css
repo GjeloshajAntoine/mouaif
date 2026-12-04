@@ -4,6 +4,19 @@
    holds its view in a box up to 30 dvh that the user can drag taller; the
    sheet fills the phone and becomes a centred card on wide screens. */
 
+.extension-notice:not(:empty) {
+  position: fixed;
+  inset-block-start: calc(env(safe-area-inset-top) + 1rem);
+  inset-inline: max(1rem, calc((100% - 32rem) / 2));
+  z-index: 100;
+  padding: .625rem .875rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 .ext-dock { display: flex; flex-direction: column; flex: 0 0 auto; }
 .ext-dock__frame {
   align-self: center;

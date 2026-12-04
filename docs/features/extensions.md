@@ -115,6 +115,8 @@ It can also call **host tools**: ordinary MCP `tools/call` requests whose name s
 | --- | --- | --- |
 | `mouaif/chat.recent` `{ limit? }` | `chat.read` | The chat's last messages (up to 50), role and text only, at most 32 KB |
 | `mouaif/composer.insert` `{ text }` | `composer.insert` | Puts text in the message box at the cursor, up to 8 KB. It is never sent: you send it. |
+| `mouaif/ui.notify` `{ text }` | `ui.notify` | Shows an attributed plain-text notice for five seconds. A new notice replaces the current one. |
+| `mouaif/ui.dialog` `{ text }` | `ui.dialog` | Shows an attributed browser confirmation and returns `{ shown, confirmed }` in `structuredContent`. Hidden tabs and requests within three seconds of the previous dialog are skipped. |
 | `mouaif/chat.badge` `{ text, tone? }` | none | Sets the dock chip's badge (up to 8 characters, empty clears it), tone `info`, `ok`, `warn` or `error` |
 | `mouaif/chat.open_sheet` `{ surfaceId }` | none | Opens one of the same extension's sheets |
 | `mouaif/message.annotate` `{ messageSeq, text, tone?, title? }` or `{ clearAll: true }` | none | Shows a small badge (up to 24 characters, tone `info`, `ok`, `warn` or `error`, `title` as its tooltip) in the head of a saved message of the chat. Empty `text` removes this view's badge from that message, and `clearAll` removes all of its badges. Badges live in the tab's memory: a reload clears them. `chat.recent` returns each message's `seq` to aim with. |

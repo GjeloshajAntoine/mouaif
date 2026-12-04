@@ -391,6 +391,13 @@ async function testHostToolsAndEvents() {
     r = await host('mouaif/chat.badge', { text: 'fail', tone: 'error' });
     assert.deepEqual(r.body.clientAction, { type: 'badge', text: 'fail', tone: 'error' });
     assert.equal((await host('mouaif/chat.badge', { text: 'way too long' })).status, 400);
+    for (const tool of ['ui.notify', 'ui.dialog']) {
+    assert.equal((await host('mouaif/' + tool, { text: 'Ready' })).status, 403);
+    const granted = { kind: 'surface', permissions: [tool] };
+    assert.deepEqual(hostTools.runHostTool(granted, 'mouaif/' + tool, { text: ' Ready ' }).clientAction,
+      { type: tool, text: 'Ready' });
+    assert.throws(() => hostTools.runHostTool(granted, 'mouaif/' + tool, { text: 'x'.repeat(501) }), /1–500/);
+    }
     r = await host('mouaif/chat.open_sheet', { surfaceId: 'more' });
     assert.deepEqual(r.body.clientAction, { type: 'open_sheet', extensionId: 'ci-host', surfaceId: 'more' });
     assert.equal((await host('mouaif/chat.open_sheet', { surfaceId: 'dock' })).status, 400, 'only its own sheets');

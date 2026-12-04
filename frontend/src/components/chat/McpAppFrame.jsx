@@ -246,8 +246,9 @@ export function McpAppFrame({ projectDir, chatId, callId, appPath, appTitle, onA
           const response = await post('/host', { name: params.name, arguments: params.arguments || {} }, signal);
           if (response.status !== 200) throw new Error(response.body.error || 'Host tool failed');
           const { clientAction, ...toolResult } = response.body;
-          if (clientAction) performHostAction(clientAction, { projectDir, chatId, extensionId: surface.extensionId });
-          return toolResult;
+          signal.throwIfAborted();
+          const outcome = clientAction && performHostAction(clientAction, { projectDir, chatId, extensionId: surface.extensionId });
+          return outcome ? { structuredContent: outcome, content: [{ type: 'text', text: JSON.stringify(outcome) }] } : toolResult;
         }
         const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
         const body = { requestId, name: params.name, arguments: params.arguments || {} };

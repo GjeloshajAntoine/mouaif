@@ -77,9 +77,19 @@ export function openExtensionSheet(target) {
 // performHostAction(action, { projectDir, chatId, extensionId }) — what a
 // mouaif/* host tool asked the page to do, after the server checked the
 // extension's permission (src/extension-host-tools.js).
+export const EXTENSION_NOTICE = 'mouaif-extension-notice';
+let nextDialog = 0;
+
 export function performHostAction(action, where) {
   if (!action || !where) return;
-  if (action.type === 'composer.insert') {
+  if (action.type === 'ui.notify') {
+    window.dispatchEvent(new CustomEvent(EXTENSION_NOTICE, { detail: { extensionId: where.extensionId, text: action.text } }));
+  } else if (action.type === 'ui.dialog') {
+    if (document.visibilityState !== 'visible' || Date.now() < nextDialog) return { shown: false, confirmed: false };
+    const confirmed = window.confirm('Extension: ' + where.extensionId + '\n\n' + action.text);
+    nextDialog = Date.now() + 3000;
+    return { shown: true, confirmed };
+  } else if (action.type === 'composer.insert') {
     window.dispatchEvent(new CustomEvent(COMPOSER_INSERT, { detail: { projectDir: where.projectDir, chatId: where.chatId, text: action.text } }));
   } else if (action.type === 'badge') {
     setDockBadge(where.projectDir, where.chatId, where.extensionId, action.text ? { text: action.text, tone: action.tone } : null);

@@ -51,7 +51,9 @@ const PERMISSIONS = Object.freeze({
   'composer.insert': 'Put text in your message box (it never sends it)',
   'chat.message': 'Send a message in the chat',
   storage: 'Keep its own small settings (64 KB)',
-  'model.context': 'Add context the model sees on the next turns'
+  'model.context': 'Add context the model sees on the next turns',
+  'ui.notify': 'Show notices in the app',
+  'ui.dialog': 'Ask for confirmation in the app'
 });
 const SLOTS = Object.freeze(['chat.dock', 'chat.sheet', 'settings.page', 'tool.renderer', 'project.card',
   'composer.action', 'message.action', 'files.action', 'git.action', 'inspector.panel', 'app.panel',

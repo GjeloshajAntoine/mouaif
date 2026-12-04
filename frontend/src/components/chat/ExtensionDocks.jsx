@@ -8,7 +8,8 @@
 // marked `"collapsed": "open"` starts open. At most MAX_LIVE views run per
 // tab (appHostContext.js): opening another closes the least recently used.
 // `?safe` shows no extension views.
-import { h, Fragment } from 'preact';
+import { h } from 'preact';
+import { ExtensionSlot } from './ExtensionSlot.jsx';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../../api.js';
 import { safeMode } from '../../theme/runtime.js';
@@ -68,12 +69,13 @@ function subscribeSurfaces(projectDir, listener) {
 // useExtensionSurfaces(projectDir, slot) -> [surface] — the active views for a
 // slot, or for every slot when `slot` is empty.
 export function useExtensionSurfaces(projectDir, slot) {
-  const [list, setList] = useState([]);
+  const [snapshot, setSnapshot] = useState(null);
   useEffect(() => {
-    if (safeMode || !projectDir) { setList([]); return undefined; }
-    return subscribeSurfaces(projectDir, (surfaces) => setList(slot ? surfaces.filter((s) => s.slot === slot) : surfaces));
-  }, [projectDir, slot]);
-  return list;
+    if (safeMode || !projectDir) return undefined;
+    return subscribeSurfaces(projectDir, (surfaces) => setSnapshot({ projectDir, surfaces }));
+  }, [projectDir]);
+  if (safeMode || !projectDir || snapshot?.projectDir !== projectDir) return [];
+  return slot ? snapshot.surfaces.filter((surface) => surface.slot === slot) : snapshot.surfaces;
 }
 
 function storageKey(surface) {
@@ -137,7 +139,7 @@ function ExtensionDock({ surface, projectDir, chatId, onAuthorize }) {
 }
 
 export function ExtensionDocks({ projectDir, chatId, onAuthorize }) {
-  const list = useExtensionSurfaces(projectDir, 'chat.dock');
-  if (!list.length || !chatId) return null;
-  return h(Fragment, null, list.map((surface) => h(ExtensionDock, { key: surface.extensionId + '/' + surface.surfaceId, surface, projectDir, chatId, onAuthorize })));
+  if (!chatId) return null;
+  return h(ExtensionSlot, { projectDir, name: 'chat.dock', render: (surface, key) =>
+    h(ExtensionDock, { key, surface, projectDir, chatId, onAuthorize }) });
 }

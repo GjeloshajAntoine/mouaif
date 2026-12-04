@@ -14,6 +14,7 @@ import { SharedWithMeView } from './SharedWithMe.jsx';
 import { ChatView } from './chat/Chat.jsx';
 import { ExtensionMenu, extensionRouteHash } from './chat/ExtensionMenu.jsx';
 import { ExtensionShortcuts } from './chat/ExtensionShortcuts.jsx';
+import { ExtensionNotice } from './chat/ExtensionNotice.jsx';
 import { useExtensionSurfaces, PuzzleIcon } from './chat/ExtensionDocks.jsx';
 import { ThemeMockupView } from './ThemeMockup.jsx';
 import { ChatReviewMockupView } from './ChatReviewMockup.jsx';
@@ -289,6 +290,7 @@ export function App() {
   return h('div', { class: 'app__shell' },
     h(Header, null),
     h(PwaBanners, null),
+    h(ExtensionNotice, null),
     h('main', {
       class: 'app__main'
         + (showTabBar ? '' : ' app__main--flush')

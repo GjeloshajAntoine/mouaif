@@ -25,6 +25,8 @@ const MAX_STORE = 64 * 1024;
 const BADGE_TONES = Object.freeze(['info', 'ok', 'warn', 'error']);
 
 const TOOLS = Object.freeze({
+  'ui.notify': { permission: 'ui.notify', chat: false, description: 'Show a temporary plain-text notice.' },
+  'ui.dialog': { permission: 'ui.dialog', chat: false, description: 'Ask the user to confirm a plain-text message.' },
   'chat.recent': { permission: 'chat.read', chat: true, description: 'The chat’s last messages (role and text), newest last.' },
   'composer.insert': { permission: 'composer.insert', chat: true, description: 'Insert text into the message box; the user sends it.' },
   'chat.badge': { permission: null, chat: false, description: 'Set the dock chip’s badge (up to 8 characters, empty to clear) and tone.' },
@@ -126,12 +128,18 @@ function runHostTool(mount, name, args) {
   if (typeof name !== 'string' || !name.startsWith(PREFIX)) throw fail('EBADINPUT', 'not a mouaif/ tool');
   const tool = name.slice(PREFIX.length);
   const spec = TOOLS[tool];
-  if (!spec) throw fail('EBADINPUT', 'unknown host tool ' + name + ' (known: ' + Object.keys(TOOLS).map((t) => PREFIX + t).join(', ') + ')');
+  if (!Object.hasOwn(TOOLS, tool)) throw fail('EBADINPUT', 'unknown host tool ' + name + ' (known: ' + Object.keys(TOOLS).map((t) => PREFIX + t).join(', ') + ')');
   if (spec.permission && !mount.permissions.includes(spec.permission)) {
     throw fail('EMCP_VISIBILITY', name + ' needs the "' + spec.permission + '" permission, which this extension does not have');
   }
   if (spec.chat && !mount.chatId) throw fail('EBADINPUT', name + ' works only in a chat');
   const a = isObject(args) ? args : {};
+  if (tool === 'ui.notify' || tool === 'ui.dialog') {
+    if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 500) {
+      throw fail('EBADINPUT', 'text must contain 1–500 characters');
+    }
+    return result({ ok: true }, { type: tool, text: a.text.trim() });
+  }
   if (tool === 'chat.recent') {
     const limit = Math.max(1, Math.min(50, Number(a.limit) || 20));
     const rows = require('./messages.js').listMessages(mount.projectDir, mount.chatId)
