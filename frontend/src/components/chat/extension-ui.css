@@ -154,12 +154,9 @@
 }
 .ext-menu__item:hover, .ext-menu__item:focus-visible { background: var(--accent-soft); }
 .ext-menu__ext { color: var(--muted); font-size: 0.85em; }
-/* In the app header the row is only as tall as the status bar inset. */
+/* In the app header the row is compact so it stays tight under the status bar. */
 .app__header .ext-menu { margin-left: auto; }
 .app__header .ext-menu__btn { padding: 0; min-height: 0; height: 16px; width: 16px; }
-@media (display-mode: standalone) and (pointer: coarse) {
-  .app__header .ext-menu__btn { min-height: 44px; height: 44px; width: 44px; }
-}
 
 /* composer.action buttons and message.action menu. */
 .ext-composer-actions { display: inline-flex; gap: 2px; }
