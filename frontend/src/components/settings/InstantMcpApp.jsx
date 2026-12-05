@@ -26,7 +26,7 @@ export function InstantMcpApp({ projectDir, embedded = false, onImported }) {
       const body = { projectDir, name: name.trim() || 'On-the-fly app' };
       if (mode === 'request') body.request = request;
       else if (file) {
-        if (file.size > MAX_SOURCE_BYTES) throw new Error('Choose a file of at most 512 KiB');
+        if (file.size > MAX_SOURCE_BYTES) throw new Error('File must be 512 KiB or smaller');
         body.filename = file.name;
         body.source = await file.text();
       } else body.path = path.trim();
@@ -39,39 +39,49 @@ export function InstantMcpApp({ projectDir, embedded = false, onImported }) {
       setActiveProject(projectDir, '');
       nav('chat/' + encodeURIComponent(result.body.chatId));
       } else {
-      setStatus('Saved to ' + result.body.path + '. Ask a chat to open it with create_mcp_app.');
+      setStatus('Saved to ' + result.body.path + '. Ask any chat to open it.');
       if (onImported) onImported();
       }
     } catch (error) {
-      if (mounted.current) setStatus(error.message || 'Could not create app');
+      if (mounted.current) setStatus(error.message || 'Could not add app');
     } finally {
       if (mounted.current) setBusy(false);
     }
   }
 
   const id = 'instant-mcp-app';
-  return h('form', { class: (embedded ? '' : 'group ') + 'instant-mcp-app' + (embedded ? ' instant-mcp-app--embedded' : ''), onSubmit: submit, 'aria-label': 'On-the-fly MCP app' },
-    embedded ? null : h('h3', { class: 'group__title' }, 'On-the-fly app'),
-    h('p', { class: 'hint' }, 'Build from a request in a separate development chat, or import one HTML/browser-JS file. No server project or install needed.'),
-    h('label', { class: 'label', for: id + '-mode' }, 'Create from'),
+  const fileInputRef = useRef(null);
+  function clearFile() {
+    setFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
+  return h('form', { class: (embedded ? '' : 'group ') + 'instant-mcp-app' + (embedded ? ' instant-mcp-app--embedded' : ''), onSubmit: submit, 'aria-label': 'Add a chat app' },
+    embedded ? null : h('h3', { class: 'group__title' }, 'Chat app'),
+    embedded ? null : h('p', { class: 'hint' }, 'Generate a single-file app in a new chat or import an HTML/JS file.'),
+    h('label', { class: 'label', for: id + '-mode' }, 'How to add'),
     h('select', { class: 'input', id: id + '-mode', value: mode, disabled: busy, onChange: event => { setMode(event.target.value); setStatus(''); } },
-      h('option', { value: 'request' }, 'Request'), h('option', { value: 'file' }, 'Single HTML / JS file')),
-    h('label', { class: 'label', for: id + '-name' }, 'App name'),
-    h('input', { class: 'input', id: id + '-name', value: name, maxLength: 100, disabled: busy, placeholder: 'My app', onInput: event => setName(event.target.value) }),
+      h('option', { value: 'request' }, 'Build with AI in a new chat'), h('option', { value: 'file' }, 'Use an HTML or JS file')),
+    h('label', { class: 'label', for: id + '-name' }, 'Name'),
+    h('input', { class: 'input', id: id + '-name', value: name, maxLength: 100, disabled: busy, placeholder: 'Checklist', onInput: event => setName(event.target.value) }),
     mode === 'request'
       ? h('div', null,
-          h('label', { class: 'label', for: id + '-request' }, 'What should the app do?'),
+          h('label', { class: 'label', for: id + '-request' }, 'Description'),
           h('textarea', { class: 'input', id: id + '-request', value: request, required: true, rows: 4, maxLength: 16000, disabled: busy,
           placeholder: 'A tap-friendly project checklist…', onInput: event => setRequest(event.target.value) }),
-          h('p', { class: 'hint' }, 'Opens a draft for review. Choose a model and send it when ready; the agent can open the generated file directly in the chat.'))
+          h('p', { class: 'hint' }, 'Creates a new chat with a draft prompt so you can review it before sending.'))
       : h('div', null,
-          h('label', { class: 'label', for: id + '-file' }, 'Upload a file (512 KiB max)'),
-          h('input', { class: 'input', id: id + '-file', type: 'file', accept: '.html,.htm,.js,.mjs', disabled: busy,
-            onChange: event => setFile(event.target.files?.[0] || null) }),
-          h('label', { class: 'label', for: id + '-path' }, 'Or project-relative file path'),
+          h('label', { class: 'label', for: id + '-file' }, 'Upload file (.html or .js, max 512 KiB)'),
+          h('div', { class: 'instant-mcp-app__file-row' },
+            h('input', { ref: fileInputRef, class: 'input', id: id + '-file', type: 'file', accept: '.html,.htm,.js,.mjs', disabled: busy,
+              onChange: event => setFile(event.target.files?.[0] || null) }),
+            file
+              ? h('button', { class: 'btn btn--ghost instant-mcp-app__clear', type: 'button', disabled: busy, onClick: clearFile }, 'Clear')
+              : null),
+          h('label', { class: 'label', for: id + '-path' }, 'Or path in project'),
           h('input', { class: 'input', id: id + '-path', value: path, disabled: busy || !!file, required: !file,
             placeholder: 'apps/checklist.html', onInput: event => setPath(event.target.value) }),
-          h('p', { class: 'hint' }, 'Browser code runs only in the sandbox. Node scripts, external imports and network access are not supported.')),
-    h('button', { class: 'btn', type: 'submit', disabled: busy }, busy ? 'Creating…' : mode === 'request' ? 'Open development chat' : 'Add app'),
+          h('p', { class: 'hint' }, 'Runs in a local sandbox — no network or Node access.')),
+    h('button', { class: 'btn', type: 'submit', disabled: busy }, busy ? 'Working…' : mode === 'request' ? 'Create draft chat' : 'Add app'),
     status ? h('p', { role: 'status', class: 'hint instant-mcp-app__status' }, status) : null);
 }

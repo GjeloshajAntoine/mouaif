@@ -42,12 +42,12 @@ All existing single-file limits, transparent backgrounds, SDK injection, sandbox
 
 ### From Settings
 
-Open **Settings → This project → MCP servers → On-the-fly app**. This is project-scoped; it is not shown in the app-wide server list.
+Open **Settings → This project → MCP servers → Chat apps**. This is project-scoped; it is not shown in the app-wide server list.
 
 ### From a request
 
-1. Choose **Request**, name the app, and describe what it should do.
-2. Tap **Open development chat**. A new chat opens with a reviewable draft containing the request, a unique output filename, and single-file/mobile/sandbox constraints.
+1. Choose **Build with AI in a new chat**, enter a **Name**, and write a **Description**.
+2. Tap **Create draft chat**. A new chat opens with a reviewable draft containing the request, a unique output filename, and single-file/mobile/sandbox constraints.
 3. Choose a model and send the draft. Normal file/shell/tool approvals still apply. Creating the draft does not run an AI request or spend provider credits.
 4. When the HTML file is ready, the agent can call `create_mcp_app` with `path` to open the interactive app view directly in the chat.
 
@@ -55,8 +55,8 @@ This separates app development from your current feature conversation. Multiple 
 
 ### From one file
 
-1. Choose **Single HTML / JS file**.
-2. Upload one `.html`, `.htm`, `.js`, or `.mjs` file, or enter its existing project-relative path.
+1. Choose **Use an HTML or JS file**.
+2. Upload one `.html`, `.htm`, `.js`, or `.mjs` file (with a **Clear** button to switch back), or enter its path in the project.
 3. Tap **Add app**. Uploaded source is validated and saved under `.mouaif/mcp-apps/`; an existing path is validated in place. No MCP server or MCP tool is registered.
 4. Ask a chat to call `create_mcp_app` with that `path` to open the interactive app view in the conversation.
 

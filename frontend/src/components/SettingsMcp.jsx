@@ -528,9 +528,9 @@ export function SettingsMcpView(props = {}) {
     // internally.
     h('section', { class: 'mcp-hub' },
       h('p', { class: 'hint hint--compact' },
-        projectDir
-          ? 'Manage everything for this project\'s MCP surface: external servers (app-wide + .mcp.json), default & per-server permissions, discovered tools, JSON import, and single-file MCP apps.'
-          : 'App-wide MCP servers and default tool permission shared across every project. A project can add its own servers or override permissions.'),
+      projectDir
+      ? 'Project MCP servers, tool permissions, JSON import, and single-file chat apps.'
+      : 'App-wide MCP servers and default tool permission shared across every project.'),
 
       // ---- Action bar (Browse store / Add / Import JSON / Export) ----------
       h('div', { class: 'mcp-hub__actions' },
@@ -664,26 +664,26 @@ export function SettingsMcpView(props = {}) {
         )
       ),
 
-      // ---- Project: On-the-fly single-file MCP app ------------------------
+      // ---- Project: Single-file chat apps ---------------------------------
       projectDir
-        ? h('div', { class: 'group' },
-            h('div', { class: 'group__title' }, 'On-the-fly MCP app', h('span', { class: 'group__title-note' }, 'Single HTML / JS view')),
-            h('details', {
-              class: 'mcp-hub__app-fold',
-              open: instantAppOpen,
-              onToggle: (e) => setInstantAppOpen(e.currentTarget.open)
-            },
-              h('summary', { class: 'mcp-hub__app-summary' },
-                h('span', { class: 'mcp-hub__app-summary-body' },
-                  h('span', { class: 'mcp-hub__app-summary-title' }, 'Build or import an interactive chat app'),
-                  h('span', { class: 'mcp-hub__app-summary-sub' }, 'Create from a prompt or import one .html / .js file — no server needed')
-                ),
-                h('span', { class: 'mcp-hub__app-summary-chev', 'aria-hidden': 'true' }, instantAppOpen ? '▴' : '▾')
-              ),
-              h(InstantMcpApp, { key: projectDir, projectDir, embedded: true, onImported: load })
-            )
-          )
-        : null,
+      ? h('div', { class: 'group' },
+        h('div', { class: 'group__title' }, 'Chat apps', h('span', { class: 'group__title-note' }, 'HTML / JS')),
+        h('details', {
+        class: 'mcp-hub__app-fold',
+        open: instantAppOpen,
+        onToggle: (e) => setInstantAppOpen(e.currentTarget.open)
+        },
+        h('summary', { class: 'mcp-hub__app-summary' },
+        h('span', { class: 'mcp-hub__app-summary-body' },
+          h('span', { class: 'mcp-hub__app-summary-title' }, 'Add a chat app'),
+          h('span', { class: 'mcp-hub__app-summary-sub' }, 'Generate in a new chat or import a single file')
+        ),
+        h('span', { class: 'mcp-hub__app-summary-chev', 'aria-hidden': 'true' }, instantAppOpen ? '▴' : '▾')
+        ),
+        h(InstantMcpApp, { key: projectDir, projectDir, embedded: true, onImported: load })
+        )
+      )
+      : null,
 
       // The Servers title already shows the count and the action bar has
       // Add server, so only surface load errors or progress here.

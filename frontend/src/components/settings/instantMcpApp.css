@@ -3,4 +3,7 @@
 .instant-mcp-app .input,.instant-mcp-app .btn{min-height:2.75rem;width:100%;max-width:100%}
 .instant-mcp-app textarea{resize:vertical;font:inherit}
 .instant-mcp-app .hint{margin:.25rem 0;overflow-wrap:anywhere}
+.instant-mcp-app__file-row{display:flex;gap:.5rem;align-items:center}
+.instant-mcp-app__file-row .input{flex:1 1 auto;min-width:0}
+.instant-mcp-app__clear{flex:0 0 auto;width:auto!important;padding:0 .75rem}
 .instant-mcp-app__status{white-space:pre-wrap}
