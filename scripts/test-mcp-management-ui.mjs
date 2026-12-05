@@ -249,6 +249,7 @@ function createScopedHarness(fetchImpl) {
     fn(exports, (spec) => {
       if (spec === 'preact') return preactStub;
       if (spec === 'preact/hooks') return hooksStub;
+      if (spec === '@preact/signals') return require('@preact/signals');
       const resolved = resolveLocal(spec, absFile);
       if (resolved === '__css__') return {};
       if (/[\\/]api\.js$/.test(resolved)) {
@@ -329,6 +330,10 @@ check('Project MCP keeps server cards and tools without a scope switcher', () =>
   assert.ok(hasImportBtn, 'renders Import JSON button');
   assert.ok(hasDefaultPerm, 'renders default MCP permission control');
   assert.ok(hasRowPerm, 'renders per-server MCP permission control');
+  for (const [state, label] of [['ready', 'Running'], ['errored', 'Error']]) {
+    assert.ok(r1.nodes.some((n) => n.attrs?.class === 'mcp__status-pill mcp__status-pill--' + state && n.children.includes(label)));
+  }
+  assert.ok(r1.nodes.some((n) => n.tag === 'a' && n.attrs?.class === 'mcp__row-main' && n.attrs.href.includes('/mcp/')));
 
   // Expand tools drawer on srv1
   const toggleBtn = r1.nodes.find((n) => n.tag === 'button' && String(n.attrs.class || '').includes('mcp__tools-toggle'));

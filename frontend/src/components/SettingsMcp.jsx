@@ -389,35 +389,42 @@ export function SettingsMcpView(props = {}) {
         ? { text: (s.error.code || 'ERR') + ': ' + (s.error.message || '') + (hint ? ' — ' + hint : ''), kind: 'error', error: { ...s.error, ...(s.stderr ? { stderr: s.stderr } : {}) } }
         : null;
 
+    const statusState = isOff ? 'off' : status;
+    const statusText = { off: 'Off', ready: 'Running', starting: 'Starting', errored: 'Error' }[statusState] || 'Stopped';
+
     return h('li', {
-      key: s.id,
-      class: 'mcp__row' + (isBusy ? ' mcp__row--busy' : '') + (isOff ? ' mcp__row--off' : '')
+    key: s.id,
+    class: 'mcp__row' + (isBusy ? ' mcp__row--busy' : ''),
+    'aria-busy': isBusy || undefined
     },
-      h('div', { class: 'mcp__card-top' },
-        h('a', { class: 'group__row settings-project__agent-link mcp__row-main', href },
-          h('span', { class: 'group__row-body' },
-            h('span', { class: 'group__row-label mcp__row-name' },
-              s.name,
-              ' ',
-              scopeBadge(s),
-              oauthBadge ? h('span', { class: 'mcp__tag' }, 'OAuth') : null,
-              (envCount + headerCount) > 0
-                ? h('span', { class: 'mcp__tag' }, (envCount + headerCount) + (envCount ? ' env' : ' hdr'))
-                : null
-            ),
-            h('span', { class: 'settings-project__link-sub mcp__row-sub' },
-              h('span', { class: 'mcp__dot mcp__dot--' + (isOff ? 'off' : status), 'aria-hidden': 'true' }),
-              h('span', null, transportLabel + ' · ' + (isOff ? 'disabled (Off)' : status))
-            ),
-            targetLine ? h('span', { class: 'mcp__row-target' }, targetLine) : null
-          ),
-          h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')
-        )
+    h('a', { class: 'mcp__row-main', href },
+      h('span', { class: 'mcp__row-icon', 'aria-hidden': 'true' },
+      h('svg', { width: '20', height: '20', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
+        h('rect', { x: 3, y: 4, width: 18, height: 7, rx: 2 }),
+        h('rect', { x: 3, y: 13, width: 18, height: 7, rx: 2 }),
+        h('path', { d: 'M7 7.5h.01M7 16.5h.01M15 7.5h2M15 16.5h2' })
+      )
       ),
+      h('span', { class: 'mcp__row-name' }, s.name),
+      h('span', { class: 'mcp__status-pill mcp__status-pill--' + statusState },
+      h('span', { class: 'mcp__dot mcp__dot--' + statusState, 'aria-hidden': 'true' }),
+      statusText
+      ),
+      h('span', { class: 'group__row-chev mcp__row-chevron', 'aria-hidden': 'true' }, '›'),
+      h('span', { class: 'mcp__row-sub' },
+      scopeBadge(s),
+      h('span', { class: 'mcp__row-meta' }, transportLabel === 'stdio' ? 'stdio' : transportLabel.toUpperCase()),
+      oauthBadge ? h('span', { class: 'mcp__tag' }, 'OAuth') : null,
+      envCount ? h('span', { class: 'mcp__tag' }, envCount + ' env') : null,
+      headerCount ? h('span', { class: 'mcp__tag' }, headerCount + ' headers') : null
+      ),
+      targetLine ? h('span', { class: 'mcp__row-target', title: targetLine }, targetLine) : null
+    ),
       h('div', { class: 'mcp__card-controls', onClick: (e) => e.stopPropagation() },
         projectDir
           ? h('div', { class: 'mcp__card-auth' },
-              h(McpAuthSeg, {
+          h('span', { class: 'mcp__permission-label' }, 'Permission'),
+          h(McpAuthSeg, {
                 name: s.name || s.id,
                 slug,
                 servers: mcpAuth.servers,
@@ -640,7 +647,7 @@ export function SettingsMcpView(props = {}) {
             )
           : null,
 
-        h('ul', { class: 'group__list mcp__list', 'aria-label': 'MCP servers' },
+        h('ul', { class: 'mcp__list', 'aria-label': 'MCP servers' },
           filteredServers.length
             ? filteredServers.map(serverRow)
             : serversList.length

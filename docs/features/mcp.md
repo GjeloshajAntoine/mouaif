@@ -23,6 +23,7 @@ Where you open MCP settings determines where new servers are saved. Adding, impo
 - **Settings → This project → MCP servers** (`#/settings/mcp?projectDir=…`) — the project's single MCP control center. It combines:
    - **Quick actions** to **Browse store**, **+ Add server**, **Import JSON** (paste Claude Desktop / Cursor `mcpServers`, VS Code `servers`, `.mcp.json`, or a single server object), and **Copy JSON** (secret-redacted snippet).
    - **Default MCP permission** (`Off / Ask / Allow`) for the project.
+   - Tap a server's name or status header to open its settings. The header shows the runtime state beside the name, while permission and runtime actions stay separate below and wrap on narrow screens.
    - **Server cards** (app entries first, then project entries, sorted alphabetically within each scope) showing scope, transport, OAuth / configured-key badges, command or URL summary, per-server `Off / Ask / Allow` permission with **Reset**, inline expandable **tools drawer** with per-tool `Inherit / Off / Ask / Allow` overrides, **Start / Restart / Stop / ↻ / Logs** controls, and **Start all / Stop all** plus live search and status filter chips.
    - **On-the-fly MCP app** fold to build or import a single-file interactive HTML/JS view for the project.
 
