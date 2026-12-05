@@ -381,11 +381,14 @@ gap: 4px;
 
 @media (display-mode: standalone) and (pointer: coarse) {
   .app__header {
-    /* Paint a solid theme background behind the translucent iOS status bar
-       without adding an extra row below --safe-top. */
+    /* Paint a solid theme background behind the iOS status bar without
+       adding an extra row below --safe-top. */
     flex: 0 0 auto;
     background: var(--bg);
   }
+  /* The decorative M glyph sits inside the status-bar blur zone on iOS
+     standalone PWAs; hide it there so the top edge stays clean. */
+  .app__header .app__logo { display: none; }
 }
 
 .app__brand {
