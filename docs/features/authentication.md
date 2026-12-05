@@ -87,6 +87,12 @@ Open **Settings → Access & passkeys** to:
 
 Changing the password signs out every other browser and removes existing passkeys; the device you changed it from stays signed in. The username stays the same.
 
+### Login survives a normal restart
+
+A successful browser login is stored in mouaif's app SQLite database, not only in the worker's memory. Its `mouaif_access` cookie lasts 30 days, so a normal worker restart (including `--watch` and the in-app restart action) does not require you to sign in again, provided the worker uses the same `MOUAIF_HOME`.
+
+The separate `mouaif_session` cookie is a short-lived per-worker browser/CSRF cookie. It is intentionally not persisted. If a browser sends its old value after a worker restart, the first same-origin request refreshes it automatically; this does not sign the browser out. Clearing cookies, changing the password, revoking the session, or allowing the 30-day access session to expire still requires sign-in again.
+
 To be alerted when a new browser signs in, see [Login notification](./login-notification.md).
 
 ## Authenticate command-line requests

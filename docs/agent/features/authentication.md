@@ -13,7 +13,9 @@ Access records live in the app SQLite database at `~/.mouaif/store.sqlite` (or `
 - `access_setup_codes` stores SHA-256 hashes of expiring one-time codes;
 - `access_passkeys` stores WebAuthn credential IDs, public keys, algorithms, and signature counters.
 
-There is one local user. Sessions expire after 30 days and use an HttpOnly, SameSite cookie. Password changes revoke every prior session and remove the previous user's passkeys — the session that performed the change is re-issued so the current browser stays signed in. Browser password and passkey sign-in attempts are limited to ten failures per remote address per minute.
+There is one local user. Access sessions expire after 30 days and use an HttpOnly, SameSite cookie. The access-session row is persisted in SQLite, so the browser remains signed in across normal worker replacement while `$MOUAIF_HOME` stays the same. Password changes revoke every prior session and remove the previous user's passkeys — the session that performed the change is re-issued so the current browser stays signed in. Browser password and passkey sign-in attempts are limited to ten failures per remote address per minute.
+
+The separate `mouaif_session` cookie is intentionally per-worker and is not persisted. It provides the same-origin browser/CSRF boundary. A stale value after restart is replaced automatically on the first same-origin request; it must never be treated as an access credential.
 
 ### WebAuthn
 

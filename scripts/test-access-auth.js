@@ -31,6 +31,7 @@ async function main() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   let csrfCookie = '';
+  let durableAccessCookie = '';
   try {
     const page = await fetch(origin + '/');
     csrfCookie = String(page.headers.get('set-cookie') || '').split(';')[0];
@@ -51,6 +52,14 @@ async function main() {
     assert.equal(login.status, 200);
     const accessCookie = String(login.headers.get('set-cookie') || '').split(';')[0];
     assert.match(accessCookie, /^mouaif_access=/);
+    durableAccessCookie = accessCookie;
+    const accessToken = accessCookie.slice('mouaif_access='.length);
+    const cookieAttributes = String(login.headers.get('set-cookie') || '');
+    assert.match(cookieAttributes, /; Path=\//);
+    assert.match(cookieAttributes, /; HttpOnly/);
+    assert.match(cookieAttributes, /; SameSite=Lax/);
+    assert.match(cookieAttributes, /; Max-Age=2592000(?:;|$)/);
+    assert.equal(access.session(accessToken).username, 'alice');
 
     const allowed = await fetch(origin + '/api/settings', { headers: { Origin: origin, Cookie: csrfCookie + '; ' + accessCookie } });
     assert.equal(allowed.status, 200);
@@ -76,6 +85,7 @@ async function main() {
     // Password change from an authenticated session.
     const changeSession = access.issueSession();
     const changeCookie = 'mouaif_access=' + changeSession.token;
+    durableAccessCookie = changeCookie;
     const otherSession = access.issueSession();
     assert.throws(() => access.changePassword('bob', 'wrong-current', 'next-password'), { code: 'EBADCREDENTIALS' });
     assert.throws(() => access.changePassword('bob', 'new-password', 'new-password'), { code: 'EBADPASSWORD' });
@@ -105,20 +115,42 @@ async function main() {
     await new Promise((resolve) => server.close(resolve));
   }
 
-  const openServer = createServer(0);
+  // Simulate a normal worker replacement: the SQLite-backed access session
+  // must survive, while the per-worker browser CSRF cookie is refreshed
+  // when the first same-origin request arrives with its stale value.
+  let openServer = createServer(0, { authEnabled: true });
   await new Promise((resolve) => openServer.listen(0, '127.0.0.1', resolve));
-  const openOrigin = 'http://127.0.0.1:' + openServer.address().port;
+  const workerPort = openServer.address().port;
+  const openOrigin = 'http://127.0.0.1:' + workerPort;
   try {
-    const page = await fetch(openOrigin + '/');
-    const cookie = String(page.headers.get('set-cookie') || '').split(';')[0];
-    const status = await fetch(openOrigin + '/api/access/status', { headers: { Origin: openOrigin, Cookie: cookie } });
-    assert.deepEqual(await status.json(), { enabled: false, configured: true, user: 'bob', passkeyCount: 0, authenticated: true });    const allowed = await fetch(openOrigin + '/api/settings', { headers: { Origin: openOrigin, Cookie: cookie } });
-    assert.equal(allowed.status, 200);
-  } finally {
-    await new Promise((resolve) => openServer.close(resolve));
-    settings.close();
-    fs.rmSync(home, { recursive: true, force: true });
-  }
+        const page = await fetch(openOrigin + '/');
+        const oldWorkerCookie = String(page.headers.get('set-cookie') || '').split(';')[0];
+        const status = await fetch(openOrigin + '/api/access/status', { headers: { Origin: openOrigin, Cookie: oldWorkerCookie } });
+        assert.deepEqual(await status.json(), { enabled: true, configured: true, user: 'bob', passkeyCount: 0, authenticated: false });
+
+        await new Promise((resolve) => openServer.close(resolve));
+        // A replacement worker may receive a new ephemeral port in a test
+        // harness; the browser cookies themselves are origin-scoped, not
+        // port-bound, so use the new origin while retaining both old cookies.
+        openServer = createServer(0, { authEnabled: true });
+        await new Promise((resolve) => openServer.listen(0, '127.0.0.1', resolve));
+        const replacementOrigin = 'http://127.0.0.1:' + openServer.address().port;
+        const restarted = await fetch(replacementOrigin + '/api/settings', {
+          headers: { Origin: replacementOrigin, Cookie: oldWorkerCookie + '; ' + durableAccessCookie }
+        });
+        assert.equal(restarted.status, 200, 'access login survives worker replacement');
+        assert.match(String(restarted.headers.get('set-cookie') || ''), /^mouaif_session=/, 'stale worker cookie is refreshed');
+
+        const freshCookie = String(restarted.headers.get('set-cookie') || '').split(';')[0];
+        const allowed = await fetch(replacementOrigin + '/api/settings', {
+          headers: { Origin: replacementOrigin, Cookie: freshCookie + '; ' + durableAccessCookie }
+        });
+        assert.equal(allowed.status, 200, 'fresh worker cookie continues to authorize browser requests');
+      } finally {
+        await new Promise((resolve) => openServer.close(resolve));
+        settings.close();
+        fs.rmSync(home, { recursive: true, force: true });
+      }
 
   assert.equal(qr.makeMatrix('https://example.test/#/setup?code=ABCD-2345').length >= 21, true);
   console.log('access auth: 30 assertions passed');
