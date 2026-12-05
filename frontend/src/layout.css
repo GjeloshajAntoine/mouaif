@@ -381,12 +381,9 @@ gap: 4px;
 
 @media (display-mode: standalone) and (pointer: coarse) {
   .app__header {
-    /* The translucent iOS status bar overlays this inset. Paint only a
-       solid background behind it and keep the slim brand row just below it. */
+    /* Paint a solid theme background behind the translucent iOS status bar
+       without adding an extra row below --safe-top. */
     flex: 0 0 auto;
-    min-height: calc(var(--safe-top) + 20px);
-    padding-top: var(--safe-top);
-    padding-bottom: 4px;
     background: var(--bg);
   }
 }
