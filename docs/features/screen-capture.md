@@ -48,4 +48,4 @@ Raw frames stay in browser memory only while the sheet is open. Ignored zones bo
 
 Images are scaled to at most 1280 pixels on their longest edge. Small colour fluctuations are ignored to reduce noise. Changed areas use a bounding rectangle, not transparent pixel deltas: unchanged pixels inside that rectangle remain visible for context, except masked zones. Several distant changes can therefore produce a large crop.
 
-The first frame can be deselected if you only want later difference images; sending a baseline is often useful for context. When no earlier image is checked, a changed area is compared with the previous capture. Cropped filenames include their origin and dimensions, for example `screen-2-changes-x20-y40-300x200.png`.
+You can deselect the first capture. The first image you attach is always a full baseline, and later changed-area images are compared with the most recent earlier image you’re attaching. Cropped filenames include their origin and dimensions, for example `screen-2-changes-x20-y40-300x200.png`.

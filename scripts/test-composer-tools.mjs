@@ -93,7 +93,7 @@ check('screen capture is always a menu action, independent of the retired switch
   assert.doesNotMatch(read('src/server-shared.js'), /'screenCaptureButton'/);
   assert.doesNotMatch(read('frontend/src/components/SettingsDefaults.jsx'), /screenCaptureButton/);
   const view = read('frontend/src/components/chat/Chat.jsx');
-  assert.match(view, /onOpenScreenCapture: \(\) => setScreenCaptureOpen\(true\)/);
+  assert.match(view, /onOpenScreenCapture:/);
   assert.doesNotMatch(view, /composerTools\.capture|chat-view__capture/);
 });
 

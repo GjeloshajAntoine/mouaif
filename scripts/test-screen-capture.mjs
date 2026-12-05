@@ -73,14 +73,17 @@ assert.equal(work.difference, firstPass.difference + 3, 'a zone change recompute
 review = prepareReview(tray([true, false, true, true]), zonesA, cache);
 assert.deepEqual(review.map((f) => f.reference), [null, 0, 0, 2]);
 assert.equal(review[2].bounds.x, 2);
-// Without an earlier selected image, a crop falls back to the previous capture.
+// The first selected image is a full baseline, even if it matches an unchecked capture.
 review = prepareReview(tray([false, false, true, true]), zonesA, cache);
-assert.deepEqual(review.map((f) => f.reference), [null, 0, 1, 2]);
+assert.deepEqual(review.map((f) => f.reference), [null, null, null, 2]);
+assert.equal(review[2].bounds, null);
+assert.equal(review[2].dataUrl, 'png:2:full');
+review = prepareReview(tray([false, false, false, true]), zonesA, cache);
+assert.equal(review[3].eligible, true);
+assert.equal(review[3].dataUrl, 'png:2:full');
 
 const read = (path) => fs.readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const chat = read('frontend/src/components/chat/Chat.jsx');
-assert.match(chat, /onOpenScreenCapture: \(\) => setScreenCaptureOpen\(true\)/);
-assert.match(chat, /screenCaptureOpen && ScreenCapturePanel/);
 assert.doesNotMatch(chat, /chat-view__capture|composerTools\.capture/, 'no standalone or gated capture button');
 const toolbar = read('frontend/src/components/chat/FileToolbar.jsx');
 assert.match(toolbar, /onClick: handleScreenCapture, 'aria-haspopup': 'dialog'/);

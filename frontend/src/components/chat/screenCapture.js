@@ -112,11 +112,11 @@ export function createCaptureCache({ difference = frameDifference, encode = expo
 
 // A changed-area image is compared with the latest earlier image that will be
 // attached, so a crop never depends on an image the AI won't see. With no
-// earlier image selected, it falls back to the previous capture.
+// earlier attachment, use a full image as the baseline.
 export function prepareReview(frames, zones, cache) {
   let attached = -1;
   return frames.map((frame, index) => {
-    const reference = attached >= 0 ? attached : index - 1;
+    const reference = attached;
     const before = frames[reference]?.canvas;
     const sameSize = !!before && before.width === frame.canvas.width && before.height === frame.canvas.height;
     const bounds = sameSize ? cache.difference(before, frame.canvas, zones) : null;
