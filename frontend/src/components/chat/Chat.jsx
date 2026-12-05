@@ -906,10 +906,10 @@ setPreviewPromptOpen(false);
 
   return h('section', { class: 'chat-view' },
     h('div', {
-      ref: headerRef,
-      class: 'chat-view__head' + (headerEditOpen ? ' is-editing' : ''),
-      onPointerDown: headerLongPress.onPointerDown,
-      onContextMenu: (e) => { if (headerEditOpen) e.preventDefault(); },
+    ref: headerRef,
+    class: 'chat-view__head' + (headerEditOpen ? ' is-editing' : ''),
+    onPointerDown: headerLongPress.onPointerDown,
+    onContextMenu: (e) => { e.preventDefault(); },
     },
       h('div', {
         class: 'chat-view__head-row chat-view__head-row--top' + (isTopDrop ? ' is-drop-target' : ''),
@@ -932,6 +932,7 @@ setPreviewPromptOpen(false);
     h(HeaderEditPanel, {
     open: headerEditOpen,
     layout: headerLayout,
+    headerSlots,
     trayRef: headerTrayRef,
     drag: headerDrag.drag,
     onStartDrag: headerDrag.startDrag,

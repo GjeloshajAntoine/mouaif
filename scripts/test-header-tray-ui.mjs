@@ -106,109 +106,47 @@ try {
     await new Promise((r) => setTimeout(r, 50));
   }
 
-  // The panel rendered at all, and it names every tray element.
-  const chips = await evaluate(`Array.from(document.querySelectorAll('[data-tray-el]')).map(el => ({
+  // The panel rendered at all, and it shows every tray element directly
+  // without a drag handle or extra chip chrome.
+  const items = await evaluate(`Array.from(document.querySelectorAll('[data-tray-el]')).map(el => ({
     id: el.getAttribute('data-tray-el'),
-    label: (el.querySelector('.chat-header-tray__label') || {}).textContent || '',
-    add: !!el.querySelector('.chat-header-tray__add'),
-    variant: (el.querySelector('.chat-header-tray__variant') || {}).textContent || ''
+    hasGrip: !!el.querySelector('.chat-header-tray__grip'),
+    hasAdd: !!el.querySelector('.chat-header-tray__add'),
+    hasVariant: !!el.querySelector('.chat-header-tray__variant'),
+    variant: el.getAttribute('data-header-variant') || ''
   }))`);
-  assert.ok(chips.length >= 1, 'the tray lists the default hidden elements, got ' + chips.length);
-  for (const chip of chips) {
-    assert.ok(chip.label.trim().length > 0, chip.id + ' has a chip label');
-    assert.ok(chip.add, chip.id + ' has an add (＋) button');
+  assert.ok(items.length >= 1, 'the tray lists the default hidden elements, got ' + items.length);
+  for (const item of items) {
+    assert.equal(item.hasGrip, false, item.id + ' has no drag handle');
+    assert.equal(item.hasAdd, false, item.id + ' has no extra add button');
+    assert.equal(item.hasVariant, false, item.id + ' has no extra variant button');
   }
-  const byId = Object.fromEntries(chips.map((c) => [c.id, c]));
+  const byId = Object.fromEntries(items.map((c) => [c.id, c]));
   assert.ok(byId.trace, 'the trace element is in the tray by default');
-  assert.equal(byId.trace.variant, 'On / off text', 'the trace switch starts labelled');
+  assert.equal(byId.trace.variant, 'label', 'the trace switch starts labelled');
 
-  // No chip depends on live slot content: the label comes from the metadata,
-  // so an element whose content is a chat-bound button still shows up (that
-  // was the reason the tray renderer was rewritten).
-  assert.equal(await evaluate(`!!document.querySelector('[data-tray-el="trace"] .chat-view__headbtn')`), false,
-    'the tray chip is a label, not the live (inert) element');
+  // The tray renders the bare element itself.
+  assert.equal(await evaluate(`!!document.querySelector('[data-tray-el="trace"] .chat-view__headbtn')`), true,
+    'the tray renders the element itself');
 
-  // The variant button's click must not be read as a drag start: the chip's
-  // pointerdown handler is stopped, so the chip stays put and only the shape
-  // changes (a stub records the cycle here; the layout side is unit-tested).
-  // Checked BEFORE ＋ consumes the only default tray chip.
-  const stopped = await evaluate(`(() => {
-    const el = document.querySelector('[data-tray-el="trace"] .chat-header-tray__variant');
-    if (!el) return 'missing';
-    let reachedChip = false;
-    const chip = el.closest('[data-tray-el]');
-    chip.addEventListener('pointerdown', () => { reachedChip = true; });
-    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-    return reachedChip;
-  })()`);
-  assert.equal(stopped, false, 'the variant button swallows the chip drag pointerdown');
-
-  // Phone layout: the chip stays inside the 390 px column and its controls
-  // are big enough to hit.
+  // Phone layout: the tray item stays inside the 390 px column.
   const geom = await evaluate(`(() => {
     const panel = document.querySelector('.chat-header-tray');
-    const chip = document.querySelector('[data-tray-el]');
-    const add = chip.querySelector('.chat-header-tray__add');
-    const variant = chip.querySelector('.chat-header-tray__variant');
+    const item = document.querySelector('[data-tray-el]');
     const r = (el) => el.getBoundingClientRect();
     return {
       panelRight: r(panel).right, panelLeft: r(panel).left,
-      chipRight: r(chip).right, chipLeft: r(chip).left,
-      addW: r(add).width, addH: r(add).height,
-      variantH: r(variant).height,
+      itemRight: r(item).right, itemLeft: r(item).left,
+      itemW: r(item).width, itemH: r(item).height,
       docWidth: document.documentElement.scrollWidth,
       viewport: window.innerWidth
     };
   })()`);
-  assert.ok(geom.chipRight <= geom.viewport + 1 && geom.chipLeft >= -1, 'a chip stays inside the phone viewport');
+  assert.ok(geom.itemRight <= geom.viewport + 1 && geom.itemLeft >= -1, 'a tray item stays inside the phone viewport');
   assert.ok(geom.docWidth <= geom.viewport + 1, 'the panel does not overflow the phone width');
-  assert.ok(geom.addW >= 28 && geom.addH >= 28, 'the add button is tappable (' + geom.addW + 'x' + geom.addH + ')');
-  assert.ok(geom.variantH >= 24, 'the variant button is tappable (' + geom.variantH + 'px tall)');
+  assert.ok(geom.itemW >= 28 && geom.itemH >= 28, 'the tray item is draggable (' + geom.itemW + 'x' + geom.itemH + ')');
 
-  // ＋ adds the element to the header and it leaves the tray.
-  await evaluate(`document.querySelector('[data-tray-el="trace"] .chat-header-tray__add').click()`);
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal(await evaluate(`!!document.querySelector('[data-tray-el="trace"] .chat-header-tray__add')`), false,
-    'after ＋ the element is no longer in the tray');
-
-  // Every element added at once must still fit a 390 px phone: wrapping is
-  // allowed, clipping is not. This is the layout the screenshot exposed.
-  await evaluate(`(async () => {
-    const ids = Array.from(document.querySelectorAll('[data-tray-el]')).map((el) => el.getAttribute('data-tray-el'));
-    for (const id of ids) {
-      const btn = document.querySelector('[data-tray-el="' + id + '"] .chat-header-tray__add');
-      if (btn) btn.click();
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  })()`);
-  await new Promise((r) => setTimeout(r, 120));
-  const full = await evaluate(`(() => {
-    const head = document.querySelector('.chat-view__head');
-    const rows = Array.from(head.querySelectorAll('[data-header-row]'));
-    return {
-      viewport: window.innerWidth,
-      docWidth: document.documentElement.scrollWidth,
-      rowRights: rows.map((r) => r.getBoundingClientRect().right),
-      slots: Array.from(head.querySelectorAll('[data-header-el]')).map((el) => ({
-        id: el.getAttribute('data-header-el'),
-        variant: el.getAttribute('data-header-variant'),
-        right: el.getBoundingClientRect().right
-      })),
-      trayLeft: document.querySelectorAll('[data-tray-el]').length
-    };
-  })()`);
-  assert.equal(full.docWidth <= full.viewport + 1, true,
-    'adding the element does not widen the page (' + full.docWidth + ' > ' + full.viewport + ')');
-  for (const slot of full.slots) {
-    assert.ok(slot.right <= full.viewport + 1, slot.id + ' stays inside the viewport (right=' + slot.right + ')');
-  }
-  assert.equal(full.trayLeft, 0, 'the tray element was added');
-  const traceSlot = full.slots.find((s) => s.id === 'trace');
-  assert.ok(traceSlot, 'trace is mounted in the header');
-  assert.ok(traceSlot.right <= full.viewport + 1, 'trace is not clipped after being added');
-  assert.ok(['label', 'icon'].includes(traceSlot.variant), 'trace carries its variant (' + traceSlot.variant + ')');
-
-  console.log('header tray ui: ok (' + chips.map((c) => c.id).join(', ') + ')');
+  console.log('header tray ui: ok (' + items.map((c) => c.id).join(', ') + ')');
 } finally {
   if (cdp) cdp.close();
   if (chrome) chrome.kill('SIGKILL');

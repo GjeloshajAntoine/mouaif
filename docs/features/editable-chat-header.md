@@ -2,7 +2,7 @@
 
 ## Overview
 
-The chat view header bar can be customized directly in place (WYSIWYG) by long-pressing the header bar. Edit mode highlights the live header rows and opens a compact tray panel directly beneath the header so elements can be dragged between the top row, the second row, and the tray — or added with one tap. Elements that have more than one shape carry a variant button, so the same element can be compact on a phone and labelled on a wider frame.
+The chat view header bar can be customized directly in place (WYSIWYG) by long-pressing the header bar. Edit mode highlights the live header rows and opens a compact tray panel directly beneath the header so elements can be dragged between the top row, the second row, and the tray. The tray renders each element itself, so what you drag is exactly what you get.
 
 ## Usage
 
@@ -11,9 +11,9 @@ The chat view header bar can be customized directly in place (WYSIWYG) by long-p
 3. The live header bar switches into WYSIWYG edit mode and a tray panel appears directly below it:
    - **Drag any element** directly in the top row or second row to reorder it or move it to the other row.
    - **Drag an optional element into the tray** below the header to hide it from the header bar.
-   - **Drag an element from the tray** back into either row to place it.
-   - **Tap ＋ on a tray chip** to add that element without dragging. It goes into the row it prefers (the top row, or the second row for model-area elements).
-   - **Tap the variant button** on a tray chip (for example `On / off text` or `Dot only`) to switch the shape the element will take when it is added.
+   - **Drag an element from the tray** back into either row to place it. The tray shows the live element, so it appears in the header in the same shape you dragged.
+   - Tray elements are drag-only: tapping one does nothing, so an element whose live shape is a chat-bound button cannot fire a chat action from the tray.
+   - While a drag is in progress, text selection and the long-press context menu are suppressed so the gesture stays a drag.
 4. Tap **Reset** to restore the default layout, or **Done** (or press `Escape` / browser back) to exit edit mode.
 
 The back button and the chat title remain required so navigation is never lost.

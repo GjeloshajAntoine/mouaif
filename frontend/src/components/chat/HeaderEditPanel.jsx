@@ -14,7 +14,6 @@ import {
   moveHeaderElement,
   isDefaultHeaderLayout,
   elementVariant,
-  elementVariantLabel,
 } from './headerLayout.js';
 import { useBackClose } from '../../hooks/useBackClose.js';
 
@@ -156,15 +155,20 @@ export function useHeaderWysiwygDrag({ active, layout, headerRef, trayRef, onCha
     const onTouchMove = (e) => {
       if (dragRef.current) e.preventDefault();
     };
+    const onSelectStart = (e) => {
+      if (dragRef.current) e.preventDefault();
+    };
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     document.addEventListener('touchmove', onTouchMove, { passive: false });
+    document.addEventListener('selectstart', onSelectStart);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       document.removeEventListener('touchmove', onTouchMove);
+      document.removeEventListener('selectstart', onSelectStart);
     };
   }, [drag !== null, computeDropTarget, layout, onChange]);
 
@@ -180,6 +184,10 @@ export function useHeaderWysiwygDrag({ active, layout, headerRef, trayRef, onCha
     if (e.button && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    try {
+      const sel = window.getSelection && window.getSelection();
+      if (sel && sel.rangeCount) sel.removeAllRanges();
+    } catch {}
     const el = e.currentTarget;
     const rect = el.getBoundingClientRect();
     const clone = el.cloneNode(true);
@@ -206,7 +214,7 @@ export function useHeaderWysiwygDrag({ active, layout, headerRef, trayRef, onCha
   return { drag, startDrag };
 }
 
-export function HeaderEditPanel({ open, layout, trayRef, drag, onStartDrag, onAdd, onCycleVariant, onChange, onReset, onClose }) {
+export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onStartDrag, onAdd, onCycleVariant, onChange, onReset, onClose }) {
   useBackClose(open, onClose);
   const ghostRef = useRef(null);
 
@@ -239,80 +247,52 @@ export function HeaderEditPanel({ open, layout, trayRef, drag, onStartDrag, onAd
     class: 'chat-header-tray',
     role: 'region',
     'aria-label': 'Edit chat header bar',
+    onContextMenu: (e) => e.preventDefault(),
   },
     h('div', { class: 'chat-header-tray__bar' },
-      h('span', { class: 'chat-header-tray__hint' }, 'Drag an element, or tap ＋ to add it'),
-      h('div', { class: 'chat-header-tray__actions' },
-        h('button', {
-          type: 'button',
-          class: 'chat-header-tray__btn',
-          disabled: isDefault,
-          onClick: onReset,
-        }, 'Reset'),
-        h('button', {
-          type: 'button',
-          class: 'chat-header-tray__btn chat-header-tray__btn--done',
-          onClick: onClose,
-        }, 'Done')
-      )
+    h('span', { class: 'chat-header-tray__hint' }, 'Drag elements directly in the header or tray'),
+    h('div', { class: 'chat-header-tray__actions' },
+      h('button', {
+      type: 'button',
+      class: 'chat-header-tray__btn',
+      disabled: isDefault,
+      onClick: onReset,
+      }, 'Reset'),
+      h('button', {
+      type: 'button',
+      class: 'chat-header-tray__btn chat-header-tray__btn--done',
+      onClick: onClose,
+      }, 'Done')
+    )
     ),
     h('div', {
-      ref: trayRef,
-      class: 'chat-header-tray__drop' +
-        (isDropTray ? ' is-drop-target' : '') +
-        (trayBlocked ? ' is-blocked' : ''),
-      'data-header-tray': '1',
+    ref: trayRef,
+    class: 'chat-header-tray__drop' +
+      (isDropTray ? ' is-drop-target' : '') +
+      (trayBlocked ? ' is-blocked' : ''),
+    'data-header-tray': '1',
     },
-      hidden.length === 0
-        ? h('div', { class: 'chat-header-tray__empty' }, 'Drop an element here to remove it from the header')
-        : hidden.map((id) => {
-            const meta = HEADER_ELEMENT_MAP[id];
-            if (!meta) return null;
-            const isDragging = drag && drag.id === id;
-            const variant = elementVariant(layout, id);
-            const canCycle = Array.isArray(meta.variants) && meta.variants.length > 1;
-            // A tray chip is a LABEL for the element, not the element itself:
-            // its live content may be inert in the tray (an anchor, a button
-            // with a chat-specific handler), so the chip names the element and
-            // carries the two controls. Dragging the chip's label still moves
-            // the element into the header.
-            return h('div', {
-              key: id,
-              class: 'chat-header-tray__chip' + (isDragging ? ' is-dragging' : ''),
-              'data-tray-el': id,
-              title: meta.hint || meta.label,
-              onPointerDown: (e) => onStartDrag(e, id, 'hidden'),
-            },
-              h('span', { class: 'chat-header-tray__grip', 'aria-hidden': 'true' }, '⋮⋮'),
-              h('span', { class: 'chat-header-tray__label' }, meta.label),
-              canCycle
-                ? h('button', {
-                    type: 'button',
-                    class: 'chat-header-tray__variant',
-                    onPointerDown: (e) => e.stopPropagation(),
-                    onClick: (e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onCycleVariant(id);
-                    },
-                    title: 'Switch this element’s shape',
-                    'aria-label': 'Variant of ' + meta.label + ': ' + elementVariantLabel(id, variant) + '. Tap to change.'
-                  }, elementVariantLabel(id, variant))
-                : null,
-              h('button', {
-                type: 'button',
-                class: 'chat-header-tray__add',
-                onPointerDown: (e) => e.stopPropagation(),
-                onClick: (e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onAdd(id);
-                },
-                title: 'Add ' + meta.label + ' to the header',
-                'aria-label': 'Add ' + meta.label + ' to the header'
-              }, '＋')
-            );
-          })
+    hidden.length === 0
+      ? h('div', { class: 'chat-header-tray__empty' }, 'Drop an element here to remove it from the header')
+      : hidden.map((id) => {
+        const meta = HEADER_ELEMENT_MAP[id];
+        if (!meta) return null;
+        const slotContent = headerSlots && headerSlots[id];
+        const isDragging = drag && drag.id === id;
+        const variant = elementVariant(layout, id);
+        return h('div', {
+        key: id + '-' + variant,
+        class: 'chat-view__head-slot chat-view__head-slot--' + id + ' is-editable chat-header-tray__item' + (isDragging ? ' is-dragging' : ''),
+        'data-tray-el': id,
+        'data-header-variant': variant || undefined,
+        title: meta.hint || meta.label,
+        onPointerDown: (e) => onStartDrag(e, id, 'hidden'),
+        onClickCapture: (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        },
+        }, slotContent || h('span', { class: 'chat-header-tray__label' }, meta.label));
+      })
     ),
     drag
       ? h('div', {
