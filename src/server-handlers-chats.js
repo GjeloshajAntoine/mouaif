@@ -888,12 +888,14 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // `hookOrigin` says who sent it: the origin of a mouaif-started prompt, or
   // `app` for an MCP App message (internal only, never from a request body).
   const hookOrigin = { kind: internal.origin ? internal.origin.kind : (internal.hookOrigin === 'app' ? 'app' : 'user') };
+  // The folder this chat's shell and file tools work in (src/chatWorkingFolder.js).
+  // Hook events carry it as `cwd`, like every other chat-scoped hook call.
+  let chatCwd = projectDir;
+  try { chatCwd = require('./chatWorkingFolder.js').resolveForCall(projectDir, chatId); } catch { /* project folder */ }
   let promptHooks;
   try {
-    let cwd = projectDir;
-    try { cwd = require('./chatWorkingFolder.js').resolveForCall(projectDir, chatId); } catch { /* project folder */ }
     const outcome = await require('./hooks.js').runHooks('prompt.submit',
-      { content, attachments: attachments.length, origin: hookOrigin }, { projectDir, chatId, cwd });
+      { content, attachments: attachments.length, origin: hookOrigin }, { projectDir, chatId, cwd: chatCwd });
     if (outcome.decision === 'block') {
       return sendJSON(res, 409, { error: outcome.reason, code: 'EHOOK_BLOCKED', hook: outcome.by || null, id: chatId });
     }
@@ -940,7 +942,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
         code: typeof body.retryCode === 'string' ? body.retryCode : '',
         message: typeof body.retryMessage === 'string' ? body.retryMessage : '',
         origin: internal.origin || 'user'
-      }, { projectDir, chatId, cwd: workingDir, disabled: internal.noHooks });
+      }, { projectDir, chatId, cwd: chatCwd, disabled: internal.noHooks });
       if (retryOutcome.decision === 'block') {
         return sendJSON(res, 403, { error: retryOutcome.reason || 'Retry blocked by hook', code: 'EHOOK_BLOCK', hook: retryOutcome.by || null });
       }
@@ -1284,15 +1286,29 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // `context.build` hooks run right before model dispatch so extensions and
   // hooks can inject ephemeral context for this turn without mutating the saved
   // transcript.
+  // The tool names this turn advertises, for `context.build` hooks: the same
+  // list the model gets (off-gates, share gate, wording, the chat's filter),
+  // computed by the function the stream and the chat tool preview both use.
+  let advertisedToolNames = [];
+  try {
+    const specs = ai.collectToolSpecs({
+      projectDir,
+      chatId,
+      chat,
+      enabledTools: Array.isArray(chat.tools) ? chat.tools : null,
+      scheduledRun: !!(internal.origin && internal.origin.kind === 'schedule')
+    }).visibleToolSpecs || [];
+    advertisedToolNames = specs.map((s) => s && s.function && s.function.name).filter(Boolean);
+  } catch { /* no tool list; the hook still runs */ }
   try {
     const hooksMod = require('./hooks.js');
     const ctxOutcome = await hooksMod.runHooks('context.build', {
       model: model.id,
       provider: model.provider,
       messageCount: upstreamMessages.length,
-      toolNames: Array.isArray(enabledToolNames) ? enabledToolNames.slice() : [],
+      toolNames: advertisedToolNames.slice(),
       origin: internal.origin || 'user'
-    }, { projectDir, chatId, cwd: workingDir, disabled: internal.noHooks });
+    }, { projectDir, chatId, cwd: chatCwd, disabled: internal.noHooks });
     if (ctxOutcome.context) {
       upstreamMessages.push({ role: 'system', content: ctxOutcome.context });
     }
