@@ -157,6 +157,9 @@
 /* In the app header the row is only as tall as the status bar inset. */
 .app__header .ext-menu { margin-left: auto; }
 .app__header .ext-menu__btn { padding: 0; min-height: 0; height: 16px; width: 16px; }
+@media (display-mode: standalone) and (pointer: coarse) {
+  .app__header .ext-menu__btn { min-height: 44px; height: 44px; width: 44px; }
+}
 
 /* composer.action buttons and message.action menu. */
 .ext-composer-actions { display: inline-flex; gap: 2px; }

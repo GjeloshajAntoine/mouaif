@@ -27,8 +27,8 @@
   /* Safe-area insets live in the app chrome, not on <html>/<body>: the
 document is locked to the viewport (base.css) so it can never become
 a scroll container that competes with inner scrollers on iOS. The
-header absorbs --safe-top so its compact brand row uses the otherwise
-empty status-bar area instead of adding another row below it. */
+header owns --safe-top so it can keep its controls clear of the
+native status bar in the installed iOS app. */
 padding-top: 0;
 /* Bottom navigation owns the home-indicator inset so its surface reaches
      the screen edge instead of floating above a separate empty strip.
@@ -377,6 +377,17 @@ display: flex;
 align-items: center;
 justify-content: flex-start;
 gap: 4px;
+}
+
+@media (display-mode: standalone) and (pointer: coarse) {
+  .app__header {
+    /* The translucent iOS status bar overlays this inset. Paint only a
+       solid background behind it and keep app chrome below it. */
+    flex: 0 0 auto;
+    min-height: calc(var(--safe-top) + 44px);
+    padding-top: var(--safe-top);
+    background: var(--bg);
+  }
 }
 
 .app__brand {
