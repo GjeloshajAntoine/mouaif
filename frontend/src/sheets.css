@@ -122,26 +122,33 @@
    (`.wp__overlay`) is not part of this: it is the preview itself. */
 @media (min-width: 1100px) {
   body:has(.webpreview-dock):has(:is(.afp__overlay, .cli__overlay, .gm__overlay, .mcp-err__overlay, .mcps__overlay, .fe__overlay, .artifacts__overlay, .capture__overlay, .ext-sheet__overlay)) {
-    --side-preview-w: min(32vw, 28rem, calc((100dvh - 4rem) * 0.5625));
+    --side-preview-w: min(32vw, 28rem);
+    --side-preview-max-h: max(1px, calc(100dvh - 4rem));
   }
   body:has(.webpreview-dock) :is(.afp__overlay, .cli__overlay, .gm__overlay, .mcp-err__overlay, .mcps__overlay, .fe__overlay, .artifacts__overlay, .capture__overlay, .ext-sheet__overlay) {
-    padding-right: calc(var(--side-preview-w, 0px) + 4rem);
+    right: calc(var(--side-preview-w) + 3rem);
   }
   body:has(.webpreview-dock):has(:is(.afp__overlay, .cli__overlay, .gm__overlay, .mcp-err__overlay, .mcps__overlay, .fe__overlay, .artifacts__overlay, .capture__overlay, .ext-sheet__overlay)) .webpreview-dock {
     position: fixed;
     top: 50%;
     right: 2rem;
     transform: translateY(-50%);
-    z-index: 170;
+    z-index: 1;
     width: var(--side-preview-w);
     min-width: 0;
     margin: 0;
   }
-  /* Lift the miniature's thumbnail cap (chat-composer.css, min(24dvh, 11rem))
-     so the side card shows the whole page instead of a 176px strip cropped
-     from its top. --side-preview-w is sized so a 9:16 page fits this. */
-  body:has(.webpreview-dock):has(:is(.afp__overlay, .cli__overlay, .gm__overlay, .mcp-err__overlay, .mcps__overlay, .fe__overlay, .artifacts__overlay, .capture__overlay, .ext-sheet__overlay)) :is(.webpreview-dock__image, .webpreview-dock__live) {
-    max-height: calc(100dvh - 4rem);
+  /* Screenshots fit inside the available height; live frames also narrow
+     their measuring box so ResizeObserver scales the entire frame to fit. */
+  body:has(.webpreview-dock):has(:is(.afp__overlay, .cli__overlay, .gm__overlay, .mcp-err__overlay, .mcps__overlay, .fe__overlay, .artifacts__overlay, .capture__overlay, .ext-sheet__overlay)) .webpreview-dock__image {
+    max-height: var(--side-preview-max-h);
+    object-fit: contain;
+    object-position: center;
+  }
+  body:has(.webpreview-dock):has(:is(.afp__overlay, .cli__overlay, .gm__overlay, .mcp-err__overlay, .mcps__overlay, .fe__overlay, .artifacts__overlay, .capture__overlay, .ext-sheet__overlay)) .webpreview-dock__live {
+    max-height: none;
+    max-width: calc(var(--side-preview-max-h) * var(--preview-ratio));
+    margin-inline: auto;
   }
 }
 

@@ -66,7 +66,7 @@ export function WebpreviewDock({ preview, onOpen, onDismiss, working }) {
         ? h('span', {
             class: 'webpreview-dock__live',
             ref: boxRef,
-            style: { aspectRatio: vw + ' / ' + vh }
+            style: { aspectRatio: vw + ' / ' + vh, '--preview-ratio': vw / vh }
           },
             h('iframe', {
             key: reloadKey,
