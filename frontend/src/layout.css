@@ -381,10 +381,9 @@ gap: 4px;
 
 @media (display-mode: standalone) and (pointer: coarse) {
   .app__header {
-    /* With an opaque iOS status bar, --safe-top is 0 and no extra top row
-       is needed; keep a solid background if an inset is ever present. */
+    /* Keep the 16px floor from the base rule so the top chat controls stay
+       below iOS's status-bar edge blur, with a solid theme background. */
     flex: 0 0 auto;
-    min-height: var(--safe-top);
     background: var(--bg);
   }
   /* The decorative M glyph sits inside the status-bar zone on iOS
