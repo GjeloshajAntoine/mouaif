@@ -53,6 +53,8 @@ const MAX_ATTACHMENTS = 8;
 // (12 MB of characters). 6 MB of pixels stays under both once encoded.
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 const MESSAGE_PREVIEW_CHARS = 400;
+const MESSAGE_FULL_DEFAULT_CHARS = 65_536;
+const MESSAGE_FULL_MAX_CHARS = 200_000;
 // Settings keys that grant or reshape tool permissions / auth state. A
 // write to any of them always needs a user decision (see ai-stream.js),
 // so a model holding `update_settings: allow` cannot widen its own reach.
@@ -150,9 +152,14 @@ const PARAMETERS = {
           description: 'list/search: maximum chats to return (default 20, max 100). list_attachments: number of recent messages to scan (default 200, max 200).'
         },
         beforeSeq: {
-          type: 'integer',
-          minimum: 0,
-          description: 'Scan messages before this sequence number. Pass nextBeforeSeq from the previous page; omit for the newest page.'
+        type: 'integer',
+        minimum: 0,
+        description: 'Scan messages before this sequence number. Pass nextBeforeSeq from the previous page; omit for the newest page.'
+        },
+        seq: {
+        type: 'integer',
+        minimum: 0,
+        description: 'Read a single message by its seq number without preview truncation (use offset/limit to page through very long messages).'
         },
         query: { type: 'string', description: 'Text to match against chat titles, drafts, and messages.' },
         offset: { type: 'integer', minimum: 0, description: 'Skip this many matches (default 0); pass nextOffset from the previous page.' },
@@ -218,6 +225,10 @@ const SPECS = Object.freeze(Object.fromEntries(TOOL_NAMES.map((name) => {
   }
   if (name === 'read_artifact' || name === 'save_artifact' || name === 'delete_artifact' || name === 'export_artifact') {
     properties.name = { type: 'string', description: 'Artifact file name with its extension, e.g. "sales.json": letters, digits, ".", "_" and "-", no folders.' };
+  }
+  if (name === 'get_chat') {
+    properties.offset = { type: 'integer', minimum: 0, description: 'With seq: character offset to start from (default 0); pass nextOffset from the previous read.' };
+    properties.limit = { type: 'integer', minimum: 1, maximum: MESSAGE_FULL_MAX_CHARS, description: 'With seq: maximum characters to return (default ' + MESSAGE_FULL_DEFAULT_CHARS + ', max ' + MESSAGE_FULL_MAX_CHARS + ').' };
   }
   if (name === 'read_artifact') {
     properties.offset = { type: 'integer', minimum: 0, description: 'Character to start from (default 0); pass nextOffset from the previous read.' };
@@ -470,18 +481,46 @@ async function runChats(args, opts) {
     detail.draftAttachments = Array.isArray(chat.draftAttachments) ? chat.draftAttachments.length : 0;
     detail.totalCost = chat.totalCost || null;
     let out = ok({ ok: true, chat: detail });
-    if (args.includeMessages) {
+    if (Number.isSafeInteger(args.seq)) {
+    const m = messages.getMessageBySeq(projectDir, chatId, args.seq);
+    if (!m) throw typedError('ENOTFOUND', 'message not found: seq ' + args.seq);
+    const full = typeof m.content === 'string' ? m.content : '';
+    const offset = Number.isSafeInteger(args.offset) && args.offset >= 0 ? args.offset : 0;
+    const limit = clampLimit(args.limit, MESSAGE_FULL_DEFAULT_CHARS, MESSAGE_FULL_MAX_CHARS);
+    const content = full.slice(offset, offset + limit);
+    const nextOffset = offset + content.length < full.length ? offset + content.length : null;
+    detail.message = {
+      seq: m.seq,
+      role: m.role,
+      ts: m.ts,
+      name: m.name || undefined,
+      phase: m.phase || undefined,
+      ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.length } : {}),
+      content,
+      totalChars: full.length,
+      offset,
+      nextOffset
+    };
+    out = ok({ ok: true, chat: detail });
+    } else if (args.includeMessages) {
     const limit = clampLimit(args.messageLimit, 10, 50);
-    const rows = messages.listMessagesWindow(projectDir, chatId, { limit });
-    detail.messages = (rows || []).map((m) => ({
+    const rows = messages.listMessagesWindow(projectDir, chatId, { limit: limit + 1, beforeSeq: args.beforeSeq }) || [];
+    const page = rows.length > limit ? rows.slice(1) : rows;
+    detail.nextBeforeSeq = rows.length > limit ? page[0].seq : null;
+    detail.messages = page.map((m) => {
+      const full = typeof m.content === 'string' ? m.content : '';
+      const truncated = full.length > MESSAGE_PREVIEW_CHARS;
+      return {
       ...(Number.isSafeInteger(m.seq) ? { seq: m.seq } : {}),
       role: m.role,
       ts: m.ts,
       name: m.name || undefined,
       phase: m.phase || undefined,
       ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.length } : {}),
-      content: typeof m.content === 'string' ? m.content.slice(0, MESSAGE_PREVIEW_CHARS) : ''
-    }));
+      content: truncated ? full.slice(0, MESSAGE_PREVIEW_CHARS) : full,
+      ...(truncated ? { truncated: true, totalChars: full.length } : {})
+      };
+    });
     out = ok({ ok: true, chat: detail });
     }
     return out;

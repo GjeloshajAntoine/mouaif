@@ -193,6 +193,9 @@ return getChatDb().listMessages(projectDir, chatId);
 function listMessagesWindow(projectDir, chatId, opts) {
 return getChatDb().listMessagesWindow(projectDir, chatId, opts);
 }
+function getMessageBySeq(projectDir, chatId, seq) {
+return getChatDb().getMessageBySeq(projectDir, chatId, seq);
+}
 function listAgentRows(projectDir, chatId, beforeSeq) {
 return getChatDb().listAgentRows(projectDir, chatId, beforeSeq);
 }
@@ -433,6 +436,7 @@ assertChatId,
 messagesFilePath,
 listMessages,
 listMessagesWindow,
+getMessageBySeq,
 listAgentRows,
 getMessage,
 getMessageCount,

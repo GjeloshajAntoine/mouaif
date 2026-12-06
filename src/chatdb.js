@@ -785,6 +785,17 @@ const rows = d.prepare(
 ).all(projectDir, chatId);
 return rows.map(rowToMessage);
 }
+// getMessageBySeq(projectDir, chatId, seq) -> Message | null
+function getMessageBySeq(projectDir, chatId, seq) {
+ensureTables();
+if (!Number.isSafeInteger(seq) || seq < 0) return null;
+const d = require('./settings.js').getDb();
+const row = d.prepare(
+'SELECT * FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq = ? LIMIT 1'
+).get(projectDir, chatId, seq);
+return row ? rowToMessage(row) : null;
+}
+
 // listMessagesWindow(projectDir, chatId, opts) -> Array<Message>
 //
 // Windowed backward fetch for chat pagination. Returns the `limit`
@@ -1217,6 +1228,7 @@ module.exports = {
   // Message CRUD
 listMessages,
 listMessagesWindow,
+getMessageBySeq,
 listAgentRows,
 listScheduledRuns,
 listWebhookRuns,

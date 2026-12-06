@@ -165,7 +165,47 @@ async function main() {
   assert.equal(res.ended, true);
   assert.match(res.data, /event: done/);
   assert.equal(messages.listMessages(projectDir, chatId).at(-2).content, 'HTTP prompt');
-  console.log('PASS chat model tools: search/paging/cache/redaction, model selection, background start/busy/error/cancel, HTTP SSE parity');
+
+  // get_chat message pagination (beforeSeq / nextBeforeSeq) and full message reading (seq / offset / limit).
+  const longText = 'A'.repeat(450) + 'MIDDLE' + 'Z'.repeat(50);
+  const appended = messages.appendMessage(projectDir, chatId, { role: 'assistant', content: longText });
+  const page1 = await call('get_chat', { chatId, includeMessages: true, messageLimit: 2 });
+  assert.equal(page1.ok, true);
+  assert.equal(page1.result.chat.messages.length, 2);
+  assert.equal(typeof page1.result.chat.nextBeforeSeq, 'number');
+  const lastPreview = page1.result.chat.messages.at(-1);
+  assert.equal(lastPreview.seq, appended.seq);
+  assert.equal(lastPreview.truncated, true);
+  assert.equal(lastPreview.totalChars, longText.length);
+  assert.equal(lastPreview.content.length, 400);
+
+  const page2 = await call('get_chat', { chatId, includeMessages: true, messageLimit: 2, beforeSeq: page1.result.chat.nextBeforeSeq });
+  assert.equal(page2.ok, true);
+  assert.equal(page2.result.chat.messages.length, 2);
+  assert.ok(page2.result.chat.messages.every((m) => m.seq < page1.result.chat.nextBeforeSeq));
+
+  const fullRead = await call('get_chat', { chatId, seq: appended.seq });
+  assert.equal(fullRead.ok, true);
+  assert.equal(fullRead.result.chat.message.content, longText);
+  assert.equal(fullRead.result.chat.message.totalChars, longText.length);
+  assert.equal(fullRead.result.chat.message.offset, 0);
+  assert.equal(fullRead.result.chat.message.nextOffset, null);
+
+  const slice1 = await call('get_chat', { chatId, seq: appended.seq, offset: 0, limit: 450 });
+  assert.equal(slice1.ok, true);
+  assert.equal(slice1.result.chat.message.content, 'A'.repeat(450));
+  assert.equal(slice1.result.chat.message.nextOffset, 450);
+
+  const slice2 = await call('get_chat', { chatId, seq: appended.seq, offset: slice1.result.chat.message.nextOffset, limit: 450 });
+  assert.equal(slice2.ok, true);
+  assert.equal(slice2.result.chat.message.content, 'MIDDLE' + 'Z'.repeat(50));
+  assert.equal(slice2.result.chat.message.nextOffset, null);
+
+  const missing = await call('get_chat', { chatId, seq: 999999 });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.result.code, 'ENOTFOUND');
+
+  console.log('PASS chat model tools: search/paging/cache/redaction, model selection, background start/busy/error/cancel, HTTP SSE parity, get_chat paging/full-message');
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; }).finally(() => {

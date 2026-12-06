@@ -21,7 +21,7 @@ What is my default prompt size, and switch this project to agentFiles off.
 | Tool | What it does |
 | --- | --- |
 | `list_chats` | List this project's chats, newest first, with bounded draft previews (`limit`, default 20, max 100). |
-| `get_chat` | Read one chat (`chatId`). `includeMessages: true` adds the last `messageLimit` messages (default 10, max 50) with bounded content, `seq`, and any `attachments` count. |
+| `get_chat` | Read one chat (`chatId`). `includeMessages: true` adds a page of `messageLimit` messages (default 10, max 50) with bounded content, `seq`, `truncated`/`totalChars` when clipped, and `nextBeforeSeq` (pass as `beforeSeq` to read older messages). Pass `seq` (with optional `offset`/`limit`) to read one message's full content without preview truncation. |
 | `create_chat` | Create a chat. `title` names it, `draft` seeds its composer draft (max 400 characters; `topic` is still accepted as its old name), `providerId` + `modelId` pick its model. Returns the chat plus a `#/chat/<id>` link. |
 | `update_chat` | Change `title`, `draft`, `promptId`, `promptSize`, `providerId`, or `modelId` on an existing chat. Model changes apply to the next turn. |
 | `change_working_folder` | Change a chat's shell/file working folder to an existing directory. `directory` is required: a project-relative or absolute path to a directory that already exists, or `""` (or `"."`) to return to the original project folder. `chatId` defaults to the calling chat. The tool never creates a folder and never runs Git, so prepare a checkout with an authorized shell command first. See [Chat working folders](./chat-working-folder.md). |
