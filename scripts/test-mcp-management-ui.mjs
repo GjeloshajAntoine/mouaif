@@ -333,7 +333,7 @@ check('Project MCP keeps server cards and tools without a scope switcher', () =>
   for (const [state, label] of [['ready', 'Running'], ['errored', 'Error']]) {
     assert.ok(r1.nodes.some((n) => n.attrs?.class === 'mcp__status-pill mcp__status-pill--' + state && n.children.includes(label)));
   }
-  assert.ok(r1.nodes.some((n) => n.tag === 'a' && n.attrs?.class === 'mcp__row-main' && n.attrs.href.includes('/mcp/')));
+  assert.ok(r1.nodes.some((n) => n.tag === 'a' && String(n.attrs?.class || '').split(/\s+/).includes('mcp__row-main') && n.attrs.href.includes('/mcp/')));
 
   // Expand tools drawer on srv1
   const toggleBtn = r1.nodes.find((n) => n.tag === 'button' && String(n.attrs.class || '').includes('mcp__tools-toggle'));
