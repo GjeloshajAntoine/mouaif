@@ -394,17 +394,14 @@ export function SettingsMcpView(props = {}) {
 
     return h('li', {
     key: s.id,
-    class: 'mcp__row' + (isBusy ? ' mcp__row--busy' : ''),
+    class: 'mcp__row' +
+      (isBusy ? ' mcp__row--busy' : '') +
+      (statusState === 'ready' ? ' mcp__row--ready' : '') +
+      (statusState === 'errored' ? ' mcp__row--errored' : '') +
+      (statusState === 'off' ? ' mcp__row--off' : ''),
     'aria-busy': isBusy || undefined
     },
     h('a', { class: 'mcp__row-main', href },
-      h('span', { class: 'mcp__row-icon', 'aria-hidden': 'true' },
-      h('svg', { width: '20', height: '20', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
-        h('rect', { x: 3, y: 4, width: 18, height: 7, rx: 2 }),
-        h('rect', { x: 3, y: 13, width: 18, height: 7, rx: 2 }),
-        h('path', { d: 'M7 7.5h.01M7 16.5h.01M15 7.5h2M15 16.5h2' })
-      )
-      ),
       h('span', { class: 'mcp__row-name' }, s.name),
       h('span', { class: 'mcp__status-pill mcp__status-pill--' + statusState },
       h('span', { class: 'mcp__dot mcp__dot--' + statusState, 'aria-hidden': 'true' }),
@@ -420,11 +417,10 @@ export function SettingsMcpView(props = {}) {
       ),
       targetLine ? h('span', { class: 'mcp__row-target', title: targetLine }, targetLine) : null
     ),
-      h('div', { class: 'mcp__card-controls', onClick: (e) => e.stopPropagation() },
-        projectDir
-          ? h('div', { class: 'mcp__card-auth' },
-          h('span', { class: 'mcp__permission-label' }, 'Permission'),
-          h(McpAuthSeg, {
+    h('div', { class: 'mcp__card-controls', onClick: (e) => e.stopPropagation() },
+      projectDir
+      ? h('div', { class: 'mcp__card-auth' },
+        h(McpAuthSeg, {
                 name: s.name || s.id,
                 slug,
                 servers: mcpAuth.servers,
