@@ -27,6 +27,8 @@ Where you open MCP settings determines where new servers are saved. Adding, impo
    - **Server cards** (app entries first, then project entries, sorted alphabetically within each scope) showing scope, transport, OAuth / configured-key badges, command or URL summary, per-server `Off / Ask / Allow` permission with **Reset**, inline expandable **tools drawer** with per-tool `Inherit / Off / Ask / Allow` overrides, **Start / Restart / Stop / ↻ / Logs** controls, and **Start all / Stop all** plus live search and status filter chips.
    - **On-the-fly MCP app** fold to build or import a single-file interactive HTML/JS view for the project.
 
+Server cards use compact spacing, a chip for the command or URL, and a tinted controls strip. The visual spacing is compact without shrinking the touch targets.
+
 Each server card carries its lifecycle controls (**Start** / **Restart**, **Stop**, **↻** refresh on a ready server, and **Logs** when stderr output is buffered). There is no separate **Enabled** switch — the per-server authorization mode is the enable signal: `off` disables a server (never startable, tools hidden), anything else leaves it enabled (startable on demand). Feedback for lifecycle actions stays **inline on the card**, with a **Details** button opening the full error and stderr modal.
 
 ### Importing or exporting MCP JSON
