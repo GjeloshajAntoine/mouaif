@@ -153,7 +153,7 @@ function createMcpAppsHost(lifecycle = {}) {
       // One saved message: its role must match; the text only with chat.read.
       const seq = Number(body.messageSeq);
       if (!Number.isSafeInteger(seq)) throw err('EBADINPUT', 'messageSeq is required for a message action');
-      const row = messages.listMessages(projectDir, chatId).find(r => r.seq === seq);
+      const row = messages.getMessageBySeq(projectDir, chatId, seq);
       if (!row || (row.role !== 'user' && row.role !== 'assistant')) throw err('EMCP_NOTFOUND', 'Message not found');
       if (row.role !== found.ui.match.role) throw err('EMCP_VISIBILITY', 'This action does not handle ' + row.role + ' messages');
       messageSeq = seq;

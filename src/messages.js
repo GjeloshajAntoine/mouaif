@@ -217,9 +217,12 @@ return getChatDb().getMessageCount(projectDir, chatId);
 function projectMessageCounts(projectDir, chatIds) {
 return getChatDb().projectMessageCounts(projectDir, chatIds);
 }
+// `index` is the row's seq: message_store numbers each chat's rows from 0
+// with no gaps (appendMessage takes MAX(seq) + 1, replaceMessages writes
+// 0..n-1), so a single row is a seq lookup, not a position in a full list.
 function getMessage(projectDir, chatId, index) {
 if (typeof index !== 'number' || index < 0) return null;
-return listMessages(projectDir, chatId)[index] || null;
+return getMessageBySeq(projectDir, chatId, index);
 }
 // messageCursor(projectDir, chatId) -> { nextSeq }
 //

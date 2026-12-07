@@ -172,7 +172,7 @@ function runHostTool(mount, name, args) {
     if (a.clearAll === true) return result({ ok: true }, { type: 'annotate', clearAll: true, surfaceId: mount.surfaceId });
     const seq = Number(a.messageSeq);
     if (!Number.isSafeInteger(seq)) throw fail('EBADINPUT', 'messageSeq is required');
-    const row = require('./messages.js').listMessages(mount.projectDir, mount.chatId).find((m) => m.seq === seq);
+    const row = require('./messages.js').getMessageBySeq(mount.projectDir, mount.chatId, seq);
     if (!row || (row.role !== 'user' && row.role !== 'assistant')) throw fail('EBADINPUT', 'no saved message ' + seq + ' in this chat');
     const text = a.text === undefined || a.text === null ? '' : String(a.text);
     if ([...text].length > 24) throw fail('EBADINPUT', 'an annotation is at most 24 characters');

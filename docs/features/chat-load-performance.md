@@ -31,8 +31,6 @@ The list is paged in SQLite (`... ORDER BY COALESCE(last_opened_at, created_at) 
 
 `CREATE INDEX IF NOT EXISTS` does **not** upgrade an index that already exists under that name, so a database created before the tie-breaker was added kept the older two-column definition and every page fell back to `USE TEMP B-TREE FOR LAST TERM OF ORDER BY` — a sort of the whole project's chat rows per request. `ensureTables()` therefore compares the stored definition (from `sqlite_master`) with the current one, in `INDEX_UPGRADES` ([src/chatdb.js](../../src/chatdb.js)), and drops/recreates a stale index once per process. On a 20 000-chat store a page at offset 15 000 costs **17 ms** with the old index and **1.7 ms** with the matching one.
 
-## Older agent rows
-
 ## Latest-first transcript rendering
 
 A long transcript paints its newest rows first and backfills older history above them, one animation frame at a time, so the first frame is bounded regardless of length. Two rules keep that pass and the live/reconcile tail sync from interfering:
