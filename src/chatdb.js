@@ -13,6 +13,9 @@
 
 const path = require('path');
 const { assertChatId, CHAT_ID_RE, normalizeMessage } = require('./messages.js');
+// The trigram accelerator behind searchChats(). Kept in its own module because
+// it owns extra tables and a query shape of its own; this file only delegates.
+const chatSearch = require('./chat-search.js');
 
 // ---- Schema DDL – created lazily via IF NOT EXISTS ------------------------
 
@@ -643,74 +646,31 @@ const DRAFT_SNIPPET_SQL = 'SELECT substr(draft, 1, ?) AS head FROM chat_store WH
 //
 // Ordered by recency, exactly like listChats, so a search result sits where the
 // user expects the chat to be. A title hit and a message hit on the same chat
-// are one row: `matchField` says "title" when the title matched, then "draft",
-// then "message" — title wins because it is what the row already shows.
+// are one row: `matchField` says "title" when the title matched, then "message",
+// then "draft" — title wins because it is what the row already shows.
 //
-// Three statements, in cost order:
+// The query itself lives in src/chat-search.js, which owns the trigram index
+// that keeps it from reading the whole transcript. This function is the seam:
+// it hands over the chat-list projection and the row mapper, so a result row is
+// built by the same code a list row is and the module never keeps a second copy
+// of the summary shape.
 //
-//   1. the candidate page (SEARCH_CANDIDATES_SQL), bounded by `limit`, in
-//      recency order — its projection carries the chat-list columns, so a
-//      result row renders exactly like a normal card row;
-//   2. the first matching message seq, for the rows whose label is not yet
-//      decided (a title or draft hit never runs this);
-//   3. the matching body, by primary key, for the rows that need a snippet.
-//
-// The alternative — one statement carrying `MIN(content)` and a snippet
-// expression through a GROUP BY over message_store — reads every matching
-// message body to keep one, which is exactly what a term like "a" makes
-// expensive. See the block comment above for the timing this replaces.
+// The index is optional. src/chat-search.js answers from the plain query when
+// the database has no index, when the term has no usable trigram (`ab`, a
+// non-ASCII one), or when the term is too common for the index to pay — so this
+// stays correct on a store that never opted in, and on a store that has only
+// been partly backfilled.
 function searchChats(projectDir, query, options = {}) {
   ensureTables();
-  const term = String(query || '').trim();
-  if (!term) return [];
-  const d = require('./settings.js').getDb();
-  const limitRaw = Number.isInteger(options.limit) && options.limit > 0 ? options.limit : 20;
-  const limit = Math.min(limitRaw, SEARCH_MAX_LIMIT);
-  const like = '%' + escapeLike(term) + '%';
-  // Ordered by recency, so the LIMIT caps *chats* in the order the card's own
-  // list uses: a term matching hundreds of chats returns the newest page of
-  // them, exactly where the user expects to find them.
-  const rows = d.prepare(SEARCH_CANDIDATES_SQL).all({ dir: projectDir, like, limit });
-  if (!rows.length) return [];
-  const seqStmt = d.prepare(SEARCH_MATCH_SEQ_SQL);
-  // The matching body (or draft head), fetched by primary key: one indexed
-  // lookup per *result* row rather than reading every matching `content`.
-  const snippetStmt = d.prepare(
-    'SELECT content FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq = ?'
-  );
-  const draftStmt = d.prepare(DRAFT_SNIPPET_SQL);
-  const draftHead = 240 + SEARCH_SNIPPET_BEFORE + SEARCH_SNIPPET_AFTER;
-  return rows.map((row) => {
-    const chat = rowToChatSummary(row);
-    // Label, then snippet. A title hit needs no lookup at all: the summary
-    // already carries the title, which is the text the row shows.
-    let matchSeq = null;
-    if (row.title_hit === 1) {
-      chat.matchField = 'title';
-      chat.snippet = snippetAround(chat.title, term).slice(0, 240);
-      return chat;
-    }
-    if (row.draft_hit !== 1) {
-      const hit = seqStmt.get({ dir: projectDir, chat: row.id, like });
-      matchSeq = hit ? hit.match_seq : null;
-    }
-    if (matchSeq !== null && matchSeq !== undefined) {
-      chat.matchField = 'message';
-      const hit = snippetStmt.get(projectDir, row.id, matchSeq);
-      chat.snippet = snippetAround(hit ? hit.content : '', term).slice(0, 240);
-      return chat;
-    }
-    if (row.draft_hit === 1) {
-      chat.matchField = 'draft';
-      const hit = draftStmt.get(draftHead, projectDir, row.id);
-      chat.snippet = snippetAround(hit ? hit.head : '', term).slice(0, 240);
-      return chat;
-    }
-    // Unreachable: the candidate predicate requires one of the three. Keep a
-    // title-shaped row rather than dropping a chat the card already matched.
-    chat.matchField = 'title';
-    chat.snippet = snippetAround(chat.title, term).slice(0, 240);
-    return chat;
+  // Creating the index is schema work only (no rows are read, so it is
+  // milliseconds even on a 400k-row store); the rows that predate it are covered
+  // by the plain half of the query, and `chatSearch.backfill()` can drain them
+  // later in bounded chunks.
+  chatSearch.ensureSearchTables(require('./settings.js').getDb());
+  return chatSearch.searchChats(require('./settings.js').getDb(), projectDir, query, options, {
+    listColumns: LIST_COLUMNS,
+    rowToChatSummary,
+    snippetAround
   });
 }
 
@@ -1521,5 +1481,9 @@ addChatCost,
   // Legacy import
   importFromJson,
   // Exported so settings migrations can create the tables before their ALTERs.
-  ensureChatTables: ensureTables
+  ensureChatTables: ensureTables,
+  // The search accelerator, for a caller that wants to drain the unindexed
+  // tail in the background (src/chat-search.js backfill(d, { maxMs })).
+  ensureSearchTables: chatSearch.ensureSearchTables,
+  backfillSearchIndex: chatSearch.backfill
 };
