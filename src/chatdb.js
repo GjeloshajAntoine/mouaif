@@ -84,8 +84,45 @@ const INDEX_SQL = `
     ON message_store (project_dir, chat_id, seq);
   CREATE INDEX IF NOT EXISTS idx_message_store_cost
     ON message_store (project_dir, chat_id)
-    WHERE role = 'assistant' AND cost IS NOT NULL
+    WHERE role = 'assistant' AND cost IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS idx_message_store_subagent
+    ON message_store (project_dir, chat_id, seq)
+    WHERE role = 'tool' AND (name LIKE 'subagent%' OR name LIKE 'functions.subagent%');
+  CREATE INDEX IF NOT EXISTS idx_message_store_user_seq
+    ON message_store (project_dir, chat_id, seq)
+    WHERE role = 'user'
 `;
+
+// Index upgrades, keyed by name, for an index whose DEFINITION changed after
+// some databases were already created. `CREATE INDEX IF NOT EXISTS` in
+// INDEX_SQL is a no-op on those: the old definition keeps winning, and the
+// query silently falls back to a temp B-tree sort. Recreating is cheap (a
+// few ms on a 20k-chat store) and happens once per process per stale index,
+// so it is not gated on indexes introspected at startup.
+//
+// idx_chat_store_recent gained a trailing `id DESC` (the chat list's paging
+// ORDER BY has that tie-breaker, and without it every page sorts).
+const INDEX_UPGRADES = [
+  {
+    name: 'idx_chat_store_recent',
+    sql: 'CREATE INDEX idx_chat_store_recent ON chat_store (project_dir, COALESCE(last_opened_at, created_at) DESC, id DESC)'
+  }
+];
+
+function ensureIndexes(d) {
+  d.exec(INDEX_SQL);
+  for (const upgrade of INDEX_UPGRADES) {
+    let current = null;
+    try {
+      current = d.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?").get(upgrade.name);
+    } catch { /* unreadable schema: leave the index as it is */ }
+    if (current && String(current.sql || '').includes('id DESC')) continue;
+    try {
+      if (current) d.exec('DROP INDEX ' + upgrade.name);
+      d.exec(upgrade.sql);
+    } catch { /* a concurrent creator, or a locked schema: keep the old index */ }
+  }
+}
 
 // The handle ensureTables() last finished on. Every chat read and write calls
 // it, so repeating the CREATE and PRAGMA statements would cost each of them.
@@ -165,6 +202,7 @@ if (!messageColumns.some((column) => column.name === 'round')) {
 d.exec('ALTER TABLE message_store ADD COLUMN round TEXT');
 }
 d.exec(INDEX_SQL);
+ensureIndexes(d);
 ensuredDb = d;
 }
 
@@ -785,6 +823,20 @@ const rows = d.prepare(
 ).all(projectDir, chatId);
 return rows.map(rowToMessage);
 }
+
+// listMessagesFromSeq(projectDir, chatId, fromSeq) -> Array<Message>
+//
+// Append-only tail fetch: returns only rows with seq >= fromSeq in
+// chronological order, avoiding a full-transcript read on tail sync.
+function listMessagesFromSeq(projectDir, chatId, fromSeq) {
+ensureTables();
+const d = require('./settings.js').getDb();
+const start = Number.isInteger(fromSeq) && fromSeq >= 0 ? fromSeq : 0;
+const rows = d.prepare(
+'SELECT * FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq >= ? ORDER BY seq ASC'
+).all(projectDir, chatId, start);
+return rows.map(rowToMessage);
+}
 // getMessageBySeq(projectDir, chatId, seq) -> Message | null
 function getMessageBySeq(projectDir, chatId, seq) {
 ensureTables();
@@ -824,27 +876,249 @@ rows.reverse();
 return rows.map(rowToMessage);
 }
 
-// listAgentRows(projectDir, chatId, beforeSeq) -> Array<Message>
+// ---- Agent rows (agent network dock) --------------------------------------
 //
 // The rows the agent network dock is built from, below `beforeSeq`: every
 // subagent tool row, plus each user row reduced to its role and seq (the
 // dock only needs where turns start). A chat opens on its newest page, so
 // without these an idle chat whose delegations are older than that page
 // shows no network at all.
+//
+// This is a PROJECTION, not the transcript. The dock draws a graph — who
+// delegated to whom, whether it finished, the one line it returned — so
+// frontend/src/components/chat/agentNetwork.js (ingestMessages /
+// noteToolResult) reads only a handful of fields out of a result. A settled
+// `subagent` row, though, stores its child's whole conversation under
+// `result.chat`: one real row in this store is 34.5 MB. Shipping those bodies
+// for every delegation below the page made this the heaviest request a long
+// chat makes on open (45 MB and 300 ms for a single chat) for bytes the dock
+// parses and discards. Two bounds keep it proportional to the graph:
+//
+//   - AGENT_ROW_LIMIT rows, the NEWEST below `beforeSeq` (the ones next to
+//     what is on screen are the ones that connect to it), and the response
+//     reports `truncated` when older rows exist;
+//   - `content` verbatim only while it is small (AGENT_ROW_CONTENT_CHARS).
+//     A bigger one is replaced by a compact JSON object holding just the
+//     fields the dock reads, so every node, status and summary survives and
+//     only the body stays in SQLite. That body is still in the transcript
+//     itself once the user scrolls the row in.
+const AGENT_ROW_LIMIT = 500;
+const AGENT_ROW_CONTENT_CHARS = 32 * 1024;
+// Caps inside the compact projection, applied to the fields that can be
+// arbitrarily long on an otherwise reasonable row.
+const AGENT_ROW_TEXT_CHARS = 8 * 1024;
+const AGENT_ROW_RUNS = 20;
+const AGENT_ROW_RUN_TEXT_CHARS = 2 * 1024;
+const AGENT_ROW_LINES = 40;
+const AGENT_ROW_LINE_CHARS = 500;
+
+function trimText(value, max) {
+  const s = typeof value === 'string' ? value : '';
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
+
+// boundedLines(lines, pick) -> the dock's tail of a `lines` array, each entry
+// clipped. Pure so both the SQL value and the parsed fallback agree.
+function boundedLines(lines) {
+  if (!Array.isArray(lines)) return undefined;
+  return lines.slice(-AGENT_ROW_LINES).map((line) => {
+    if (typeof line === 'string') return trimText(line, AGENT_ROW_LINE_CHARS);
+    if (!line || typeof line !== 'object') return line;
+    const next = { ...line };
+    for (const key of ['text', 'message', 'line']) {
+      if (next[key] !== undefined) next[key] = trimText(next[key], AGENT_ROW_LINE_CHARS);
+    }
+    return next;
+  });
+}
+
+// compactAgentResult(raw) -> JSON string | null
+//
+// Fallback projection for a row whose body SQLite could not decompose (not
+// JSON, or a shape json_extract declined): the head of the body, bounded. The
+// dock parses a non-JSON result to `{}` anyway, so the head of one must not be
+// passed off as JSON — it returns null and the caller omits the body.
+function compactAgentResult(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const out = {};
+  for (const key of ['ok', 'agent', 'name', 'memberId', 'groupId', 'callId', 'state', 'background', 'backgroundPending', 'reasoning']) {
+    if (parsed[key] !== undefined && parsed[key] !== null) out[key] = parsed[key];
+  }
+  if (parsed.model && typeof parsed.model === 'object') {
+    out.model = { id: parsed.model.id, label: parsed.model.label };
+  }
+  if (parsed.background === undefined && parsed.backgroundPending === true) out.background = true;
+  if (parsed.text !== undefined) out.text = trimText(parsed.text, AGENT_ROW_TEXT_CHARS);
+  if (parsed.error !== undefined) {
+    out.error = typeof parsed.error === 'string' ? trimText(parsed.error, AGENT_ROW_TEXT_CHARS) : parsed.error;
+  }
+  if (Array.isArray(parsed.runs)) {
+    out.runs = parsed.runs.slice(0, AGENT_ROW_RUNS).map((run) => {
+      if (!run || typeof run !== 'object') return run;
+      const row = { ...run };
+      if (row.text !== undefined) row.text = trimText(row.text, AGENT_ROW_RUN_TEXT_CHARS);
+      const lines = boundedLines(row.lines);
+      if (lines) row.lines = lines;
+      return row;
+    });
+  }
+  const lines = boundedLines(parsed.lines);
+  if (lines) out.lines = lines;
+  // `chat` is the child's whole conversation — the field that made these rows
+  // megabytes. Its own delegations come from the child's own rows when the
+  // transcript is paged in, so the projection loses structure only for rows
+  // that were never loaded at all.
+  out.dockProjection = true;
+  return JSON.stringify(out);
+}
+
+// A row's result, projected down to what the dock reads — built from SQL
+// columns, never from the body. Reading the body into Node to JSON.parse and
+// re-serialize it cost ~430 ms of blocking work on a chat with a 34 MB
+// subagent row, on every open; json_extract pulls the handful of scalars it
+// actually needs in a fraction of that, and `chat` is never materialized.
+//
+// `json_valid()` guards each extract because json_extract THROWS on a body
+// that is not JSON ("malformed JSON" aborts the whole statement) — a plain
+// text tool result is normal. A cheaper first-byte test looked tempting, but
+// the string is still materialized before a byte is read; json_valid parses
+// once and the extracts then reuse that parse, so it is both the safe and the
+// faster guard. Both are slow-path only: they run for the rows whose body was
+// too big to send verbatim (see listAgentRowsPage), which is a handful per
+// chat.
+const AGENT_RESULT_SQL = [
+  ['ok', '$.ok'],
+  ['text', '$.text'],
+  ['error', '$.error'],
+  ['agent', '$.agent'],
+  ['name', '$.name'],
+  ['member_id', '$.memberId'],
+  ['group_id', '$.groupId'],
+  ['call_id', '$.callId'],
+  ['state', '$.state'],
+  ['background', '$.background'],
+  ['background_pending', '$.backgroundPending'],
+  ['model_id', '$.model.id'],
+  ['model_label', '$.model.label'],
+  ['runs', '$.runs'],
+  ['lines', '$.lines']
+].map(([alias, path]) => 'CASE WHEN json_valid(content) THEN json_extract(content, \'' + path + '\') END AS r_' + alias).join(',\n  ');
+
+// projectAgentResult(row) -> JSON string | null
+//
+// The dock-shaped result for a projected row. `runCount` and `lineCount` say
+// whether an extract was capped, so the dock does not receive an unbounded
+// array. Null when the row carried no usable JSON body.
+function projectAgentResult(row) {
+  const out = {};
+  const scalar = {
+    ok: row.r_ok,
+    agent: row.r_agent,
+    name: row.r_name,
+    memberId: row.r_member_id,
+    groupId: row.r_group_id,
+    callId: row.r_call_id,
+    state: row.r_state,
+    background: row.r_background,
+    backgroundPending: row.r_background_pending
+  };
+  let any = false;
+  for (const [key, value] of Object.entries(scalar)) {
+    if (value === undefined || value === null) continue;
+    // json_extract returns 1/0 for a JSON boolean.
+    out[key] = typeof value === 'number' ? value !== 0 : value;
+    any = true;
+  }
+  const text = trimText(row.r_text, AGENT_ROW_TEXT_CHARS);
+  if (text) { out.text = text; any = true; }
+  if (row.r_error !== undefined && row.r_error !== null) {
+    out.error = typeof row.r_error === 'string' ? trimText(row.r_error, AGENT_ROW_TEXT_CHARS) : row.r_error;
+    any = true;
+  }
+  if (row.r_model_id) { out.model = { id: row.r_model_id }; any = true; }
+  else if (row.r_model_label) { out.model = { label: row.r_model_label }; any = true; }
+  if (out.background === undefined && out.backgroundPending === true) out.background = true;
+  if (typeof row.r_runs === 'string') {
+    try {
+      const runs = JSON.parse(row.r_runs);
+      if (Array.isArray(runs)) {
+        out.runs = runs.slice(0, AGENT_ROW_RUNS).map((run) => {
+          if (!run || typeof run !== 'object') return run;
+          const next = { ...run };
+          if (next.text !== undefined) next.text = trimText(next.text, AGENT_ROW_RUN_TEXT_CHARS);
+          const lines = boundedLines(next.lines);
+          if (lines) next.lines = lines;
+          return next;
+        });
+        if (runs.length > AGENT_ROW_RUNS) out.runsTruncated = runs.length;
+        any = true;
+      }
+    } catch { /* an unreadable runs array is simply absent */ }
+  }
+  if (typeof row.r_lines === 'string') {
+    try {
+      const lines = JSON.parse(row.r_lines);
+      const bounded = boundedLines(lines);
+      if (bounded) {
+        out.lines = bounded;
+        if (lines.length > AGENT_ROW_LINES) out.linesTruncated = lines.length;
+        any = true;
+      }
+    } catch { /* an unreadable lines array is simply absent */ }
+  }
+  if (!any) return null;
+  out.dockProjection = true;
+  return JSON.stringify(out);
+}
+
+// listAgentRowsPage(projectDir, chatId, beforeSeq) -> { rows, truncated }
+//
+// See the projection note above. `truncated` says older agent rows exist that
+// this page did not include.
+function listAgentRowsPage(projectDir, chatId, beforeSeq) {
+  ensureTables();
+  const d = require('./settings.js').getDb();
+  const before = Number.isInteger(beforeSeq) && beforeSeq >= 0 ? beforeSeq : Infinity;
+  // Newest first, so the rows next to the page on screen are the ones kept
+  // when a chat has more delegations than one response carries. `content` is
+  // returned only for a small body; a large one contributes its length and
+  // the sql_extract columns below, so the body never enters Node.
+  const picked = d.prepare(`
+    SELECT seq, role, ts, tool_call_id, name, args, ok, phase, round, client_id, hooks,
+           LENGTH(content) AS content_len,
+           CASE WHEN LENGTH(content) <= ${AGENT_ROW_CONTENT_CHARS} THEN content END AS content,
+           ${AGENT_RESULT_SQL}
+    FROM message_store
+    WHERE project_dir = ? AND chat_id = ? AND seq < ? AND role = 'tool'
+      AND (name LIKE 'subagent%' OR name LIKE 'functions.subagent%')
+    ORDER BY seq DESC LIMIT ?
+  `).all(projectDir, chatId, before, AGENT_ROW_LIMIT + 1);
+  const truncated = picked.length > AGENT_ROW_LIMIT;
+  const rows = (truncated ? picked.slice(0, AGENT_ROW_LIMIT) : picked).reverse();
+  if (!rows.length) return { rows: [], truncated: false };
+  const users = d.prepare(
+    "SELECT seq FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq < ? AND role = 'user' ORDER BY seq"
+  ).all(projectDir, chatId, before);
+  const out = rows.map((row) => {
+    const msg = rowToMessage(row);
+    if (typeof row.content === 'string') return msg;
+    // Too big to send verbatim: the dock sees its shape instead of its body.
+    const projected = projectAgentResult(row);
+    msg.content = projected === null ? '' : projected;
+    msg.contentChars = row.content_len;
+    if (projected === null) msg.contentOmitted = true;
+    return msg;
+  }).concat(users.map((u) => ({ role: 'user', seq: u.seq })));
+  out.sort((a, b) => a.seq - b.seq);
+  return { rows: out, truncated };
+}
+
+// listAgentRows(...) -> Array<Message>  (the page's `rows`)
 function listAgentRows(projectDir, chatId, beforeSeq) {
-ensureTables();
-const d = require('./settings.js').getDb();
-const before = Number.isInteger(beforeSeq) && beforeSeq >= 0 ? beforeSeq : Infinity;
-const rows = d.prepare(
-"SELECT * FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq < ? AND role = 'tool' AND (name LIKE 'subagent%' OR name LIKE 'functions.subagent%') ORDER BY seq"
-).all(projectDir, chatId, before);
-const users = d.prepare(
-"SELECT seq FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq < ? AND role = 'user' ORDER BY seq"
-).all(projectDir, chatId, before);
-if (!rows.length) return [];
-const out = rows.map(rowToMessage).concat(users.map((u) => ({ role: 'user', seq: u.seq })));
-out.sort((a, b) => a.seq - b.seq);
-return out;
+  return listAgentRowsPage(projectDir, chatId, beforeSeq).rows;
 }
 
 function appendMessage(projectDir, chatId, msg) {
@@ -1227,9 +1501,11 @@ module.exports = {
   deleteChat,
   // Message CRUD
 listMessages,
+listMessagesFromSeq,
 listMessagesWindow,
 getMessageBySeq,
 listAgentRows,
+listAgentRowsPage,
 listScheduledRuns,
 listWebhookRuns,
 appendMessage,

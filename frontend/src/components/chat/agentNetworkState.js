@@ -43,7 +43,12 @@ function firstSeq(messages) {
 
 // A chat opens on its newest page only, so an idle chat whose delegations
 // are older than that page would show no network. Fetch just the subagent
-// rows (and user-row markers) below the page once per chat.
+// rows (and user-row markers) below the page once per chat. The reply is a
+// bounded projection of that history (src/chatdb.js listAgentRowsPage): at
+// most a page of the newest delegations below `beforeSeq`, each with its
+// oversized `result.chat` body reduced to what this graph reads. `truncated`
+// says older delegations were left out — one extra page is not worth the
+// transfer, and the transcript itself still holds every row.
 function loadOlderAgentRows(state) {
   if (olderFetched) return;
   const p = (state && state.props) || {};

@@ -40,6 +40,16 @@ Only real messages travel. An agent that is writing does not send dots to its pa
 - With reduced motion enabled, nothing moves: edges and agents still highlight while a message is in flight.
 - Subagent cards no longer draw their own diagram. The graph is the one place to review the relations between agents.
 
+## Older delegations
+
+A chat opens on its newest page, so the dock also asks for the delegations *below* that page (`GET /api/chats/:id/agent-rows`). That reply is a **projection of the graph**, not a second copy of the transcript: the dock reads only a delegation's identity, status and the one answer it returned.
+
+- A settled `subagent` row stores its child's **whole conversation** under `result.chat`. One row in a real project is 34.5 MB, and sending those bodies made this request the heaviest thing a long chat did on open (45 MB, ~300 ms) for bytes the dock parses and discards.
+- A result under 32 KB is sent verbatim. A larger one is replaced by a compact object holding what the graph reads — `ok`, `text`, `state`, `callId`, group and member identity, model — plus a bounded `runs` / `lines` tail. `chat` is never sent, and the row reports `contentChars` so the UI can say the body was trimmed. A result that is not JSON is omitted rather than sent as a truncated head.
+- At most 500 rows come back — the newest below the loaded page, which are the ones that connect to what is on screen — and the reply sets `truncated` when older delegations were left out.
+
+The body is still in the transcript itself: scrolling that row into view loads the real message through ordinary pagination.
+
 ## Related
 
 - [Subagent transcript](subagent-transcript.md)

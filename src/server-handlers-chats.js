@@ -345,11 +345,12 @@ nextSeq: total,
 base: total
 });
 }
-const all = messages.listMessages(dir, id);
 if (isFinite(fromSeq) && fromSeq >= 0) {
-const tail = fromSeq <= all.length ? all.slice(fromSeq) : [];
-return sendJSON(res, 200, { messages: tail, nextSeq: all.length, base: all.length, totalCost });
+const total = messages.getMessageCount(dir, id);
+const tail = fromSeq < total ? messages.listMessagesFromSeq(dir, id, fromSeq) : [];
+return sendJSON(res, 200, { messages: tail, nextSeq: total, base: total, totalCost });
 }
+const all = messages.listMessages(dir, id);
 return sendJSON(res, 200, { messages: all, nextSeq: all.length, base: all.length, totalCost });
 } catch (e) {
 const status = e.code === 'MOUAIF_PROJECT_PARSE_ERROR' ? 422 : 500;
@@ -359,7 +360,10 @@ return sendJSON(res, status, { error: e.message, code: e.code || 'INTERNAL' });
 
   // GET /api/chats/:id/agent-rows?projectDir=&beforeSeq=<seq> -> { messages }
   // Subagent tool rows (and user-row markers) older than the loaded page,
-  // for the agent network dock (src/chatdb.js listAgentRows).
+  // for the agent network dock (src/chatdb.js listAgentRowsPage). The reply is
+  // a projection of the graph, not the transcript: bounded row count newest
+  // below `beforeSeq`, and an oversized `result.chat` body replaced by the
+  // fields the dock reads (`truncated: true` when older rows exist).
   const agentRowsMatch = urlPath.match(/^\/api\/chats\/([^/]+)\/agent-rows$/);
   if (agentRowsMatch && method === 'GET') {
     const id = safeDecode(agentRowsMatch[1]);
@@ -368,7 +372,8 @@ return sendJSON(res, status, { error: e.message, code: e.code || 'INTERNAL' });
     try {
       if (!chats.getChat(dir, id)) return sendJSON(res, 404, { error: 'Chat not found', id });
       const before = typeof q.beforeSeq === 'string' ? parseInt(q.beforeSeq, 10) : NaN;
-      return sendJSON(res, 200, { messages: messages.listAgentRows(dir, id, isFinite(before) ? before : undefined) });
+      const page = messages.listAgentRowsPage(dir, id, isFinite(before) ? before : undefined);
+      return sendJSON(res, 200, { messages: page.rows, truncated: page.truncated });
     } catch (e) {
       return sendJSON(res, 500, { error: e.message, code: e.code || 'INTERNAL' });
     }

@@ -25,6 +25,14 @@ A chat's composer draft can hold up to eight images as base64 data URLs (each bo
 
 Measured on a page of ten chats, three of them holding a 2 MB draft image: the list response is **3.7 KB** where `SELECT *` pulled **6.0 MB** of draft bodies out of SQLite for the same page.
 
+## Chat list paging and its index
+
+The list is paged in SQLite (`... ORDER BY COALESCE(last_opened_at, created_at) DESC, id DESC LIMIT ? OFFSET ?`), which only stays cheap while an index matches that order exactly. `idx_chat_store_recent` is declared with the trailing `id DESC` tie-breaker for that reason.
+
+`CREATE INDEX IF NOT EXISTS` does **not** upgrade an index that already exists under that name, so a database created before the tie-breaker was added kept the older two-column definition and every page fell back to `USE TEMP B-TREE FOR LAST TERM OF ORDER BY` — a sort of the whole project's chat rows per request. `ensureTables()` therefore compares the stored definition (from `sqlite_master`) with the current one, in `INDEX_UPGRADES` ([src/chatdb.js](../../src/chatdb.js)), and drops/recreates a stale index once per process. On a 20 000-chat store a page at offset 15 000 costs **17 ms** with the old index and **1.7 ms** with the matching one.
+
+## Older agent rows
+
 ## Latest-first transcript rendering
 
 A long transcript paints its newest rows first and backfills older history above them, one animation frame at a time, so the first frame is bounded regardless of length. Two rules keep that pass and the live/reconcile tail sync from interfering:
@@ -41,6 +49,10 @@ Two more rules keep that order under real turns:
 - **A row with no twin does not use up a twin's slot.** The trailing optimistic rows are matched to the batch by role, in order, and tracked by object reference. A tool call/result row has no optimistic twin, so it no longer consumes the slot of the assistant answer that follows it. Before this, the answer's persisted copy was appended below its optimistic copy (a duplicate, out of order) whenever the texts differed even slightly.
 
 Regression cases: `scripts/test-msg-merge.js` cases 9b–9d.
+
+## Older agent rows
+
+Opening a chat whose delegations are older than the newest page fetches `GET /api/chats/:id/agent-rows` for the agent network dock. Its reply is a bounded **projection**, not a transcript page: at most 500 delegations (newest below the loaded page), and a large `result.chat` body — the child's whole conversation, up to 34.5 MB on a real row — is reduced in SQLite to the fields the dock reads. One chat's reply went from **45 MB and ~300 ms to 33 KB**, with every node, status and answer intact. See [Agent network](./agent-network.md#older-delegations).
 
 ## Related
 

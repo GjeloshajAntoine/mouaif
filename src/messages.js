@@ -190,6 +190,9 @@ return require('./chatdb.js');
 function listMessages(projectDir, chatId) {
 return getChatDb().listMessages(projectDir, chatId);
 }
+function listMessagesFromSeq(projectDir, chatId, fromSeq) {
+return getChatDb().listMessagesFromSeq(projectDir, chatId, fromSeq);
+}
 function listMessagesWindow(projectDir, chatId, opts) {
 return getChatDb().listMessagesWindow(projectDir, chatId, opts);
 }
@@ -198,6 +201,9 @@ return getChatDb().getMessageBySeq(projectDir, chatId, seq);
 }
 function listAgentRows(projectDir, chatId, beforeSeq) {
 return getChatDb().listAgentRows(projectDir, chatId, beforeSeq);
+}
+function listAgentRowsPage(projectDir, chatId, beforeSeq) {
+return getChatDb().listAgentRowsPage(projectDir, chatId, beforeSeq);
 }
 function listScheduledRuns(projectDir, chatId) {
 return getChatDb().listScheduledRuns(projectDir, chatId);
@@ -435,9 +441,11 @@ normalizeMessage,
 assertChatId,
 messagesFilePath,
 listMessages,
+listMessagesFromSeq,
 listMessagesWindow,
 getMessageBySeq,
 listAgentRows,
+listAgentRowsPage,
 getMessage,
 getMessageCount,
 projectMessageCounts,
