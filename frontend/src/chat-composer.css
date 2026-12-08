@@ -1224,7 +1224,7 @@ pointer-events: none;
   margin: 0;
   /* Own the home-indicator inset cleanly over the page background. An
      empty line takes no height: only this 4px floor under the composer. */
-  padding: 0 8px calc(4px + var(--safe-bottom));
+  padding: 0 8px var(--safe-bottom);
   background: transparent;
 }
 .chat-view__status {
