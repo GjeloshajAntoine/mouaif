@@ -201,6 +201,17 @@ body {
   }
 }
 
+@media (display-mode: standalone) and (pointer: coarse) {
+  /* `hidden` still makes a scroll container. Clip the non-scrolling
+     outer boxes instead so only the actual content scrollers have edges
+     at which WebKit can apply a scroll-edge treatment. */
+  html,
+  body,
+  #app {
+    overflow: clip;
+  }
+}
+
 /* ---- Utility classes (reduce CSS bloat) ------------------------- */
 .truncate {
   min-width: 0;

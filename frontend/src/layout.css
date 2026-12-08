@@ -384,6 +384,9 @@ gap: 4px;
 }
 
 @media (display-mode: standalone) and (pointer: coarse) {
+  .app__shell {
+    overflow: clip;
+  }
   .app__header {
     /* Reserve only the reported inset. An opaque iOS status bar can
     already sit outside the web view, so don't add a second spacer. */
