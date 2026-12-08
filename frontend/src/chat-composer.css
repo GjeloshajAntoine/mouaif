@@ -1224,7 +1224,7 @@ pointer-events: none;
   margin: 0;
   /* Own the home-indicator inset cleanly over the page background. An
      empty line takes no height: only this 4px floor under the composer. */
-  padding: 0 8px var(--safe-bottom);
+  padding: 0 8px calc(4px + var(--safe-bottom));
   background: transparent;
 }
 .chat-view__status {
@@ -1237,9 +1237,7 @@ pointer-events: none;
   min-height: 0;
 }
 .chat-view__status:empty { display: none; }
-/* Sit flush under the composer: the row's own 4px floor already separates
-  the line from the home-indicator inset, so no extra top margin. */
-.chat-view__status:not(:empty) { margin-top: 0; }
+.chat-view__status:not(:empty) { margin-top: 2px; }
 /* The same one line is where the composer's own failures land — a dictation
   that found no model, a provider that refused the key — so a state has to be
   legible at 390px, not just present in `data-state`. */
