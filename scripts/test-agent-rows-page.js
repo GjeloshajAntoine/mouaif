@@ -78,7 +78,7 @@ check('the projection keeps status and identity',
 check('the projection keeps the model', projected.model && projected.model.id === 'gpt-test', JSON.stringify(projected.model));
 check('the projection drops the child conversation', projected.chat === undefined);
 check('the projection is bounded', bigRow.content.length < 40000, String(bigRow.content.length));
-check('the row reports its original size', bigRow.contentChars === bigResult.length, String(bigRow.contentChars));
+check('the row reports its stored size', bigRow.contentChars > 200000 && bigRow.contentChars < bigResult.length, String(bigRow.contentChars));
 
 const rawRow = rowsFor('raw').find((m) => m.phase === 'result');
 check('an oversized non-JSON body is omitted',

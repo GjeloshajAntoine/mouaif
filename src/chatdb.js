@@ -16,6 +16,7 @@ const { assertChatId, CHAT_ID_RE, normalizeMessage } = require('./messages.js');
 // The trigram accelerator behind searchChats(). Kept in its own module because
 // it owns extra tables and a query shape of its own; this file only delegates.
 const chatSearch = require('./chat-search.js');
+const subagentChatStore = require('./subagent-chat-store.js');
 
 // ---- Schema DDL – created lazily via IF NOT EXISTS ------------------------
 
@@ -204,8 +205,8 @@ d.exec('ALTER TABLE message_store ADD COLUMN hooks TEXT');
 if (!messageColumns.some((column) => column.name === 'round')) {
 d.exec('ALTER TABLE message_store ADD COLUMN round TEXT');
 }
-d.exec(INDEX_SQL);
 ensureIndexes(d);
+subagentChatStore.ensureSubagentChatTable(d);
 ensuredDb = d;
 }
 
@@ -742,8 +743,9 @@ function deleteChat(projectDir, chatId) {
       'DELETE FROM chat_store WHERE project_dir = ? AND id = ?'
     ).run(projectDir, chatId);
     d.prepare(
-      'DELETE FROM message_store WHERE project_dir = ? AND chat_id = ?'
+    'DELETE FROM message_store WHERE project_dir = ? AND chat_id = ?'
     ).run(projectDir, chatId);
+    subagentChatStore.deleteSubagentChats(d, projectDir, chatId);
     // Rows go with the chat; a chat's folder, if any, once this has committed.
     try { require('./artifactStores.js').dbStore.removeChat(projectDir, chatId); } catch { /* an unusable key holds no rows */ }
     if (info.changes > 0 && (previous.total || previous.knownCount)) {
@@ -965,7 +967,7 @@ const AGENT_RESULT_SQL = [
   ['model_label', '$.model.label'],
   ['runs', '$.runs'],
   ['lines', '$.lines']
-].map(([alias, path]) => 'CASE WHEN json_valid(content) THEN json_extract(content, \'' + path + '\') END AS r_' + alias).join(',\n  ');
+].map(([alias, path]) => 'CASE WHEN LENGTH(content) > ' + AGENT_ROW_CONTENT_CHARS + ' AND json_valid(content) THEN json_extract(content, \'' + path + '\') END AS r_' + alias).join(',\n  ');
 
 // projectAgentResult(row) -> JSON string | null
 //
@@ -1099,8 +1101,16 @@ function appendMessage(projectDir, chatId, msg) {
     if (taken) msg = Object.assign({}, msg, { clientId: require('./messages.js').newClientId('r') });
   }
   const row = messageToRow(projectDir, chatId, seq, msg);
+  const extractedChat = (row.role === 'tool' && typeof row.name === 'string' &&
+    (row.name === 'subagent' || row.name === 'functions.subagent'))
+    ? subagentChatStore.extractSubagentChat(row.content)
+    : null;
+  if (extractedChat) row.content = extractedChat.strippedContent;
   const costDelta = knownCostDelta(msg);
   const tx = d.transaction(() => {
+    if (extractedChat) {
+      subagentChatStore.saveSubagentChat(d, projectDir, chatId, seq, extractedChat.chatJson);
+    }
     d.prepare(`
       INSERT INTO message_store (project_dir, chat_id, seq, role, content, ts,
         reasoning, usage, cost, streaming_ms, model_id, attachments,
@@ -1143,6 +1153,7 @@ function replaceMessages(projectDir, chatId, list) {
   const knownCountDelta = nextKnownCount - previous.knownCount;
   const tx = d.transaction(() => {
     d.prepare('DELETE FROM message_store WHERE project_dir = ? AND chat_id = ?').run(projectDir, chatId);
+    subagentChatStore.deleteSubagentChats(d, projectDir, chatId);
     const insert = d.prepare(`
       INSERT INTO message_store (project_dir, chat_id, seq, role, content, ts,
         reasoning, usage, cost, streaming_ms, model_id, attachments,
@@ -1152,7 +1163,16 @@ function replaceMessages(projectDir, chatId, list) {
         @tool_call_id, @name, @args, @ok, @phase, @round, @client_id, @origin, @hooks)
     `);
     for (let i = 0; i < list.length; i++) {
-      insert.run(messageToRow(projectDir, chatId, i, list[i]));
+      const r = messageToRow(projectDir, chatId, i, list[i]);
+      const ex = (r.role === 'tool' && typeof r.name === 'string' &&
+        (r.name === 'subagent' || r.name === 'functions.subagent'))
+        ? subagentChatStore.extractSubagentChat(r.content)
+        : null;
+      if (ex) {
+        subagentChatStore.saveSubagentChat(d, projectDir, chatId, i, ex.chatJson);
+        r.content = ex.strippedContent;
+      }
+      insert.run(r);
     }
     d.prepare(`
       UPDATE chat_store SET total_cost = ?, cost_known_count = ?
