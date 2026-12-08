@@ -24,6 +24,24 @@ import { startInfoPopoverDismiss } from './infoPopovers.js';
 import './style.css';
 import './router.js';
 
+// Drop --safe-bottom while the soft keyboard is open so the composer sits
+// flush above the keyboard instead of carrying the home-indicator inset
+// (~34px on iOS) as a gap above the keys.
+function startKeyboardSafeBottomSync() {
+  if (typeof window === 'undefined' || !window.visualViewport) return;
+  const rootEl = document.documentElement;
+  const vv = window.visualViewport;
+  const sync = () => {
+    const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    if (inset > 100) rootEl.classList.add('kb-open');
+    else rootEl.classList.remove('kb-open');
+  };
+  sync();
+  vv.addEventListener('resize', sync);
+  vv.addEventListener('scroll', sync);
+  window.addEventListener('resize', sync);
+}
+
 // ---- Render ------------------------------------------------------------
 
 // Repaint the last theme's tokens and CSS from the local cache before the
@@ -47,6 +65,9 @@ registerServiceWorker();
 
 // Close settings "?" help popovers on an outside tap or Escape.
 startInfoPopoverDismiss();
+
+// Zero --safe-bottom while the soft keyboard is up.
+startKeyboardSafeBottomSync();
 
 // Sync push notification state when the service worker is ready.
 if ('serviceWorker' in navigator) {

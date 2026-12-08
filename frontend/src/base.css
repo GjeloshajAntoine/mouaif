@@ -212,6 +212,12 @@ body {
   }
 }
 
+/* While the soft keyboard is open, the home indicator is below the keyboard,
+   so drop --safe-bottom to avoid an extra ~34px gap above the keys. */
+html.kb-open {
+  --safe-bottom: 0px;
+}
+
 /* ---- Utility classes (reduce CSS bloat) ------------------------- */
 .truncate {
   min-width: 0;
