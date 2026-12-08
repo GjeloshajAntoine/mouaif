@@ -213,9 +213,15 @@ body {
 }
 
 /* While the soft keyboard is open, the home indicator is below the keyboard,
-   so drop --safe-bottom to avoid an extra ~34px gap above the keys. */
+   so drop --safe-bottom and fit #app to the visual viewport so the composer
+   sits flush above the keys instead of leaving a gap or scrolling past it. */
 html.kb-open {
   --safe-bottom: 0px;
+}
+html.kb-open #app {
+  top: var(--vv-top, 0px);
+  bottom: auto;
+  height: var(--vv-height, 100%);
 }
 
 /* ---- Utility classes (reduce CSS bloat) ------------------------- */
