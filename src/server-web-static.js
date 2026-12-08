@@ -54,10 +54,6 @@ function applyPwaHeaders(res, absPath, relPath) {
     res.setHeader('Cache-Control', 'no-cache');
     return;
   }
-  if (relPath === 'standalone-viewport.js') {
-    res.setHeader('Cache-Control', 'no-cache');
-    return;
-  }
   if (LONG_LIVED.has(ext)) {
     // Cap to 1 year so we don't hand out "never expires" assets.
     // The Vite build hashes every entry, so a stale copy will be
