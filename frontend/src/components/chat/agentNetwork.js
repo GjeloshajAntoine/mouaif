@@ -320,6 +320,13 @@ export function noteToolResult(net, parentId, res, live) {
       setAnswer(net, node, answer, failed);
       // The run's own exchanges happened before its answer: fold them in
       // first so the feed (and the head's latest message) stay in order.
+      // A row whose turns were moved to `subagent_chat_store`
+      // (src/subagent-chat-store.js) has no `chat` here, exactly like a row
+      // the dock projection already trimmed (src/chatdb.js
+      // compactAgentResult): its own delegations then come from that child's
+      // own persisted rows, which is the same fallback the projection relies
+      // on. Fetching a child transcript per delegation to draw this graph is
+      // the cost this store exists to remove.
       if (Array.isArray(r.chat)) ingestNestedChat(net, id, r.chat);
       // Children its chat launched in the background and never polled are
       // only known now; they ended with this run.

@@ -631,6 +631,26 @@
   line-height: 1.35;
 }
 
+/* A delegated transcript that is not on screen yet: it lives in
+   subagent_chat_store and is fetched when the card is opened (see
+   renderStoredSubagentChat in transcript.js). Muted and one line — it is a
+   placeholder for content that exists, never an error about the run. The
+   retry button is a real tap target, so a failed fetch can be retried on a
+   phone without a hover. */
+.tool-card__subagent-chat-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 2px 0;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.tool-card__subagent-chat-note > span { flex: 1; min-width: 0; }
+.tool-card__subagent-chat-retry { flex: none; }
+
 /* ---- Progress card (report_progress SSE event) ------------------- */
 
 .tool-card--progress {

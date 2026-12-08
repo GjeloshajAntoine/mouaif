@@ -30,6 +30,7 @@ import {
   zoomableImage
 } from './toolRender.js';
 import { publish as publishWebPreview } from './webpreviewState.js';
+import { fetchJson } from '../../api.js';
 import { applyReviewToCard } from './shellReview.js';
 import { cssEscape, copyText, messageCopyText } from './utils.js';
 import { formatCost, formatTokens } from '../../usage.js';
@@ -1253,7 +1254,13 @@ function finishToolCardHead(head, toolName, args, pillClass, pillText, resultSum
     // separate click listener was not: in several paths (rebuilt head,
     // restored cards) it never fired and the expanded card showed empty.
     if (card.classList.contains('is-expanded') && typeof card._lazyBody === 'function') {
-      card._lazyBody();
+    card._lazyBody();
+    }
+    // A card whose delegated transcript lives in `subagent_chat_store`
+    // (src/subagent-chat-store.js) fetches it on open — the same moment the
+    // body builds, so the placeholder never outlives the first tap.
+    if (card.classList.contains('is-expanded') && typeof card._lazySubagentChat === 'function') {
+    card._lazySubagentChat();
     }
   });
   head.addEventListener('keydown', event => {
@@ -1690,7 +1697,7 @@ export function handleSubagentStreamEvent(ev, data, refs) {
     // Replayed start frames only replace the initial prompt/task, never
     // streamed activity. The settled render replaces this whole section.
     card._subagentStart = data;
-    renderSubagentChat(card, { name: 'subagent', result: data });
+    renderSubagentChat(card, { name: 'subagent', result: data }, refs);
     const body = card.querySelector('.tool-card__body');
     const initial = card.querySelector('.tool-card__subagent-chat');
     const live = ensureSubagentLive(card);
@@ -1997,6 +2004,12 @@ if (!card) {
     // stay as they are, errors auto-expand below.
   }
   if (isSubagent) card.classList.add('tool-card--subagent');
+  // The row's own seq, when the caller knows it (renderMessageRow passes it).
+  // A migrated subagent result carries no inline `chat`; its card fetches the
+  // turns from `/api/chats/:id/messages/:seq/subagent-chat`, so the identity of
+  // THIS row has to ride the card. A live frame has no seq — it renders from
+  // the streamed result, which still holds `chat`.
+  if (Number.isInteger(toolResult && toolResult.seq)) card._messageSeq = toolResult.seq;
   // What hooks did to this call (docs/features/hooks.md), under the head.
   applyHookNotesToCard(card, toolResult.hooks);
   for (const receipt of refs.transcript.current.querySelectorAll('[data-auth-decision-id]')) {
@@ -2066,7 +2079,7 @@ if (!card) {
     onAuthorize: (request, signal) => authorizationCard({ ...request, signal }, context.projectDir, context.chatId, refs) });
     }
     if (isSubagent) {
-    renderSubagentChat(card, toolResult);
+    renderSubagentChat(card, toolResult, refs);
     restoreNestedRowState(card, nestedRows);
     }
     afterTranscriptAppend(refs, false);
@@ -2104,6 +2117,13 @@ card.classList.add('is-expanded');
 if (!card._userCollapsed) card.classList.add('is-expanded');
 } else if (card._userCollapsed !== false) card.classList.remove('is-expanded');
   card.querySelector('.tool-card__head')?.setAttribute('aria-expanded', String(card.classList.contains('is-expanded')));
+  // The expand above can happen without a tap (a failed result opens itself).
+  // A delegated transcript kept in `subagent_chat_store` was armed for the
+  // first expand, so an auto-expanded card has to fire it here too — the tap
+  // handler is not the only way a card comes up open.
+  if (card.classList.contains('is-expanded') && typeof card._lazySubagentChat === 'function') {
+    card._lazySubagentChat();
+  }
   // `_userCollapsed === false` means the user explicitly opened the card.
   // Keep that choice when a running tool settles; only untouched successful
   // cards default to collapsed (and deliberately closed ones stay closed).
@@ -2420,12 +2440,145 @@ function subagentRetryPrompt(error, args) {
   return lines.join('\n');
 }
 
+// loadStoredSubagentChat(card, refs) -> Promise<{ chat, ok, error }>
+//
+// Fetch a settled delegation's child transcript when its card is opened.
+//
+// The body of a migrated `subagent` result no longer carries `chat`: the whole
+// delegated conversation lives in `subagent_chat_store` (see
+// src/subagent-chat-store.js), so a transcript read, the agent network page and
+// `get_chat` never load megabytes of a child run they will not draw. The card
+// keeps an identical look — only the turns arrive on demand.
+//
+// Cached per card (`card._subagentChat`) and de-duplicated through
+// `card._subagentChatLoad`, because a card can be re-expanded and re-rendered
+// several times (settle, reconcile, rebuild) and each would otherwise re-fetch
+// the same conversation.
+function loadStoredSubagentChat(card, refs, seq) {
+  if (!card) return Promise.resolve({ chat: null, ok: false });
+  if (Array.isArray(card._subagentChat)) return Promise.resolve({ chat: card._subagentChat, ok: true });
+  if (card._subagentChatLoad) return card._subagentChatLoad;
+  const context = refs && refs.mcpAppContext;
+  const projectDir = context && context.projectDir;
+  const chatId = context && context.chatId;
+  if (!projectDir || !chatId || !Number.isInteger(seq) || seq < 0) {
+    return Promise.resolve({ chat: null, ok: false });
+  }
+  const url = '/api/chats/' + encodeURIComponent(chatId) + '/messages/' + seq
+    + '/subagent-chat?projectDir=' + encodeURIComponent(projectDir);
+  const load = fetchJson(url).then((res) => {
+    // A failed load must be retryable: clearing the promise lets the next
+    // expand try again instead of caching "nothing" for the session.
+    if (res.status !== 200 || !res.body || !Array.isArray(res.body.chat)) {
+      card._subagentChatLoad = null;
+      return { chat: null, ok: false };
+    }
+    card._subagentChat = res.body.chat;
+    return { chat: res.body.chat, ok: true };
+  }).catch(() => {
+    card._subagentChatLoad = null;
+    return { chat: null, ok: false };
+  });
+  card._subagentChatLoad = load;
+  return load;
+}
+
+// The line a subagent card shows in place of a transcript it could not load.
+// It is NOT an error about the run — the run finished — so it is muted, and it
+// says the transcript still exists rather than implying it was lost.
+function buildSubagentChatUnavailable(retry) {
+  const el = document.createElement('div');
+  el.className = 'tool-card__subagent-chat-note';
+  const text = document.createElement('span');
+  text.textContent = 'The delegated transcript did not load.';
+  el.appendChild(text);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn--small tool-card__subagent-chat-retry';
+  btn.textContent = 'Load again';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    retry();
+  });
+  el.appendChild(btn);
+  return el;
+}
+
+// renderStoredSubagentChat(card, r, toolResult, refs)
+//
+// Draw a card whose turns live in `subagent_chat_store` (see
+// loadStoredSubagentChat). Called instead of the normal body render for a
+// migrated row: it shows a one-line placeholder, fetches the turns when the
+// card is opened, and then hands them back to renderSubagentChat as an
+// ordinary inline `chat` — so the rows, folds, cost label and meta line are
+// identical to an unmigrated card and this function stays the only place that
+// knows about the store.
+function renderStoredSubagentChat(card, r, toolResult, refs) {
+  const seq = Number.isInteger(card._messageSeq) ? card._messageSeq : (toolResult && toolResult.seq);
+  const body = card.querySelector('.tool-card__body') || card;
+  const draw = (turns) => {
+    // Every placeholder goes, not just the first: a retry can leave a failed
+    // note beside the loading line it replaced, and `querySelector` would
+    // remove only one of them.
+    for (const old of card.querySelectorAll('.tool-card__subagent-chat, .tool-card__subagent-chat-note')) old.remove();
+    // Re-enter with the turns inline: `chatStored` is dropped so this path is
+    // not taken again, and every later expand re-renders from the cached
+    // array without another request.
+    renderSubagentChat(card, Object.assign({}, toolResult, {
+      result: Object.assign({}, r, { chat: turns, chatStored: false })
+    }), refs);
+  };
+  const load = () => {
+    if (Array.isArray(card._subagentChat)) {
+      // Already fetched (a second expand of the same card): nothing to
+      // request, and re-drawing would reset the nested rows' fold state.
+      card._lazySubagentChat = null;
+      if (!card.querySelector('.tool-card__subagent-chat')) draw(card._subagentChat);
+      return;
+    }
+    if (card._subagentChatLoad) return;
+    for (const old of card.querySelectorAll('.tool-card__subagent-chat-note')) old.remove();
+    const note = document.createElement('div');
+    note.className = 'tool-card__subagent-chat-note';
+    note.textContent = 'Loading the delegated transcript…';
+    body.appendChild(note);
+    loadStoredSubagentChat(card, refs, seq).then((res) => {
+      if (res.ok) {
+        // One-shot: the rendered rows own themselves from here, exactly as
+        // they do for an inline delegation.
+        card._lazySubagentChat = null;
+        return draw(res.chat);
+      }
+      if (note.parentNode) note.remove();
+      // Muted, not an error: the run finished, only the fetch failed. The
+      // button stays so the transcript is one tap away rather than gone.
+      body.appendChild(buildSubagentChatUnavailable(() => {
+        card._subagentChatLoad = null;
+        load();
+      }));
+    });
+  };
+  // The generic head toggle calls `_lazyBody` on expand and this alongside it,
+  // so a card opened by tap, by a rebuild's restore pass, or by a deep link all
+  // fetch the conversation at the same moment. While the card stays collapsed
+  // nothing is requested: that is the whole point of the store.
+  card._lazySubagentChat = load;
+  if (card.classList.contains('is-expanded')) load();
+}
+
 // renderSubagentChat(card, toolResult)
 //
 // Final render of a subagent's nested conversation as polished chat
 // bubbles inside the parent subagent card. Replaces the streamed
 // live container so the user sees a single coherent view.
-export function renderSubagentChat(card, toolResult) {
+//
+// A settled row whose turns were moved out to `subagent_chat_store` carries
+// no `chat`, only `chatStored: true` and `chatCount` (see
+// src/subagent-chat-store.js). That path is drawn by
+// renderStoredSubagentChat, which fetches the turns when the card is opened
+// and then re-enters here with them inline — so every branch below keeps
+// working unchanged for both an inline and a stored delegation.
+export function renderSubagentChat(card, toolResult, refs) {
   if (!card) return;
   // Cost label the card is already showing. The head is REPLACED by this
   // render's caller (rebuildToolCardHead), and on a full transcript rebuild
@@ -2447,6 +2600,24 @@ export function renderSubagentChat(card, toolResult) {
   setSubagentCardCost(card, settledCost != null ? settledCost : carriedCost);
   // The final result is the whole truth for this line (see setSubagentCardMeta).
   setSubagentCardMeta(card, r, { reset: true });
+  // `chatStored` marks a row that had its inline turns moved to
+  // `subagent_chat_store`, with the inline copies possibly also still present
+  // (the two coexist between a rewrite and the next reload). Only the marker
+  // AND an absent array take the external path: a row that still carries its
+  // turns renders from them without a request.
+  if (r && r.chatStored && !Array.isArray(r.chat)) {
+    // A run that failed AND produced no answer has nothing to fetch: its card
+    // is the error line, exactly as for an inline row (see the early return
+    // below). Taking the external path here would leave a failed delegation
+    // showing a placeholder instead of why it failed.
+    const storedFailure = r.error && typeof r.error === 'object' && r.error.code !== 'EABORTED' ? r.error : null;
+    const hasText = typeof r.text === 'string' && !!r.text;
+    const hasTranscript = !storedFailure || hasText || (Number.isInteger(r.chatCount) && r.chatCount > 0);
+    if (hasTranscript) {
+      renderStoredSubagentChat(card, r, toolResult, refs);
+      return;
+    }
+  }
   const chat = r && Array.isArray(r.chat) ? r.chat : null;
   // A failed run says why, after whatever it got through. Aborts are the
   // user's own stop and need no message.
@@ -3079,6 +3250,10 @@ id: m.toolCallId, name: m.name, ok: m.ok,
 args: recoveredArgs,
 result: m.content || '',
 hooks: m.hooks,
+// The row's own seq: a migrated subagent result has no inline `chat`, so its
+// card fetches the turns from `/api/chats/:id/messages/:seq/subagent-chat`
+// and needs the identity of THIS row, not of the call.
+seq: typeof m.seq === 'number' ? m.seq : undefined,
 replay: !isLiveTail
 }, refs);
 } else if (kind === 'error') {
@@ -3316,11 +3491,14 @@ function restoreExpandedState(exp, root) {
     restoreSubagentCardMeta(card, exp.subagentMetas.get(card.dataset.toolId));
     }
     if (exp.toolIds.has(card.dataset.toolId)) {
-      card.classList.add('is-expanded');
-      // Result bodies render lazily on first expand (see
-      // appendToolResultCard); restoring the class alone would show
-      // an empty body for a card the user had open before a rebuild.
-      if (typeof card._lazyBody === 'function') card._lazyBody();
+    card.classList.add('is-expanded');
+    // Result bodies render lazily on first expand (see
+    // appendToolResultCard); restoring the class alone would show
+    // an empty body for a card the user had open before a rebuild.
+    if (typeof card._lazyBody === 'function') card._lazyBody();
+    // Same for a delegated transcript kept in `subagent_chat_store`: the
+    // rebuilt card has no turns until its own fetch runs.
+    if (typeof card._lazySubagentChat === 'function') card._lazySubagentChat();
     } else if (exp.collapsedToolIds && exp.collapsedToolIds.has(card.dataset.toolId)) {
       // The user deliberately collapsed this card before the rebuild —
       // keep it collapsed (appendToolResultCard auto-collapses clean

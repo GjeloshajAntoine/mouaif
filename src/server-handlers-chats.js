@@ -379,6 +379,44 @@ return sendJSON(res, status, { error: e.message, code: e.code || 'INTERNAL' });
     }
   }
 
+  // GET /api/chats/:id/messages/:seq/subagent-chat?projectDir= -> { chat, stored }
+  //
+  // The child transcript of one settled `subagent` result row, fetched when
+  // the user opens that card. The body of the row no longer carries it: a
+  // delegation's whole conversation is moved to `subagent_chat_store`
+  // (src/subagent-chat-store.js), because inline it made a single
+  // message_store row megabytes large and every transcript read paid for it.
+  // The card is unchanged apart from where the turns come from.
+  //
+  // A row that has not been migrated yet still holds its turns inline; the
+  // fallback below serves those, so the endpoint answers for every delegation
+  // whether or not `migrateBatch` has reached it. `stored` says which side
+  // answered, and an empty `chat` is a real answer (a run that produced no
+  // transcript), not an error.
+  const subagentChatMatch = urlPath.match(/^\/api\/chats\/([^/]+)\/messages\/(\d+)\/subagent-chat$/);
+  if (subagentChatMatch && method === 'GET') {
+    const id = safeDecode(subagentChatMatch[1]);
+    const seq = parseInt(subagentChatMatch[2], 10);
+    const dir = qs(q, 'projectDir');
+    if (!dir) return sendJSON(res, 400, { error: 'projectDir query param is required' });
+    if (!Number.isSafeInteger(seq) || seq < 0) return sendJSON(res, 400, { error: 'seq must be a non-negative integer' });
+    try {
+      if (!chats.getChat(dir, id)) return sendJSON(res, 404, { error: 'Chat not found', id });
+      const chatStore = require('./subagent-chat-store.js');
+      let chat = chatStore.getSubagentChat(settings.getDb(), dir, id, seq);
+      if (chat) return sendJSON(res, 200, { chat, stored: true });
+      const row = messages.getMessageBySeq(dir, id, seq);
+      if (!row || row.role !== 'tool') return sendJSON(res, 404, { error: 'Subagent message not found', seq });
+      const inline = chatStore.extractSubagentChat(row.content);
+      // `extractSubagentChat` re-serializes the array it found; parse it back
+      // so the reply is the same shape whether the row was migrated or not.
+      chat = inline ? JSON.parse(inline.chatJson) : [];
+      return sendJSON(res, 200, { chat, stored: false });
+    } catch (e) {
+      return sendJSON(res, 500, { error: e.message, code: e.code || 'INTERNAL' });
+    }
+  }
+
   // GET /api/chats/:id/revision?projectDir= -> { nextSeq, running }
   // Lightweight run state for the reconcile/recovery poll. `nextSeq` is
   // the append-only transcript cursor; if it is ahead of the client cursor,
