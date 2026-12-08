@@ -52,6 +52,8 @@ server.listen(0, '127.0.0.1', () => {
       assert(/href="\/manifest\.webmanifest"/i.test(home.body), 'home: manifest href');
       assert(/<link rel="apple-touch-icon"/i.test(home.body), 'home: <link rel="apple-touch-icon"> present');
       assert(/theme-color/i.test(home.body), 'home: theme-color meta present');
+      assert(/name="apple-mobile-web-app-status-bar-style"\s+content="black"/i.test(home.body), 'home: opaque iOS status bar');
+      assert(/viewport-fit=cover/i.test(home.body), 'home: viewport exposes device safe areas');
       assert(/<title>mouaif<\/title>/i.test(home.body), 'home: title present');
 
       // 2. GET /manifest.webmanifest -> JSON-ish, correct MIME, must declare icons.

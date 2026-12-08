@@ -58,6 +58,8 @@
      supported consistently by iOS WebKit and is rewritten by CSS minifiers,
      which can invalidate every declaration that consumes this token. */
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left:   env(safe-area-inset-left, 0px);
+  --safe-right:  env(safe-area-inset-right, 0px);
   /* Frame + measures. The layout stays mobile-first: at phone widths the
      app frame *is* the viewport, and above that it grows with the window
      up to --shell-max instead of staying a 480px phone column. The old
@@ -181,17 +183,14 @@ body {
   overflow: hidden;
 }
 
-/* Installed standalone PWA on iOS. A standalone app has no browser
-   toolbar, so the *large* viewport (100lvh) is the true edge-to-edge
-   canvas. A `position: fixed` box there can resolve its bottom against
-   a stale/short visual-viewport height and stop above the home
-   indicator — that is the dead margin below the composer. Pin the
-   document to 100lvh and switch #app to an absolutely-positioned,
-   full-height box so it reaches the physical bottom edge. */
+/* Size the toolbar-free installed shell independently of status-bar
+   styling. The percentage fallback alone can leave a strip below the
+   composer when WebKit reports a shorter layout viewport. */
 @media (display-mode: standalone) {
   html,
   body {
     height: 100%;
+    height: 100lvh;
   }
 
   #app {
