@@ -35,7 +35,7 @@
 
 /* eslint-disable no-restricted-globals */
 
-const CACHE_VERSION = '3013f78d';
+const CACHE_VERSION = '8098cddf';
 const CACHE_NAME = 'mouaif-v' + CACHE_VERSION;
 const SHELL_CACHE = 'mouaif-shell-v' + CACHE_VERSION;
 
@@ -48,6 +48,7 @@ const SHELL_CACHE = 'mouaif-shell-v' + CACHE_VERSION;
 const SHELL_URLS = [
   '/',
   '/manifest.webmanifest',
+  '/standalone-viewport.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png'
