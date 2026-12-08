@@ -53,7 +53,21 @@ server.listen(0, '127.0.0.1', () => {
       assert(/<link rel="apple-touch-icon"/i.test(home.body), 'home: <link rel="apple-touch-icon"> present');
       assert(/theme-color/i.test(home.body), 'home: theme-color meta present');
       assert(/name="apple-mobile-web-app-status-bar-style"\s+content="black"/i.test(home.body), 'home: opaque iOS status bar');
-      assert(/viewport-fit=cover/i.test(home.body), 'home: viewport exposes device safe areas');
+      const viewport = home.body.match(/<meta name="viewport" content="([^"]+)"/i)?.[1];
+      assert(viewport?.includes('viewport-fit=cover'), 'home: default viewport stays edge-to-edge');
+      assert(home.body.includes('<script src="/standalone-viewport.js"></script>'), 'home: viewport setup runs before rendering');
+      const script = await req('GET', '/standalone-viewport.js');
+      assert(script.status === 200 && /javascript/.test(script.headers['content-type']), 'viewport setup served as JavaScript');
+      for (const standalone of [true, false, undefined]) {
+      const meta = { content: viewport };
+      require('node:vm').runInNewContext(script.body, {
+      navigator: { standalone },
+      document: { querySelector: () => meta },
+      });
+      const fit = standalone ? 'contain' : 'cover';
+      assert(meta.content === viewport.replace('viewport-fit=cover', `viewport-fit=${fit}`),
+      'home: only installed iOS opts out of edge-to-edge');
+      }
       assert(/<title>mouaif<\/title>/i.test(home.body), 'home: title present');
 
       // 2. GET /manifest.webmanifest -> JSON-ish, correct MIME, must declare icons.

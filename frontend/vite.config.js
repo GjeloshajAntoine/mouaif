@@ -48,7 +48,8 @@ function mouaifServiceWorkerPlugin() {
       const iconNames = readdirSync(resolve(__dirname, 'public', 'icons'))
         .filter((n) => /\.png$/.test(n))
         .sort();
-      const payload = src + '\n' + names.join('\n') + '\n' + iconNames.join('\n');
+      const viewportSetup = readFileSync(resolve(__dirname, 'public', 'standalone-viewport.js'), 'utf8');
+      const payload = [src, names.join('\n'), iconNames.join('\n'), viewportSetup].join('\n');
       const hash = createHash('sha256').update(payload).digest('hex').slice(0, 8);
       const body = src.replace('__CACHE_VERSION__', hash);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: body });

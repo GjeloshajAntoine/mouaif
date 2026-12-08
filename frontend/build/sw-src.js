@@ -48,6 +48,7 @@ const SHELL_CACHE = 'mouaif-shell-v' + CACHE_VERSION;
 const SHELL_URLS = [
   '/',
   '/manifest.webmanifest',
+  '/standalone-viewport.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png'
