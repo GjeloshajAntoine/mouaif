@@ -388,11 +388,17 @@ gap: 4px;
     overflow: clip;
   }
   .app__header {
-    /* Opaque iOS status bar (`apple-mobile-web-app-status-bar-style=black`)
-       already sits outside the web view, so hide the empty top brand strip
-       instead of adding a second blank bar below the clock/island. */
-    display: none;
+    /* On iOS 26/27 Home Screen web apps, WebKit draws a ~77pt soft
+       UIScrollEdgeEffect blur from the top of the screen (~18px below the
+       status bar safe area). Keep a small opaque buffer below --safe-top
+       so the chat title and top buttons sit below the blur band. */
+    flex: 0 0 auto;
+    min-height: calc(var(--safe-top) + 18px);
+    background: var(--bg);
   }
+  /* The decorative M glyph sits inside the status-bar zone on iOS
+     standalone PWAs; hide it there so the top edge stays clean. */
+  .app__header .app__logo { display: none; }
 }
 
 .app__brand {
