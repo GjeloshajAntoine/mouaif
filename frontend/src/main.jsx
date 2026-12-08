@@ -32,8 +32,12 @@ function startKeyboardSafeBottomSync() {
   const rootEl = document.documentElement;
   const vv = window.visualViewport;
   const sync = () => {
-    const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    if (inset > 100) rootEl.classList.add('kb-open');
+    const scale = vv.scale || 1;
+    // Do not subtract vv.offsetTop: on iOS, opening the keyboard for a
+    // bottom-anchored composer scrolls the visual viewport down so
+    // vv.height + vv.offsetTop ≈ window.innerHeight.
+    const kbHeight = scale <= 1.05 ? Math.max(0, window.innerHeight - vv.height) : 0;
+    if (kbHeight > 100) rootEl.classList.add('kb-open');
     else rootEl.classList.remove('kb-open');
   };
   sync();
