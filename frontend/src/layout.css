@@ -388,12 +388,10 @@ gap: 4px;
     overflow: clip;
   }
   .app__header {
-    /* On iOS 26/27 Home Screen web apps, WebKit draws a ~77pt soft
-       UIScrollEdgeEffect blur from the top of the screen (~18px below the
-       status bar safe area). Keep a small opaque buffer below --safe-top
-       so the chat title and top buttons sit below the blur band. */
+    /* Reserve only the reported top safe-area inset so the chat header
+       sits directly under the status bar without extra blank space. */
     flex: 0 0 auto;
-    min-height: calc(var(--safe-top) + 18px);
+    min-height: var(--safe-top);
     background: var(--bg);
   }
   /* The decorative M glyph sits inside the status-bar zone on iOS
