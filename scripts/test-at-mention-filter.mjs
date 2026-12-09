@@ -8,7 +8,8 @@ import {
   filterAtMentionItems,
   resolveMentionedFiles,
   removeMentionedFileFromText,
-  formatMentionFileMeta
+  formatMentionFileMeta,
+  terminalMentionItems
 } from '../frontend/src/components/chat/atMention.js';
 
 let pass = 0;
@@ -111,7 +112,35 @@ test('the Artifacts chip narrows a typed query to artifacts',
   filterAtMentionItems(artifactCatalog, 'sales', 'artifacts').every(item => item.category === 'artifacts')
   && filterAtMentionItems(artifactCatalog, 'sales', 'artifacts').length === 1);
 test('typing the prefix offers every artifact',
-  filterAtMentionItems(artifactCatalog, 'artifact:', null).filter(item => item.category === 'artifacts').length === 3);
+filterAtMentionItems(artifactCatalog, 'artifact:', null).filter(item => item.category === 'artifacts').length === 3);
+
+// CLI category: it holds the user's open terminal(s), not the tools that
+// drive them. cli_read / cli_send stay in Tools, where the rest of the
+// native catalog lives (regression: they were listed under CLI).
+const noTerminal = terminalMentionItems([]);
+test('with no shell open the CLI row still appears and says so',
+noTerminal.length === 1 && noTerminal[0].category === 'cli'
+&& noTerminal[0].insert === 'terminal' && /No terminal open/.test(noTerminal[0].subtitle), noTerminal);
+
+const twoShells = terminalMentionItems([
+{ id: 'a', shell: 'bash', running: true },
+{ id: 'b', shell: 'zsh', running: true },
+{ id: 'c', shell: 'bash', running: false }
+]);
+test('each open shell gets its own CLI row, a stopped one does not',
+twoShells.length === 2 && twoShells.every(i => i.category === 'cli')
+&& twoShells[0].label === 'Terminal' && twoShells[1].label === 'Terminal 2'
+&& /zsh/.test(twoShells[1].subtitle), twoShells);
+
+const catalogWithCli = [
+{ id: 'tool:cli_read', label: 'cli_read', insert: 'cli_read', category: 'tools', searchText: 'cli_read native tool' },
+{ id: 'tool:cli_send', label: 'cli_send', insert: 'cli_send', category: 'tools', searchText: 'cli_send native tool' },
+...twoShells
+];
+const cliOnly = filterAtMentionItems(catalogWithCli, '', 'cli');
+test('the CLI chip lists terminals only — cli_read/cli_send stay in Tools',
+cliOnly.length === 2 && cliOnly.every(i => i.category === 'cli')
+&& filterAtMentionItems(catalogWithCli, 'cli_', 'tools').length === 2, ids(cliOnly));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -15,8 +15,9 @@ import { parseDirectRestartInvocation } from './tools.js';
 
 const CATEGORY = { FILES: 'files', ARTIFACTS: 'artifacts', AGENTS: 'agents', ACTIONS: 'actions', CLI: 'cli', TOOLS: 'tools', MCP: 'mcp', MODEL: 'model' };
 const ICON_MAP = { file: '📄', artifact: '📦', agent: '🧑‍🔧', action: '⚡', tool: '🛠️', mcp: '🔌', model: '🤖', terminal: '🖥️' };
-// Native tools that act on the user's own terminal (src/tools/cliSession.js).
-const CLI_TOOL_NAMES = new Set(['cli_read', 'cli_send']);
+// The CLI category holds the user's own terminal (the Cli sheet) and nothing
+// else: cli_read / cli_send are ordinary native tools and stay in Tools with
+// the rest of the catalog (src/tools/cliSession.js).
 const MAX_FILE_RESULTS = 200;
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024;
 // At rest (empty query), show only this many items per category so the
@@ -301,16 +302,13 @@ const params = t.parameters || (t.inputSchema) || null;
 const props = (params && params.properties) || {};
 const required = (params && Array.isArray(params.required)) ? params.required : [];
 const isMcp = t.kind === 'mcp';
-// cli_read / cli_send work in the user's own terminal, so they sit in the
-// CLI category with the Terminal row rather than among the other tools.
-const isCli = !isMcp && CLI_TOOL_NAMES.has(t.name);
 out.push({
 id: (isMcp ? 'mcp:' : 'tool:') + t.name,
 label: t.name,
 subtitle: isMcp
 ? ((t.source ? t.source + ' · ' : '') + (t.description || 'MCP tool'))
 : (t.description || 'Native tool'),
-category: isMcp ? CATEGORY.MCP : (isCli ? CATEGORY.CLI : CATEGORY.TOOLS),
+category: isMcp ? CATEGORY.MCP : CATEGORY.TOOLS,
 icon: isMcp ? 'mcp' : 'tool',
 insert: t.name,
 searchText: (t.name + ' ' + (t.source || '') + ' ' + (t.description || '') + (isMcp ? ' mcp' : ' native tool')).toLowerCase(),
@@ -319,22 +317,20 @@ params: { properties: props, required }
 }
 }
 
-// 3a. Terminal — the user's own open terminal (the Cli sheet), in words
-// rather than a tool name. Picking it inserts a plain `@terminal`, shown as a
-// chip; the server turns it into a note that sends the agent to cli_read,
-// which asks the user for access (src/tools/cliSession.js mentionMessage).
+// 3a. CLI — the user's own terminal(s), in words rather than tool names. This
+// category holds the open terminals of this project (the Cli sheet), never the
+// tools that drive them: cli_read / cli_send stay among the native Tools.
+// Picking a row inserts a plain `@terminal`, shown as a chip; the server turns
+// it into a note that sends the agent to cli_read, which asks the user for
+// access (src/tools/cliSession.js mentionMessage).
 if (toolNames.has('cli_read')) {
-  out.push({
-    id: 'terminal',
-    label: 'Terminal',
-    subtitle: 'Your open terminal \u2014 the agent asks before it reads it',
-    category: CATEGORY.CLI,
-    icon: 'terminal',
-    insert: TERMINAL_MENTION,
-    pinned: true,
-    searchText: 'terminal cli shell console command prompt output',
-    params: null
-  });
+  let live = [];
+  try {
+    const sr = await fetchJson('/api/tools/cli/sessions?projectDir=' + encodeURIComponent(projectDir));
+    const list = sr.status === 200 && Array.isArray(sr.body && sr.body.sessions) ? sr.body.sessions : [];
+    live = list.filter((s) => s && s.running);
+  } catch { /* the row works without the live state */ }
+  for (const item of terminalMentionItems(live)) out.push(item);
 }
 
   // 3b. Project custom actions — named CLI/MCP shortcuts. These are
@@ -622,7 +618,7 @@ if (!item || !textarea || !range) return;
   // fall-through. So it inserts the bare `@restart_app` command that the
   // direct-dispatch path does accept.
   const takesParams = item.insert !== 'restart_app';
-  if (takesParams && (item.category === CATEGORY.TOOLS || item.category === CATEGORY.CLI || item.category === CATEGORY.MCP) && item.params && Object.keys(item.params.properties).length > 0) {
+  if (takesParams && (item.category === CATEGORY.TOOLS || item.category === CATEGORY.MCP) && item.params && Object.keys(item.params.properties).length > 0) {
     const props = item.params.properties;
     const required = item.params.required;
     // Pick the first required param, or the first param if none required
@@ -944,6 +940,44 @@ export function removeTerminalMention(text) {
     .replace(/(^|\s)@terminal(?=$|[\s.,;:!?)])/gi, '$1')
     .replace(/ {2,}/g, ' ')
     .replace(/^ +/, '');
+}
+
+// terminalMentionItems(liveSessions) — the CLI category's rows: this project's
+// open terminals, one row each (src/server-handlers-tools.js serves
+// GET /api/tools/cli/sessions). With no shell open the row still appears and
+// says so, because an empty CLI chip is worse than a row that explains the
+// state — the agent's note then asks the user to open File → Cli
+// (src/tools/cliSession.js mentionMessage). `cli_read` / `cli_send` are not
+// listed here: they are native tools, so they stay in the Tools category.
+export function terminalMentionItems(liveSessions) {
+  const sessions = Array.isArray(liveSessions) ? liveSessions.filter((s) => s && s.running) : [];
+  if (!sessions.length) {
+    return [{
+      id: 'terminal',
+      label: 'Terminal',
+      subtitle: 'No terminal open \u2014 open File \u2192 Cli first',
+      category: CATEGORY.CLI,
+      icon: 'terminal',
+      insert: TERMINAL_MENTION,
+      pinned: true,
+      searchText: 'terminal cli shell console command prompt output',
+      params: null
+    }];
+  }
+  return sessions.map((s, i) => {
+    const shell = String(s.shell || 'shell');
+    return {
+      id: 'terminal:' + (s.id || i),
+      label: i === 0 ? 'Terminal' : 'Terminal ' + (i + 1),
+      subtitle: shell + ' \u00b7 open \u2014 the agent asks before it reads it',
+      category: CATEGORY.CLI,
+      icon: 'terminal',
+      insert: TERMINAL_MENTION,
+      pinned: true,
+      searchText: ('terminal cli shell console command prompt output ' + shell).toLowerCase(),
+      params: null
+    };
+  });
 }
 
 // ---- Composer file context chips ----------------------------------------
