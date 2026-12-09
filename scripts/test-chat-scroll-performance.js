@@ -1,4 +1,12 @@
 'use strict';
+// Chat transcript scroll performance and geometry.
+//
+// The cases below pin the transcript's two scroll contracts: one coalesced
+// layout read per frame while tokens stream, and a scroll position that only
+// the user moves. The last case covers windowing, which had a silent version of
+// the second one: a row skipped by `content-visibility: auto` reports the
+// stylesheet's 120px placeholder, so pinning an observer entry's box gave a
+// long chat a scrollHeight of a fifth of its content.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -73,15 +81,36 @@ const vm = require('node:vm');
   const end = source.indexOf('  }, [projectDir, chatId]);', start) + '  }, [projectDir, chatId]);'.length;
   let cleanup, mutation, resize, scans = 0, cancelled = false, intentDisposed = false;
   const observed = new Set();
-  const row = { nodeType: 1 };
+  // The real windowing module starts observing this row, so it needs the small
+  // amount of DOM it touches (a document to measure against, a box to read).
+  const fakeDoc = {
+    defaultView: { getComputedStyle: () => ({ contentVisibility: 'visible' }) },
+    createDocumentFragment: () => ({ children: [], appendChild(n) { this.children.push(n); } })
+  };
+  const row = {
+    nodeType: 1,
+    ownerDocument: fakeDoc,
+    style: {},
+    classList: { contains: () => false },
+    matches: () => false,
+    querySelector: () => null,
+    setAttribute() {}, removeAttribute() {},
+    insertBefore() {}, get firstChild() { return null; },
+    get nextElementSibling() { return null; },
+    getBoundingClientRect: () => ({ height: 40 })
+  };
   const transcriptEl = { get children() { scans++; return [row]; }, addEventListener() {}, removeEventListener() {} };
   row.parentNode = transcriptEl;
   const context = vm.createContext({
     useEffect: (fn) => { cleanup = fn(); }, transcript: { current: transcriptEl }, refs: {}, projectDir: '/test', chatId: 'test',
     ResizeObserver: class { constructor(fn) { resize = fn; } observe(node) { observed.add(node); } unobserve(node) { observed.delete(node); } disconnect() { observed.clear(); } },
     MutationObserver: class { constructor(fn) { mutation = fn; } observe() {} disconnect() {} },
+    IntersectionObserver: class { constructor() {} observe() {} unobserve() {} disconnect() {} },
     pinTranscriptAfterSettle() {}, cancelTranscriptPin() { cancelled = true; },
-    syncNavScrollbarLane() {}, createTranscriptWindow() { return { dispose() {} }; },
+    syncNavScrollbarLane() {},
+    // Observe nothing: this harness runs the production effect to check row
+    // tracking, not windowing (which its last case covers).
+    createTranscriptWindow() { return { dispose() {} }; },
     trackUserScrollIntent() { return { isUserScroll: () => false, dispose() { intentDisposed = true; } }; }
   });
   vm.runInContext(source.slice(start, end), context);
@@ -128,6 +157,12 @@ const vm = require('node:vm');
   assert.equal(intent.isUserScroll(), true, 'each momentum scroll extends the window');
   clock += 1000;
   assert.equal(intent.isUserScroll(), false, 'momentum over');
+  fire('pointerdown');
+  clock += 5000;
+  assert.equal(intent.isUserScroll(), true, 'a held pointer (scrollbar thumb) counts however long');
+  fire('pointerup');
+  clock += 1000;
+  assert.equal(intent.isUserScroll(), false, 'pointer release expires');
   fire('keydown', { key: 'a' });
   assert.equal(intent.isUserScroll(), false, 'typing is not scrolling');
   fire('keydown', { key: 'Home', target: { tagName: 'TEXTAREA' } });
@@ -143,7 +178,11 @@ const vm = require('node:vm');
 
   Object.assign(el, target, { getBoundingClientRect: () => ({ top: 0 }) });
   refs.transcript.current = el;
-  refs._scrollIntent = trackUserScrollIntent(el, { now: () => clock, onTouchRelease: () => pinTranscriptAfterSettle(refs) });
+  refs._scrollIntent = trackUserScrollIntent(el, {
+    now: () => clock,
+    onTouchStart: () => cancelTranscriptPin(refs),
+    onTouchRelease: () => pinTranscriptAfterSettle(refs)
+  });
   const scroll = (to) => { top = to; syncTranscriptFollow(refs, top); };
   top = refs._lastScrollTop = height - el.clientHeight;
   refs.pinnedToBottom.current = true;
@@ -166,6 +205,62 @@ const vm = require('node:vm');
   scroll(1040);
   assert.equal(refs.pinnedToBottom.current, true, 'actually reaching the bottom resumes follow');
   assert.equal(refs.pendingCount.current, 0);
+
+  const savedHeight = height;
+  fire('touchstart', { touches: [{ clientY: 500 }] });
+  fire('touchmove', { touches: [{ clientY: 460 }] });
+  height += 40;
+  fire('touchend', { touches: [] });
+  // Even if a ResizeObserver/MutationObserver fires immediately after touchend
+  // before the first momentum scroll event lands, auto-follow must yield to
+  // the drag momentum window instead of yanking back to bottom.
+  pinTranscriptAfterSettle(refs);
+  assert.equal(queue.size, 0, 'releasing a drag/flick does not queue an auto-follow write that kills momentum');
+  top -= 10;
+  const writesBeforeDrag = writes;
+  frame();
+  assert.equal(writes, writesBeforeDrag, 'drag release leaves momentum untouched');
+  scroll(top);
+  assert.equal(refs.pinnedToBottom.current, false, 'drag upward unpins');
+
+  // Non-user clamp back to bottom (e.g. viewport grew when keyboard closed or
+  // card collapsed) re-pins even though scrollTop moved down or stayed equal.
+  clock += 1000;
+  height = 1000;
+  scroll(500);
+  assert.equal(refs.pinnedToBottom.current, true, 'non-user clamp to bottom re-pins');
+  height = savedHeight;
+  top = refs._lastScrollTop = height - el.clientHeight;
+  scroll(top);
+
+  // Sub-pixel max scrollTop clamping (e.g. HiDPI/fractional zoom where
+  // scrollTop clamps 1.4px short of scrollHeight - clientHeight) must settle
+  // cleanly instead of spinning all 240 frames or mis-detecting an upward scroll.
+  {
+    let clampedTop = 400;
+    let clampedWrites = 0;
+    const clampedEl = {
+      get scrollHeight() { return 1000; },
+      get clientHeight() { return 500; },
+      get scrollTop() { return clampedTop; },
+      set scrollTop(v) { clampedWrites++; clampedTop = Math.min(498.6, v); }
+    };
+    const cRefs = {
+      transcript: { current: clampedEl },
+      pinnedToBottom: { current: true },
+      pendingCount: { current: 0 },
+      jumpBtn: { current: null },
+      _lastScrollTop: 400
+    };
+    pinTranscriptAfterSettle(cRefs);
+    frame();
+    assert.equal(clampedWrites, 1, 'clamped pin writes once');
+    assert.equal(clampedTop, 498.6);
+    assert.equal(syncTranscriptFollow(cRefs, clampedTop), false, 'clamped pin scroll is recognized as programmatic');
+    frame(); frame();
+    assert.equal(clampedWrites, 1, 'clamped pin settles instead of spinning');
+    assert.equal(queue.size, 0);
+  }
 
   fire('touchstart');
   fire('touchend');
@@ -251,4 +346,157 @@ const vm = require('node:vm');
     syncNavScrollbarLane({ transcript: { current: { parentElement: null, style: { setProperty: write } } } });
   }
   console.log('PASS the scrollbar lane is measured from the live scroller, not assumed from a breakpoint');
+
+  // Windowing must pin a row's REAL height, and must publish it as the row's
+  // intrinsic size. `content-visibility: auto` reports the transcript's 120px
+  // placeholder for a skipped row, and believing that made a long chat's
+  // scrollHeight a fraction of its content (measured in Chrome: 23k px for 92k
+  // px of rows), so content moved under the reader as rows were skipped and
+  // rendered again.
+    {
+      const { createTranscriptWindow } = await import('../frontend/src/components/chat/windowing.js');
+      // The 120px `contain-intrinsic-size` the transcript's stylesheet declares.
+      const PLACEHOLDER = 120;
+
+      // A fresh fragment per hibernation, like a real document: taking a node
+      // into one removes it from the row it came from. The rows that sink into
+      // one are what `wakeRow` hands back.
+      const doc = {};
+      doc.createDocumentFragment = () => ({
+        children: [],
+        appendChild(n) {
+          if (n && n._owner) n._owner.children = n._owner.children.filter((x) => x !== n);
+          this.children.push(n);
+        }
+      });
+      // `followsContentVisibility` reads the computed style from the document.
+      doc.defaultView = { getComputedStyle: () => ({ contentVisibility: 'auto' }) };
+
+      // A row with just enough DOM behaviour: children that move into the
+      // hibernation fragment, following siblings for the keep-the-tail rule,
+      // and a `content-visibility: auto` box that reports the placeholder while
+      // the browser has not rendered the row.
+      function makeRow(realHeight, { rendered = false } = {}) {
+        const kid = {};
+        const row = {
+          nodeType: 1,
+          parentNode: null,
+          children: [kid],                     // the row's subtree
+          _rendered: rendered,
+          _inline: { height: '', minHeight: '', containIntrinsicSize: '', cv: '' },
+          classList: { contains: (c) => c === 'chat-msg' },
+          matches: () => false,
+          querySelector: () => null,
+          ownerDocument: doc,
+          setAttribute(name) { row['attr:' + name] = true; },
+          removeAttribute(name) { delete row['attr:' + name]; },
+          insertBefore(node, ref) { row.children = node.children.concat(row.children); return ref; },
+          get firstChild() { return row.children[0] || null; },
+          get nextElementSibling() {
+            const siblings = row.parentNode ? row.parentNode.children : [];
+            const i = siblings.indexOf(row);
+            return i < 0 ? null : (siblings[i + 1] || null);
+          },
+          get offsetHeight() { return realHeight; },
+          getBoundingClientRect() {
+            if (row._hibernated) return { height: realHeight };
+            // A row with no children left has nothing to lay out.
+            if (!row.children.length) return { height: PLACEHOLDER };
+            const laidOpen = row.style.contentVisibility === 'visible';
+            // Unrendered and not laid open => the browser skips it.
+            return { height: (!laidOpen && !row._rendered) ? PLACEHOLDER : realHeight };
+          }
+        };
+        kid._owner = row;
+        row.style = {
+          get height() { return row._inline.height; }, set height(v) { row._inline.height = v; },
+          get minHeight() { return row._inline.minHeight; }, set minHeight(v) { row._inline.minHeight = v; },
+          get containIntrinsicSize() { return row._inline.containIntrinsicSize; },
+          set containIntrinsicSize(v) { row._inline.containIntrinsicSize = v; },
+          get contentVisibility() { return row._inline.cv; },
+          // Laying a row open for a measurement is what renders it, so it is
+          // also what the browser remembers its size from afterwards.
+          set contentVisibility(v) { row._inline.cv = v; if (v === 'visible') row._rendered = true; }
+        };
+        return row;
+      }
+
+      const root = { children: [], nodeType: 1 };
+      let ioCallback;
+      const observedRows = new Set();
+      const g = globalThis;
+      const prevIO = g.IntersectionObserver;
+      const prevMO = g.MutationObserver;
+      g.IntersectionObserver = class {
+        constructor(fn) { ioCallback = fn; }
+        observe(n) { observedRows.add(n); }
+        unobserve(n) { observedRows.delete(n); }
+        disconnect() { observedRows.clear(); }
+      };
+      g.MutationObserver = class { constructor() {} observe() {} disconnect() {} };
+      try {
+        const tall = makeRow(3870);
+        const short = makeRow(40);
+        const rendered = makeRow(200, { rendered: true });
+        // The newest rows never hibernate (the stream finalises their meta
+        // lines), so a row only hibernates with KEEP_TAIL rows below it.
+        const tail = [makeRow(300, { rendered: true }), makeRow(300, { rendered: true }),
+          makeRow(300, { rendered: true }), makeRow(300, { rendered: true })];
+        for (const r of [tall, short, rendered, ...tail]) { r.parentNode = root; root.children.push(r); }
+        const win = createTranscriptWindow(root);
+        assert.equal(observedRows.size, 7, 'every row is observed');
+
+        // The first three leave the observer band (none is intersecting).
+        ioCallback([
+          { target: tall, isIntersecting: false, boundingClientRect: { height: PLACEHOLDER } },
+          { target: short, isIntersecting: false, boundingClientRect: { height: PLACEHOLDER } },
+          { target: rendered, isIntersecting: false, boundingClientRect: { height: 200 } }
+        ]);
+        assert.equal(tall.style.height, '3870px', 'a tall unrendered row pins its real height, not 120px');
+        assert.equal(short.style.height, '40px', 'a short unrendered row pins its real height, not 120px');
+        assert.equal(rendered.style.height, '200px', 'a rendered row pins the height it measures');
+        assert.equal(tall.style.containIntrinsicSize, '3870px', 'the real height is published as the intrinsic size');
+        assert.equal(short.style.containIntrinsicSize, '40px', 'a short row publishes its own size');
+        assert.equal(rendered.style.containIntrinsicSize, '200px', 'a rendered row publishes its size too');
+        assert.equal(tall['attr:data-hibernated'], true, 'rows outside the band still hibernate');
+
+        // The whole point: while skipped, a row still reports the height it
+        // really has, so the scroller's geometry no longer depends on which
+        // rows happen to be off-screen.
+        assert.equal(tall.getBoundingClientRect().height, 3870,
+          'a skipped row reports its own height, not the 120px placeholder');
+        assert.equal(short.getBoundingClientRect().height, 40,
+          'a skipped short row reports 40px, not the 120px placeholder');
+
+        // A hibernated row is never re-measured: that would only pick up the
+        // `overflow: hidden` box its hibernated style gives it.
+        const pinned = tall.style.height;
+        ioCallback([{ target: tall, isIntersecting: false, boundingClientRect: { height: PLACEHOLDER } }]);
+        assert.equal(tall.style.height, pinned, 'a hibernated row keeps the height it was measured at');
+
+        // Waking drops the marker and restores the inline height it had.
+        ioCallback([{ target: tall, isIntersecting: true, boundingClientRect: { height: PLACEHOLDER } }]);
+        assert.equal(tall['attr:data-hibernated'], undefined, 'a row back in the band wakes');
+        assert.equal(tall.style.height, '', 'wake restores the inline height the row had');
+        assert.equal(tall.getBoundingClientRect().height, 3870, 'the woken row is its real size again');
+
+        // An already-measured row re-entering or leaving the band must NOT
+        // toggle `contentVisibility` or force a synchronous reflow during scroll.
+        let cvToggles = 0;
+        const origCvDesc = Object.getOwnPropertyDescriptor(tall.style, 'contentVisibility');
+        Object.defineProperty(tall.style, 'contentVisibility', {
+        get: origCvDesc.get,
+        set(v) { cvToggles++; origCvDesc.set.call(this, v); }
+        });
+        ioCallback([{ target: tall, isIntersecting: false, boundingClientRect: { height: 3870 } }]);
+        assert.equal(cvToggles, 0, 're-hibernating an already-measured row avoids forced content-visibility reflow');
+        assert.equal(tall['attr:data-hibernated'], true, 're-hibernated row still hibernates');
+        assert.equal(tall.style.height, '3870px', 're-hibernated row keeps exact height');
+        win.dispose();
+      } finally {
+        g.IntersectionObserver = prevIO;
+        g.MutationObserver = prevMO;
+      }
+      console.log('PASS windowing pins real row heights and publishes them, so skipped rows stop reporting the 120px placeholder');
+    }
 })().catch((error) => { console.error(error); process.exitCode = 1; });

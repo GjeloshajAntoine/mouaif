@@ -1308,7 +1308,10 @@ setRunningVisible(false);
   useEffect(() => {
     const el = transcript.current;
     if (!el) return undefined;
-    const intent = trackUserScrollIntent(el, { onTouchRelease: () => pinTranscriptAfterSettle(refs) });
+    const intent = trackUserScrollIntent(el, {
+    onTouchStart: () => cancelTranscriptPin(refs),
+    onTouchRelease: () => pinTranscriptAfterSettle(refs)
+    });
     // Rows far off-screen drop their subtree (see windowing.js).
     const win = createTranscriptWindow(el);
     // Older-page prepends wait for the transcript to go idle (see
@@ -1357,30 +1360,35 @@ setRunningVisible(false);
     let ro = null;
     const observedRows = new Set();
     function observeRow(row) {
-      if (!ro || row.nodeType !== 1 || row.parentNode !== el || observedRows.has(row)) return;
-      observedRows.add(row);
-      ro.observe(row);
+    if (!ro || row.nodeType !== 1 || row.parentNode !== el || observedRows.has(row)) return;
+    observedRows.add(row);
+    ro.observe(row);
     }
     if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => { measureNav(); repinIfPinned(); });
-      ro.observe(el);
-      for (const row of el.children) observeRow(row);
+    ro = new ResizeObserver((entries) => {
+    if (!Array.isArray(entries) || entries.some((entry) => entry && entry.target === el)) {
+    measureNav();
+    }
+    if (refs.pinnedToBottom && refs.pinnedToBottom.current) repinIfPinned();
+    });
+    ro.observe(el);
+    for (const row of el.children) observeRow(row);
     }
     let mo = null;
     if (typeof MutationObserver !== 'undefined') {
-      mo = new MutationObserver((records) => {
-        // Text deltas and nested tool changes affect pinning, not the set
-        // of observed rows. Only inspect direct-child additions/removals.
-        for (const record of records) {
-          if (record.type !== 'childList' || record.target !== el) continue;
-          for (const row of record.removedNodes) {
-            if (row.parentNode !== el && observedRows.delete(row) && ro) ro.unobserve(row);
-          }
-          for (const row of record.addedNodes) observeRow(row);
-        }
-        repinIfPinned();
-      });
-      mo.observe(el, { childList: true, subtree: true, characterData: true });
+    mo = new MutationObserver((records) => {
+      // Text deltas and nested tool changes affect pinning, not the set
+      // of observed rows. Only inspect direct-child additions/removals.
+      for (const record of records) {
+      if (record.type !== 'childList' || record.target !== el) continue;
+      for (const row of record.removedNodes) {
+        if (row.parentNode !== el && observedRows.delete(row) && ro) ro.unobserve(row);
+      }
+      for (const row of record.addedNodes) observeRow(row);
+      }
+      if (refs.pinnedToBottom && refs.pinnedToBottom.current) repinIfPinned();
+    });
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
     }
     function onLoadCapture(e) {
       if (e && e.target && e.target.tagName === 'IMG') repinIfPinned();

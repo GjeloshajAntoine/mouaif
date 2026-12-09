@@ -12,8 +12,8 @@
 // card index, scroll nav and jump-to-run. So the row element itself always
 // stays where it is — keyed, ordered, carrying its data-* attributes and its
 // classes — and only its children move into a detached fragment. The row is
-// pinned to the height it had, so hibernating is geometry-neutral: the
-// scrollbar and scroll position do not move.
+// pinned to the height it really has (see measureRows), so hibernating is
+// geometry-neutral: the scrollbar and scroll position do not move.
 //
 // A row wakes when it comes back within the observer margin, and on demand
 // via `row._wake()` before code reaches inside it (findToolCard, the expanded-state
@@ -68,6 +68,95 @@ function eligible(row, root) {
   return false;
 }
 
+// measureRows(rows) -> Map<row, height>
+//
+// Measure several rows with ONE layout flush. Only rows whose height is still
+// unknown (skipped by `content-visibility: auto` without a cached measurement)
+// are temporarily laid open. Rows already intersecting the observer band — or
+// already measured — are read directly without toggling `contentVisibility` or
+// forcing an extra synchronous layout during scrolling.
+function measureRows(rows, entriesByRow) {
+  const heights = new Map();
+  if (!rows.length) return heights;
+  const opened = [];
+  const toRead = [];
+  for (const row of rows) {
+    const entry = entriesByRow && entriesByRow.get(row);
+    const entryHeight = entry && entry.boundingClientRect ? entry.boundingClientRect.height : 0;
+    // Fast path: if the row already has a real published measurement and is
+    // intersecting (or already laid out), trust the observer's entry rect and
+    // skip getComputedStyle + contentVisibility toggling + forced reflow.
+    if (row._measuredHeight > 0 && entry && entry.isIntersecting) {
+      if (entryHeight > 0 && Math.abs(entryHeight - row._measuredHeight) >= 1) {
+        heights.set(row, entryHeight);
+      }
+      continue;
+    }
+    if (entry && entry.isIntersecting && entryHeight > 0 && !followsContentVisibility(row)) {
+      heights.set(row, entryHeight);
+      continue;
+    }
+    if (followsContentVisibility(row)) {
+      // A row leaving the band that was ALREADY rendered and measured has an
+      // accurate boundingClientRect in the IntersectionObserver entry when
+      // leaving from the rendered band — unless it has never been measured yet
+      // (initial observe of off-screen rows), in which case it reports the
+      // 120px placeholder and must be laid open once.
+      if (!row._measuredHeight) {
+        row.style.contentVisibility = 'visible';
+        opened.push(row);
+        toRead.push(row);
+      } else if (entry && entryHeight > 0) {
+        heights.set(row, entryHeight);
+      } else {
+        toRead.push(row);
+      }
+    } else if (entry && entryHeight > 0) {
+      heights.set(row, entryHeight);
+    } else {
+      toRead.push(row);
+    }
+  }
+  try {
+    // One flush for the whole batch of unmeasured skipped rows, not one per row.
+    if (opened.length) void opened[0].offsetHeight;
+    for (const row of toRead) {
+      const height = row.getBoundingClientRect().height;
+      if (height > 0) heights.set(row, height);
+    }
+  } finally {
+    for (const row of opened) row.style.contentVisibility = '';
+  }
+  for (const [row, height] of heights) publishIntrinsicSize(row, height);
+  return heights;
+}
+
+// publishIntrinsicSize(row, height) — record the row's measured height as the
+// size `content-visibility` reports while the row is skipped. Without it a
+// skipped row reports the stylesheet's 120px placeholder, which is how a long
+// chat ended up with a scrollHeight of a fifth of its content and the reader's
+// position jumping as rows were skipped and rendered again. `auto` is left out
+// on purpose: this is a measurement, and it has to survive the row being
+// skipped before the browser has rendered it. A skipped row is never
+// re-measured, so the value does not drift; it follows a real change, such as
+// expanding a tool card while the row is on screen.
+function publishIntrinsicSize(row, height) {
+  row._measuredHeight = height;
+  const value = Math.round(height) + 'px';
+  if (row.style.containIntrinsicSize !== value) row.style.containIntrinsicSize = value;
+}
+
+// followsContentVisibility(row) — whether a `content-visibility` rule applies
+// to this row at all. False outside the `@supports (overflow-anchor: auto)`
+// browsers the transcript opts in on, which skips the style writes entirely.
+function followsContentVisibility(row) {
+  const doc = row.ownerDocument;
+  const view = doc && doc.defaultView;
+  if (!view || typeof view.getComputedStyle !== 'function') return false;
+  const value = view.getComputedStyle(row).contentVisibility;
+  return value === 'auto' || value === 'hidden';
+}
+
 function hibernate(row, height) {
   if (!(height > 0)) return;
   const frag = row.ownerDocument.createDocumentFragment();
@@ -106,15 +195,43 @@ export function wakeAll(root) {
 //
 // Observes the transcript's direct child rows; rows the reconciler adds or
 // removes are picked up by a MutationObserver, so no builder needs to know.
+//
+// Every entry is measured (see measureRows) before it is woken or hibernated.
+// The measurement does double duty: it is the height a hibernated row is
+// pinned at, and it is published as the row's `contain-intrinsic-size`, so the
+// rows the browser skips report their real height instead of the stylesheet's
+// 120px placeholder. Without the second half a long chat's scrollHeight was a
+// fraction of its content — measured at 23k px for 92k px of rows — and the
+// reader's position moved by the missing difference as rows were skipped and
+// rendered again.
 export function createTranscriptWindow(root) {
   if (!root || typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') {
     return { dispose() {} };
   }
   const io = new IntersectionObserver((entries) => {
+    // The measurement is what makes rows OUTSIDE this band report their real
+    // height instead of the 120px placeholder (see measureRows), so every
+    // observed row is measured once, not forced through a layout on every scroll.
+    const toMeasure = [];
+    const entriesByRow = new Map();
+    for (const e of entries) {
+      const row = e.target;
+      // A hibernated row is already pinned at the height it was measured at;
+      // re-measuring it would only pick up the `overflow: hidden` box its
+      // `data-hibernated` style gives it and drift the pin.
+      if (isRow(row) && row.parentNode === root && !row._hibernated) {
+        toMeasure.push(row);
+        entriesByRow.set(row, e);
+      }
+    }
+    const heights = measureRows(toMeasure, entriesByRow);
     for (const e of entries) {
       const row = e.target;
       if (e.isIntersecting) wakeRow(row);
-      else if (eligible(row, root)) hibernate(row, e.boundingClientRect.height);
+      else {
+        const height = heights.get(row) || row._measuredHeight || 0;
+        if (height > 0 && eligible(row, root)) hibernate(row, height);
+      }
     }
   }, { root, rootMargin: MARGIN });
   const observed = new Set();
@@ -138,8 +255,27 @@ export function createTranscriptWindow(root) {
     }
   });
   mo.observe(root, { childList: true });
+  // When the transcript's inline width changes (e.g. phone rotation or
+  // desktop window resize), wrapped text heights change too. Invalidate
+  // cached measurements and wake hibernated rows so stale fixed heights
+  // don't clip or leave empty gaps when the user scrolls back through them.
+  let lastWidth = root.clientWidth || 0;
+  let widthRo = null;
+  if (typeof ResizeObserver === 'function') {
+    widthRo = new ResizeObserver(() => {
+      const nextWidth = root.clientWidth || 0;
+      if (!nextWidth || nextWidth === lastWidth) return;
+      lastWidth = nextWidth;
+      for (const row of observed) {
+        if (row._hibernated) wakeRow(row);
+        row._measuredHeight = 0;
+      }
+    });
+    widthRo.observe(root);
+  }
   return {
     dispose() {
+      if (widthRo) widthRo.disconnect();
       mo.disconnect();
       io.disconnect();
       observed.clear();

@@ -6,8 +6,10 @@
 // Latest (or scrolling back to the bottom) re-pins.
 
 // scrollHeight/clientHeight round to whole pixels, but scrollTop can be
-// fractional. This tolerance is for rounding, not a snap-to-bottom band.
-const BOTTOM_EPSILON = 1;
+// fractional (and on HiDPI/fractional zoom max scrollTop can land slightly
+// below scrollHeight - clientHeight due to independent rounding). This
+// tolerance absorbs sub-pixel rounding without acting as a snap-to-bottom band.
+const BOTTOM_EPSILON = 2;
 
 // trackUserScrollIntent(el, opts?) -> input and touch state + dispose()
 //
@@ -31,23 +33,64 @@ const BOTTOM_EPSILON = 1;
 const USER_SCROLL_UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
 const USER_SCROLL_DOWN_KEYS = new Set(['ArrowDown', 'PageDown', 'End']);
 const USER_SCROLL_WINDOW_MS = 250;
-export function trackUserScrollIntent(el, { now = () => Date.now(), onTouchRelease } = {}) {
+export function trackUserScrollIntent(el, { now = () => Date.now(), onTouchStart: onTouchStartCb, onTouchRelease } = {}) {
   let touching = false;
+  let pointerHeld = false;
   let until = -Infinity;
+  let dragReleaseUntil = -Infinity;
   let version = 0;
+  let touchMoved = false;
+  let touchStartY = null;
   const mark = () => { until = now() + USER_SCROLL_WINDOW_MS; };
   const markInput = () => { version++; mark(); };
   const onWheel = (e) => {
     if (e.deltaY === 0) return;
     version++;
-    if (e.deltaY < 0) mark();
+    if (e.deltaY < 0) {
+      mark();
+      onTouchStartCb?.();
+    }
   };
-  const onTouchStart = () => { touching = true; markInput(); };
+  const onTouchStart = (e) => {
+    touching = true;
+    touchMoved = false;
+    touchStartY = e && e.touches && e.touches[0] ? e.touches[0].clientY : null;
+    markInput();
+    onTouchStartCb?.();
+  };
+  const onTouchMove = (e) => {
+    if (touchStartY != null && e && e.touches && e.touches[0]) {
+      if (Math.abs(e.touches[0].clientY - touchStartY) >= 4) touchMoved = true;
+    } else {
+      touchMoved = true;
+    }
+    markInput();
+  };
   const onTouchEnd = (e) => {
     if (e.touches?.length) return;
+    const wasDrag = touchMoved;
     touching = false;
+    touchMoved = false;
+    touchStartY = null;
     mark();
+    if (wasDrag) {
+      dragReleaseUntil = now() + USER_SCROLL_WINDOW_MS;
+      return;
+    }
+    // Only resume auto-follow immediately when the user merely held/tapped
+    // without dragging. If they dragged/flicked, let the compositor's scroll
+    // momentum run instead of scheduling a rAF write that can cancel the fling.
     onTouchRelease?.();
+  };
+  const onPointerDown = () => {
+    pointerHeld = true;
+    markInput();
+    onTouchStartCb?.();
+  };
+  const onPointerRelease = () => {
+    if (!pointerHeld) return;
+    pointerHeld = false;
+    mark();
   };
   // Listen on the document for scroll keys, but skip keys typed into a
   // field (Home/arrows in the composer move the caret).
@@ -61,31 +104,46 @@ export function trackUserScrollIntent(el, { now = () => Date.now(), onTouchRelea
     if (up) mark();
   };
   const keyTarget = el.ownerDocument || el;
+  const winTarget = keyTarget.defaultView || keyTarget;
   const opts = { passive: true };
   el.addEventListener('wheel', onWheel, opts);
   el.addEventListener('touchstart', onTouchStart, opts);
-  el.addEventListener('touchmove', markInput, opts);
+  el.addEventListener('touchmove', onTouchMove, opts);
   el.addEventListener('touchend', onTouchEnd, opts);
   el.addEventListener('touchcancel', onTouchEnd, opts);
-  el.addEventListener('pointerdown', markInput, opts);
+  el.addEventListener('pointerdown', onPointerDown, opts);
+  winTarget.addEventListener('pointerup', onPointerRelease, opts);
+  winTarget.addEventListener('pointercancel', onPointerRelease, opts);
   keyTarget.addEventListener('keydown', onKey);
   return {
     inputVersion() { return version; },
-    // A finger is on the transcript (drag or the hold before momentum).
+    // A finger or pointer (scrollbar drag) is actively held on the transcript.
     isTouching() { return touching; },
+    isPointerHeld() { return pointerHeld; },
+    isDraggingTouch() { return touching && touchMoved; },
+    // Whether the user just ended a drag/flick and momentum may still be
+    // starting in the compositor — auto-follow must not write `scrollTop`
+    // while this window is open, or it cancels the fling.
+    inDragMomentum() { return !touching && now() <= dragReleaseUntil; },
+    clearDragMomentum() { dragReleaseUntil = -Infinity; },
     isUserScroll() {
-      if (touching) return true;
+      if (touching || pointerHeld) return true;
       if (now() > until) return false;
       mark();
       return true;
     },
+    isActiveInput() {
+      return touching || pointerHeld || now() <= until;
+    },
     dispose() {
       el.removeEventListener('wheel', onWheel, opts);
       el.removeEventListener('touchstart', onTouchStart, opts);
-      el.removeEventListener('touchmove', markInput, opts);
+      el.removeEventListener('touchmove', onTouchMove, opts);
       el.removeEventListener('touchend', onTouchEnd, opts);
       el.removeEventListener('touchcancel', onTouchEnd, opts);
-      el.removeEventListener('pointerdown', markInput, opts);
+      el.removeEventListener('pointerdown', onPointerDown, opts);
+      winTarget.removeEventListener('pointerup', onPointerRelease, opts);
+      winTarget.removeEventListener('pointercancel', onPointerRelease, opts);
       keyTarget.removeEventListener('keydown', onKey);
     }
   };
@@ -133,8 +191,9 @@ export function scrollTranscriptToBottom(refs) {
   const el = refs.transcript.current;
   if (!el) return;
   cancelTranscriptPin(refs);
-  // Latest is explicit: don't mistake the current history position for a
-  // new upward scroll when the next animation frame runs.
+  // Latest is explicit: clear any lingering drag-momentum window and don't
+  // mistake the current history position for a new upward scroll.
+  refs._scrollIntent?.clearDragMomentum?.();
   refs._lastScrollTop = el.scrollTop;
   refs.pinnedToBottom.current = true;
   refs.pendingCount.current = 0;
@@ -161,7 +220,7 @@ const programmedTops = new WeakMap();
 function isTranscriptPinScroll(refs, top) {
   const expected = programmedTops.get(refs.transcript);
   programmedTops.delete(refs.transcript);
-  return expected != null && Math.abs(expected - top) < 1;
+  return expected != null && Math.abs(expected - top) <= BOTTOM_EPSILON;
 }
 
 export function cancelTranscriptPin(refs) {
@@ -175,7 +234,8 @@ export function cancelTranscriptPin(refs) {
 
 export function pinTranscriptAfterSettle(refs) {
   const el = refs.transcript.current;
-  if (!el || !refs.pinnedToBottom.current || refs._suspendScrollPin || refs._insertAnchor || refs._scrollIntent?.isTouching()) return;
+  const intent = refs._scrollIntent;
+  if (!el || !refs.pinnedToBottom.current || refs._suspendScrollPin || refs._insertAnchor || intent?.isTouching() || intent?.isPointerHeld?.() || intent?.inDragMomentum?.()) return;
   const existing = pendingPins.get(refs.transcript);
   if (existing && existing.el === el) {
     existing.stableFrames = 0;
@@ -200,9 +260,9 @@ export function pinTranscriptAfterSettle(refs) {
     // A compositor scroll can already be reflected in scrollTop before its
     // event reaches us. Don't write over it and interrupt the gesture.
     if (unpinForUserScroll(refs, top, refs._lastScrollTop, gap)) return;
-    if (refs._scrollIntent?.isTouching()) {
-    // A touch hold can last indefinitely. Resume on release rather than
-    // polling for an opening to write during the gesture.
+    if (refs._scrollIntent?.isTouching() || refs._scrollIntent?.isPointerHeld?.() || refs._scrollIntent?.inDragMomentum?.()) {
+    // A touch hold, scrollbar drag, or just-released flick momentum must not
+    // be overwritten by auto-follow.
     pendingPins.delete(refs.transcript);
     return;
     }
@@ -211,9 +271,16 @@ export function pinTranscriptAfterSettle(refs) {
     } else {
     pending.stableFrames = 0;
     const bottom = Math.max(0, height - viewport);
-    programmedTops.set(refs.transcript, bottom);
-    refs._lastScrollTop = bottom;
     el.scrollTop = bottom;
+    // Read back the actual clamped scrollTop so fractional DPR/zoom clamping
+    // never tricks the next frame into thinking the user scrolled up or
+    // spinning all 240 settle frames.
+    const landed = el.scrollTop;
+    programmedTops.set(refs.transcript, landed);
+    refs._lastScrollTop = landed;
+    if (Math.abs(landed - top) < 0.5 && height - landed - viewport < 4) {
+      pending.stableFrames++;
+    }
     }
     if (pending.stableFrames >= 2 || ++pending.frames >= 240) {
       pendingPins.delete(refs.transcript);
@@ -240,8 +307,11 @@ export function syncTranscriptFollow(refs, top) {
   refs._lastScrollTop = top;
   if (isTranscriptPinScroll(refs, top)) return false;
   const pinned = refs.pinnedToBottom.current;
-  // While moving up through history there's no reason to measure layout.
-  if (!pinned && top <= previousTop) return true;
+  // While moving up through history by user scroll there's no reason to
+  // measure layout. If this wasn't user input (e.g. a viewport resize or
+  // collapsed card clamped scrollTop to the bottom), still check whether
+  // we're now at the bottom so Latest doesn't stay stuck visible.
+  if (!pinned && top <= previousTop && refs._scrollIntent?.isUserScroll()) return true;
   const el = refs.transcript.current;
   const gap = el.scrollHeight - el.clientHeight - top;
   if (pinned) {

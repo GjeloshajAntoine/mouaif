@@ -3459,6 +3459,7 @@ function renderTranscriptBackfill(state, refs, chunk) {
   } else {
     transcriptEl.scrollTop = prevScrollTop + (transcriptEl.scrollHeight - prevScrollHeight);
   }
+  refs._lastScrollTop = transcriptEl.scrollTop;
   if (chunk.index >= 0) {
     refs._pendingTranscriptChunk = requestAnimationFrame(() => renderTranscriptBackfill(state, refs, chunk));
     return;
@@ -4531,6 +4532,7 @@ pinLatestAppAfterOlderRows(refs);
 // height above the viewport, so bump scrollTop by exactly the delta to
 // keep the rows the user was reading in place.
 el.scrollTop = prevScrollTop + (el.scrollHeight - prevScrollHeight);
+refs._lastScrollTop = el.scrollTop;
 updateUsageSummary(state, null, refs);
 return true;
 }
@@ -4590,6 +4592,7 @@ function scrollTranscriptToBottomImpl(refs) {
     return;
   }
   el.scrollTop = el.scrollHeight;
+  refs._lastScrollTop = el.scrollTop;
   refs.pendingCount.current = 0;
   updateJumpButton(refs);
   // Re-pin once layout settles: markdown code blocks and reflowing tool
