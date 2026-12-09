@@ -8,7 +8,7 @@
 // user dismisses it with Escape, taps outside, or completes a
 // selection with Enter/Tab.
 
-import { fetchJson, providerLabel } from '../../api.js';
+import { fetchJson, providerLabel, shareUrl } from '../../api.js';
 import { parseDirectRestartInvocation } from './tools.js';
 
 // ---- Categories ---------------------------------------------------------
@@ -105,10 +105,22 @@ async function resolveProjectId(projectDir) {
 let cliSessionsCache = null; // { projectDir, at, sessions, jobs, signature }
 const CLI_SESSIONS_TTL_MS = 5000;
 
+// cachedCliSessions(projectDir) → the last known live set for this project,
+// or null when there is none at all.
+//
+// A *stale* entry is still returned, along with how old it is. Returning
+// null for a stale entry is what made the CLI row permanently wrong: the
+// build then had no data, so it pushed the "No terminal open" row, the
+// background refresh found the same sessions as before, reported "not
+// changed", and never republished — leaving a terminal that was open
+// described as closed until something else rebuilt the list.
 function cachedCliSessions(projectDir) {
 if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) return null;
-if (Date.now() - cliSessionsCache.at > CLI_SESSIONS_TTL_MS) return null;
-return cliSessionsCache;
+return {
+  sessions: cliSessionsCache.sessions,
+  jobs: cliSessionsCache.jobs,
+  fresh: Date.now() - cliSessionsCache.at <= CLI_SESSIONS_TTL_MS
+};
 }
 
 // refreshCliSessions(projectDir) → Promise<boolean>, true when the live set
@@ -122,27 +134,22 @@ return cliSessionsCache;
 // report "No terminal open".
 async function refreshCliSessions(projectDir) {
 const dir = '?projectDir=' + encodeURIComponent(projectDir);
-let sessions = [];
-let jobs = [];
-try {
-  const [sr, jr] = await Promise.all([
-  fetchJson('/api/tools/cli/sessions' + dir),
-  fetchJson('/api/tools/cli/jobs' + dir)
-  ]);
-  sessions = sr.status === 200 && Array.isArray(sr.body && sr.body.sessions)
-  ? sr.body.sessions.filter((s) => s && s.running)
-  : [];
-  jobs = jr.status === 200 && Array.isArray(jr.body && jr.body.jobs)
-  ? jr.body.jobs.filter((j) => j && j.state === 'running')
-  : [];
-} catch {
-  // Offline or refused: an empty list is the honest answer, and the cached
-  // one (if any) is still shown until the TTL expires.
-  if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) {
-  cliSessionsCache = { projectDir, at: Date.now(), sessions: [], jobs: [], signature: '' };
-  }
-  return false;
+// Each request is awaited on its own. Promise.all would discard the
+// sessions when only the jobs call failed (or the other way round), and
+// the row would then claim no terminal was open even though the Cli
+// sheet — which reads the same route — showed one.
+async function read(url, pick) {
+  try {
+  const r = await fetchJson(shareUrl(url, undefined, projectDir));
+  return r.status === 200 && Array.isArray(r.body && r.body[pick])
+    ? r.body[pick].filter((x) => x && (pick === 'sessions' ? x.running : x.state === 'running'))
+    : [];
+  } catch { return []; }
 }
+const [sessions, jobs] = await Promise.all([
+  read('/api/tools/cli/sessions' + dir, 'sessions'),
+  read('/api/tools/cli/jobs' + dir, 'jobs')
+]);
 const signature = sessions.map((s) => String(s.id) + ':' + String(s.shell || '')).join('|')
   + '#' + jobs.map((j) => String(j.jobId) + ':' + String(j.label || j.cmd || '')).join('|');
 const changed = !cliSessionsCache || cliSessionsCache.projectDir !== projectDir
@@ -389,7 +396,18 @@ params: { properties: props, required }
 // `cli_read` itself.
 {
   const cached = cachedCliSessions(projectDir);
-  if (cached === null) refreshCliSessions(projectDir).then((changed) => { if (changed) refreshAtMentionItems(); });
+  // Revalidate whenever the cached set is missing or stale, and also on an
+  // explicit refresh (opening the popup, a turn ending, a change event): that
+  // is the path a user triggers right after opening a terminal, and the TTL
+  // alone would keep showing the pre-terminal answer for up to 5 s. Republish
+  // after a stale lookup even when the live set is unchanged — this build may
+  // be rendering older data than the server just answered with.
+  if (!cached || !cached.fresh || (opts && (opts.rescan || opts.refresh))) {
+  const wasBehind = !!(cached && !cached.fresh);
+  refreshCliSessions(projectDir).then((changed) => {
+    if (changed || wasBehind) refreshAtMentionItems();
+  });
+  }
   for (const item of terminalMentionItems(cached ? cached.sessions : [], cached ? cached.jobs : [])) out.push(item);
 }
 
@@ -953,7 +971,10 @@ const projectDir = preactState.props && preactState.props.projectDir;
 export function refreshAtMentionItems(opts) {
   const projectDir = uiState && uiState.props && uiState.props.projectDir;
   if (projectDir) {
-    buildItems(projectDir, opts).then(newItems => {
+    // An explicit refresh always re-reads the live terminal set (`refresh`),
+    // whatever the cache TTL says: opening the popup or ending a turn is
+    // exactly when a terminal the user just opened has to appear.
+    buildItems(projectDir, Object.assign({ refresh: true }, opts)).then(newItems => {
       const signature = JSON.stringify(newItems);
       if (signature === itemsSignature) return;
       itemsSignature = signature;

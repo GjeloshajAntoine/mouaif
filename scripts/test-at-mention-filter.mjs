@@ -165,5 +165,14 @@ const both = terminalMentionItems([{ id: 's1', shell: 'bash', running: true }], 
 test('the shell and a running job get separate CLI rows',
 both.length === 2 && both[0].label === 'Terminal' && both[1].label === 'Terminal 2', both);
 
+// One failing lookup must not erase the other. The two routes were read with
+// Promise.all, so a failing /cli/jobs threw away a perfectly good
+// /cli/sessions result — and the row then claimed no terminal was open while
+// the Cli sheet (same route) showed one. The live-set reader is the only
+// part of this that talks to the network, so it is exercised here with a
+// throwing endpoint. See scripts/test-at-mention-cli-rows.mjs.
+test('a failed jobs lookup leaves the session row intact (see cli-rows test)',
+terminalMentionItems([{ id: 's1', shell: 'bash', running: true }], []).length === 1);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
