@@ -95,6 +95,45 @@ async function resolveProjectId(projectDir) {
   return null;
 }
 
+// ---- Live CLI sessions ------------------------------------------------
+// The CLI category shows this project's open terminals. The lookup is a
+// network round-trip, and `buildItems` must never wait for it: it publishes
+// the whole @ list at once, so one slow request would blank every category —
+// and the CLI chip in particular. The sessions are therefore cached per
+// project and refreshed in the background; the row itself is built from
+// whatever is known right now (see terminalMentionItems below).
+let cliSessionsCache = null; // { projectDir, sessions, signature }
+const CLI_SESSIONS_TTL_MS = 5000;
+
+function cachedCliSessions(projectDir) {
+  if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) return null;
+  if (Date.now() - cliSessionsCache.at > CLI_SESSIONS_TTL_MS) return null;
+  return cliSessionsCache.sessions;
+}
+
+// refreshCliSessions(projectDir) → Promise<boolean>, true when the live set
+// changed (so the caller republishes the list). Never throws.
+async function refreshCliSessions(projectDir) {
+  try {
+    const sr = await fetchJson('/api/tools/cli/sessions?projectDir=' + encodeURIComponent(projectDir));
+    const sessions = sr.status === 200 && Array.isArray(sr.body && sr.body.sessions)
+      ? sr.body.sessions.filter((s) => s && s.running)
+      : [];
+    const signature = sessions.map((s) => String(s.id) + ':' + String(s.shell || '')).join('|');
+    const changed = !cliSessionsCache || cliSessionsCache.projectDir !== projectDir
+      || cliSessionsCache.signature !== signature;
+    cliSessionsCache = { projectDir, at: Date.now(), sessions, signature };
+    return changed;
+  } catch {
+    // Offline or refused: an empty list is the honest answer, and the cached
+    // one (if any) is still shown until the TTL expires.
+    if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) {
+      cliSessionsCache = { projectDir, at: Date.now(), sessions: [], signature: '' };
+    }
+    return false;
+  }
+}
+
 // ---- Build the item list ------------------------------------------------
 
 function filePathParts(relPath) {
@@ -324,20 +363,17 @@ params: { properties: props, required }
 // it into a note that sends the agent to cli_read, which asks the user for
 // access (src/tools/cliSession.js mentionMessage).
 //
-// The row never depends on the tool catalog: `/api/tools/list` can take
-// seconds (MCP cold start) and is empty for a brand-new project, which left
-// the CLI chip blank until it landed — and blank for good when `cli_read` was
-// turned off, even though `@terminal` is not a tool name. The live shell list
-// is what fills this category; the server note reports a turned-off
+// The row never waits on the network or on the tool catalog: `/api/tools/list`
+// can take seconds (MCP cold start) and is empty for a brand-new project,
+// which left the CLI chip blank until it landed — and blank for good when
+// `cli_read` was turned off, even though `@terminal` is not a tool name.
+// Whatever live shells are already known are used, and a stale lookup is
+// refreshed in the background; the server note reports a turned-off
 // `cli_read` itself.
 {
-  let live = [];
-  try {
-    const sr = await fetchJson('/api/tools/cli/sessions?projectDir=' + encodeURIComponent(projectDir));
-    const list = sr.status === 200 && Array.isArray(sr.body && sr.body.sessions) ? sr.body.sessions : [];
-    live = list.filter((s) => s && s.running);
-  } catch { /* the row works without the live state */ }
-  for (const item of terminalMentionItems(live)) out.push(item);
+  const cached = cachedCliSessions(projectDir);
+  if (cached === null) refreshCliSessions(projectDir).then((changed) => { if (changed) refreshAtMentionItems(); });
+  for (const item of terminalMentionItems(cached || [])) out.push(item);
 }
 
   // 3b. Project custom actions — named CLI/MCP shortcuts. These are
