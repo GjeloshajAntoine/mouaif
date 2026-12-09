@@ -4579,8 +4579,8 @@ function scrollTranscriptToBottomImpl(refs) {
   // The rebuild has already reflowed the transcript; judge "near
   // bottom" before we are allowed to pin, using the pre-rebuild state.
   // After a full innerHTML='' the scrollHeight is reset, so compare
-  // against the saved decision from before clear instead of a live
-  // isNearBottom() read (which would always look "near").
+  // against the saved decision from before clear instead of using the
+  // new scroll geometry, which no longer reflects where the user was.
   if (!wasPinned) {
     // User had scrolled up — preserve their position. The innerHTML
     // wipe already reset scrollTop to 0; leave it and let the pin/

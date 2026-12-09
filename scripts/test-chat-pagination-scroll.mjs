@@ -39,7 +39,7 @@ import { whenTranscriptScrollIdle, noteTranscriptScroll, trackUserScrollIntent }
     ownerDocument: { addEventListener() {}, removeEventListener() {} }
   };
   const fire = (t) => { for (const fn of listeners[t] || []) fn({}); };
-  const intent = trackUserScrollIntent(el, now);
+  const intent = trackUserScrollIntent(el, { now });
   const refs = { _scrollIntent: intent };
 
   await whenTranscriptScrollIdle(refs, { now, wait });

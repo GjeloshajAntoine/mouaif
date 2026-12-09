@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 (async () => {
-  const { afterTranscriptAppend, pinTranscriptAfterSettle, cancelTranscriptPin, scrollTranscriptToBottom, isTranscriptPinScroll } = await import('../frontend/src/components/chat/scroll.js');
+  const { afterTranscriptAppend, pinTranscriptAfterSettle, cancelTranscriptPin, scrollTranscriptToBottom, syncTranscriptFollow, trackUserScrollIntent, scrollToTranscriptRow, scrollTranscriptToTop } = await import('../frontend/src/components/chat/scroll.js');
   const queue = new Map();
   let nextId = 0;
   global.requestAnimationFrame = (fn) => { queue.set(++nextId, fn); return nextId; };
@@ -29,12 +29,12 @@ const vm = require('node:vm');
   assert.equal(reads, 1);
   assert.equal(writes, 1);
   assert.equal(top, 500);
-  assert.equal(isTranscriptPinScroll(refs, top), true);
+  assert.equal(syncTranscriptFollow(refs, top), false, 'a pin scroll does not trigger older-page loading');
   height = 1300; // late image/tool expansion
   pinTranscriptAfterSettle(refs);
   frame();
   assert.equal(top, 800);
-  assert.equal(isTranscriptPinScroll(refs, 650), false); // user moved before event
+  assert.equal(syncTranscriptFollow(refs, 650), true, 'a scroll that missed the pin target is processed');
   frame(); frame();
   assert.equal(queue.size, 0);
   console.log('PASS 100 deltas share one frame, one height read and one write; late growth follows');
@@ -103,7 +103,6 @@ const vm = require('node:vm');
 
   // Only user input may unpin. A browser-caused scroll (content-visibility
   // clamp, scroll anchoring, streaming growth) must keep following.
-  const { trackUserScrollIntent } = await import('../frontend/src/components/chat/scroll.js');
   const listeners = {};
   const target = {
     addEventListener(type, fn) { (listeners[type] = listeners[type] || new Set()).add(fn); },
@@ -111,7 +110,7 @@ const vm = require('node:vm');
   };
   const fire = (type, ev = {}) => { for (const fn of listeners[type] || []) fn(ev); };
   let clock = 1000;
-  const intent = trackUserScrollIntent(target, () => clock);
+  const intent = trackUserScrollIntent(target, { now: () => clock });
   assert.equal(intent.isUserScroll(), false, 'no input -> not a user scroll');
   fire('wheel', { deltaY: 120 });
   assert.equal(intent.isUserScroll(), false, 'a downward wheel cannot leave the bottom');
@@ -141,6 +140,69 @@ const vm = require('node:vm');
   const remaining = Object.values(listeners).reduce((n, set) => n + set.size, 0);
   assert.equal(remaining, 0, 'dispose removes every listener');
   console.log('PASS only wheel/touch/key/pointer input unpins; momentum is attributed; listeners disposed');
+
+  Object.assign(el, target, { getBoundingClientRect: () => ({ top: 0 }) });
+  refs.transcript.current = el;
+  refs._scrollIntent = trackUserScrollIntent(el, { now: () => clock, onTouchRelease: () => pinTranscriptAfterSettle(refs) });
+  const scroll = (to) => { top = to; syncTranscriptFollow(refs, top); };
+  top = refs._lastScrollTop = height - el.clientHeight;
+  refs.pinnedToBottom.current = true;
+  fire('touchstart');
+  height += 40;
+  pinTranscriptAfterSettle(refs);
+  assert.equal(queue.size, 0, 'a hold does not schedule any auto-follow writes');
+  fire('touchend');
+  frame();
+  assert.equal(top, 1040, 'releasing without scrolling restores follow after growth');
+  scroll(top);
+  fire('wheel', { deltaY: -10 });
+  scroll(top - 10);
+  assert.equal(refs.pinnedToBottom.current, false, 'a scroll inside the old 48px band stops follow');
+  assert.equal(queue.size, 0, 'unpin cancels the queued settle frame');
+  afterTranscriptAppend(refs, true);
+  scroll(1038);
+  assert.equal(refs.pinnedToBottom.current, false, 'being near the bottom does not resume follow');
+  assert.equal(refs.pendingCount.current, 1);
+  scroll(1040);
+  assert.equal(refs.pinnedToBottom.current, true, 'actually reaching the bottom resumes follow');
+  assert.equal(refs.pendingCount.current, 0);
+
+  fire('touchstart');
+  fire('touchend');
+  height += 40;
+  top -= 10; // native position changed, but the scroll event has not fired
+  const writesBeforeGesture = writes;
+  frame();
+  assert.equal(writes, writesBeforeGesture, 'a queued pin cannot write over upward momentum');
+  assert.equal(refs.pinnedToBottom.current, false);
+  assert.equal(top, 1030);
+  scroll(top);
+  scrollTranscriptToBottom(refs);
+  frame();
+  assert.equal(top, 1080, 'Latest still overrides the history position');
+  assert.equal(refs.pinnedToBottom.current, true);
+  console.log('PASS slow scrolls and touch momentum win over auto-follow, which resumes at the bottom');
+
+  // A run jump can correct for a late layout shift, but the correction
+  // shouldn't reverse a new gesture or a second navigation command.
+  let offset = 400;
+  const rowTarget = { isConnected: true, getBoundingClientRect: () => ({ top: offset - top }) };
+  assert.equal(scrollToTranscriptRow(refs, rowTarget), true);
+  assert.equal(top, 394);
+  offset += 40;
+  frame();
+  assert.equal(top, 434, 'a late layout shift is corrected while idle');
+  fire('wheel', { deltaY: 10 });
+  scroll(450);
+  frame();
+  assert.equal(top, 450, 'new downward input takes priority over alignment too');
+  scrollToTranscriptRow(refs, rowTarget);
+  scrollTranscriptToTop(refs);
+  frame();
+  assert.equal(top, 0, 'new navigation cancels an older alignment');
+  assert.equal(queue.size, 0);
+  refs._scrollIntent.dispose();
+  console.log('PASS a settling jump yields to new input or navigation');
 
   // The rail's offset is driven by the lane the transcript's scrollbar
   // actually takes. Measure it, never assume the breakpoint's 10px: an

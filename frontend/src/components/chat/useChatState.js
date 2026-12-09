@@ -29,7 +29,7 @@ renderSystemPromptMessage, renderTranscript, appendMessageToTranscript, appendTo
 import { buildToolsCard, toggleTool, toggleToolGroup, toggleAgentFiles, toggleAgentFile, toggleSkills, toggleSkill } from './cards.js';
 import { jumpToSeq as jumpToSeqRow, flashRow, findToolCard } from './jumpToRun.js';
 import { createTranscriptWindow } from './windowing.js';
-import { scrollTranscriptToBottom, scrollTranscriptToTop, scrollToAdjacentMessage, scrollToTranscriptRow, noteTranscriptScrollTop, noteTranscriptScroll, isNearBottom, updateJumpButton, syncNavScrollbarLane, afterTranscriptAppend, pinTranscriptAfterSettle, cancelTranscriptPin, isTranscriptPinScroll, trackUserScrollIntent } from './scroll.js';
+import { scrollTranscriptToBottom, scrollTranscriptToTop, scrollToAdjacentMessage, scrollToTranscriptRow, noteTranscriptScrollTop, noteTranscriptScroll, syncTranscriptFollow, updateJumpButton, syncNavScrollbarLane, afterTranscriptAppend, pinTranscriptAfterSettle, cancelTranscriptPin, trackUserScrollIntent } from './scroll.js';
 import { updateUsageSummary, refreshProviderCredit, updateProviderCredit, setChatStatus } from './usage.js';
 import {
   updateMetaLine, refreshSystemPrompt, activeProfileId, updateSwitch, updateSetupVisibility
@@ -1308,44 +1308,27 @@ setRunningVisible(false);
   useEffect(() => {
     const el = transcript.current;
     if (!el) return undefined;
-    // Ignore only a scroll that actually landed at our programmed target;
-    // a user scrolling elsewhere before its event must still unpin.
-    // Only a user-caused scroll may unpin: the browser's own clamping
-    // (content-visibility rows collapsing to placeholder height, scroll
-    // anchoring) and height grown by streaming between our pin and the
-    // event must not strand a live reply below the fold.
-    const intent = trackUserScrollIntent(el);
+    const intent = trackUserScrollIntent(el, { onTouchRelease: () => pinTranscriptAfterSettle(refs) });
     // Rows far off-screen drop their subtree (see windowing.js).
     const win = createTranscriptWindow(el);
     // Older-page prepends wait for the transcript to go idle (see
     // whenTranscriptScrollIdle) so they never interrupt a fling.
     refs._scrollIntent = intent;
     refs._lastScrollAt = 0;
+    refs._lastScrollTop = el.scrollTop;
     refs._transcriptOverflows = false;
-  function onScroll() {
-  noteTranscriptScroll(refs);
-  noteTranscriptScrollTop(refs, el.scrollTop);
-  if (isTranscriptPinScroll(refs, el.scrollTop)) return;
-  const near = isNearBottom(el);
-  if (near && !pinnedToBottom.current) {
-  pinnedToBottom.current = true;
-  pendingCount.current = 0;
-  updateJumpButton(refs);
-  } else if (!near && pinnedToBottom.current && !intent.isUserScroll()) {
-  // Not the user: keep following the newest content.
-  pinTranscriptAfterSettle(refs);
-  } else if (!near && pinnedToBottom.current) {
-pinnedToBottom.current = false;
-updateJumpButton(refs);
-}
-// Backward pagination: reaching the top of a long transcript is the
-// signal to load the next older page. Defer to the loader so it can
-// latch its own in-flight flag; the loader preserves scroll position.
-const scrollPager = session.current.pager;
-if (scrollPager && shouldLoadOlder(scrollPager, el.scrollTop)) {
-loadOlderMessages(state, refs, scrollPager).catch(() => {});
-}
-}
+    function onScroll() {
+      const top = el.scrollTop;
+      noteTranscriptScroll(refs);
+      const shouldCheckHistory = syncTranscriptFollow(refs, top);
+      noteTranscriptScrollTop(refs, top);
+      if (!shouldCheckHistory) return;
+      // The loader handles its own in-flight latch and preserves position.
+      const scrollPager = session.current.pager;
+      if (scrollPager && shouldLoadOlder(scrollPager, top)) {
+        loadOlderMessages(state, refs, scrollPager).catch(() => {});
+      }
+    }
     el.addEventListener('scroll', onScroll, { passive: true });
 
     // Keep a pinned transcript glued to the bottom when its content

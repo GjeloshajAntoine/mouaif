@@ -1,22 +1,15 @@
 // mouaif web — Chat transcript scroll helpers
 //
 // The transcript auto-scrolls to the newest message on every append
-// while the user is "pinned" to the bottom. Once they scroll up
-// more than a threshold we treat them as reading history: appends
-// no longer yank the view down, Next enables and Latest appears in its
-// fixed slot with a counter of new rows. Tapping Latest (or scrolling
-// back to the very bottom) re-pins.
+// while the user is "pinned" to the bottom. Scrolling up stops following:
+// Next enables and Latest appears with a counter of new rows. Tapping
+// Latest (or scrolling back to the bottom) re-pins.
 
-// isNearBottom(el) -> bool
-//
-// "Near" is a 48px threshold — enough to absorb sub-pixel rounding
-// without flapping when the user nudges the scroll position.
-export function isNearBottom(el) {
-if (!el) return true;
-return el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-}
+// scrollHeight/clientHeight round to whole pixels, but scrollTop can be
+// fractional. This tolerance is for rounding, not a snap-to-bottom band.
+const BOTTOM_EPSILON = 1;
 
-// trackUserScrollIntent(el, now?) -> { isUserScroll(), dispose() }
+// trackUserScrollIntent(el, opts?) -> input and touch state + dispose()
 //
 // Whether the scroll event being handled was caused by the user. Not every
 // scroll event is: the browser also moves `scrollTop` itself — clamping it
@@ -36,34 +29,48 @@ return el.scrollHeight - el.scrollTop - el.clientHeight < 48;
 // extends on every scroll event inside it so touch momentum, which keeps
 // scrolling after `touchend`, stays attributed to the user.
 const USER_SCROLL_UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
+const USER_SCROLL_DOWN_KEYS = new Set(['ArrowDown', 'PageDown', 'End']);
 const USER_SCROLL_WINDOW_MS = 250;
-export function trackUserScrollIntent(el, now = () => Date.now()) {
+export function trackUserScrollIntent(el, { now = () => Date.now(), onTouchRelease } = {}) {
   let touching = false;
-  let until = 0;
+  let until = -Infinity;
+  let version = 0;
   const mark = () => { until = now() + USER_SCROLL_WINDOW_MS; };
-  const onWheel = (e) => { if (!e || !(e.deltaY > 0)) mark(); };
-  const onTouchStart = () => { touching = true; mark(); };
-  const onTouchEnd = () => { touching = false; mark(); };
-  // The transcript is not focusable, so a scroll key reaches `body`, not the
-  // transcript: listen on the document, and skip keys typed into a field
-  // (Home/arrows in the composer move the caret, not the transcript).
+  const markInput = () => { version++; mark(); };
+  const onWheel = (e) => {
+    if (e.deltaY === 0) return;
+    version++;
+    if (e.deltaY < 0) mark();
+  };
+  const onTouchStart = () => { touching = true; markInput(); };
+  const onTouchEnd = (e) => {
+    if (e.touches?.length) return;
+    touching = false;
+    mark();
+    onTouchRelease?.();
+  };
+  // Listen on the document for scroll keys, but skip keys typed into a
+  // field (Home/arrows in the composer move the caret).
   const onKey = (e) => {
-    const up = USER_SCROLL_UP_KEYS.has(e.key) || (e.shiftKey && (e.key === ' ' || e.key === 'Spacebar'));
-    if (!up) return;
+    const space = e.key === ' ' || e.key === 'Spacebar';
+    const up = USER_SCROLL_UP_KEYS.has(e.key) || (e.shiftKey && space);
+    if (!up && !space && !USER_SCROLL_DOWN_KEYS.has(e.key)) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''))) return;
-    mark();
+    version++;
+    if (up) mark();
   };
   const keyTarget = el.ownerDocument || el;
   const opts = { passive: true };
   el.addEventListener('wheel', onWheel, opts);
   el.addEventListener('touchstart', onTouchStart, opts);
-  el.addEventListener('touchmove', mark, opts);
+  el.addEventListener('touchmove', markInput, opts);
   el.addEventListener('touchend', onTouchEnd, opts);
   el.addEventListener('touchcancel', onTouchEnd, opts);
-  el.addEventListener('pointerdown', mark, opts);
+  el.addEventListener('pointerdown', markInput, opts);
   keyTarget.addEventListener('keydown', onKey);
   return {
+    inputVersion() { return version; },
     // A finger is on the transcript (drag or the hold before momentum).
     isTouching() { return touching; },
     isUserScroll() {
@@ -75,10 +82,10 @@ export function trackUserScrollIntent(el, now = () => Date.now()) {
     dispose() {
       el.removeEventListener('wheel', onWheel, opts);
       el.removeEventListener('touchstart', onTouchStart, opts);
-      el.removeEventListener('touchmove', mark, opts);
+      el.removeEventListener('touchmove', markInput, opts);
       el.removeEventListener('touchend', onTouchEnd, opts);
       el.removeEventListener('touchcancel', onTouchEnd, opts);
-      el.removeEventListener('pointerdown', mark, opts);
+      el.removeEventListener('pointerdown', markInput, opts);
       keyTarget.removeEventListener('keydown', onKey);
     }
   };
@@ -125,6 +132,10 @@ export function whenTranscriptScrollIdle(refs, opts = {}) {
 export function scrollTranscriptToBottom(refs) {
   const el = refs.transcript.current;
   if (!el) return;
+  cancelTranscriptPin(refs);
+  // Latest is explicit: don't mistake the current history position for a
+  // new upward scroll when the next animation frame runs.
+  refs._lastScrollTop = el.scrollTop;
   refs.pinnedToBottom.current = true;
   refs.pendingCount.current = 0;
   updateJumpButton(refs);
@@ -145,14 +156,16 @@ export function scrollTranscriptToBottom(refs) {
 // while no chunked render is in flight (that path owns the scroll).
 // Key by the stable transcript ref, not the refs bag (rebuilt by Preact).
 const pendingPins = new WeakMap();
+const pendingAlignments = new WeakMap();
 const programmedTops = new WeakMap();
-export function isTranscriptPinScroll(refs, top) {
+function isTranscriptPinScroll(refs, top) {
   const expected = programmedTops.get(refs.transcript);
   programmedTops.delete(refs.transcript);
   return expected != null && Math.abs(expected - top) < 1;
 }
 
 export function cancelTranscriptPin(refs) {
+  pendingAlignments.delete(refs.transcript);
   programmedTops.delete(refs.transcript);
   const pending = pendingPins.get(refs.transcript);
   if (!pending) return;
@@ -162,7 +175,7 @@ export function cancelTranscriptPin(refs) {
 
 export function pinTranscriptAfterSettle(refs) {
   const el = refs.transcript.current;
-  if (!el || !refs.pinnedToBottom.current || refs._suspendScrollPin || refs._insertAnchor) return;
+  if (!el || !refs.pinnedToBottom.current || refs._suspendScrollPin || refs._insertAnchor || refs._scrollIntent?.isTouching()) return;
   const existing = pendingPins.get(refs.transcript);
   if (existing && existing.el === el) {
     existing.stableFrames = 0;
@@ -183,12 +196,24 @@ export function pinTranscriptAfterSettle(refs) {
     const height = el.scrollHeight;
     const top = el.scrollTop;
     const viewport = el.clientHeight;
-    if (height - top - viewport < 1) pending.stableFrames++;
-    else {
-      pending.stableFrames = 0;
-      const bottom = Math.max(0, height - viewport);
-      programmedTops.set(refs.transcript, bottom);
-      el.scrollTop = bottom;
+    const gap = height - top - viewport;
+    // A compositor scroll can already be reflected in scrollTop before its
+    // event reaches us. Don't write over it and interrupt the gesture.
+    if (unpinForUserScroll(refs, top, refs._lastScrollTop, gap)) return;
+    if (refs._scrollIntent?.isTouching()) {
+    // A touch hold can last indefinitely. Resume on release rather than
+    // polling for an opening to write during the gesture.
+    pendingPins.delete(refs.transcript);
+    return;
+    }
+    if (gap < BOTTOM_EPSILON) {
+    pending.stableFrames++;
+    } else {
+    pending.stableFrames = 0;
+    const bottom = Math.max(0, height - viewport);
+    programmedTops.set(refs.transcript, bottom);
+    refs._lastScrollTop = bottom;
+    el.scrollTop = bottom;
     }
     if (pending.stableFrames >= 2 || ++pending.frames >= 240) {
       pendingPins.delete(refs.transcript);
@@ -197,6 +222,36 @@ export function pinTranscriptAfterSettle(refs) {
     pending.frame = requestAnimationFrame(step);
   }
   pending.frame = requestAnimationFrame(step);
+}
+
+function unpinForUserScroll(refs, top, previousTop, gap) {
+  if (gap < BOTTOM_EPSILON || !(top < previousTop) || !refs._scrollIntent?.isUserScroll()) return false;
+  cancelTranscriptPin(refs);
+  refs._lastScrollTop = top;
+  refs.pinnedToBottom.current = false;
+  updateJumpButton(refs);
+  return true;
+}
+
+// Handle follow state separately from pagination. Reading history stays
+// put, even just above the bottom, until the user actually returns there.
+export function syncTranscriptFollow(refs, top) {
+  const previousTop = refs._lastScrollTop;
+  refs._lastScrollTop = top;
+  if (isTranscriptPinScroll(refs, top)) return false;
+  const pinned = refs.pinnedToBottom.current;
+  // While moving up through history there's no reason to measure layout.
+  if (!pinned && top <= previousTop) return true;
+  const el = refs.transcript.current;
+  const gap = el.scrollHeight - el.clientHeight - top;
+  if (pinned) {
+    if (gap >= BOTTOM_EPSILON && !unpinForUserScroll(refs, top, previousTop, gap)) pinTranscriptAfterSettle(refs);
+  } else if (gap < BOTTOM_EPSILON) {
+    refs.pinnedToBottom.current = true;
+    refs.pendingCount.current = 0;
+    updateJumpButton(refs);
+  }
+  return true;
 }
 
 // scrollToolBodyToBottomSoon(descendant)
@@ -361,10 +416,8 @@ export function findAdjacentMessage(tops, line, dir, slop = 4) {
 const NAV_TOP_GAP = 6;
 // Smallest distance one arrow tap may move the view. A row starting just
 // above the top edge (the one cut off there) would otherwise be the
-// "previous" target, and the tap nudged the view a few pixels — at the
-// bottom of a chat that landed inside the 48px pin band and re-pinned, so
-// the arrow looked dead. Matches the isNearBottom() threshold, so a
-// "previous" tap from the bottom always leaves the pin band.
+// "previous" target, and the tap nudged the view only a few pixels.
+// Keep message navigation deliberate, independent of the follow tolerance.
 const NAV_MIN_STEP = 48;
 
 // messageRows(el) — only navigable conversation message rows (excluding the
@@ -454,28 +507,33 @@ const JUMP_STABLE_FRAMES = 6;
 function alignRowToTop(refs, el, target, settleFrames) {
   if (target._wake) target._wake();
   const align = () => {
-    if (!target.isConnected || refs.pinnedToBottom.current) return false;
     const delta = target.getBoundingClientRect().top - el.getBoundingClientRect().top - NAV_TOP_GAP;
     if (Math.abs(delta) < 1) return false;
     el.scrollTop += delta;
     return true;
   };
   align();
-  // Off-screen rows use `content-visibility: auto` placeholders, so the
-  // target can shift once the rows around it lay out for real. Re-align
-  // for a couple of frames.
+  // Layout around the target may settle after the initial jump. A newer
+  // navigation command or user input takes priority over late corrections.
   if (typeof requestAnimationFrame !== 'function') return;
-  if (!settleFrames) {
-    let frames = 0;
-    const step = () => { if (align() && ++frames < 3) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-    return;
-  }
+  const key = refs.transcript;
+  const intent = refs._scrollIntent;
+  const inputVersion = intent?.inputVersion();
+  const alignment = {};
+  pendingAlignments.set(key, alignment);
   let frames = 0;
   let stable = 0;
   const settle = () => {
-    stable = align() ? 0 : stable + 1;
-    if (++frames < settleFrames && stable < JUMP_STABLE_FRAMES && target.isConnected) requestAnimationFrame(settle);
+    if (pendingAlignments.get(key) !== alignment) return;
+    if (key.current === el && target.isConnected && !refs.pinnedToBottom.current &&
+        !intent?.isTouching() && intent?.inputVersion() === inputVersion) {
+      stable = align() ? 0 : stable + 1;
+      if (++frames < (settleFrames ?? 3) && stable < (settleFrames ? JUMP_STABLE_FRAMES : 1)) {
+        requestAnimationFrame(settle);
+        return;
+      }
+    }
+    pendingAlignments.delete(key);
   };
   requestAnimationFrame(settle);
 }

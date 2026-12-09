@@ -31,7 +31,11 @@ A small navigation rail rests against the transcript's right edge, a third of th
 
 The transcript and the navigation buttons are in the **Tab order**, with visible focus outlines; focusing one unfolds the rail. Focus the transcript to scroll with Space, PageUp, PageDown, and the arrow keys; focus a button to activate it with Space or Enter. Disabled Next is skipped while following latest.
 
-Activating Latest resumes auto-follow and returns focus to the transcript before hiding that button, without changing the scroll position as a side effect of focus.
+Even a small upward scroll stops auto-follow. New output won't pull you back down while you read. Scroll all the way to the bottom or activate **Latest** to resume following. **Latest** returns focus to the transcript before hiding the button, without changing scroll position as a side effect of focus.
+
+## Implementation notes
+
+A queued auto-follow frame yields if upward input has already moved the transcript, even if the `scroll` event has not arrived yet. Auto-follow writes pause while a finger is on the transcript and resume on release if the user hasn't scrolled away. A jump to a message may briefly correct for layout changes; new scroll input or another jump cancels those corrections.
 
 ## Verification
 
