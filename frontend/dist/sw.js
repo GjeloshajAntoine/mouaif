@@ -35,7 +35,7 @@
 
 /* eslint-disable no-restricted-globals */
 
-const CACHE_VERSION = 'd020e702';
+const CACHE_VERSION = '8ccb40f0';
 const CACHE_NAME = 'mouaif-v' + CACHE_VERSION;
 const SHELL_CACHE = 'mouaif-shell-v' + CACHE_VERSION;
 
@@ -147,12 +147,23 @@ const NAVIGATION_TIMEOUT_MS = 3000;
 async function cacheFirstAsset(request) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
-  if (cached) return cached;
-  // No cache hit. Fetch, then store on success so the next reload
+  const pathname = new URL(request.url).pathname;
+  // The hashed assets (/assets/index-<hash>.js) are safe to serve from the
+  // cache: their URL changes with their content, so a cache hit always holds
+  // the right bytes. The HTML app shell is not: it is served at "/" and it
+  // names the hashed bundle to boot. A non-navigation request for "/" (a
+  // prefetch, a plain fetch('/'), a link that is not a document) used to land
+  // here and be cached, pinning the shell — and through it the whole bundle —
+  // to the build that first cached it. A rebuild then changed the JS while the
+  // cached shell kept booting the old filename, so a fixed UI looked unchanged
+  // until the cache was cleared by hand.
+  const shellRequest = pathname === '/';
+  if (cached && !shellRequest) return cached;
+  // No usable cache hit. Fetch, then store on success so the next reload
   // is instant. Non-2xx responses are not cached; a 404 for a
   // missing icon shouldn't pollute the cache forever.
   const fresh = await fetch(request);
-  if (fresh && fresh.ok) {
+  if (fresh && fresh.ok && !shellRequest) {
     cache.put(request, fresh.clone()).catch(() => {});
   }
   return fresh;
