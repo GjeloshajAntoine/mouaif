@@ -14,12 +14,20 @@
 display: flex;
 flex-wrap: wrap;
 align-items: center;
+/* Sit the visible controls just under the fixed iOS paint strip. The shell's
+  empty brand row otherwise leaves the chat controls a few pixels too low. */
+margin-top: -4px;
+/* Keep this painted surface opaque. On iOS standalone, a transparent chat
+   head can re-enter WebKit's backdrop composition when it is nudged toward
+   the status-bar strip, making the title and controls look soft again. */
+background: var(--bg);
 /* Keep the header compact; the shell owns the space above it. */
 gap: 2px 4px;
 padding: 0 8px 4px;
 border-bottom: 1px solid var(--border);
 flex: 0 0 auto;
 position: relative;
+z-index: 1;
 /* `--read-max` is only inert on a wide frame: it sits on the same
 measure as the transcript rows and composer below. */
 max-width: var(--read-max, 44rem);

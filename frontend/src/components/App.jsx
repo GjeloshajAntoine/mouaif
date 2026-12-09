@@ -227,6 +227,11 @@ stroke: 'currentColor',
 
 function Header() {
   return h('header', { class: 'app__header' },
+    // A real fixed element is required for iOS standalone PWAs. WebKit can
+    // blur normal-flow translucent headers even when the page scrolls in an
+    // inner container, while this strip gives the status bar an opaque paint
+    // target without intercepting taps.
+    h('div', { class: 'app__ios-top-strip', 'aria-hidden': 'true' }),
     h('div', { class: 'app__brand' },
       h('span', { class: 'app__logo', 'aria-hidden': 'true' }, BrandMark),
       h('h1', { class: 'app__title' }, 'mouaif')

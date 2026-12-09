@@ -374,13 +374,31 @@ chat view's fixed model-picker sheet. */
 .app__header {
 /* Paint through the status-bar safe area and place the compact brand
 inside it. Without a top inset, the noninteractive brand fits in a 16px row;
-with an inset, main content starts at the safe-area edge. */
+with an inset, main content starts at the safe-area edge. Keep this surface
+opaque: iOS WebKit can blur ordinary in-flow translucent headers, even when
+the actual page scrolls in an inner container. */
 min-height: max(16px, var(--safe-top));
 padding: 0 8px;
 display: flex;
 align-items: center;
 justify-content: flex-start;
 gap: 4px;
+background: var(--bg);
+}
+
+/* iOS 27 / WebKit status-bar paint workaround. This must be a real element,
+   not a pseudo-element: WebKit ignores a pseudo-element as the opaque paint
+   target for the status-bar region in an installed PWA. Keep the strip fixed
+   to the viewport and non-interactive so the header controls remain tappable. */
+.app__ios-top-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: max(env(safe-area-inset-top, 0px), 6px);
+  pointer-events: none;
+  background: var(--bg);
+  z-index: 40;
 }
 
 @media (display-mode: standalone) and (pointer: coarse) {
