@@ -150,5 +150,20 @@ test('the CLI row is offered even when the catalog has no cli_read',
 filterAtMentionItems(noCliTool, '', 'cli').length === 1
 && filterAtMentionItems(noCliTool, '', 'cli')[0].insert === 'terminal');
 
+// A running background command (shell/group_cli with async: true) is a
+// terminal too: the Cli sheet lists it and the File menu badge counts it.
+// Only the interactive shell used to count, so a user watching a background
+// job was told "No terminal open".
+const jobOnly = terminalMentionItems([], [{ jobId: 'job-1', state: 'running', cmd: 'npm run build' }]);
+test('a running background command counts as a terminal',
+jobOnly.length === 1 && jobOnly[0].category === 'cli'
+&& /background command/.test(jobOnly[0].subtitle) && /npm run build/.test(jobOnly[0].subtitle), jobOnly);
+const settled = terminalMentionItems([], [{ jobId: 'job-1', state: 'completed', cmd: 'npm run build' }]);
+test('a finished background command does not count as an open terminal',
+settled.length === 1 && /No terminal open/.test(settled[0].subtitle), settled);
+const both = terminalMentionItems([{ id: 's1', shell: 'bash', running: true }], [{ jobId: 'job-1', state: 'running', cmd: 'npm test' }]);
+test('the shell and a running job get separate CLI rows',
+both.length === 2 && both[0].label === 'Terminal' && both[1].label === 'Terminal 2', both);
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

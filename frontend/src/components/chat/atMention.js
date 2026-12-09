@@ -102,36 +102,53 @@ async function resolveProjectId(projectDir) {
 // and the CLI chip in particular. The sessions are therefore cached per
 // project and refreshed in the background; the row itself is built from
 // whatever is known right now (see terminalMentionItems below).
-let cliSessionsCache = null; // { projectDir, sessions, signature }
+let cliSessionsCache = null; // { projectDir, at, sessions, jobs, signature }
 const CLI_SESSIONS_TTL_MS = 5000;
 
 function cachedCliSessions(projectDir) {
-  if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) return null;
-  if (Date.now() - cliSessionsCache.at > CLI_SESSIONS_TTL_MS) return null;
-  return cliSessionsCache.sessions;
+if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) return null;
+if (Date.now() - cliSessionsCache.at > CLI_SESSIONS_TTL_MS) return null;
+return cliSessionsCache;
 }
 
 // refreshCliSessions(projectDir) → Promise<boolean>, true when the live set
 // changed (so the caller republishes the list). Never throws.
+//
+// "Terminal" means what the Cli sheet shows, not just the interactive shell:
+// the sheet's header switcher also lists background commands started by
+// `shell` / `group_cli` with `async: true`, and the File menu's Cli badge
+// counts both (docs/features/background-terminal.md). Reading only
+// /cli/sessions made a terminal the user was watching as a background job
+// report "No terminal open".
 async function refreshCliSessions(projectDir) {
-  try {
-    const sr = await fetchJson('/api/tools/cli/sessions?projectDir=' + encodeURIComponent(projectDir));
-    const sessions = sr.status === 200 && Array.isArray(sr.body && sr.body.sessions)
-      ? sr.body.sessions.filter((s) => s && s.running)
-      : [];
-    const signature = sessions.map((s) => String(s.id) + ':' + String(s.shell || '')).join('|');
-    const changed = !cliSessionsCache || cliSessionsCache.projectDir !== projectDir
-      || cliSessionsCache.signature !== signature;
-    cliSessionsCache = { projectDir, at: Date.now(), sessions, signature };
-    return changed;
-  } catch {
-    // Offline or refused: an empty list is the honest answer, and the cached
-    // one (if any) is still shown until the TTL expires.
-    if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) {
-      cliSessionsCache = { projectDir, at: Date.now(), sessions: [], signature: '' };
-    }
-    return false;
+const dir = '?projectDir=' + encodeURIComponent(projectDir);
+let sessions = [];
+let jobs = [];
+try {
+  const [sr, jr] = await Promise.all([
+  fetchJson('/api/tools/cli/sessions' + dir),
+  fetchJson('/api/tools/cli/jobs' + dir)
+  ]);
+  sessions = sr.status === 200 && Array.isArray(sr.body && sr.body.sessions)
+  ? sr.body.sessions.filter((s) => s && s.running)
+  : [];
+  jobs = jr.status === 200 && Array.isArray(jr.body && jr.body.jobs)
+  ? jr.body.jobs.filter((j) => j && j.state === 'running')
+  : [];
+} catch {
+  // Offline or refused: an empty list is the honest answer, and the cached
+  // one (if any) is still shown until the TTL expires.
+  if (!cliSessionsCache || cliSessionsCache.projectDir !== projectDir) {
+  cliSessionsCache = { projectDir, at: Date.now(), sessions: [], jobs: [], signature: '' };
   }
+  return false;
+}
+const signature = sessions.map((s) => String(s.id) + ':' + String(s.shell || '')).join('|')
+  + '#' + jobs.map((j) => String(j.jobId) + ':' + String(j.label || j.cmd || '')).join('|');
+const changed = !cliSessionsCache || cliSessionsCache.projectDir !== projectDir
+  || cliSessionsCache.signature !== signature;
+cliSessionsCache = { projectDir, at: Date.now(), sessions, jobs, signature };
+return changed;
 }
 
 // ---- Build the item list ------------------------------------------------
@@ -373,7 +390,7 @@ params: { properties: props, required }
 {
   const cached = cachedCliSessions(projectDir);
   if (cached === null) refreshCliSessions(projectDir).then((changed) => { if (changed) refreshAtMentionItems(); });
-  for (const item of terminalMentionItems(cached || [])) out.push(item);
+  for (const item of terminalMentionItems(cached ? cached.sessions : [], cached ? cached.jobs : [])) out.push(item);
 }
 
   // 3b. Project custom actions — named CLI/MCP shortcuts. These are
@@ -992,35 +1009,63 @@ export function removeTerminalMention(text) {
 // state — the agent's note then asks the user to open File → Cli
 // (src/tools/cliSession.js mentionMessage). `cli_read` / `cli_send` are not
 // listed here: they are native tools, so they stay in the Tools category.
-export function terminalMentionItems(liveSessions) {
-  const sessions = Array.isArray(liveSessions) ? liveSessions.filter((s) => s && s.running) : [];
-  if (!sessions.length) {
-    return [{
-      id: 'terminal',
-      label: 'Terminal',
-      subtitle: 'No terminal open \u2014 open File \u2192 Cli first',
-      category: CATEGORY.CLI,
-      icon: 'terminal',
-      insert: TERMINAL_MENTION,
-      pinned: true,
-      searchText: 'terminal cli shell console command prompt output',
-      params: null
-    }];
-  }
-  return sessions.map((s, i) => {
-    const shell = String(s.shell || 'shell');
-    return {
-      id: 'terminal:' + (s.id || i),
-      label: i === 0 ? 'Terminal' : 'Terminal ' + (i + 1),
-      subtitle: shell + ' \u00b7 open \u2014 the agent asks before it reads it',
-      category: CATEGORY.CLI,
-      icon: 'terminal',
-      insert: TERMINAL_MENTION,
-      pinned: true,
-      searchText: ('terminal cli shell console command prompt output ' + shell).toLowerCase(),
-      params: null
-    };
+// terminalMentionItems(liveSessions, runningJobs) — the CLI category's rows.
+// It mirrors what the Cli sheet lists, which is not only the interactive
+// shell: the sheet's header switcher also offers the background commands
+// started by `shell` / `group_cli` with `async: true`, and the File menu's
+// Cli badge counts both (docs/features/background-terminal.md). Showing only
+// the interactive session made a user watching a background command read
+// "No terminal open".
+//
+// With nothing live, one row still appears and says so, because an empty CLI
+// chip is worse than a row that explains the state — the agent's note then
+// asks the user to open File → Cli (src/tools/cliSession.js mentionMessage).
+// `cli_read` / `cli_send` are never listed here: they are native tools, so
+// they stay in the Tools category.
+export function terminalMentionItems(liveSessions, runningJobs) {
+const sessions = Array.isArray(liveSessions) ? liveSessions.filter((s) => s && s.running) : [];
+const jobs = Array.isArray(runningJobs) ? runningJobs.filter((j) => j && j.state === 'running') : [];
+const rows = [];
+sessions.forEach((s, i) => {
+  const shell = String(s.shell || 'shell');
+  rows.push({
+  id: 'terminal:' + (s.id || i),
+  label: rows.length === 0 ? 'Terminal' : 'Terminal ' + (rows.length + 1),
+  subtitle: shell + ' \u00b7 open \u2014 the agent asks before it reads it',
+  category: CATEGORY.CLI,
+  icon: 'terminal',
+  insert: TERMINAL_MENTION,
+  pinned: true,
+  searchText: ('terminal cli shell console command prompt output ' + shell).toLowerCase(),
+  params: null
   });
+});
+jobs.forEach((j) => {
+  const what = String(j.label || j.cmd || 'background command').split('\n')[0].slice(0, 60);
+  rows.push({
+  id: 'terminal:job:' + j.jobId,
+  label: rows.length === 0 ? 'Terminal' : 'Terminal ' + (rows.length + 1),
+  subtitle: 'background command still running \u00b7 ' + what,
+  category: CATEGORY.CLI,
+  icon: 'terminal',
+  insert: TERMINAL_MENTION,
+  pinned: true,
+  searchText: ('terminal cli shell console command output background job ' + what).toLowerCase(),
+  params: null
+  });
+});
+if (rows.length) return rows;
+return [{
+  id: 'terminal',
+  label: 'Terminal',
+  subtitle: 'No terminal open \u2014 open File \u2192 Cli first',
+  category: CATEGORY.CLI,
+  icon: 'terminal',
+  insert: TERMINAL_MENTION,
+  pinned: true,
+  searchText: 'terminal cli shell console command prompt output',
+  params: null
+}];
 }
 
 // ---- Composer file context chips ----------------------------------------

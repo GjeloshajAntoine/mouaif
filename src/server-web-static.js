@@ -69,6 +69,20 @@ function applyPwaHeaders(res, absPath, relPath) {
     res.setHeader('Cache-Control', 'public, max-age=300');
     return;
   }
+  // The app shell: index.html, and the SPA fallback that serves it for every
+  // extensionless route. It has no content hash and it names the hashed bundle
+  // to boot, so a cached copy pins the browser to a bundle from a previous
+  // build until a hard reload. Browsers cache a document served without
+  // Cache-Control heuristically (a fraction of its Last-Modified age), so a
+  // rebuild plus a server restart never reached an already-open tab: it kept
+  // running a JS filename no build on disk contained, which made a freshly
+  // fixed UI look unfixed. `no-cache` still permits a stored copy but requires
+  // revalidation (Last-Modified / ETag), so a new build is picked up on the
+  // next navigation.
+  if (ext === '.html' || ext === '.htm') {
+    res.setHeader('Cache-Control', 'no-cache');
+    return;
+  }
 }
 
 // ---- Content-Security-Policy ------------------------------------------
