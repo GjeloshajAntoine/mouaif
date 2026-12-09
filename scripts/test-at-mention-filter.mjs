@@ -142,5 +142,13 @@ test('the CLI chip lists terminals only — cli_read/cli_send stay in Tools',
 cliOnly.length === 2 && cliOnly.every(i => i.category === 'cli')
 && filterAtMentionItems(catalogWithCli, 'cli_', 'tools').length === 2, ids(cliOnly));
 
+// The CLI row must not depend on the tool catalog: /api/tools/list can take
+// seconds (MCP cold start) and a catalog without cli_read used to leave the
+// chip blank even though `@terminal` is not a tool name.
+const noCliTool = [tool('shell'), ...terminalMentionItems([])];
+test('the CLI row is offered even when the catalog has no cli_read',
+filterAtMentionItems(noCliTool, '', 'cli').length === 1
+&& filterAtMentionItems(noCliTool, '', 'cli')[0].insert === 'terminal');
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

@@ -323,7 +323,14 @@ params: { properties: props, required }
 // Picking a row inserts a plain `@terminal`, shown as a chip; the server turns
 // it into a note that sends the agent to cli_read, which asks the user for
 // access (src/tools/cliSession.js mentionMessage).
-if (toolNames.has('cli_read')) {
+//
+// The row never depends on the tool catalog: `/api/tools/list` can take
+// seconds (MCP cold start) and is empty for a brand-new project, which left
+// the CLI chip blank until it landed — and blank for good when `cli_read` was
+// turned off, even though `@terminal` is not a tool name. The live shell list
+// is what fills this category; the server note reports a turned-off
+// `cli_read` itself.
+{
   let live = [];
   try {
     const sr = await fetchJson('/api/tools/cli/sessions?projectDir=' + encodeURIComponent(projectDir));
