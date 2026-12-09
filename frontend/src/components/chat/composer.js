@@ -16,14 +16,19 @@
 export function autoresize(refs) {
   const el = refs.promptInput.current;
   if (!el) return;
+  const prevHeight = el.style.height;
   el.style.height = 'auto';
-  const next = Math.min(120, Math.max(32, el.scrollHeight));
-  el.style.height = next + 'px';
+  const scrollHeight = el.scrollHeight;
+  const next = Math.min(120, Math.max(32, scrollHeight));
+  const nextHeight = next + 'px';
+  el.style.height = nextHeight;
   // overflow-y is `hidden` in CSS so no scrollbar ever overlaps the
   // text while the box exactly fits the content. Once the content
   // exceeds the 120px ceiling the box stops growing, so scrolling
   // must come back or the tail of a long draft would be unreachable.
-  el.style.overflowY = el.scrollHeight > 120 ? 'auto' : '';
+  const nextOverflow = scrollHeight > 120 ? 'auto' : '';
+  if (el.style.overflowY !== nextOverflow) el.style.overflowY = nextOverflow;
+  return prevHeight !== nextHeight;
 }
 
 // queueComposerDraftSave(value, projectDir, chatId, refs, updateChat)

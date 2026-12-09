@@ -70,6 +70,7 @@ export function ToolPopup(props) {
     projectDir,
     chatId,
     draftCommand,
+    getDraftCommand,
   } = props;
   const [open, setOpen] = useState(false);
   const popupRef = useRef(null);
@@ -126,94 +127,101 @@ export function ToolPopup(props) {
   }, []);
   useVisualViewport(syncAvailableHeight, open);
 
-  // Build the groups for the tool tree. Same logic as cards.js.
-  const catalog = (tools && tools.catalog) || [];
-  const filter = tools && tools.filter;
-  const used = usedTools || new Set();
-  const servers = mcpServers || [];
-  let groups = buildToolGroups(catalog, servers, filter, used, { native: toolAuth || {}, mcp: mcpAuth || {} });
-  // Simplified tool view (docs/features/simplified-tool-view.md): the
-  // project's own categories, with a switch back to every tool.
-  const simplified = isToolViewActive(tools && tools.view);
+  // Build the groups for the tool tree only when the popup is open.
+  // When closed, the trigger button renders alone, so rebuilding the
+  // entire native + MCP tool tree and every AuthSegment VNode on every
+  // ChatView re-render (e.g. while typing) is pure wasted work.
+  let groups = [];
+  let simplified = false;
+  if (open) {
+    const catalog = (tools && tools.catalog) || [];
+    const filter = tools && tools.filter;
+    const used = usedTools || new Set();
+    const servers = mcpServers || [];
+    groups = buildToolGroups(catalog, servers, filter, used, { native: toolAuth || {}, mcp: mcpAuth || {} });
+    // Simplified tool view (docs/features/simplified-tool-view.md): the
+    // project's own categories, with a switch back to every tool.
+    simplified = isToolViewActive(tools && tools.view);
 
-  // Inject auth segments on known groups and their child tools
-  const auth = toolAuth || {};
-  function segMode(m) { return m === 'allowlist' ? 'ask' : m; }
-  for (const g of groups) {
-    // Same app-wide group model as the transcript card and project settings:
-    // the row resolves its own authorization key, so no surface keeps a
-    // parallel map of "which group means which tool".
-    const authName = groupAuthKey(g.id);
-    if (authName) {
-      const cur = auth[authName] || { mode: 'ask' };
-      g.control = h(AuthSegment, {
-        toolName: authName,
-        groupId: g.id,
-        current: { mode: segMode(cur.mode), allowlist: Array.isArray(cur.allowlist) ? cur.allowlist : [] },
-        onSave: onSaveToolAuth,
-        row: rowState(g),
-        onSelect: onToggleToolGroup
-      });
-      for (const child of (g.tools || [])) {
-        const leafBinary = isBinaryTool(child.id);
-        const inherited = cur.mode || 'ask';
-        const leafCur = auth[child.id];
-        const rawMode = inherited === 'off'
-          ? 'off'
-          : ((leafCur && leafCur.mode) || inherited);
-        const leafMode = leafBinary && rawMode === 'allow' ? 'ask' : rawMode;
-        child.control = h(AuthSegment, {
-          toolName: child.id,
-          groupId: g.id + '-' + child.id,
-          current: { mode: segMode(leafMode), allowlist: Array.isArray(leafCur && leafCur.allowlist) ? leafCur.allowlist : (Array.isArray(cur.allowlist) ? cur.allowlist : []) },
+    // Inject auth segments on known groups and their child tools
+    const auth = toolAuth || {};
+    function segMode(m) { return m === 'allowlist' ? 'ask' : m; }
+    for (const g of groups) {
+      // Same app-wide group model as the transcript card and project settings:
+      // the row resolves its own authorization key, so no surface keeps a
+      // parallel map of "which group means which tool".
+      const authName = groupAuthKey(g.id);
+      if (authName) {
+        const cur = auth[authName] || { mode: 'ask' };
+        g.control = h(AuthSegment, {
+          toolName: authName,
+          groupId: g.id,
+          current: { mode: segMode(cur.mode), allowlist: Array.isArray(cur.allowlist) ? cur.allowlist : [] },
           onSave: onSaveToolAuth,
-          row: rowState(child, g),
+          row: rowState(g),
           onSelect: onToggleToolGroup
         });
+        for (const child of (g.tools || [])) {
+          const leafBinary = isBinaryTool(child.id);
+          const inherited = cur.mode || 'ask';
+          const leafCur = auth[child.id];
+          const rawMode = inherited === 'off'
+            ? 'off'
+            : ((leafCur && leafCur.mode) || inherited);
+          const leafMode = leafBinary && rawMode === 'allow' ? 'ask' : rawMode;
+          child.control = h(AuthSegment, {
+            toolName: child.id,
+            groupId: g.id + '-' + child.id,
+            current: { mode: segMode(leafMode), allowlist: Array.isArray(leafCur && leafCur.allowlist) ? leafCur.allowlist : (Array.isArray(cur.allowlist) ? cur.allowlist : []) },
+            onSave: onSaveToolAuth,
+            row: rowState(child, g),
+            onSelect: onToggleToolGroup
+          });
+        }
       }
     }
-  }
 
-  // MCP authorization — same layered model as the chat Tools card and
-  // the project settings tree: one Off/Ask/Allow segment per MCP server
-  // group (the per-server override, showing the effective mode), plus one
-  // segment per MCP child tool. Writes go through onSaveMcpAuth so the
-  // card and settings page stay in sync.
-  const mcpAuthState = mcpAuth || { mode: 'ask', allowlist: [], servers: {}, tools: {} };
-  for (const g of groups) {
-    if (!g.id.startsWith('mcp-')) continue;
-    const slug = g.id.slice(4);
-    const serverRow = rowState(g);
-    g.control = h(McpAuthSeg, {
-    name: g.name,
-    slug,
-    servers: mcpAuthState.servers,
-    shared: mcpAuthState,
-    namePrefix: 'popup-mcp',
-    shownMode: serverRow.on ? null : 'off',
-    onSave: (patch) => pickThrough(serverRow, pickedMcpMode(patch, slug), onToggleToolGroup,
-      () => onSaveMcpAuth && onSaveMcpAuth(patch))
-    });
-    for (const child of (g.tools || [])) {
-      const eff = toolPermission(child.id, auth, mcpAuthState);
-      const childMode = eff && eff.mode ? eff.mode : 'ask';
-      const childList = eff && Array.isArray(eff.allowlist) ? eff.allowlist : [];
-      const leafRow = rowState(child, g);
-      child.control = h(ToolAuthSeg, {
-        tool: child.id,
-        name: child.name,
-        mode: shownMode(leafRow, childMode),
-        allowlist: childList,
-        modes: TOOL_MODE_CHOICES,
-        namePrefix: 'popup-mcp-' + slug + '-leaf',
-        onPick: (mode, allowlist) => pickThrough(leafRow, mode, onToggleToolGroup,
-          () => onSaveMcpAuth && onSaveMcpAuth({ tools: { [child.id]: { mode, allowlist } } }))
+    // MCP authorization — same layered model as the chat Tools card and
+    // the project settings tree: one Off/Ask/Allow segment per MCP server
+    // group (the per-server override, showing the effective mode), plus one
+    // segment per MCP child tool. Writes go through onSaveMcpAuth so the
+    // card and settings page stay in sync.
+    const mcpAuthState = mcpAuth || { mode: 'ask', allowlist: [], servers: {}, tools: {} };
+    for (const g of groups) {
+      if (!g.id.startsWith('mcp-')) continue;
+      const slug = g.id.slice(4);
+      const serverRow = rowState(g);
+      g.control = h(McpAuthSeg, {
+        name: g.name,
+        slug,
+        servers: mcpAuthState.servers,
+        shared: mcpAuthState,
+        namePrefix: 'popup-mcp',
+        shownMode: serverRow.on ? null : 'off',
+        onSave: (patch) => pickThrough(serverRow, pickedMcpMode(patch, slug), onToggleToolGroup,
+          () => onSaveMcpAuth && onSaveMcpAuth(patch))
       });
+      for (const child of (g.tools || [])) {
+        const eff = toolPermission(child.id, auth, mcpAuthState);
+        const childMode = eff && eff.mode ? eff.mode : 'ask';
+        const childList = eff && Array.isArray(eff.allowlist) ? eff.allowlist : [];
+        const leafRow = rowState(child, g);
+        child.control = h(ToolAuthSeg, {
+          tool: child.id,
+          name: child.name,
+          mode: shownMode(leafRow, childMode),
+          allowlist: childList,
+          modes: TOOL_MODE_CHOICES,
+          namePrefix: 'popup-mcp-' + slug + '-leaf',
+          onPick: (mode, allowlist) => pickThrough(leafRow, mode, onToggleToolGroup,
+            () => onSaveMcpAuth && onSaveMcpAuth({ tools: { [child.id]: { mode, allowlist } } }))
+        });
+      }
+      // Busy marker for the row's "…" start control. Without it the button
+      // looked dead for the whole multi-second MCP cold start.
+      if (g.serverId && g.serverId === mcpStartBusy) g.reloadBusy = true;
+      if (g.serverId && mcpStartErrors && mcpStartErrors[g.serverId]) g.startError = mcpStartErrors[g.serverId];
     }
-    // Busy marker for the row's "…" start control. Without it the button
-    // looked dead for the whole multi-second MCP cold start.
-    if (g.serverId && g.serverId === mcpStartBusy) g.reloadBusy = true;
-    if (g.serverId && mcpStartErrors && mcpStartErrors[g.serverId]) g.startError = mcpStartErrors[g.serverId];
   }
 
   // Start a stopped-but-enabled MCP server on demand, exactly like the
@@ -270,59 +278,61 @@ export function ToolPopup(props) {
 
   // Regroup after the controls are attached; the handlers above read
   // `groups` when they run. Agent files and Skills below stay as they are.
-  if (simplified) groups = applyToolView(groups, tools.view);
+  if (open) {
+    if (simplified) groups = applyToolView(groups, tools.view);
 
-  // If agent files are available, add a synthetic group for them
-  const af = agentFiles || { files: [], disabled: [], enabled: true, projectLocked: false };
-  if (af.files.length) {
-    // Same group-checkbox convention as skills below: `checked` means every
-    // file is on, so a partial selection shows the indeterminate dash.
-    const afOff = new Set(Array.isArray(af.disabled) ? af.disabled : []);
-    const afOn = af.enabled ? af.files.filter((f) => !afOff.has(f)).length : 0;
-    groups.push({
-      id: 'agent-files',
-      name: 'Agent files',
-      description: !afOn ? 'off' : (afOn === af.files.length ? 'all selected' : afOn + ' of ' + af.files.length + ' selected'),
-      checked: afOn === af.files.length,
-      disabled: !!af.projectLocked,
-      disabledReason: af.projectLocked ? 'Locked off by Settings → Project.' : '',
-      alwaysExpanded: true,
-      tools: af.files.map((f) => ({
-        id: f,
-        name: f,
-        description: '',
-        checked: !!af.enabled && !afOff.has(f),
-        disabled: !!af.projectLocked
-      }))
-    });
-  }
+    // If agent files are available, add a synthetic group for them
+    const af = agentFiles || { files: [], disabled: [], enabled: true, projectLocked: false };
+    if (af.files.length) {
+      // Same group-checkbox convention as skills below: `checked` means every
+      // file is on, so a partial selection shows the indeterminate dash.
+      const afOff = new Set(Array.isArray(af.disabled) ? af.disabled : []);
+      const afOn = af.enabled ? af.files.filter((f) => !afOff.has(f)).length : 0;
+      groups.push({
+        id: 'agent-files',
+        name: 'Agent files',
+        description: !afOn ? 'off' : (afOn === af.files.length ? 'all selected' : afOn + ' of ' + af.files.length + ' selected'),
+        checked: afOn === af.files.length,
+        disabled: !!af.projectLocked,
+        disabledReason: af.projectLocked ? 'Locked off by Settings → Project.' : '',
+        alwaysExpanded: true,
+        tools: af.files.map((f) => ({
+          id: f,
+          name: f,
+          description: '',
+          checked: !!af.enabled && !afOff.has(f),
+          disabled: !!af.projectLocked
+        }))
+      });
+    }
 
-  const sk = skills || { items: [], enabled: true, projectLocked: false };
-  if (sk.items.length) {
-    // Group checkbox follows the ToolTree convention (see buildToolGroups):
-    // `checked` means every child is on, so a partial selection renders as an
-    // indeterminate dash whose next tap turns the whole family ON. With
-    // `checked: sk.enabled` a half-selected group showed a dash but flipped
-    // everything OFF on tap — the opposite of what the dash promises.
-    const selectable = sk.items.filter((s) => !s.disabled);
-    const allOn = selectable.length > 0 && selectable.every((s) => !s.chatDisabled);
-    groups.push({
-      id: 'skills',
-      name: 'Skills',
-      description: sk.enabled ? 'available metadata' : 'off',
-      checked: !!sk.enabled && allOn,
-      disabled: !!sk.projectLocked || !selectable.length,
-      disabledReason: sk.projectLocked ? 'Locked off by Settings → Project.' : (!selectable.length ? 'Every skill is disabled by the project.' : ''),
-      alwaysExpanded: true,
-      tools: sk.items.map((s) => ({
-        id: s.id,
-        name: s.name,
-        description: s.description || '',
-        checked: sk.enabled && !s.disabled && !s.chatDisabled,
-        disabled: !!sk.projectLocked || !!s.disabled,
-        disabledReason: s.disabled ? 'Disabled in Settings → Project' : ''
-      }))
-    });
+    const sk = skills || { items: [], enabled: true, projectLocked: false };
+    if (sk.items.length) {
+      // Group checkbox follows the ToolTree convention (see buildToolGroups):
+      // `checked` means every child is on, so a partial selection renders as an
+      // indeterminate dash whose next tap turns the whole family ON. With
+      // `checked: sk.enabled` a half-selected group showed a dash but flipped
+      // everything OFF on tap — the opposite of what the dash promises.
+      const selectable = sk.items.filter((s) => !s.disabled);
+      const allOn = selectable.length > 0 && selectable.every((s) => !s.chatDisabled);
+      groups.push({
+        id: 'skills',
+        name: 'Skills',
+        description: sk.enabled ? 'available metadata' : 'off',
+        checked: !!sk.enabled && allOn,
+        disabled: !!sk.projectLocked || !selectable.length,
+        disabledReason: sk.projectLocked ? 'Locked off by Settings → Project.' : (!selectable.length ? 'Every skill is disabled by the project.' : ''),
+        alwaysExpanded: true,
+        tools: sk.items.map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description || '',
+          checked: sk.enabled && !s.disabled && !s.chatDisabled,
+          disabled: !!sk.projectLocked || !!s.disabled,
+          disabledReason: s.disabled ? 'Disabled in Settings → Project' : ''
+        }))
+      });
+    }
   }
 
   return h('div', { class: 'tool-popup' },
@@ -387,7 +397,7 @@ export function ToolPopup(props) {
         h('button', {
         class: 'tool-popup__action',
         type: 'button',
-        onClick: () => openReview(draftCommand || ''),
+        onClick: () => openReview(typeof getDraftCommand === 'function' ? (getDraftCommand() || '') : (draftCommand || '')),
         'aria-haspopup': 'dialog',
         title: 'Ask a second model what a shell command would do'
         },

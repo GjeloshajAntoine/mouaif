@@ -1712,11 +1712,13 @@ enterForNewline: state.enterForNewline,
 customActions: state.customActions
 }),
     onComposerInput: () => {
-const nextText = refs.promptInput.current ? refs.promptInput.current.value : '';
-setImageAttachments((current) => rebaseAnnotationStarts(current, composerTextRef.current, nextText));
-setComposerText(nextText);
-onComposerInput(refs, projectDir, chatId, updateChatBound);
-},
+    const nextText = refs.promptInput.current ? refs.promptInput.current.value : '';
+    if (imageAttachmentsRef.current.length) {
+      setImageAttachments((current) => rebaseAnnotationStarts(current, composerTextRef.current, nextText));
+    }
+    setComposerText(nextText);
+    onComposerInput(refs, projectDir, chatId, updateChatBound);
+    },
     onComposerPaste: (e) => {
       const files = e.clipboardData && e.clipboardData.files;
       if (files && Array.from(files).some((f) => /^image\//i.test(f.type || ''))) {

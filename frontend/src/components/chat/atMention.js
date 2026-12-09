@@ -957,7 +957,7 @@ export function removeTerminalMention(text) {
 // Returns ordered unique matches:
 //   [{ path, name, size, excerpt, oversized, tokens: ['@path', ...] }]
 export function resolveMentionedFiles(text, candidateItems = items, opts = {}) {
-  if (typeof text !== 'string' || !text) return [];
+  if (typeof text !== 'string' || !text || text.indexOf('@') === -1) return [];
   const maxBytes = (opts && Number.isInteger(opts.maxBytes) && opts.maxBytes > 0)
     ? opts.maxBytes
     : DEFAULT_MAX_FILE_BYTES;

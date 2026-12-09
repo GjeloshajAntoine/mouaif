@@ -503,10 +503,13 @@ draftAttachments: toPublicImageAttachments(shifted)
 }).catch(() => {});
 }
 }
-const mentionedFiles = resolveMentionedFiles(composerText, atMentionItems);
+const mentionedFiles = useMemo(
+  () => resolveMentionedFiles(composerText, atMentionItems),
+  [composerText, atMentionItems]
+);
 // `@terminal` (the @ list's Terminal row): a chip like a file's, so the user
 // sees the agent will be pointed at their terminal (src/tools/cliSession.js).
-const terminalMentioned = mentionsTerminal(composerText);
+const terminalMentioned = useMemo(() => mentionsTerminal(composerText), [composerText]);
 function onRemoveTerminalMention() {
   const currentText = refs.promptInput.current ? refs.promptInput.current.value : composerText;
   const nextText = removeTerminalMention(currentText);
@@ -823,7 +826,7 @@ setPreviewPromptOpen(false);
         mcpStartErrors: s.state._mcpStartErrors,
         projectDir,
         chatId,
-        draftCommand: composerText,
+        getDraftCommand: () => (refs.promptInput.current ? refs.promptInput.current.value : composerText),
         authStamp,
         toolDataStamp
       })
