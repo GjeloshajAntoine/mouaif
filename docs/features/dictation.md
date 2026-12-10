@@ -26,7 +26,9 @@ Fields use stacked labels and help text on phones, with accessible descriptions 
 
 ### The composer microphone
 
-Inside a chat, the microphone button dictates **as you speak**. The take is cut into 3-second **segments**, each a complete recording, and every finished segment is posted as it arrives — so the transcript appears in the draft at the caret while the take is still running. Nothing is sent: dictation produces a draft, and sending stays a user decision.
+Inside a chat, the microphone button sits at the right-hand end of the composer, next to **Send**. The composer reads left to right as *attach* (image, extension actions) → *type* → *finish* (dictate, send), so the controls that complete a message are together under the thumb that reaches for Send.
+
+The microphone dictates **as you speak**. The take is cut into 3-second **segments**, each a complete recording, and every finished segment is posted as it arrives — so the transcript appears in the draft at the caret while the take is still running. Nothing is sent: dictation produces a draft, and sending stays a user decision.
 
 The chat's status line under the composer is the live indicator (`12 words so far — tap the mic to stop.`), the button's tooltip carries the running clock (`Stop dictation (0:14)`), and the second tap closes the take and reports it (`dictation added`, plus the run's cost when it is priced).
 

@@ -145,6 +145,14 @@ function installFixture(data) {
   addEventListener('error', (event) => test.errors.push(event.message));
   addEventListener('unhandledrejection', (event) => test.errors.push(String(event.reason)));
 
+  // The app event stream (docs/features/live-events.md). This page is a
+  // `document.write` into an about:blank tab, so a relative `/events` is an
+  // invalid URL for the real EventSource and every (re)connect reported an
+  // uncaught error — noise about the harness, not about dictation. The chat
+  // only *subscribes* here, so an inert double is enough; other fixtures
+  // (scripts/test-responsive-layout.mjs) stub it the same way.
+  window.EventSource = class { close() {} addEventListener() {} };
+
   const providers = [{ id: 'gemini' }];
   const chat = {
     id: 'dictation-regression', title: 'Dictation regression',
@@ -269,8 +277,10 @@ function installFixture(data) {
         '/api/agents': { agents: [] },
         '/api/actions': { actions: [] },
         '/api/tools/list': { tools: [] },
-        // FileToolbar checks for an existing terminal on chat entry.
+        // FileToolbar checks for an existing terminal on chat entry, and for
+        // the background CLI jobs it also counts in its badge.
         '/api/tools/cli/sessions': { sessions: [] },
+        '/api/tools/cli/jobs': { jobs: [] },
         '/api/tools/authorization': { tools: {}, mcp: {} },
         '/api/projects/registered': { projects: [] }
       };
@@ -454,7 +464,10 @@ async function withPage(bundleText, width, run) {
       await run({ evaluate, waitFor, settle, tap });
       assert.deepEqual(await evaluate('dictationTest.unexpected'), [], 'all fetches matched explicit fixture routes');
       assert.deepEqual(await evaluate('dictationTest.errors'), [], 'no uncaught browser errors');
-      assert.deepEqual(network, [], 'no real network requests from the isolated app');
+      // `data:` (an inline SVG chevron the model picker paints) is decoded in
+      // the page, not fetched: the guard is about requests leaving the tab.
+      assert.deepEqual(network.filter((url) => !/^(data|blob):/.test(url)), [],
+      'no real network requests from the isolated app');
     } finally {
       ws.close();
       await fetch(endpoint + '/json/close/' + target.id).catch(() => {});
@@ -484,6 +497,44 @@ async function main() {
     const idle = await read();
     check('the composer renders the microphone button', idle.hasMic);
     check('and labels it as an un-pressed recorder', idle.label === 'Dictate' && idle.recording === 'false');
+
+    // ---- Where the button sits -------------------------------------------
+    //
+    // Trailing end of the composer row, beside Send: the left-hand group is
+    // the "attach things" side (image, extension actions) and the right-hand
+    // one finishes the message (dictate, send). A mic back on the left would
+    // put a recording control next to the picture button again, one thumb
+    // away from the caret where typing starts.
+    const box = await evaluate(`(() => {
+    const r = (sel) => {
+      const el = document.querySelector(sel);
+      return el ? el.getBoundingClientRect() : null;
+    };
+    const mic = r('.chat-view__mic-btn');
+    const send = r('.chat-view__send');
+    const textarea = r('#chatComposer');
+    const image = r('.chat-view__image-btn');
+    const composer = r('.chat-view__composer');
+    if (!mic || !send || !textarea || !composer) return null;
+    return { micLeft: mic.left, micRight: mic.right, micBottom: mic.bottom,
+      sendLeft: send.left, sendBottom: send.bottom, sendTop: send.top,
+      textareaRight: textarea.right, imageRight: image ? image.right : null,
+      composerRight: composer.right, hasImage: !!image };
+    })()`);
+    check('the composer renders both end controls to measure',
+    !!box && box.hasImage, box ? '' : 'composer did not render its buttons');
+    check('the mic sits right of the text area, not in the leading group',
+    box.micLeft >= box.textareaRight - 1,
+    'mic ' + Math.round(box.micLeft) + ' vs textarea right ' + Math.round(box.textareaRight));
+    check('the image button keeps the leading end of the row',
+    box.imageRight <= box.textareaRight + 1,
+    'image right ' + Math.round(box.imageRight) + ' vs textarea right ' + Math.round(box.textareaRight));
+    check('the mic is the last control before Send',
+    box.micLeft < box.sendLeft + 1 && box.sendLeft - box.micRight < 12,
+    'mic right ' + Math.round(box.micRight) + ', send left ' + Math.round(box.sendLeft));
+    check('the mic and Send share the composer\'s bottom line',
+    Math.abs(box.micBottom - box.sendBottom) < 1,
+    'mic bottom ' + Math.round(box.micBottom) + ', send bottom ' + Math.round(box.sendBottom));
 
     // ---- Record ------------------------------------------------------
     await tap('.chat-view__mic-btn');

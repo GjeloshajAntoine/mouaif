@@ -743,14 +743,12 @@ return h('div', {
         // (and the annotation editor's own capture) travels, so hiding the
         // button removes a control, never a capability.
         h('input', { ref: refs.imageInput, class: 'chat-view__image-input', type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, onChange: onImagePickerChange }),
-        // Both of these are optional composer tools (Settings → Chat defaults,
-        // see docs/features/composer-tool-buttons.md). The mic is off for a
-        // user who never dictates, the image button for one who never attaches
-        // a picture — and each is *hidden*, not disabled: nothing else about
-        // the composer changes.
-        composerTools.dictation && !activeIsLiveOnly
-        ? h(MicButton, { projectDir, chatId, onTranscript, onStatus: onMicStatus, onProgress: onMicProgress })
-        : null,
+        // The leading group is the "attach things" side of the composer: the
+        // image button just above, extension actions here. The trailing group
+        // (after the textarea) is "finish the message" — the microphone there,
+        // Send last. Keeping the mic on this side put a control that starts a
+        // recording next to the one that adds a picture, a thumb-width from
+        // the caret where typing begins.
         composerActions.length && !activeIsLiveOnly
         ? h('span', { class: 'ext-composer-actions' }, composerActions.map((s) => h('button', {
         key: s.extensionId + '/' + s.surfaceId, type: 'button', class: 'glyph-btn chat-view__iconbtn--round ext-composer-actions__btn',
@@ -769,6 +767,16 @@ return h('div', {
         : null,
         !activeIsLiveOnly
         ? h('textarea', { ref: refs.promptInput, class: 'input chat-view__textarea', id: 'chatComposer', rows: 1, placeholder: imageAttachments.length ? 'Add a caption or send' : 'Type a message', 'aria-label': 'Message', onKeydown: onComposerKeyOrCommand, onPaste: onComposerPaste, onInput: onComposerInput })
+        : null,
+        // The composer microphone, right-aligned beside Send: the two controls
+        // that belong to finishing a message live together, and the thumb that
+        // reaches for Send finds the mic on the way. Both of the optional
+        // composer tools (Settings → App defaults → Chat defaults, see
+        // docs/features/composer-tool-buttons.md) are *hidden*, not disabled:
+        // a user who never dictates keeps a composer that is otherwise
+        // unchanged.
+        composerTools.dictation && !activeIsLiveOnly
+        ? h(MicButton, { projectDir, chatId, onTranscript, onStatus: onMicStatus, onProgress: onMicProgress })
         : null,
         !activeIsLiveOnly
         ? (runningVisible

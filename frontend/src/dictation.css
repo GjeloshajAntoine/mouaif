@@ -417,14 +417,17 @@
 
 /* ---- Composer mic button (chat view) -------------------------------- */
 
-/* Sits beside the image button inside the composer row. Shared with
-   .chat-view__image-btn through the .glyph-btn utility (base.css): the two
-   were byte-identical apart from this comment. */
+/* Sits at the trailing end of the composer row, beside Send — see the
+   composer markup in Chat.jsx for why. Shared with .chat-view__image-btn
+   through the .glyph-btn utility (base.css): the two were byte-identical
+   apart from this comment. `align-self: flex-end` matches .chat-view__send,
+   so on a grown (multi-line) composer the mic and Send stay on the same
+   bottom line instead of the mic riding up with the first line of text. */
 .chat-view__mic-btn {
   width: var(--tap-sm);
   height: var(--tap-sm);
   min-height: var(--tap-sm);
-  align-self: flex-start;
+  align-self: flex-end;
 }
 /* Waiting: the model is being resolved or the take is being transcribed, so
    the button holds a spinner instead of its glyph and does not look pressable.
