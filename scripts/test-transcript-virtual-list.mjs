@@ -1,0 +1,142 @@
+// Unit tests for the immutable transcript row model + isolated live tail store
+// (frontend/src/components/chat/transcriptModel.js) and the variable-height
+// virtual list math (frontend/src/components/chat/useVariableVirtualList.js).
+
+import assert from 'node:assert/strict';
+import {
+  normalizeTranscriptRows,
+  stableRowKey,
+  isRowPinned,
+  createLiveTailStore
+} from '../frontend/src/components/chat/transcriptModel.js';
+import {
+  buildPrefixSums,
+  findIndexAtOffset,
+  computeVirtualRange
+} from '../frontend/src/components/chat/useVariableVirtualList.js';
+
+// 1. normalizeTranscriptRows: immutable rows + tool call/result pairing
+{
+  const messages = [
+    { role: 'user', content: 'Hello', seq: 1, clientId: 'c1', ts: '2026-01-01T00:00:00Z' },
+    { role: 'assistant', content: '', reasoning: '', seq: 2 }, // non-renderable stub
+    { role: 'assistant', content: 'Let me check.', seq: 3, modelId: 'gpt-5', ts: '2026-01-01T00:00:01Z' },
+    { role: 'tool', phase: 'call', toolCallId: 'tc1', name: 'functions.read_file', args: { path: 'a.js' }, seq: 4 },
+    { role: 'tool', phase: 'result', toolCallId: 'tc1', name: 'read_file', content: '{"ok":true}', ok: true, seq: 5 },
+    { role: 'tool', phase: 'call', toolCallId: 'tc2', name: 'shell', args: { cmd: 'ls' }, seq: 6 },
+    { role: 'tool', phase: 'call', toolCallId: 'tc3', name: 'create_mcp_app', args: { filename: 'a.html' }, seq: 7 },
+    { role: 'tool', phase: 'result', toolCallId: 'tc3', name: 'create_mcp_app', content: '{"ok":true}', ok: true, seq: 8 },
+    { role: 'system', content: '⚠ Network error', seq: 9 }
+  ];
+
+  const rows = normalizeTranscriptRows(messages, { defaultModelId: 'fallback-model' });
+  assert.equal(Object.isFrozen(rows), true, 'row list is frozen');
+  assert.equal(rows.length, 6, 'empty assistant stub filtered and tool call+result paired');
+
+  assert.equal(rows[0].kind, 'user');
+  assert.equal(rows[0].key, 'cid:c1');
+  assert.equal(rows[0].pinned, false);
+  assert.equal(Object.isFrozen(rows[0]), true);
+
+  assert.equal(rows[1].kind, 'assistant');
+  assert.equal(rows[1].key, 'seq:3');
+  assert.equal(rows[1].modelId, 'gpt-5');
+
+  assert.equal(rows[2].kind, 'tool');
+  assert.equal(rows[2].key, 'tool:tc1');
+  assert.equal(rows[2].toolName, 'read_file');
+  assert.ok(rows[2].call && rows[2].result, 'call and result merged into one row');
+  assert.equal(rows[2].ok, true);
+  assert.equal(rows[2].pinned, false, 'settled read_file tool is not pinned');
+
+  assert.equal(rows[3].kind, 'tool');
+  assert.equal(rows[3].key, 'tool:tc2');
+  assert.equal(rows[3].result, null);
+  assert.equal(rows[3].pinned, true, 'active unresolved tool call is pinned');
+
+  assert.equal(rows[4].kind, 'tool');
+  assert.equal(rows[4].key, 'tool:tc3');
+  assert.equal(rows[4].pinned, true, 'MCP app tool card stays pinned even after result');
+
+  assert.equal(rows[5].kind, 'error');
+  assert.equal(rows[5].key, 'seq:9');
+
+  assert.equal(stableRowKey({ clientId: 'abc', seq: 10 }), 'cid:abc');
+  assert.equal(isRowPinned({ kind: 'overlay' }), true);
+  console.log('PASS normalizeTranscriptRows immutable model, pairing, and pinning');
+}
+
+// 2. createLiveTailStore: isolated streaming tail + tool live buffers
+{
+  const store = createLiveTailStore();
+  let notifications = 0;
+  const unsub = store.subscribe(() => { notifications++; });
+
+  assert.equal(store.getSnapshot().active, false);
+  store.appendReasoning('Thinking...', { modelId: 'claude' });
+  store.appendDelta('Hello ', { modelId: 'claude' });
+  store.appendDelta('world');
+  store.appendShellOutput('tc2', 'line 1\n');
+  store.appendShellOutput('tc2', 'line 2\n');
+  store.setShellReview('tc2', { verdict: 'SAFE', summary: 'lists files' });
+
+  const snap = store.getSnapshot();
+  assert.equal(snap.active, true);
+  assert.equal(snap.modelId, 'claude');
+  assert.equal(snap.reasoning, 'Thinking...');
+  assert.equal(snap.content, 'Hello world');
+  assert.equal(snap.shellOutput.tc2, 'line 1\nline 2\n');
+  assert.equal(snap.shellReviews.tc2.verdict, 'SAFE');
+  assert.equal(notifications, 6);
+
+  store.clearSegment();
+  assert.equal(store.getSnapshot().active, false);
+  assert.equal(store.getSnapshot().content, '');
+  // Tool buffers survive segment clear until reset.
+  assert.equal(store.getSnapshot().shellOutput.tc2, 'line 1\nline 2\n');
+
+  store.reset();
+  assert.deepEqual(store.getSnapshot().shellOutput, {});
+  unsub();
+  console.log('PASS createLiveTailStore isolates streaming deltas and tool buffers');
+}
+
+// 3. buildPrefixSums, findIndexAtOffset, computeVirtualRange
+{
+  const items = Array.from({ length: 100 }, (_, i) => ({
+    key: 'row:' + i,
+    estimatedHeight: 50,
+    pinned: i === 5 // stateful pinned row far above viewport
+  }));
+  const measured = new Map([
+    ['row:0', 100],
+    ['row:1', 200]
+  ]);
+  const sums = buildPrefixSums(items, measured, 4, 50);
+  assert.equal(sums.length, 101);
+  assert.equal(sums[0], 0);
+  assert.equal(sums[1], 104); // 100 + 4 gap
+  assert.equal(sums[2], 308); // 104 + 200 + 4 gap
+  assert.equal(sums[3], 362); // 308 + 50 + 4 gap
+
+  assert.equal(findIndexAtOffset(sums, 0), 0);
+  assert.equal(findIndexAtOffset(sums, 103), 0);
+  assert.equal(findIndexAtOffset(sums, 104), 1);
+  assert.equal(findIndexAtOffset(sums, 307), 1);
+  assert.equal(findIndexAtOffset(sums, 308), 2);
+
+  // Scroll to middle of list (offset 2500, viewport 600, overscan 200, keepTail 4)
+  const range = computeVirtualRange({
+    items,
+    sums,
+    scrollTop: 2500,
+    viewportHeight: 600,
+    overscanPx: 200,
+    keepTail: 4
+  });
+  assert.ok(range.indices.includes(5), 'pinned row 5 stays mounted even when far off-screen');
+  assert.ok(range.indices.includes(96) && range.indices.includes(99), 'last 4 tail rows stay mounted');
+  assert.ok(range.startIndex > 30 && range.endIndex < 70, 'only viewport + overscan band is materialized');
+  assert.ok(range.indices.length < 40, 'far fewer than all 100 rows rendered');
+  console.log('PASS useVariableVirtualList prefix-sum, binary search, pinned rows, and tail');
+}
