@@ -205,17 +205,26 @@ try {
       const button = document.querySelector('.chat-view__image-btn');
       if (!button) return null;
       const css = getComputedStyle(button);
-      const mic = getComputedStyle(document.querySelector('.chat-view__mic-btn'));
+      const mic = document.querySelector('.chat-view__mic-btn');
+      const micCss = getComputedStyle(mic);
+      const send = getComputedStyle(document.querySelector('.chat-view__send'));
       const r = button.getBoundingClientRect();
       return { background: css.backgroundColor, border: css.borderTopWidth,
-        radius: css.borderTopLeftRadius, color: css.color, micColor: mic.color,
-        width: r.width, height: r.height };
+      radius: css.borderTopLeftRadius, color: css.color,
+      micColor: micCss.color, micBackground: micCss.backgroundImage, micOpacity: micCss.opacity,
+      sendColor: send.color, sendBackground: send.backgroundImage,
+      width: r.width, height: r.height };
       })()`);
       assert.ok(imageButton, 'image import button is present');
       assert.equal(imageButton.background, 'rgba(0, 0, 0, 0)', 'image button keeps its transparent background');
       assert.equal(imageButton.border, '0px', 'image button has no browser-default border');
       assert.equal(imageButton.radius, '50%', 'image button keeps its round shape');
-      assert.equal(imageButton.color, imageButton.micColor, 'image and microphone glyphs share the same color');
+      // The microphone is styled like Send (primary), not like the chromeless
+      // image glyph, and it is drawn at rest: a composer control revealed only
+      // on hover or focus does not exist on a touch screen.
+      assert.equal(imageButton.micColor, imageButton.sendColor, 'the microphone takes Send\'s primary label colour');
+      assert.equal(imageButton.micBackground, imageButton.sendBackground, 'and Send\'s primary surface');
+      assert.equal(imageButton.micOpacity, '1', 'the microphone is drawn with nothing focused or hovered');
       assert.ok(Math.abs(imageButton.width - imageButton.height) < 1, 'image button stays square');
       assert.ok(layout.transcript.height > 200, 'transcript fills available height');
         assert.ok(layout.composer.bottom <= height, 'composer remains visible');

@@ -417,34 +417,31 @@
 
 /* ---- Composer mic button (chat view) -------------------------------- */
 
-/* Styled like .chat-view__send (primary circular button) and positioned
-   directly above it in .chat-view__composer-actions so the composer row
-   never grows taller than the textbox. Retractable: stays tucked/subtle
-   until the composer row is focused/hovered or dictation is active. */
+/* Styled like .chat-view__send (primary circular button) and stacked directly
+   above it in .chat-view__composer-actions — the trailing column outside the
+   composer pill, see Chat.jsx.
+
+   Always visible, in flow. It used to be retracted above Send (absolute,
+   opacity 0, scaled down, `pointer-events: none`) until the composer row was
+   focused or hovered — so on a phone the microphone was simply not there until
+   the user tapped into the textbox, and `:hover` never fires on a touch screen
+   at all. A control that only appears on hover is the one thing the project's
+   mobile-first rules forbid, and this is the *only* way into dictation from a
+   chat. Both earlier shapes are the same fix seen from the two sides: an
+   absolutely positioned always-visible mic paints over the last line of the
+   transcript above the row, and a hidden one paints nowhere. Stacked in the
+   column, it is visible at rest and adds its own height to the row instead of
+   floating into the transcript. */
 .chat-view__mic-btn {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
   width: var(--tap-sm);
   height: var(--tap-sm);
   min-height: var(--tap-sm);
   padding: 0;
   border-radius: 50%;
   margin: 0;
-  z-index: 2;
-  transform: translateX(-50%) translateY(6px) scale(0.82);
-  opacity: 0;
-  pointer-events: none;
-  transition: transform 140ms ease, opacity 140ms ease, background 80ms ease;
-}
-.chat-view__composer-row:focus-within .chat-view__mic-btn,
-.chat-view__composer-actions:hover .chat-view__mic-btn,
-.chat-view__mic-btn:focus-visible,
-.chat-view__mic-btn.is-recording,
-.chat-view__mic-btn.is-busy {
-  transform: translateX(-50%) translateY(0) scale(1);
-  opacity: 1;
-  pointer-events: auto;
+  flex: 0 0 auto;
+  align-self: center;
+  transition: background 80ms ease;
 }
 /* Waiting: the model is being resolved or the take is being transcribed, so
    the button holds a spinner instead of its glyph and does not look pressable.

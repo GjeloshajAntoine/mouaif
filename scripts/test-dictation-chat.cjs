@@ -500,11 +500,25 @@ async function main() {
 
     // ---- Where the button sits -------------------------------------------
     //
-    // Outside the composer pill on the right, styled like Send and anchored
-    // directly above it so Send stays aligned with the textbox (never lower)
-    // and the mic retracts until the composer is focused/active.
+    // Outside the composer pill on the right, styled like Send and stacked
+    // directly above it, and — on a touch screen, with nothing focused or
+    // hovered — drawn at rest: a composer control that only appears on hover or
+    // focus is invisible on the phone the app is built for.
+    const atRest = await evaluate(`(() => {
+    const el = document.querySelector('.chat-view__mic-btn');
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return { opacity: parseFloat(cs.opacity), visibility: cs.visibility,
+    pointerEvents: cs.pointerEvents, width: r.width, height: r.height };
+    })()`);
+    check('the microphone is visible and tappable with the composer idle',
+    !!atRest && atRest.opacity > 0.99 && atRest.visibility === 'visible' && atRest.pointerEvents !== 'none',
+    atRest ? 'opacity ' + atRest.opacity + ', pointer-events ' + atRest.pointerEvents : 'no mic');
+    check('and keeps a phone-sized tap target',
+    !!atRest && atRest.width >= 32 && atRest.height >= 32,
+    atRest ? Math.round(atRest.width) + '\u00d7' + Math.round(atRest.height) : 'no mic');
     await evaluate(`document.querySelector('#chatComposer').focus()`);
-    await waitFor(`parseFloat(getComputedStyle(document.querySelector('.chat-view__mic-btn')).opacity) > 0.99`, 'mic extends on focus');
     const box = await evaluate(`(() => {
     const r = (sel) => {
     const el = document.querySelector(sel);

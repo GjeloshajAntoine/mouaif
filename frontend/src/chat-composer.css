@@ -7,13 +7,13 @@
 .chat-view__composer-row {
 display: flex;
 flex-direction: row;
-/* Center, not flex-end. The file-toolbar trigger is a 44px target whose
-painted circle is 40px (2px inset on each side), and the pill is 40px, so
-bottom-aligning them left the circle sitting 2px above the pill's top and
-bottom edges — the composer read as two misaligned pieces. Centering both
-in the row puts the painted circle on the pill's own centre line, and keeps
-it centred while the pill grows with a multi-line draft. */
-align-items: center;
+/* Bottom, not center. The trailing column is two controls tall now (the
+microphone stacked above Send), so centering each item would leave the
+pill floating in the middle of a taller row with empty space under it —
+Send would sit below the pill's edge again. Bottom-aligning the items keeps
+the pill's bottom edge, Send's bottom edge and the file toolbar's painted
+circle on one line however tall the draft or the column grows. */
+align-items: flex-end;
 gap: 4px;
 /* 8px inline, the same inset as the head and transcript rows, so the
 composer pill lines up with the bubbles above it. */
@@ -27,26 +27,32 @@ margin-inline: auto;
 width: 100%;
 }
 
-/* Tool button container — sits left of the composer pill */
+/* Tool button container — sits left of the composer pill. The wrapper's 44px
+target is 2px taller than the pill on each side (its painted circle is inset
+2px, see .file-toolbar__trigger::before), so it hangs 2px below the row's
+baseline to put that circle's edge on the pill's own edge. */
 .chat-view__composer-tool {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: flex-end;
+  margin-bottom: -2px;
 }
 
 /* Trailing action stack — sits right of the composer pill.
    Send occupies the row (aligned to the bottom of the textbox, never lower
-   than it). The mic is anchored directly above Send so it never adds height
-   to the composer row and retracts when the composer is idle. */
+   than it) and the microphone stacks directly above it, always drawn: both
+   finish-the-message controls sit under the right thumb, and nothing in this
+   row depends on hover (a touch screen has none). */
 .chat-view__composer-actions {
-  position: relative;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
   align-self: flex-end;
+  gap: 6px;
   margin-bottom: 4px;
 }
 
@@ -986,6 +992,9 @@ pointer-events: none;
 
 .chat-view__composer {
 display: flex;
+/* Bottom edge of the row, not its middle: the trailing column beside it is
+taller (mic above Send), so the pill must stay on the baseline with Send. */
+align-self: flex-end;
 flex-direction: row;
 flex-wrap: wrap;
 align-items: flex-end;
