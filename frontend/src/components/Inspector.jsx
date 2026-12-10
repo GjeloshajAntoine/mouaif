@@ -21,7 +21,7 @@ import { buildIntentPrompt } from './inspector/intent.js';
 import { activeProject } from '../api.js';
 import { ExtensionMenu } from './chat/ExtensionMenu.jsx';
 import { summarizeReceipt, recordChange, undoPlan, undoOrder } from './inspector/scope.js';
-import { settlePick, pickBannerText } from './inspector/pickMode.js';
+import { settlePick } from './inspector/pickMode.js';
 import { createEventHandlers } from './inspector/events.js';
 import { useClickOutside } from '../hooks/useClickOutside.js';
 import { useBackClose } from '../hooks/useBackClose.js';
@@ -360,7 +360,9 @@ class: 'inspector__panel'
 h('div', { class: 'inspector__panel-head' },
 h('div', { class: 'inspector__panel-head-left' },
 labelNode,
-props.id === 'styles' ? h('span', { class: 'inspector__styles-title' }, 'Styles') : null,
+props.id === 'styles'
+  ? h('span', { class: 'inspector__styles-title' }, 'Styles')
+  : (props.onSizeChange ? null : h('span', { class: 'inspector__panel-title' }, props.label)),
 props.onSizeChange ? h(SizeDropdown, { sizeId: props.sizeId, onChange: props.onSizeChange }) : null
 ),
 h('div', { class: 'inspector__panel-head-actions' },
@@ -1753,7 +1755,7 @@ return stepAttachedHistory('forward');
         )
         : null,
         h('div', { class: 'row row--actions' },
-        h(StatusPill, { text: statusText }),
+        statusText ? h(StatusPill, { text: statusText }) : null,
         h('button', { ref: saveBtn, class: 'btn btn--primary', type: 'button', onClick: () => { saveConfig().then(loadTargets); } }, 'Save & discover'),
         h('button', { class: 'btn', type: 'button', onClick: loadTargets }, 'Discover')
         )
@@ -2017,12 +2019,12 @@ rerender();
   setStatus('preview tap failed: ' + ((e && e.message) || String(e)));
   });
   },
-  // Pick-mode feedback: the banner over the screenshot (and in the
-  // full-screen overlay) is the only signal the user has that a tap
-  // will select an element rather than click the page.
+  // Pick-mode state: the preview's tap surface outlines itself (`is-picking`)
+  // and turns the cursor into a crosshair, which is the only feedback a tap will
+  // select an element instead of clicking the page. There is no banner over the
+  // screenshot any more, so no hint or cancel is passed down; the Styles panel's
+  // own Tap element / ✕ controls disarm it.
   pickMode: stylesActive,
-  pickHint: pickBannerText(),
-  onPickCancel: () => { setStylesActive(false); rerender(); },
 
 
 

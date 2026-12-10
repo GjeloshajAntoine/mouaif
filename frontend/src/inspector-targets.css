@@ -220,8 +220,10 @@ gap: 4px;
 .inspector__preview {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  /* The pick-mode banner is positioned over the screenshot (see
-     .inspector__pickban), so the column is the containing block. */
+  gap: 0;
+  /* Positioning context for the frame's own overlays (none left today: the
+     old pick-mode banner, which was absolutely positioned over the screenshot,
+     is gone). Kept so a future overlay inside the column does not silently
+     pin itself to the nearest ancestor card. */
   position: relative;
 }

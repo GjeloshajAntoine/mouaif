@@ -235,7 +235,7 @@ check('response bodies are truncated before storing', /200000/.test(events));
 
 // Panels' own features.
 check('preview: text-input bar', /inspector__typebar/.test(preview));
-check('preview: pick-mode banner', /inspector__pickban/.test(preview));
+check('preview: no pick-mode banner over the screenshot', !/inspector__pickban/.test(preview));
 // The target bar used to render directly above the panels, from a selection
 // the Inspector retained across a mode switch. On a phone it read as a second
 // navigation block that was not one of the app tabs and could not be closed

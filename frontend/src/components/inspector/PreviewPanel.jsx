@@ -23,7 +23,6 @@ import { h, Fragment } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useRef, useEffect, useState } from 'preact/hooks';
 import { useModal } from '../../hooks/useModal.js';
-import { pickBannerText } from './pickMode.js';
 
 // The localStorage keys for the preview's zoom mode. Module scope, not
 // component scope: `zoomInitial` and `zoomStored` below (and the regression
@@ -45,13 +44,22 @@ const imgRef = useRef(null);
 // renderPanelBody: onInsert / onEnter, plus a pending flag we toggle
 // while a send is in flight.
 const typeInputRef = useRef(null);
+const [typeOpen, setTypeOpen] = useState(false);
 const [typeValue, setTypeValue] = useState('');
 const [typePending, setTypePending] = useState(false);
 const typePanelRef = useRef(null);
 if (props.typeBarRef) props.typeBarRef.current = {
 open: () => {
-if (typePanelRef.current) typePanelRef.current.scrollIntoView({ block: 'nearest' });
-if (typeInputRef.current) typeInputRef.current.focus();
+setTypeOpen((was) => {
+  const next = !was;
+  if (next) {
+    requestAnimationFrame(() => {
+      if (typePanelRef.current) typePanelRef.current.scrollIntoView({ block: 'nearest' });
+      if (typeInputRef.current) typeInputRef.current.focus();
+    });
+  }
+  return next;
+});
 }
 };
 async function submitType(value, enter) {
@@ -751,27 +759,12 @@ if (title) setLiveTitle(title);
 
   return h(Fragment, null,
 h('div', { class: 'inspector__preview' + (props.pickMode ? ' is-picking' : '') },
-// Pick-mode banner. Tap-to-select is armed from the Styles panel, whose
-// button is two panels away, so without feedback here the user taps the
-// preview and either selects an element or pokes the page with no way to
-// tell which mode they are in. The banner sits *over* the screenshot (it
-// costs no height and is exactly where the tap goes), names the gesture,
-// and carries the Cancel that disarms without a trip back to Styles.
-props.pickMode
-? h('div', { class: 'inspector__pickban', role: 'status', 'aria-live': 'polite' },
-h('span', { class: 'inspector__pickban-dot', 'aria-hidden': 'true' }),
-h('span', { class: 'inspector__pickban-text' }, props.pickHint || pickBannerText()),
-props.onPickCancel
-? h('button', {
-class: 'btn inspector__pickban-cancel',
-type: 'button',
-'aria-label': 'Cancel picking an element',
-title: 'Cancel picking',
-onClick: (event) => { event.stopPropagation(); props.onPickCancel(); }
-}, 'Cancel')
-: null
-)
-: null,
+// No pick-mode message over the screenshot. The banner that used to sit
+// here (a "Pick: tap an element in the page" line plus its Cancel) covered
+// the very content the user was aiming at and said nothing the accent
+// outline and crosshair do not already say. Pick mode is still announced by
+// the tap surface itself (`is-picking`: accent border + crosshair) and is
+// still disarmed by the Styles panel's own Tap element / ✕ controls.
 h('div', {
 ref: frameRef,
 class: 'inspector__preview-frame',
@@ -804,7 +797,7 @@ draggable: 'false'
 // model can actually insert, so a page with no connection doesn't show
 // a dead control. Tapping the preview focuses a field; typing here then
 // fills it. Enter submits forms / adds a newline.
-(props.onInsert || props.onEnter)
+((props.onInsert || props.onEnter) && typeOpen)
 ? h('form', { ref: typePanelRef, class: 'inspector__typebar', onSubmit: onTypeSubmit },
 h('input', {
 ref: typeInputRef,
@@ -985,22 +978,8 @@ onPointerCancel: onPreviewPointerCancel,
 onScroll: onPreviewScroll,
 onClick: (ev) => onPreviewClick(ev, fsImgRef.current)
 },
-// Pick-mode banner, same contract as the in-panel one: the overlay is a
-// full-screen tap surface, so it has to say what a tap will do too.
-props.pickMode
-? h('div', { class: 'inspector__pickban inspector__pickban--fs', role: 'status' },
-h('span', { class: 'inspector__pickban-dot', 'aria-hidden': 'true' }),
-h('span', { class: 'inspector__pickban-text' }, props.pickHint || pickBannerText()),
-props.onPickCancel
-? h('button', {
-class: 'btn inspector__pickban-cancel',
-type: 'button',
-'aria-label': 'Cancel picking an element',
-onClick: (event) => { event.stopPropagation(); props.onPickCancel(); }
-}, 'Cancel')
-: null
-)
-: null,
+// No pick-mode message over the overlay either — same reason as the
+// in-panel frame above: the is-picking outline is the whole signal.
 h('img', {
 ref: fsImgRef,
 src: imgSrc,
