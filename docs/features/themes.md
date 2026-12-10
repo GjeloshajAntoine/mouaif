@@ -4,13 +4,14 @@
 
 Themes change how the whole app looks: colours, corners, type, and anything CSS can reach. A custom theme can also run its own JavaScript for animations and effects such as a pointer glow, a starfield, or page transitions.
 
-mouaif ships eight built-in themes:
+mouaif ships nine built-in themes:
 
 | Theme | Base | Look |
 | --- | --- | --- |
 | Midnight | dark | the default cool blue |
 | OLED | dark | true black surfaces |
 | Aurora | dark | teal and violet, with a slow drifting glow behind the app |
+| Clear | light | crisp white cards on a cool-gray page with slate text and a blue accent |
 | Paper | light | warm paper with a terracotta accent |
 | Parchment | light | aged paper: soft mottling, foxing spots, fine grain and darker edges behind the app, cards that sit like lighter sheets, serif type, dark brown ink with blue-ink accents. The texture stays under the text. |
 | Yellow Paper | light | sheets of warm yellow paper on a warm ivory background: cards, rows and menus are a soft golden yellow, the page behind them is ivory with a barely visible unevenness, text and controls are near-black ink, highlights are amber, and your messages sit on a paler slip with an amber edge. |
