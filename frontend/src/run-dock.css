@@ -72,7 +72,7 @@
 .run-dock__btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .run-dock__btn--primary { border-color: var(--accent); color: var(--accent); }
 .run-dock__btn--danger { color: var(--danger); }
-.run-dock__btn--danger.is-armed { background: var(--danger); border-color: var(--danger); color: #fff; }
+.run-dock__btn--danger.is-armed { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
 
 @media (max-width: 420px) {
   .run-dock__text { flex-basis: calc(100% - 20px); }

@@ -1172,8 +1172,8 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   min-width: var(--tap-sm);
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: var(--r-md, 10px);
-  background: var(--surface-1, transparent);
+  border-radius: var(--r-md);
+  background: var(--surface);
   color: var(--fg);
   font: inherit;
   font-size: 0.74rem;
@@ -1181,7 +1181,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   text-decoration: none;
   cursor: pointer;
   max-width: 100%;
-  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 .chat-view__headbtn:disabled {
@@ -1289,13 +1289,13 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 
 /* Inline WYSIWYG tray panel directly below the live header */
 .chat-header-tray {
-  max-width: var(--read-max, 44rem);
+  max-width: var(--read-max);
   width: 100%;
   margin-inline: auto;
   padding: 0.55rem 0.75rem 0.7rem;
-  background: var(--surface-1, var(--bg));
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  box-shadow: var(--shadow-md, 0 6px 18px rgba(0, 0, 0, 0.14));
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -1326,11 +1326,11 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 
 .chat-header-tray__btn {
-  min-height: 2.25rem;
+  min-height: var(--tap);
   padding: 0 0.75rem;
-  border-radius: var(--r-md, 10px);
+  border-radius: var(--r-md);
   border: 1px solid var(--border);
-  background: var(--surface-2, transparent);
+  background: var(--surface-2);
   color: var(--fg);
   font: inherit;
   font-size: 0.82rem;
@@ -1346,7 +1346,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-header-tray__btn--done {
   border-color: transparent;
   background: var(--accent);
-  color: var(--accent-fg, #fff);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -1355,12 +1355,12 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
-  min-height: var(--tap, 44px);
+  min-height: var(--tap);
   padding: 0.45rem 0.55rem;
   border: 1px dashed var(--border);
-  border-radius: var(--r-md, 10px);
-  background: var(--surface-2, rgba(127, 127, 127, 0.06));
-  transition: border-color 120ms ease, background 120ms ease;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
 
 .chat-header-tray__drop.is-drop-target {
@@ -1412,9 +1412,9 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   pointer-events: none;
   display: inline-flex;
   align-items: center;
-  border-radius: var(--r-sm, 8px);
+  border-radius: var(--r-sm);
   outline: 2px solid var(--accent);
-  background: var(--surface-1, var(--bg));
-  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.3));
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
   opacity: 0.94;
 }
