@@ -22,6 +22,7 @@ The status line stays hidden until a decision is submitted. A submitted decision
 ### Read a result
 
 - Ordinary tool headers stay compact single-line rows that show a human verb, a concise argument summary (instead of raw JSON or `{}`), and a result summary badge (`2 lines`, `1 chat`, `project`, `running`, etc.).
+- The windowed transcript renders the same card as the streaming view: the shared `toolRender.js` body builder (files, diffs, shell output, subagent transcripts) on first expand, the same chevron and status pill (`running`, `ok`, `error`, `Partial success`), and a saved-agent chip on subagent calls, so a settled row looks identical before and after it is recycled.
 - Long requests start folded behind **Command · show full request** or **Arguments · show full request**, leaving output reachable without reading the whole command first. Short arguments render on a single `key: value` line. Opening a folded request uses the same card-body scroller, not another nested scroll box.
 - File listings and searches include the call's glob pattern and file filter (`include`) in the result header.
 - Structured fallback results format top-level fields as compact `key: value` lines while preserving nested objects and arrays. Larger payloads (>600 characters or capped) offer **View full details (bounded)**.

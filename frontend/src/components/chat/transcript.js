@@ -937,7 +937,7 @@ const TOOL_VERBS = {
   subagent_conflict: 'Conflict'
 };
 
-function toolCardLabel(toolName) {
+export function toolCardLabel(toolName) {
   const name = normalizeToolName(toolName);
   if (TOOL_VERBS[name]) return TOOL_VERBS[name];
   if (name && name.startsWith('mcp__')) {

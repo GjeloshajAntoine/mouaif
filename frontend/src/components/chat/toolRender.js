@@ -932,6 +932,7 @@ export function formatToolResult(toolResult) {
 }
 
 export {
+  buildToolArgs,
   imageBlockToElement,
   zoomableImage,
   renderShellToolResult,
