@@ -500,15 +500,13 @@ async function main() {
 
     // ---- Where the button sits -------------------------------------------
     //
-    // Trailing end of the composer row, beside Send: the left-hand group is
-    // the "attach things" side (image, extension actions) and the right-hand
-    // one finishes the message (dictate, send). A mic back on the left would
-    // put a recording control next to the picture button again, one thumb
-    // away from the caret where typing starts.
+    // Outside the composer pill on the right, stacked directly above Send:
+    // the pill holds the leading attach controls and the textarea, while
+    // dictate + send live in the trailing column beside the pill.
     const box = await evaluate(`(() => {
     const r = (sel) => {
-      const el = document.querySelector(sel);
-      return el ? el.getBoundingClientRect() : null;
+    const el = document.querySelector(sel);
+    return el ? el.getBoundingClientRect() : null;
     };
     const mic = r('.chat-view__mic-btn');
     const send = r('.chat-view__send');
@@ -517,24 +515,21 @@ async function main() {
     const composer = r('.chat-view__composer');
     if (!mic || !send || !textarea || !composer) return null;
     return { micLeft: mic.left, micRight: mic.right, micBottom: mic.bottom,
-      sendLeft: send.left, sendBottom: send.bottom, sendTop: send.top,
-      textareaRight: textarea.right, imageRight: image ? image.right : null,
-      composerRight: composer.right, hasImage: !!image };
+    sendLeft: send.left, sendRight: send.right, sendBottom: send.bottom, sendTop: send.top,
+    textareaRight: textarea.right, imageRight: image ? image.right : null,
+    composerRight: composer.right, hasImage: !!image };
     })()`);
     check('the composer renders both end controls to measure',
     !!box && box.hasImage, box ? '' : 'composer did not render its buttons');
-    check('the mic sits right of the text area, not in the leading group',
-    box.micLeft >= box.textareaRight - 1,
-    'mic ' + Math.round(box.micLeft) + ' vs textarea right ' + Math.round(box.textareaRight));
+    check('the mic and Send sit outside the composer pill on the right',
+    box.micLeft >= box.composerRight - 1 && box.sendLeft >= box.composerRight - 1,
+    'mic ' + Math.round(box.micLeft) + ', send ' + Math.round(box.sendLeft) + ' vs composer right ' + Math.round(box.composerRight));
     check('the image button keeps the leading end of the row',
     box.imageRight <= box.textareaRight + 1,
     'image right ' + Math.round(box.imageRight) + ' vs textarea right ' + Math.round(box.textareaRight));
-    check('the mic is the last control before Send',
-    box.micLeft < box.sendLeft + 1 && box.sendLeft - box.micRight < 12,
-    'mic right ' + Math.round(box.micRight) + ', send left ' + Math.round(box.sendLeft));
-    check('the mic and Send share the composer\'s bottom line',
-    Math.abs(box.micBottom - box.sendBottom) < 1,
-    'mic bottom ' + Math.round(box.micBottom) + ', send bottom ' + Math.round(box.sendBottom));
+    check('the mic sits directly above Send',
+    box.micBottom <= box.sendTop + 1 && Math.abs(box.micLeft - box.sendLeft) < 2,
+    'mic bottom ' + Math.round(box.micBottom) + ' vs send top ' + Math.round(box.sendTop));
 
     // ---- Record ------------------------------------------------------
     await tap('.chat-view__mic-btn');

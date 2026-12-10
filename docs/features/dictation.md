@@ -26,7 +26,7 @@ Fields use stacked labels and help text on phones, with accessible descriptions 
 
 ### The composer microphone
 
-Inside a chat, the microphone button sits at the right-hand end of the composer, next to **Send**. The composer reads left to right as *attach* (image, extension actions) → *type* → *finish* (dictate, send), so the controls that complete a message are together under the thumb that reaches for Send.
+Inside a chat, the microphone button sits outside the composer pill on the right, stacked directly above **Send**. The composer pill keeps the attach controls and the text area, while the trailing column stacks dictate over send under the right thumb.
 
 The microphone dictates **as you speak**. The take is cut into 3-second **segments**, each a complete recording, and every finished segment is posted as it arrives — so the transcript appears in the draft at the caret while the take is still running. Nothing is sent: dictation produces a draft, and sending stays a user decision.
 

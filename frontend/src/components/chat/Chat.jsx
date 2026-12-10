@@ -767,32 +767,32 @@ return h('div', {
         : null,
         !activeIsLiveOnly
         ? h('textarea', { ref: refs.promptInput, class: 'input chat-view__textarea', id: 'chatComposer', rows: 1, placeholder: imageAttachments.length ? 'Add a caption or send' : 'Type a message', 'aria-label': 'Message', onKeydown: onComposerKeyOrCommand, onPaste: onComposerPaste, onInput: onComposerInput })
-        : null,
-        // The composer microphone, right-aligned beside Send: the two controls
-        // that belong to finishing a message live together, and the thumb that
-        // reaches for Send finds the mic on the way. Both of the optional
-        // composer tools (Settings → App defaults → Chat defaults, see
-        // docs/features/composer-tool-buttons.md) are *hidden*, not disabled:
-        // a user who never dictates keeps a composer that is otherwise
-        // unchanged.
-        composerTools.dictation && !activeIsLiveOnly
+        : null
+      ),
+      // Trailing action stack, outside the composer pill: mic on top of Send so
+      // the textbox keeps the full width of the pill and both finish-message
+      // controls stay stacked under the right thumb. Both optional composer tools
+      // (Settings → App defaults → Chat defaults, see
+      // docs/features/composer-tool-buttons.md) are *hidden*, not disabled.
+      !activeIsLiveOnly
+      ? h('div', { class: 'chat-view__composer-actions' },
+        composerTools.dictation
         ? h(MicButton, { projectDir, chatId, onTranscript, onStatus: onMicStatus, onProgress: onMicProgress })
         : null,
-        !activeIsLiveOnly
-        ? (runningVisible
+        runningVisible
         ? h('button', { ref: refs.stopBtn, class: 'btn btn--primary chat-view__send', type: 'button', onClick: onCancelRunning, 'aria-label': 'Stop' },
         h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-          h('path', { d: 'M6 6h12v12H6Z', fill: 'currentColor' })
+        h('path', { d: 'M6 6h12v12H6Z', fill: 'currentColor' })
         )
         )
         : h('button', { ref: refs.sendBtn, class: 'btn btn--primary chat-view__send', type: 'button', onClick: sendOrCommand, disabled: !composerText.trim() && !imageAttachments.length, 'aria-label': 'Send' },
         h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-          h('path', { d: 'M3.4 20.6 21 12 3.4 3.4 3 10l13 2-13 2 .4 6.6Z', fill: 'currentColor' })
+        h('path', { d: 'M3.4 20.6 21 12 3.4 3.4 3 10l13 2-13 2 .4 6.6Z', fill: 'currentColor' })
         )
-        ))
-        : null
-)
-),
+        )
+      )
+      : null
+      ),
 // The status span stays mounted when the line is hidden (Settings → Chat
 // defaults): a dozen modules write to `refs.status`. The CSS modifier hides
 // the text but keeps the safe-area inset and any error state.
