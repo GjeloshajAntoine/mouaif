@@ -2045,6 +2045,10 @@ if (!card) {
     // result is the dominant per-row DOM cost on tool-heavy chats. The
     // result payload is stashed on the card and rendered once, on the
     // first expand, then the listener is removed.
+    // Reset `_resultBodyBuilt` so an updated/re-settled card builds its
+    // fresh result body instead of returning early and leaving a stale
+    // "Running…" / "Waiting for results…" live placeholder behind.
+    card._resultBodyBuilt = false;
     const lazyBody = () => {
     if (card._resultBodyBuilt) return;
     card._resultBodyBuilt = true;
@@ -2557,24 +2561,31 @@ function renderStoredSubagentChat(card, r, toolResult, refs) {
       if (!card.querySelector('.tool-card__subagent-chat')) draw(card._subagentChat);
       return;
     }
-    if (card._subagentChatLoad) return;
-    for (const old of card.querySelectorAll('.tool-card__subagent-chat-note')) old.remove();
-    const note = document.createElement('div');
-    note.className = 'tool-card__subagent-chat-note';
-    note.textContent = 'Loading the delegated transcript…';
-    body.appendChild(note);
-    loadStoredSubagentChat(card, refs, seq).then((res) => {
+    const alreadyLoading = !!card._subagentChatLoad;
+    if (!alreadyLoading || !card.querySelector('.tool-card__subagent-chat-note')) {
+      for (const old of card.querySelectorAll('.tool-card__subagent-chat-note')) old.remove();
+      const note = document.createElement('div');
+      note.className = 'tool-card__subagent-chat-note';
+      note.textContent = 'Loading the delegated transcript…';
+      body.appendChild(note);
+    }
+    const pending = loadStoredSubagentChat(card, refs, seq);
+    if (alreadyLoading && card._subagentChatLoadAttached === pending) return;
+    card._subagentChatLoadAttached = pending;
+    pending.then((res) => {
+      if (card._subagentChatLoadAttached === pending) card._subagentChatLoadAttached = null;
       if (res.ok) {
         // One-shot: the rendered rows own themselves from here, exactly as
         // they do for an inline delegation.
         card._lazySubagentChat = null;
         return draw(res.chat);
       }
-      if (note.parentNode) note.remove();
+      for (const old of card.querySelectorAll('.tool-card__subagent-chat-note')) old.remove();
       // Muted, not an error: the run finished, only the fetch failed. The
       // button stays so the transcript is one tap away rather than gone.
       body.appendChild(buildSubagentChatUnavailable(() => {
         card._subagentChatLoad = null;
+        card._subagentChatLoadAttached = null;
         load();
       }));
     });
@@ -2939,12 +2950,12 @@ export function updateProgressCard(refs, data) {
 
   const pill = card.querySelector('.tool-card__pill');
   if (pill) {
-    if (data.status === 'completed') {
+    if (level.status === 'completed') {
       pill.className = 'tool-card__pill tool-card__pill--ok';
       pill.textContent = 'completed';
       // Auto-expand on completion so the user sees the result.
       card.classList.add('is-expanded');
-    } else if (data.status === 'failed') {
+    } else if (level.status === 'failed') {
       pill.className = 'tool-card__pill tool-card__pill--err';
       pill.textContent = 'failed';
       card.classList.add('is-expanded');
