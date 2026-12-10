@@ -156,7 +156,9 @@ function eventToolId(e) {
   if (!data) return '';
   if (e.name === 'shell_output') return String(data.id == null ? '' : data.id);
   if (e.name === 'subagent_event') {
-    const inner = data.data && data.data.id != null ? String(data.data.id) : '';
+    let cur = data;
+    while (cur && cur.kind === 'subagent_event' && cur.data) cur = cur.data;
+    const inner = cur && cur.data && cur.data.id != null ? String(cur.data.id) : '';
     return inner || String(data.parentCallId == null ? '' : data.parentCallId);
   }
   if (e.name === 'authorization_required' || e.name === 'ask_user_required') return String(data.callId == null ? '' : data.callId);

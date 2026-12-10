@@ -19,6 +19,7 @@ import { placeHeaderCard, HEADER_CARD_ORDER } from './headerCards.js';
 import { saveSkillSelection } from './skillState.js';
 import { buildReviewBlock } from './shellReview.js';
 import { takePendingShellReview } from './transcript.js';
+import { cssEscape } from './utils.js';
 
 // buildSetupCard()
 //
@@ -1019,6 +1020,17 @@ export function authorizationCard(request, projectDir, chatId, refs, resume, sta
       actions.hidden = true; retry.hidden = true;
       // Keep visible feedback until the corresponding call/result replaces
       // this overlay. The pending queue must no longer discover it.
+      // If the tool_call / tool_result already landed while the decision
+      // response was in flight (e.g. a fast nested subagent or another tab),
+      // remove the card now instead of leaving a stale "Approved" card behind.
+      if (request.callId && refs.transcript.current) {
+      const cid = cssEscape(String(request.callId));
+      if (refs.transcript.current.querySelector('[data-tool-id="' + cid + '"], [data-nested-tool-id="' + cid + '"]')) {
+      card.remove();
+      resolve(decision);
+      return;
+      }
+      }
       card.dataset.authDecisionId = request.callId || '';
       delete card.dataset.authCallId;
       card.classList.add('tool-card--decided');

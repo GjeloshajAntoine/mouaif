@@ -1029,6 +1029,10 @@ async function settleAnsweredPrompts(scope) {
       // Answered on its own card while the allowlist was being matched.
       if (!outcome || session.pending.get(callId) !== pending) continue;
       session.pending.delete(callId);
+      try {
+      const liveChat = require('../live-chat.js');
+      liveChat.pruneLive(session.projectDir + '\0' + session.chatId, callId);
+      } catch { /* non-fatal */ }
       settled++;
       if (outcome === 'off') {
         appendAudit(session.projectDir, session.chatId, pending.tool, callId, 'disabled');

@@ -1100,11 +1100,18 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
     || name === 'shell_review') {
     // A nested tool_call prunes stale frames for its id BEFORE it is pushed,
     // so the call itself survives in the buffer; a nested tool_result prunes
-    // after, dropping the settled call as before.
-    const nestedId = name === 'subagent_event' && data?.data?.id;
-    if (nestedId && data.kind === 'tool_call') liveChat.pruneLive(runKey, nestedId);
+    // after, dropping the settled call as before. Unwrap nested `subagent_event`
+    // envelopes (depth >= 2) so grandchildren prune their own approval frames.
+    let nestedKind = name === 'subagent_event' ? data?.kind : null;
+    let nestedPayload = name === 'subagent_event' ? data?.data : null;
+    while (nestedKind === 'subagent_event' && nestedPayload) {
+    nestedKind = nestedPayload.kind;
+    nestedPayload = nestedPayload.data;
+    }
+    const nestedId = nestedPayload?.id;
+    if (nestedId && nestedKind === 'tool_call') liveChat.pruneLive(runKey, nestedId);
     cursor = liveChat.pushLive(runKey, name, data);
-    if (nestedId && data.kind === 'tool_result') liveChat.pruneLive(runKey, nestedId);
+    if (nestedId && nestedKind === 'tool_result') liveChat.pruneLive(runKey, nestedId);
     } else if (name === 'progress_update') {
     // Latest-value, not a log: each frame carries the whole state. Coalesced
     // in the buffer so returning to a long run does not replay a progress

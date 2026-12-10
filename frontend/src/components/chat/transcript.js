@@ -1668,6 +1668,27 @@ function ensureSubagentLive(card) {
 // and should not hit the normal handlers.
 export function handleSubagentStreamEvent(ev, data, refs) {
   if (!refs.transcript.current) return false;
+  // Nested subagent_event envelope (depth >= 2): a child subagent forwarded
+  // a grandchild's event wrapped in another `subagent_event`. Clear any
+  // overlay card for the innermost call id (so a decided approval card for a
+  // nested subagent's tool call disappears even when its parent isn't a
+  // top-level card) and unwrap to the innermost event.
+  if (ev && ev.eventName === 'subagent_event' && data) {
+    let innerKind = data.kind;
+    let innerData = data.data;
+    while (innerKind === 'subagent_event' && innerData) {
+      innerKind = innerData.kind;
+      innerData = innerData.data;
+    }
+    if ((innerKind === 'tool_call' || innerKind === 'tool_result') && innerData && innerData.id) {
+      for (const stale of refs.transcript.current.querySelectorAll(OVERLAY_CARD_SELECTOR)) {
+        if ((stale.dataset.authCallId || stale.dataset.authDecisionId) === String(innerData.id)) stale.remove();
+      }
+    }
+    const innerCard = findSubagentCard(refs, data.parentCallId);
+    if (innerCard) return handleSubagentStreamEvent({ eventName: innerKind }, Object.assign({ parentCallId: data.parentCallId }, innerData || {}), refs);
+    return true;
+  }
   const card = findSubagentCard(refs, data && data.parentCallId);
   if (!card) return false;
   // A delegated round just settled: re-read the running cost from the frame's
