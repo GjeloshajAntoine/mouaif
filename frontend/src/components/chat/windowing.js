@@ -267,8 +267,8 @@ export function createTranscriptWindow(root) {
       if (!nextWidth || nextWidth === lastWidth) return;
       lastWidth = nextWidth;
       for (const row of observed) {
-        if (row._hibernated) wakeRow(row);
-        row._measuredHeight = 0;
+      row._measuredHeight = 0;
+      if (!row._hibernated) row.style.containIntrinsicSize = '';
       }
     });
     widthRo.observe(root);
