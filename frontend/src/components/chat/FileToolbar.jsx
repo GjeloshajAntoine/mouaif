@@ -20,6 +20,7 @@ import { useLazySheet } from '../../hooks/useLazySheet.js';
 import { LazySheetError } from './LazySheetError.jsx';
 import { formatCount } from './gitCount.js';
 import { orbCountFont } from './fileOrb.js';
+import { refreshAtMentionItems } from './atMention.js';
 // The folder silhouette, as one path. Orb mode draws it twice — the same
 // shape offset down as the extruded side, then the light top face — so both
 // copies come from this constant rather than two hand-kept strings.
@@ -193,6 +194,7 @@ if (nextOpen && onRefreshCustomActions) onRefreshCustomActions();
   function handleCliClose() {
     setCliOpen(false);
     refreshCliRunning();
+    refreshAtMentionItems({ refresh: true });
   }
   function handlePreview() {
 setMenuOpen(false);

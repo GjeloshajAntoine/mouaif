@@ -403,10 +403,10 @@ params: { properties: props, required }
   // after a stale lookup even when the live set is unchanged — this build may
   // be rendering older data than the server just answered with.
   if (!cached || !cached.fresh || (opts && (opts.rescan || opts.refresh))) {
-  const wasBehind = !!(cached && !cached.fresh);
-  refreshCliSessions(projectDir).then((changed) => {
-    if (changed || wasBehind) refreshAtMentionItems();
-  });
+    const wasBehind = !!(cached && !cached.fresh);
+    refreshCliSessions(projectDir).then((changed) => {
+      if (changed || wasBehind) refreshAtMentionItems({ refresh: false });
+    });
   }
   for (const item of terminalMentionItems(cached ? cached.sessions : [], cached ? cached.jobs : [])) out.push(item);
 }
@@ -557,6 +557,7 @@ activeFilter = activeFilter === key ? null : key;
 selectedIdx = 0;
 filtered = filterItems(query);
 renderPopup();
+if (activeFilter === CATEGORY.CLI) refreshAtMentionItems({ refresh: true });
 });
 chip.addEventListener('mousedown', (e) => e.preventDefault());
 bar.appendChild(chip);
@@ -980,10 +981,10 @@ export function refreshAtMentionItems(opts) {
       itemsSignature = signature;
       items = newItems;
       notifyItemListeners();
-      if (visible) {
-        filtered = filterItems(query);
-        renderPopup();
-      }
+          if (visible) {
+            filtered = filterItems(query);
+            renderPopup();
+          }
     }).catch(() => {});
   }
 }
