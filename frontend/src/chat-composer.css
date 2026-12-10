@@ -35,15 +35,19 @@ width: 100%;
   align-items: center;
 }
 
-/* Trailing action stack — sits right of the composer pill (mic above Send) */
+/* Trailing action stack — sits right of the composer pill.
+   Send occupies the row (aligned to the bottom of the textbox, never lower
+   than it). The mic is anchored directly above Send so it never adds height
+   to the composer row and retracts when the composer is idle. */
 .chat-view__composer-actions {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
   align-self: flex-end;
-  gap: 4px;
+  margin-bottom: 4px;
 }
 
 /* ---- File toolbar button ------------------------------------------- */

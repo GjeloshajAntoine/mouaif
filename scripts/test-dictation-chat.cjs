@@ -500,9 +500,11 @@ async function main() {
 
     // ---- Where the button sits -------------------------------------------
     //
-    // Outside the composer pill on the right, stacked directly above Send:
-    // the pill holds the leading attach controls and the textarea, while
-    // dictate + send live in the trailing column beside the pill.
+    // Outside the composer pill on the right, styled like Send and anchored
+    // directly above it so Send stays aligned with the textbox (never lower)
+    // and the mic retracts until the composer is focused/active.
+    await evaluate(`document.querySelector('#chatComposer').focus()`);
+    await waitFor(`parseFloat(getComputedStyle(document.querySelector('.chat-view__mic-btn')).opacity) > 0.99`, 'mic extends on focus');
     const box = await evaluate(`(() => {
     const r = (sel) => {
     const el = document.querySelector(sel);
@@ -517,7 +519,7 @@ async function main() {
     return { micLeft: mic.left, micRight: mic.right, micBottom: mic.bottom,
     sendLeft: send.left, sendRight: send.right, sendBottom: send.bottom, sendTop: send.top,
     textareaRight: textarea.right, imageRight: image ? image.right : null,
-    composerRight: composer.right, hasImage: !!image };
+    composerRight: composer.right, composerBottom: composer.bottom, hasImage: !!image };
     })()`);
     check('the composer renders both end controls to measure',
     !!box && box.hasImage, box ? '' : 'composer did not render its buttons');
@@ -527,6 +529,9 @@ async function main() {
     check('the image button keeps the leading end of the row',
     box.imageRight <= box.textareaRight + 1,
     'image right ' + Math.round(box.imageRight) + ' vs textarea right ' + Math.round(box.textareaRight));
+    check('Send is never lower than the composer pill',
+    box.sendBottom <= box.composerBottom + 1,
+    'send bottom ' + Math.round(box.sendBottom) + ' vs composer bottom ' + Math.round(box.composerBottom));
     check('the mic sits directly above Send',
     box.micBottom <= box.sendTop + 1 && Math.abs(box.micLeft - box.sendLeft) < 2,
     'mic bottom ' + Math.round(box.micBottom) + ' vs send top ' + Math.round(box.sendTop));

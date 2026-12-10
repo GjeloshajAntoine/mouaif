@@ -769,11 +769,12 @@ return h('div', {
         ? h('textarea', { ref: refs.promptInput, class: 'input chat-view__textarea', id: 'chatComposer', rows: 1, placeholder: imageAttachments.length ? 'Add a caption or send' : 'Type a message', 'aria-label': 'Message', onKeydown: onComposerKeyOrCommand, onPaste: onComposerPaste, onInput: onComposerInput })
         : null
       ),
-      // Trailing action stack, outside the composer pill: mic on top of Send so
-      // the textbox keeps the full width of the pill and both finish-message
-      // controls stay stacked under the right thumb. Both optional composer tools
-      // (Settings → App defaults → Chat defaults, see
-      // docs/features/composer-tool-buttons.md) are *hidden*, not disabled.
+      // Trailing action stack, outside the composer pill: Send sits beside the
+      // textbox on the bottom line; the mic floats directly above Send when the
+      // composer is expanded or recording, and retracts when collapsed (unless
+      // hovered/focused/recording). Using position: relative on the stack keeps
+      // the composer row the exact height of the textbox instead of growing for
+      // the mic.
       !activeIsLiveOnly
       ? h('div', { class: 'chat-view__composer-actions' },
         composerTools.dictation
