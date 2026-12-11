@@ -60,17 +60,26 @@ for (const r of strip) {
 }
 
 // 3. A chat collapses the empty app header; an installed extension restores it.
-//    The rule is declared twice (base + inside the standalone block), so count
-//    is not pinned; every declaration must reserve no height, though.
-const flush = layout.filter((r) => r.selector === '.app__header--flush');
-check(flush.length >= 1, '.app__header--flush must exist');
+//    Every flush rule must be written with TWO classes so it beats the plain
+//    `.app__header` rule in every media block regardless of source order — an
+//    order-dependent override once let a 6px opaque bar reappear in a Home
+//    Screen app only.
+const flush = layout.filter((r) => /app__header--flush/.test(r.selector) && !r.selector.includes(':has('));
+check(flush.length >= 1, '.app__header--flush rules must exist');
 for (const r of flush) {
-  check(/min-height\s*:\s*0/.test(r.body), '.app__header--flush must reserve no height');
+  check(/^\.app__header\.app__header--flush/.test(r.selector),
+    `flush rules must use two-class specificity to beat .app__header (found: ${r.selector})`);
 }
-// The chat head must not be pushed down by any reservation: with the row
-// collapsed and no padding, its children centre themselves below the 6px
-// strip (measured: back arrow 8.6px, title 7.8px, icons 10.6px).
-const headRule = layout.find((r) => /\.app__header--flush ~ \.app__main \.chat-view__head/.test(r.selector));
+const flushBase = layout.filter((r) => r.selector === '.app__header.app__header--flush');
+check(flushBase.length === 1, 'the base flush rule must exist exactly once');
+if (flushBase.length === 1) {
+  check(/min-height\s*:\s*0/.test(flushBase[0].body), 'the flush header must reserve no height');
+}
+check(layout.some((r) => r.selector === '.app__header.app__header--flush .app__brand'),
+  'the flush header must hide the brand, which otherwise sets the row height');
+
+// The chat head must not be pushed down by any reservation.
+const headRule = layout.find((r) => /app__header\.app__header--flush ~ \.app__main \.chat-view__head/.test(r.selector));
 check(Boolean(headRule), 'the collapsed header must zero the chat head offset');
 if (headRule) {
   const pt = /padding-top\s*:\s*([^;]+)/.exec(headRule.body);
@@ -78,15 +87,12 @@ if (headRule) {
     `the chat head must not pad below the strip (found: ${pt ? pt[1].trim() : 'no padding-top'})`);
   check(!/safe-area|--safe-top/.test(headRule.body), 'the chat head must not pad by the safe-area inset');
 }
-// Installed mode repeats `.app__header` with a min-height *after*
-// `.app__header--flush`, so it used to win the cascade and put a 6px opaque
-// bar back — only in a Home Screen app, which is why it showed up after a
-// reinstall. The flush override has to be repeated inside that media block.
+
+// No standalone block may re-declare a single-class flush override: that is the
+// order-dependent form that regressed.
 const standalone = read('frontend/src/layout.css').split('@media (display-mode: standalone) and (pointer: coarse)')[1] || '';
-check(/\.app__header--flush\s*\{[^}]*min-height\s*:\s*0/.test(standalone),
-  'the standalone block must re-assert .app__header--flush { min-height: 0 } after .app__header');
-check(layout.some((r) => r.selector === '.app__header--flush:has(.ext-menu)'),
-  '.app__header--flush must give the row back when an extension menu renders');
+check(!/\.app__header--flush\s*\{/.test(standalone),
+  'the standalone block must not re-declare .app__header--flush (two-class rules already win)');
 
 // 4. App.jsx must actually pass the flush flag on the chat route, or rule 3
 //    is dead code.

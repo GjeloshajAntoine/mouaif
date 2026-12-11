@@ -406,7 +406,7 @@ background: var(--bg);
   This is a flat selector rather than a media block on purpose: the band
   appeared in a Safari tab as well as an installed app, and the empty row is
   dead space in both. */
-.app__header--flush {
+.app__header.app__header--flush {
   min-height: 0;
   padding: 0;
   overflow: visible;
@@ -414,7 +414,7 @@ background: var(--bg);
 /* The brand is the row's last content: without this it still contributes the
    16px logo as the row's height, which is the band. On a chat the chat head
    already shows the title and a back button, so nothing is lost. */
-.app__header--flush .app__brand {
+.app__header.app__header--flush .app__brand {
   display: none;
 }
 /* The chat head's -4px offset exists to cancel browser-mode dead space; with
@@ -430,12 +430,12 @@ background: var(--bg);
    arrow lands at 8.6px, the title at 7.8px and the icons at 10.6px, so the
    strip's 6px band lies above all of them and the padding was pure dead
    space (measured: 88px head with it, 82px without). */
-.app__header--flush ~ .app__main .chat-view__head {
+.app__header.app__header--flush ~ .app__main .chat-view__head {
   margin-top: 0;
   padding-top: 0;
 }
 /* An installed extension control is the one thing that still needs the row. */
-.app__header--flush:has(.ext-menu) {
+.app__header.app__header--flush:has(.ext-menu) {
   min-height: 16px;
   padding: 0 8px;
 }
@@ -485,15 +485,12 @@ background: var(--bg);
     padding-top: 0;
     background: var(--bg);
   }
-  /* Installed mode must not resurrect the collapsed row: this block comes
-     after `.app__header--flush` with the same specificity, so its
-     `min-height: 6px` won the cascade and put a 6px opaque bar back above
-     the chat head — but only in an app added to the Home Screen, which is
-     why it appeared exactly after a reinstall. */
-  .app__header--flush {
-    min-height: 0;
-    padding: 0;
-  }
+  /* No `.app__header--flush` override here. The flush rules are written as
+     `.app__header.app__header--flush` (two classes) precisely so they outrank
+     this block's `.app__header` (one class) regardless of source order — an
+     order-dependent override is what let a 6px opaque bar come back above the
+     chat head in a Home Screen app only. See the `.app__header--flush` rule
+     for the full reasoning. */
   /* The strip exists to give WebKit a full-bleed opaque candidate under its
      single 4px hit test — 6px is enough (`≤ 10px` is sampled as pixels, not
      CSS). Clamped here so a legacy `black`-era inset cannot inflate it into
