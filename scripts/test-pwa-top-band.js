@@ -1,0 +1,112 @@
+// Static guard for the iOS top band (docs/features/pwa.md).
+//
+// The "clear part" between the clock and the chat head came back three times,
+// each from a different reservation of the top inset:
+//   1. `apple-mobile-web-app-status-bar-style=black` made the shell reserve the
+//      strip *and* the header reserve `--safe-top` again;
+//   2. the header reserved `--safe-top` in every display mode, so a stale
+//      inset from a `black`-era install still painted a band;
+//   3. `.app__ios-top-strip` was sized `max(env(safe-area-inset-top), 6px)`,
+//      so it painted an opaque band of the inset's height over the chat head.
+// All three are silent: the page still works, it just has a dead strip under
+// the status bar. Pin the invariants so a future edit cannot reintroduce one.
+//
+// Run: node scripts/test-pwa-top-band.js
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+
+let failed = 0;
+function check(ok, msg) {
+  if (ok) return;
+  failed++;
+  console.error('FAIL:', msg);
+}
+
+// Blocks of the form `<selector> { ... }`, comments stripped first so prose
+// about `--safe-top` cannot satisfy or trip a rule.
+function rules(css) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const out = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  let m;
+  while ((m = re.exec(clean))) out.push({ selector: m[1].trim(), body: m[2].trim() });
+  return out;
+}
+
+const layout = rules(read('frontend/src/layout.css'));
+
+// 1. Neither the header nor the paint strip may size itself from the inset.
+for (const sel of ['.app__header', '.app__ios-top-strip']) {
+  const hits = layout.filter((r) => r.selector.split(',').map((s) => s.trim()).includes(sel));
+  check(hits.length > 0, `${sel} rule must exist in layout.css`);
+  for (const r of hits) {
+    check(!/safe-area-inset-top|--safe-top/.test(r.body),
+      `${sel} must not reserve the top inset (found: ${r.body.replace(/\s+/g, ' ')})`);
+  }
+}
+
+// 2. The paint strip stays exactly 6px: tall enough to sit under WebKit's 4px
+//    hit test and above its `<= 10px` pixel-sampling branch, short enough that
+//    it can never cover content.
+const strip = layout.filter((r) => r.selector === '.app__ios-top-strip');
+for (const r of strip) {
+  const m = /(?:^|;)\s*height\s*:\s*([^;]+)/.exec(r.body);
+  if (m) check(m[1].trim() === '6px', `.app__ios-top-strip height must be a flat 6px (found: ${m[1].trim()})`);
+}
+
+// 3. A chat collapses the empty app header; an installed extension restores it.
+const flush = layout.filter((r) => r.selector === '.app__header--flush');
+check(flush.length === 1, '.app__header--flush must exist exactly once');
+if (flush.length === 1) {
+  check(/min-height\s*:\s*0/.test(flush[0].body), '.app__header--flush must reserve no height');
+}
+// The row's only remaining content is the brand (the logo is 16px tall), so
+// collapsing min-height alone still leaves a band.
+check(layout.some((r) => r.selector === '.app__header--flush .app__brand'),
+  '.app__header--flush must hide the brand, which otherwise sets the row height');
+// The chat head's -4px browser-mode offset must be cancelled here, or the
+// first glyph row slides under the 6px opaque strip.
+check(layout.some((r) => /\.app__header--flush ~ \.app__main \.chat-view__head/.test(r.selector)),
+  'the collapsed header must zero the chat head offset');
+check(layout.some((r) => r.selector === '.app__header--flush:has(.ext-menu)'),
+  '.app__header--flush must give the row back when an extension menu renders');
+
+// 4. App.jsx must actually pass the flush flag on the chat route, or rule 3
+//    is dead code.
+const app = read('frontend/src/components/App.jsx');
+check(/h\(Header,\s*\{\s*flush:\s*view\.name\s*===\s*'chat'/.test(app),
+  "App.jsx must render Header with flush: view.name === 'chat'");
+check(/function Header\(\{\s*flush\s*\}\)/.test(app), 'Header must accept the flush prop');
+check(/app__header--flush/.test(app), 'Header must emit the app__header--flush class');
+
+// 5. The status-bar meta must keep `default`; `black-translucent` is the mode
+//    where the page really runs under the bar and the inset would matter.
+const html = read('frontend/index.html');
+check(/name="apple-mobile-web-app-status-bar-style"\s+content="default"/.test(html),
+  'index.html must set the status-bar style to default');
+check(!/<meta[^>]+status-bar-style[^>]+black-translucent/.test(html.replace(/<!--[\s\S]*?-->/g, '')),
+  'index.html must not set black-translucent');
+
+// 6. The shell paints the status-bar region from theme_color, so it has to be
+//    the same colour as the page or the seam reads as a band.
+const bg = /--bg:\s*(#[0-9a-f]{6})/i.exec(read('frontend/src/base.css'));
+check(Boolean(bg), '--bg token must exist in base.css');
+if (bg) {
+  const theme = /name="theme-color"\s+content="([^"]+)"/.exec(html);
+  const manifest = JSON.parse(read('frontend/public/manifest.webmanifest'));
+  check(theme && theme[1].toLowerCase() === bg[1].toLowerCase(),
+    `theme-color must equal --bg (${bg[1]}), found ${theme && theme[1]}`);
+  check(manifest.theme_color.toLowerCase() === bg[1].toLowerCase(),
+    `manifest theme_color must equal --bg (${bg[1]}), found ${manifest.theme_color}`);
+}
+
+if (failed) {
+  console.error(`\n${failed} assertion(s) failed`);
+  process.exit(1);
+}
+console.log('OK — no top band: no inset reservation, 6px strip, flush chat header, matching theme colour');

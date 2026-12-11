@@ -393,6 +393,45 @@ gap: 4px;
 background: var(--bg);
 }
 
+/* A chat owns the top of the screen. The app header exists for the brand row
+   and for `app.panel` extension controls, and on a chat it holds neither: the
+   logo is hidden in standalone, the `mouaif` heading is visually hidden, and
+   the extension menu renders nothing unless an extension is installed. What
+   is left is an empty row whose only effect is pushing the chat head down by
+   its own height — the dead band under the status bar. Collapse it to nothing
+   and let the fixed paint strip (the only top reservation) cover the gap; the
+  header still comes back the moment an extension surface exists, because
+  `:has()` below restores its height when the menu renders.
+
+  This is a flat selector rather than a media block on purpose: the band
+  appeared in a Safari tab as well as an installed app, and the empty row is
+  dead space in both. */
+.app__header--flush {
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+}
+/* The brand is the row's last content: without this it still contributes the
+   16px logo as the row's height, which is the band. On a chat the chat head
+   already shows the title and a back button, so nothing is lost. */
+.app__header--flush .app__brand {
+  display: none;
+}
+/* The chat head's -4px offset exists to cancel browser-mode dead space; with
+   the row collapsed it would slide the first glyph row under the opaque
+   paint strip. The sibling combinator reaches main past the banners, and its
+   specificity beats the plain .chat-view__head rule in chat-view.css without
+   depending on import order. */
+.app__header--flush ~ .app__main .chat-view__head {
+  margin-top: 0;
+}
+/* An installed extension control is the one thing that still needs the row. */
+.app__header--flush:has(.ext-menu) {
+  min-height: 16px;
+  padding: 0 8px;
+}
+
+
 /* iOS 26/27 / WebKit status-bar paint target. Two rules from WebKit's
    `LocalFrameView::fixedContainerEdges` decide whether the home-screen shell
    paints a solid colour extension (which hides the scroll-pocket blur) or

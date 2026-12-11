@@ -225,8 +225,8 @@ stroke: 'currentColor',
 'aria-hidden': 'true'
 }, h('path', { d: 'M0.16 0.98 L0.16 0.14 L0.50 0.62 L0.84 0.14 L0.84 0.98' }));
 
-function Header() {
-  return h('header', { class: 'app__header' },
+function Header({ flush }) {
+  return h('header', { class: 'app__header' + (flush ? ' app__header--flush' : '') },
     // A real fixed element is required for iOS standalone PWAs. WebKit can
     // blur normal-flow translucent headers even when the page scrolls in an
     // inner container, while this strip gives the status bar an opaque paint
@@ -293,7 +293,7 @@ export function App() {
   const list = onList || keepList ? h(ProjectsView, { key: 'chat-list', parked: !onList }) : null;
   const body = onList ? null : renderRoute(view);
   return h('div', { class: 'app__shell' },
-    h(Header, null),
+    h(Header, { flush: view.name === 'chat' }),
     h(PwaBanners, null),
     h(ExtensionNotice, null),
     h('main', {
