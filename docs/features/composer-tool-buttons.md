@@ -27,7 +27,7 @@ Turn a switch back on and the button returns — including in a chat that is alr
 
 ### What does not change
 
-- **The appearance.** The image button stays a round, transparent icon at the leading end of the composer pill, and the microphone a round, primary-coloured icon (Send's own styling) sitting beside **Send** outside the pill on the right, drawn at rest rather than on hover — including after using the Inspector's Styles view. Mic and Send share one line, so the composer row stays as tall as the textbox.
+- **The appearance.** The image button stays a round, transparent icon at the leading end of the composer pill, and the microphone a round, primary-coloured icon (Send's own styling) overlaid directly above **Send** outside the pill on the right, drawn at rest rather than on hover — including after using the Inspector's Styles view. The overlay adds no height to the composer row.
 - **The tap target.** An optional button is either drawn exactly as it was (44 × 44, its usual margin) or not drawn at all. Nothing is squeezed to make room.
 - **The keyboard.** Enter / Shift+Enter behaviour is `enterForNewline` and is untouched.
 - **The draft.** Whatever is already typed, and any attachment already made, stays put.

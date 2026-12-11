@@ -26,7 +26,7 @@ Fields use stacked labels and help text on phones, with accessible descriptions 
 
 ### The composer microphone
 
-Inside a chat, the microphone button sits outside the composer pill on the right, on the same line as **Send** — mic first, Send at the row's end. It is **always drawn**, at every width, with nothing focused or hovered. The composer pill keeps the attach controls and the text area, while the trailing row puts dictate next to send under the right thumb. The two are side by side, never stacked: a stacked column is two controls tall and would push the composer off the bottom of the screen.
+Inside a chat, the microphone button sits outside the composer pill on the right, as an overlay directly above **Send**. It is **always drawn**, at every width, with nothing focused or hovered. The composer pill keeps the attach controls and the text area; the trailing column holds Send, and the microphone is painted above it without adding any height to the composer row — so the pill and the transcript keep their full height and the chat is not shortened by a second button.
 
 The microphone dictates **as you speak**. The take is cut into 3-second **segments**, each a complete recording, and every finished segment is posted as it arrives — so the transcript appears in the draft at the caret while the take is still running. Nothing is sent: dictation produces a draft, and sending stays a user decision.
 

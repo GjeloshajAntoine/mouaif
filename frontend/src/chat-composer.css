@@ -40,23 +40,22 @@ baseline to put that circle's edge on the pill's own edge. */
   margin-bottom: -2px;
 }
 
-/* Trailing actions — sit right of the composer pill, on one line.
+/* Trailing actions — sit right of the composer pill.
 
-   The microphone and Send are side by side, never stacked: a stacked column
-   is two controls tall, so it grew the composer row by a whole button height
-   and lifted the pill (and the transcript above it) off the bottom of the
-   screen for a control that is used far less often than Send. Nothing here
-   floats over the transcript any more, and nothing in this row depends on
-   hover (a touch screen has none) — both controls are drawn and tappable at
-   rest, under the right thumb, adding no height to the row. */
+   Only Send is in flow: it owns the row's height and its right edge, so the
+   composer row stays exactly as tall as the textbox. The microphone is an
+   overlay above Send (`position: absolute` in dictation.css) — it is drawn
+   over the transcript's bottom edge instead of pushing the composer, the
+   pill and the whole chat up by a button's height. */
 .chat-view__composer-actions {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: flex-end;
   justify-content: flex-end;
   align-self: flex-end;
-  gap: 6px;
+  gap: 0;
   margin-bottom: 4px;
 }
 

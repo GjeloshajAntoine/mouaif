@@ -417,20 +417,28 @@
 
 /* ---- Composer mic button (chat view) -------------------------------- */
 
-/* Styled like .chat-view__send (primary circular button) and sitting beside it
-  on the right of the composer pill — the trailing row in
-  .chat-view__composer-actions, see Chat.jsx.
+/* Styled like .chat-view__send (primary circular button) and overlaid
+   directly above it, outside the composer pill — see
+   .chat-view__composer-actions in chat-composer.css.
 
-  Always visible, in flow, and on the same line as Send: it used to be
-  retracted above Send (absolute, opacity 0, scaled down, `pointer-events:
-  none`) until the composer row was focused or hovered, and then it was
-  stacked above Send in a column. The first shape made the only way into
-  dictation from a chat invisible on a phone, where `:hover` never fires; the
-  second made the mic and Send two controls tall, which grew the composer row
-  by a whole button height and hung the pill over the transcript. Side by
-  side, both controls are visible and tappable at rest, under the right
-  thumb, and the row stays exactly as tall as the textbox. */
+   An overlay, not a stacked flex item: `position: absolute` above Send means
+   the microphone adds nothing to the composer row's height. Stacked in the
+   column it grew the row by a whole button height, which lifted the pill, the
+   trailing actions and the transcript off the bottom of the screen — on a
+   phone that is a visibly shorter chat for a control that is used far less
+   often than Send. Absolutely positioned, it paints over the transcript's own
+   bottom edge (which is padding, not text) and the composer row keeps the
+   textbox's height exactly.
+
+   Always drawn, never retracted on hover or focus: a composer control that
+   only appears when the row is focused does not exist on a touch screen, and
+   `:hover` never fires there at all. */
 .chat-view__mic-btn {
+  position: absolute;
+  right: 0;
+  /* Directly above Send, sharing its right edge. */
+  bottom: calc(100% + 6px);
+  z-index: 3;
   width: var(--tap-sm);
   height: var(--tap-sm);
   min-height: var(--tap-sm);
@@ -438,7 +446,6 @@
   border-radius: 50%;
   margin: 0;
   flex: 0 0 auto;
-  align-self: flex-end;
   transition: background 80ms ease;
 }
 /* Waiting: the model is being resolved or the take is being transcribed, so

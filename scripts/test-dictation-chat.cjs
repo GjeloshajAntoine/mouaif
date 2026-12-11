@@ -500,10 +500,10 @@ async function main() {
 
     // ---- Where the button sits -------------------------------------------
     //
-    // Outside the composer pill on the right, styled like Send and on the same
-    // line as it, and — on a touch screen, with nothing focused or hovered —
-    // drawn at rest: a composer control that only appears on hover or focus is
-    // invisible on the phone the app is built for.
+    // Outside the composer pill on the right, styled like Send and overlaid
+    // directly above it, and — on a touch screen, with nothing focused or
+    // hovered — drawn at rest: a composer control that only appears on hover or
+    // focus is invisible on the phone the app is built for.
     const atRest = await evaluate(`(() => {
     const el = document.querySelector('.chat-view__mic-btn');
     if (!el) return null;
@@ -529,10 +529,12 @@ async function main() {
     const textarea = r('#chatComposer');
     const image = r('.chat-view__image-btn');
     const composer = r('.chat-view__composer');
+    const actions = r('.chat-view__composer-actions');
     if (!mic || !send || !textarea || !composer) return null;
     return { micLeft: mic.left, micRight: mic.right, micBottom: mic.bottom,
     micTop: mic.top, micHeight: mic.height,
     sendLeft: send.left, sendRight: send.right, sendBottom: send.bottom, sendTop: send.top,
+    actionsTop: actions ? actions.top : null, actionsHeight: actions ? actions.height : null,
     textareaRight: textarea.right, imageRight: image ? image.right : null,
     composerRight: composer.right, composerBottom: composer.bottom, hasImage: !!image };
     })()`);
@@ -547,11 +549,14 @@ async function main() {
     check('Send is never lower than the composer pill',
     box.sendBottom <= box.composerBottom + 1,
     'send bottom ' + Math.round(box.sendBottom) + ' vs composer bottom ' + Math.round(box.composerBottom));
-    check('the mic sits beside Send on the pill\'s bottom edge, not stacked above it',
-    Math.abs(box.micBottom - box.sendBottom) < 2 && box.micRight <= box.sendLeft + 1 &&
-    Math.abs(box.micTop - box.sendTop) < 2,
-    'mic bottom ' + Math.round(box.micBottom) + ', send bottom ' + Math.round(box.sendBottom) +
-    ', mic right ' + Math.round(box.micRight) + ' vs send left ' + Math.round(box.sendLeft));
+    check('the mic is overlaid directly above Send, sharing its right edge',
+    box.micBottom <= box.sendTop + 1 && Math.abs(box.micRight - box.sendRight) < 2,
+    'mic bottom ' + Math.round(box.micBottom) + ' vs send top ' + Math.round(box.sendTop) +
+    ', mic right ' + Math.round(box.micRight) + ' vs send right ' + Math.round(box.sendRight));
+    check('the overlay costs the composer row no height',
+    box.actionsHeight <= box.sendBottom - box.sendTop + 1,
+    'actions height ' + Math.round(box.actionsHeight) + ' vs send height ' +
+    Math.round(box.sendBottom - box.sendTop));
 
     // ---- Record ------------------------------------------------------
     await tap('.chat-view__mic-btn');

@@ -769,12 +769,12 @@ return h('div', {
         ? h('textarea', { ref: refs.promptInput, class: 'input chat-view__textarea', id: 'chatComposer', rows: 1, placeholder: imageAttachments.length ? 'Add a caption or send' : 'Type a message', 'aria-label': 'Message', onKeydown: onComposerKeyOrCommand, onPaste: onComposerPaste, onInput: onComposerInput })
         : null
       ),
-      // Trailing actions, outside the composer pill: the mic and Send sit side
-      // by side on the bottom line, under the right thumb. Side by side, not
-      // stacked — a stacked column is two controls tall, so it grew the row by
-      // a button height and hung the pill over the transcript; and not
-      // absolutely over Send, where the two 32 px targets would fight for one
-      // spot. Both are always drawn (a touch screen has no hover).
+      // Trailing actions, outside the composer pill: Send is the only control
+      // in flow, so the row is exactly the textbox's height. The mic is placed
+      // by CSS as an absolute overlay directly above Send (dictation.css) — it
+      // is always drawn, but it never pushes the pill or the transcript up.
+      // Not side by side (that steals width from the pill) and not stacked in
+      // the column (that is two controls tall and lifts the composer).
       !activeIsLiveOnly
       ? h('div', { class: 'chat-view__composer-actions' },
         composerTools.dictation
