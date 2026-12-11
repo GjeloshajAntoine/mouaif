@@ -249,7 +249,8 @@ export function useVariableVirtualList({
     let rafId = 0;
     const sync = () => {
       rafId = 0;
-      const st = scroller.scrollTop;
+      const spacer = scroller.querySelector('.chat-view__virtual-spacer');
+      const st = spacer ? scroller.getBoundingClientRect().top + scroller.clientTop - spacer.getBoundingClientRect().top : scroller.scrollTop;
       const vh = scroller.clientHeight || 800;
       setScrollState((prev) =>
         (Math.abs(prev.scrollTop - st) < 1 && Math.abs(prev.viewportHeight - vh) < 1)
@@ -266,6 +267,8 @@ export function useVariableVirtualList({
     if (typeof ResizeObserver === 'function') {
       scrollerRo = new ResizeObserver(onScroll);
       scrollerRo.observe(scroller);
+      // Expanding a header moves the list without resizing the viewport.
+      for (const child of scroller.children) scrollerRo.observe(child);
     }
     return () => {
       scroller.removeEventListener('scroll', onScroll);

@@ -26,6 +26,7 @@ import {
 import {
 renderSystemPromptMessage, renderTranscript, appendMessageToTranscript, appendToolCallCard, appendToolResultCard, cancelTranscriptRender, reconcileTranscript, refreshHeaderCards
 } from './transcript.js';
+import { createLiveTailStore } from './transcriptModel.js';
 import { buildToolsCard, toggleTool, toggleToolGroup, toggleAgentFiles, toggleAgentFile, toggleSkills, toggleSkill } from './cards.js';
 import { jumpToSeq as jumpToSeqRow, flashRow, findToolCard } from './jumpToRun.js';
 import { createTranscriptWindow } from './windowing.js';
@@ -212,6 +213,12 @@ export function useChatState(props) {
   const [composerText, setComposerTextState] = useState('');
   const [fileEditorOpen, setFileEditorOpen] = useState(false);
   const [runningVisible, setRunningVisible] = useState(false);
+  // Reactive transcript messages + isolated live streaming tail store for
+  // the declarative virtualized TranscriptView component.
+  const [transcriptMessages, setTranscriptMessages] = useState([]);
+  const liveTailStoreRef = useRef(null);
+  if (!liveTailStoreRef.current) liveTailStoreRef.current = createLiveTailStore();
+  const liveTailStore = liveTailStoreRef.current;
   // True while the app event stream cannot be opened: the chat then shows
   // saved state from a slow poll and says so (docs/features/live-events.md).
   const [liveDown, setLiveDown] = useState(false);
@@ -416,7 +423,11 @@ const kickSync = useRef(null);
       // switch across an await (compare identities, not props).
       get session() { return session.current; },
       get messages() { return session.current.messages; },
-      set messages(v) { session.current.messages = freezeMessagesInDev(Array.isArray(v) ? v : []); },
+      set messages(v) {
+      const next = freezeMessagesInDev(Array.isArray(v) ? v : []);
+      session.current.messages = next;
+      setTranscriptMessages(next);
+      },
       get models() { return models.current; },
       set models(v) { models.current = v; },
       get liveByProvider() { return liveByProvider.current; },
@@ -506,6 +517,7 @@ setCustomActions(next);
   if (!refsRef.current) refsRef.current = {
     back, chatName, chatMeta, usageSummaryRef, usageSummary: usageSummaryRef, providerCreditRef,
     setupCard, transcript,
+    liveTailStore,
     thinkingLevel, thinkingLevelCustom, maxOutputTokens,
     promptInput, imageInput, draftSaveTimer, sendBtn, stopBtn, status,
     jumpBtn, scrollNav, toolsCard, agentFilesCard, skillsCard,
@@ -825,21 +837,20 @@ await sendTurn(state, refs, {
 
   // Imperative-to-declarative bridge: the modules in this folder
   // call `state._renderTranscript()` to ask the main view to
-  // rebuild the transcript. This wraps renderTranscript from
-  // transcript.js so it always uses fresh values.
+  // sync the transcript. Preact's virtualized `TranscriptView` owns
+  // message/tool row rendering via `transcriptMessages` + `liveTailStore`;
+  // `state._renderTranscript` syncs the reactive snapshot and updates
+  // the prompt-profile switch.
   const renderTranscriptBound = useCallback(() => {
-    renderTranscript(state, refs);
+    refreshHeaderCards(state, refs);
+    setTranscriptMessages(session.current.messages);
     updateSwitch(activeProfileId(state), refs);
   }, []);
   state._renderTranscript = renderTranscriptBound;
-  // Incremental alternative to a full rebuild, used by the tail sync when the
-  // known prefix is unchanged and rows were only inserted at the end (after a
-  // retained optimistic run). reconcileTranscript reuses every row already on
-  // screen by key, so the transcript is not re-parsed or re-animated — the
-  // difference between a resume that silently fills in and one that visibly
-  // rebuilds. The switch indicator is left alone here: a reconcile keeps the
-  // same messages loaded, so the prompt-profile marker cannot have moved.
-  state._reconcileTranscript = () => { reconcileTranscript(state, refs); };
+  // Incremental reconcile: push the latest immutable message array to
+  // TranscriptView so Preact diffs only the changed/visible virtual rows.
+  state._reconcileTranscript = renderTranscriptBound;
+  state._liveTailStore = liveTailStore;
   state._retryFailedTurn = (payload) => retryFailedTurn(state, refs, payload);
   state._updateSetupVisibility = () => updateSetupVisibility(state, refs);
   state._toggleTool = onToggleTool;
@@ -1682,6 +1693,8 @@ setRunningVisible(false);
 
   return {
     state, refs,
+    transcriptMessages,
+    liveTailStore,
     imageAttachments, composerText, fileEditorOpen, runningVisible, liveDown, authStamp, toolDataStamp, customActions,
     fileOrb,
     composerTools,

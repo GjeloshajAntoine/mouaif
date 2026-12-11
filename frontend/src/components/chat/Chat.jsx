@@ -10,6 +10,7 @@ import { useRef, useEffect, useMemo, useState } from 'preact/hooks';
 import { useChatState } from './useChatState.js';
 import { ChatHeader } from './ChatHeader.jsx';
 import { ChatScrollNav } from './ChatScrollNav.jsx';
+import { TranscriptView } from './TranscriptView.jsx';
 import {
   mountAtMention,
   refreshAtMentionItems,
@@ -63,6 +64,7 @@ export function ChatView(props) {
   const s = useChatState(props);
   const {
   refs,
+  transcriptMessages, liveTailStore,
   imageAttachments, composerText, fileEditorOpen, runningVisible, authStamp, toolDataStamp,
   mcpStartBusy, fileOrb, composerTools,
 chatSwitcherOpen, chatSwitcherList, chatSwitcherLoading, customActions,
@@ -609,11 +611,18 @@ setPreviewPromptOpen(false);
 // navigation floats over its corner instead of taking a row of its own, so
 // no bar is reserved out of the reading area.
 h('div', { class: 'chat-view__transcript-box' },
-// Keep the scroll container out of the live region: announcing the whole
-// transcript on every streamed token makes assistive technology repeat old
-// messages. Individual live assistant rows opt in while they stream, and the
-// status line below reports other chat state.
-h('div', { ref: refs.transcript, class: 'chat-view__transcript', tabIndex: 0, role: 'log', 'aria-live': 'off', 'aria-label': 'Chat transcript' }),
+// Declarative virtualized Preact transcript: keeps mounted DOM rows bounded
+// regardless of chat length, pairs tool calls with results, and isolates
+// live streaming deltas in `LiveTailView`.
+h(TranscriptView, {
+  messages: transcriptMessages,
+  defaultModelId: (picker && picker.modelId) || 'assistant',
+  scrollRef: refs.transcript,
+  liveTailStore,
+  onRetry: (row) => {
+    if (s.state && s.state._retryFailedTurn) s.state._retryFailedTurn(row);
+  }
+}),
 h(ChatScrollNav, {
   scrollNavRef: refs.scrollNav,
   jumpBtnRef: refs.jumpBtn,

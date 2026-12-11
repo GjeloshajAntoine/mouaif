@@ -4,6 +4,8 @@
 
 The chat transcript reuses the DOM rows that are already on screen instead of destroying and rebuilding them on every render pass. A row whose identity has not changed keeps its element; a header card whose inputs have not changed keeps its node. A pass over unchanged data therefore performs no DOM mutation at all, which is what stops the transcript from flashing.
 
+The virtual chat view keeps setup, prompt, tools, agent files, skills and the empty state outside the windowed message list. Scroll offsets are relative to the list, so an expanded header does not count as message history.
+
 ## Usage
 
 No user-visible controls — the behavior is automatic. Open a chat, send a message, or leave an idle chat on screen: rows appear and update in place, and the conversation area no longer blinks between paints.

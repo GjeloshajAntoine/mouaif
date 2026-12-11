@@ -645,6 +645,12 @@ function appendTextToReasoning(body, text) {
 // Appends incrementally (see ensureLiveStreamingBody) instead of
 // rebuilding the whole body on every token.
 export function appendDeltaToLive(delta, refs, state) {
+  if (refs && refs.liveTailStore) {
+    const mid = (state && state.chat && state.chat.modelId) || '';
+    refs.liveTailStore.appendDelta(delta, { modelId: mid });
+    afterTranscriptAppend(refs, false);
+    return;
+  }
   if (!refs.transcript.current) return;
   let liveRow = refs.transcript.current.querySelector('[data-live="1"]');
   if (!liveRow) {
@@ -679,6 +685,15 @@ export function appendDeltaToLive(delta, refs, state) {
 // with the same text — a second subscription to the same chat — repaints the
 // same content rather than concatenating it.
 export function restoreLiveSegment(data, refs, state) {
+  if (refs && refs.liveTailStore && data) {
+    const text = typeof data.text === 'string' ? data.text : '';
+    const reasoning = typeof data.reasoning === 'string' ? data.reasoning : '';
+    if (!text && !reasoning) return;
+    const mid = (state && state.chat && state.chat.modelId) || '';
+    refs.liveTailStore.restore({ modelId: mid, content: text, reasoning });
+    afterTranscriptAppend(refs, false);
+    return;
+  }
   if (!refs.transcript.current || !data) return;
   const text = typeof data.text === 'string' ? data.text : '';
   const reasoning = typeof data.reasoning === 'string' ? data.reasoning : '';
@@ -719,6 +734,10 @@ export function restoreLiveSegment(data, refs, state) {
 // The next delta creates a fresh live row (no `data-live` node remains),
 // which is the same one-row-per-segment shape the owner stream produces.
 export function finalizeLiveSegment(refs, state, seq, clientId) {
+  if (refs && refs.liveTailStore) {
+    refs.liveTailStore.clearSegment();
+    return;
+  }
   if (!refs.transcript.current) return;
   const liveRow = refs.transcript.current.querySelector('[data-live="1"]');
   if (!liveRow) return;
@@ -748,6 +767,11 @@ export function finalizeLiveSegment(refs, state, seq, clientId) {
 // the poll the caller kicks right after, so the un-finalized node would
 // otherwise show the turn a second time.
 export function clearLiveSegment(refs, state, preservePendingOutput = false) {
+  if (refs && refs.liveTailStore) {
+    refs.liveTailStore.clearSegment();
+    if (!preservePendingOutput) refs._pendingShellOutput = null;
+    return;
+  }
   if (!refs.transcript.current) return;
   const liveRow = refs.transcript.current.querySelector('[data-live="1"]');
   if (liveRow && liveRow.parentNode) liveRow.remove();
@@ -764,6 +788,11 @@ export function clearLiveSegment(refs, state, preservePendingOutput = false) {
 // erase it — marked `data-live-image` so clearLiveImages() drops it once
 // the end-of-turn sync brings the saved row that carries the same picture.
 export function appendImageToLive(image, refs) {
+  if (refs && refs.liveTailStore && image) {
+    refs.liveTailStore.appendImage(image);
+    afterTranscriptAppend(refs, false);
+    return;
+  }
   if (!refs.transcript.current || !image || !image.data) return;
   const row = document.createElement('div');
   // Not `chat-msg--assistant`: segment code finds the last assistant row
@@ -787,6 +816,12 @@ export function clearLiveImages(refs) {
 
 // appendReasoningToLive(delta, refs, state)
 export function appendReasoningToLive(delta, refs, state) {
+  if (refs && refs.liveTailStore) {
+    const mid = (state && state.chat && state.chat.modelId) || '';
+    refs.liveTailStore.appendReasoning(delta, { modelId: mid });
+    afterTranscriptAppend(refs, false);
+    return;
+  }
   if (!refs.transcript.current) return;
   let liveRow = refs.transcript.current.querySelector('[data-live="1"]');
   if (!liveRow) {
@@ -1534,6 +1569,11 @@ function takePendingShellOutput(refs, id) {
 // card's live preview. The full result still arrives as tool_result
 // and replaces the live view; this only fills the wait.
 export function handleShellOutputEvent(data, refs) {
+  if (refs && refs.liveTailStore && data && data.id && data.delta) {
+    refs.liveTailStore.appendShellOutput(data.id, data.delta, data.stream || 'stdout');
+    afterTranscriptAppend(refs, false);
+    return true;
+  }
   if (!refs.transcript.current || !data) return false;
   const card = data.id ? findToolCard(refs, data.id) : null;
   // No card yet: hold the chunk for the card that is about to be created
@@ -1599,6 +1639,9 @@ export function takePendingShellReview(refs, id) {
 // Returns true when a card took (or buffered) the review, false when there is
 // nothing to attach it to.
 export function handleShellReviewEvent(data, refs) {
+  if (refs && refs.liveTailStore && data && data.id) {
+    refs.liveTailStore.setShellReview(data.id, data);
+  }
   if (!refs || !refs.transcript || !refs.transcript.current || !data || !data.id) return false;
   const host = refs.transcript.current;
   const key = cssEscape(String(data.id));
@@ -4381,7 +4424,10 @@ function syncHeaderCards(state, refs, empty) {
 export function refreshHeaderCards(state, refs) {
   const el = refs.transcript.current;
   if (!el) return;
-  if (refs._transcriptKey !== chatTranscriptKey(state)) {
+  // When Preact's virtualized TranscriptView owns the transcript, never fall
+  // back to the legacy imperative renderTranscript (which clears el and wipes
+  // out the virtual spacer).
+  if (!refs.liveTailStore && refs._transcriptKey !== chatTranscriptKey(state)) {
     renderTranscript(state, refs);
     return;
   }
