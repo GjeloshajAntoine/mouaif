@@ -7,12 +7,12 @@
 .chat-view__composer-row {
 display: flex;
 flex-direction: row;
-/* Bottom, not center. The trailing column is two controls tall now (the
-microphone stacked above Send), so centering each item would leave the
-pill floating in the middle of a taller row with empty space under it —
-Send would sit below the pill's edge again. Bottom-aligning the items keeps
-the pill's bottom edge, Send's bottom edge and the file toolbar's painted
-circle on one line however tall the draft or the column grows. */
+/* Bottom, not center. The trailing controls (mic and Send, side by side) and
+the file toolbar's painted circle must sit on the pill's own bottom edge, so
+centering each item would leave them floating in the middle of a taller row
+whenever the draft grows to two or three lines. Bottom-aligning keeps the
+pill's bottom edge, Send's bottom edge and the painted circle on one line
+however tall the draft becomes. */
 align-items: flex-end;
 gap: 4px;
 /* 8px inline, the same inset as the head and transcript rows, so the
@@ -40,16 +40,20 @@ baseline to put that circle's edge on the pill's own edge. */
   margin-bottom: -2px;
 }
 
-/* Trailing action stack — sits right of the composer pill.
-   Send occupies the row (aligned to the bottom of the textbox, never lower
-   than it) and the microphone stacks directly above it, always drawn: both
-   finish-the-message controls sit under the right thumb, and nothing in this
-   row depends on hover (a touch screen has none). */
+/* Trailing actions — sit right of the composer pill, on one line.
+
+   The microphone and Send are side by side, never stacked: a stacked column
+   is two controls tall, so it grew the composer row by a whole button height
+   and lifted the pill (and the transcript above it) off the bottom of the
+   screen for a control that is used far less often than Send. Nothing here
+   floats over the transcript any more, and nothing in this row depends on
+   hover (a touch screen has none) — both controls are drawn and tappable at
+   rest, under the right thumb, adding no height to the row. */
 .chat-view__composer-actions {
   flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-direction: row;
+  align-items: flex-end;
   justify-content: flex-end;
   align-self: flex-end;
   gap: 6px;
@@ -992,8 +996,8 @@ pointer-events: none;
 
 .chat-view__composer {
 display: flex;
-/* Bottom edge of the row, not its middle: the trailing column beside it is
-taller (mic above Send), so the pill must stay on the baseline with Send. */
+/* Bottom edge of the row, not its middle: the file toolbar on the left is
+taller than the pill, so the pill must stay on the baseline with Send. */
 align-self: flex-end;
 flex-direction: row;
 flex-wrap: wrap;

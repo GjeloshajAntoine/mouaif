@@ -769,12 +769,12 @@ return h('div', {
         ? h('textarea', { ref: refs.promptInput, class: 'input chat-view__textarea', id: 'chatComposer', rows: 1, placeholder: imageAttachments.length ? 'Add a caption or send' : 'Type a message', 'aria-label': 'Message', onKeydown: onComposerKeyOrCommand, onPaste: onComposerPaste, onInput: onComposerInput })
         : null
       ),
-      // Trailing action stack, outside the composer pill: Send sits beside the
-      // textbox on the bottom line; the mic floats directly above Send when the
-      // composer is expanded or recording, and retracts when collapsed (unless
-      // hovered/focused/recording). Using position: relative on the stack keeps
-      // the composer row the exact height of the textbox instead of growing for
-      // the mic.
+      // Trailing actions, outside the composer pill: the mic and Send sit side
+      // by side on the bottom line, under the right thumb. Side by side, not
+      // stacked — a stacked column is two controls tall, so it grew the row by
+      // a button height and hung the pill over the transcript; and not
+      // absolutely over Send, where the two 32 px targets would fight for one
+      // spot. Both are always drawn (a touch screen has no hover).
       !activeIsLiveOnly
       ? h('div', { class: 'chat-view__composer-actions' },
         composerTools.dictation

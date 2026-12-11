@@ -500,10 +500,10 @@ async function main() {
 
     // ---- Where the button sits -------------------------------------------
     //
-    // Outside the composer pill on the right, styled like Send and stacked
-    // directly above it, and — on a touch screen, with nothing focused or
-    // hovered — drawn at rest: a composer control that only appears on hover or
-    // focus is invisible on the phone the app is built for.
+    // Outside the composer pill on the right, styled like Send and on the same
+    // line as it, and — on a touch screen, with nothing focused or hovered —
+    // drawn at rest: a composer control that only appears on hover or focus is
+    // invisible on the phone the app is built for.
     const atRest = await evaluate(`(() => {
     const el = document.querySelector('.chat-view__mic-btn');
     if (!el) return null;
@@ -531,6 +531,7 @@ async function main() {
     const composer = r('.chat-view__composer');
     if (!mic || !send || !textarea || !composer) return null;
     return { micLeft: mic.left, micRight: mic.right, micBottom: mic.bottom,
+    micTop: mic.top, micHeight: mic.height,
     sendLeft: send.left, sendRight: send.right, sendBottom: send.bottom, sendTop: send.top,
     textareaRight: textarea.right, imageRight: image ? image.right : null,
     composerRight: composer.right, composerBottom: composer.bottom, hasImage: !!image };
@@ -546,9 +547,11 @@ async function main() {
     check('Send is never lower than the composer pill',
     box.sendBottom <= box.composerBottom + 1,
     'send bottom ' + Math.round(box.sendBottom) + ' vs composer bottom ' + Math.round(box.composerBottom));
-    check('the mic sits directly above Send',
-    box.micBottom <= box.sendTop + 1 && Math.abs(box.micLeft - box.sendLeft) < 2,
-    'mic bottom ' + Math.round(box.micBottom) + ' vs send top ' + Math.round(box.sendTop));
+    check('the mic sits beside Send on the pill\'s bottom edge, not stacked above it',
+    Math.abs(box.micBottom - box.sendBottom) < 2 && box.micRight <= box.sendLeft + 1 &&
+    Math.abs(box.micTop - box.sendTop) < 2,
+    'mic bottom ' + Math.round(box.micBottom) + ', send bottom ' + Math.round(box.sendBottom) +
+    ', mic right ' + Math.round(box.micRight) + ' vs send left ' + Math.round(box.sendLeft));
 
     // ---- Record ------------------------------------------------------
     await tap('.chat-view__mic-btn');

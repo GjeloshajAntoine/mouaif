@@ -417,21 +417,19 @@
 
 /* ---- Composer mic button (chat view) -------------------------------- */
 
-/* Styled like .chat-view__send (primary circular button) and stacked directly
-   above it in .chat-view__composer-actions — the trailing column outside the
-   composer pill, see Chat.jsx.
+/* Styled like .chat-view__send (primary circular button) and sitting beside it
+  on the right of the composer pill — the trailing row in
+  .chat-view__composer-actions, see Chat.jsx.
 
-   Always visible, in flow. It used to be retracted above Send (absolute,
-   opacity 0, scaled down, `pointer-events: none`) until the composer row was
-   focused or hovered — so on a phone the microphone was simply not there until
-   the user tapped into the textbox, and `:hover` never fires on a touch screen
-   at all. A control that only appears on hover is the one thing the project's
-   mobile-first rules forbid, and this is the *only* way into dictation from a
-   chat. Both earlier shapes are the same fix seen from the two sides: an
-   absolutely positioned always-visible mic paints over the last line of the
-   transcript above the row, and a hidden one paints nowhere. Stacked in the
-   column, it is visible at rest and adds its own height to the row instead of
-   floating into the transcript. */
+  Always visible, in flow, and on the same line as Send: it used to be
+  retracted above Send (absolute, opacity 0, scaled down, `pointer-events:
+  none`) until the composer row was focused or hovered, and then it was
+  stacked above Send in a column. The first shape made the only way into
+  dictation from a chat invisible on a phone, where `:hover` never fires; the
+  second made the mic and Send two controls tall, which grew the composer row
+  by a whole button height and hung the pill over the transcript. Side by
+  side, both controls are visible and tappable at rest, under the right
+  thumb, and the row stays exactly as tall as the textbox. */
 .chat-view__mic-btn {
   width: var(--tap-sm);
   height: var(--tap-sm);
@@ -440,7 +438,7 @@
   border-radius: 50%;
   margin: 0;
   flex: 0 0 auto;
-  align-self: center;
+  align-self: flex-end;
   transition: background 80ms ease;
 }
 /* Waiting: the model is being resolved or the take is being transcribed, so
