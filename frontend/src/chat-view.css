@@ -107,17 +107,23 @@ justify-content: center;
 gap: 2px 6px;
 min-width: 96px;
 }
-/* One icon button per line: the two header actions (project settings
-   + tool popup) stack vertically so the top row stays short and the
-   icon column never crowds the title. */
+/* The header actions (project settings + tool popup) sit on one line.
+
+   They used to stack in a column "so the top row stays short". Measured on a
+   390px phone, the column is 28 + 2 + 29 = 59px tall, which made the whole
+   top row 59px and centred the back arrow and the title inside it — 13px of
+   dead space above the title and above the arrow. A row of two 28px targets
+   is 29px tall, keeps both controls at the same right edge, and fits inside
+   the 390px viewport with 8px to spare (382 vs 390), so the title gains the
+   height instead of the padding. */
 .chat-view__head-icons {
   flex: 0 0 auto;
-  align-self: flex-start;
+  align-self: center;
   display: inline-flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
+  justify-content: flex-end;
+  gap: 4px;
   min-width: var(--tap-sm);
 }
 .chat-view__head-icons > .chat-view__iconbtn,
