@@ -417,17 +417,37 @@ background: var(--bg);
     overflow: clip;
   }
   .app__header {
-    /* With `apple-mobile-web-app-status-bar-style=default` the home-screen
-       shell reserves the status-bar strip itself and reports no top safe
-       area, so reserving `--safe-top` here again is what put an empty band
-       between the clock and the chat head. Reserve only the fixed paint
-       strip's own 6px (kept in sync with `.app__ios-top-strip` below) and
-       let the chat head sit directly under it. When the header does hold
-       something (an installed extension menu), its content sets the height,
-       so this is a floor, not a promise of emptiness. */
+    /* Reserve exactly the fixed paint strip's 6px, never the reported inset.
+
+       The home-screen shell paints the status bar outside the web view, so
+       the page starts *below* the clock (visible in an installed 27.x app:
+       the clock is above this row, not over it). The legacy `black`
+       status-bar style still reports that whole strip as
+       `env(safe-area-inset-top)`, so honouring the inset here reserved a
+       second, empty band of the same height under the clock — the "clear
+       part". `default` reports 0, but the CSS-only change has to look right
+       in both, and it cannot see which one the install captured.
+
+       This is safe only because mouaif never uses `black-translucent`, the
+       one mode where the page really does run under the status bar and the
+       inset must be honoured; `scripts/test-pwa.js` pins that. */
     flex: 0 0 auto;
-    min-height: max(6px, var(--safe-top));
+    min-height: 6px;
+    padding-top: 0;
     background: var(--bg);
+  }
+  /* The strip above exists to give WebKit a full-bleed opaque candidate under
+     its single 4px hit test — 6px is enough for that (`≤ 10px` is sampled as
+     pixels, not CSS). Clamped here for the same reason as the row: an inset
+     the shell already reserved must not become extra painted height. */
+  .app__ios-top-strip {
+    height: 6px;
+  }
+  /* The collapsed row above assumes it holds nothing. When an extension does
+     put a control in the app header, push it clear of the strip's opaque
+     paint instead of letting the first 6px of its tap target sit under it. */
+  .app__header:has(.ext-menu) {
+    padding-top: 6px;
   }
   /* The strip now owns the whole gap above the controls, so the negative
      offset that used to compensate for the empty brand row would tuck the
