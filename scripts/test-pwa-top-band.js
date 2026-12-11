@@ -60,21 +60,31 @@ for (const r of strip) {
 }
 
 // 3. A chat collapses the empty app header; an installed extension restores it.
+//    The rule is declared twice (base + inside the standalone block), so count
+//    is not pinned; every declaration must reserve no height, though.
 const flush = layout.filter((r) => r.selector === '.app__header--flush');
-check(flush.length === 1, '.app__header--flush must exist exactly once');
-if (flush.length === 1) {
-  check(/min-height\s*:\s*0/.test(flush[0].body), '.app__header--flush must reserve no height');
+check(flush.length >= 1, '.app__header--flush must exist');
+for (const r of flush) {
+  check(/min-height\s*:\s*0/.test(r.body), '.app__header--flush must reserve no height');
 }
-// The chat head must not start underneath the opaque strip, and must not be
-// pushed down by an inset either: padding-top is exactly the strip's 6px.
+// The chat head must not be pushed down by any reservation: with the row
+// collapsed and no padding, its children centre themselves below the 6px
+// strip (measured: back arrow 8.6px, title 7.8px, icons 10.6px).
 const headRule = layout.find((r) => /\.app__header--flush ~ \.app__main \.chat-view__head/.test(r.selector));
 check(Boolean(headRule), 'the collapsed header must zero the chat head offset');
 if (headRule) {
   const pt = /padding-top\s*:\s*([^;]+)/.exec(headRule.body);
-  check(pt && pt[1].trim() === '6px',
-    `the chat head must clear the 6px opaque strip with padding-top: 6px (found: ${pt && pt[1].trim()})`);
+  check(pt && pt[1].trim() === '0',
+    `the chat head must not pad below the strip (found: ${pt ? pt[1].trim() : 'no padding-top'})`);
   check(!/safe-area|--safe-top/.test(headRule.body), 'the chat head must not pad by the safe-area inset');
 }
+// Installed mode repeats `.app__header` with a min-height *after*
+// `.app__header--flush`, so it used to win the cascade and put a 6px opaque
+// bar back — only in a Home Screen app, which is why it showed up after a
+// reinstall. The flush override has to be repeated inside that media block.
+const standalone = read('frontend/src/layout.css').split('@media (display-mode: standalone) and (pointer: coarse)')[1] || '';
+check(/\.app__header--flush\s*\{[^}]*min-height\s*:\s*0/.test(standalone),
+  'the standalone block must re-assert .app__header--flush { min-height: 0 } after .app__header');
 check(layout.some((r) => r.selector === '.app__header--flush:has(.ext-menu)'),
   '.app__header--flush must give the row back when an extension menu renders');
 
