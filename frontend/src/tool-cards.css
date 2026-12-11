@@ -38,6 +38,16 @@
   border-bottom: 0;
 }
 
+button.tool-card__head {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
 .tool-card__head {
   display: flex;
   align-items: center;
@@ -119,8 +129,14 @@
   text-overflow: clip;
 }
 
+.tool-card__summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tool-card__result-summary { flex: 0 0 auto; }
+.tool-card__summary,
 .tool-card__result-summary {
-  flex: 0 0 auto;
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-variant-numeric: tabular-nums;
