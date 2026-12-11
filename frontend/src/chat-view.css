@@ -28,7 +28,10 @@ margin-top: -4px;
 background: var(--bg);
 /* Keep the header compact; the shell owns the space above it. */
 gap: 2px 4px;
-padding: 0 8px 4px;
+/* No bottom padding in a chat: the transcript below already opens with its own
+   top gap, and the model row is the last thing in this head, so the 4px was a
+   second gap on top of that one — pure dead height above the first message. */
+padding: 0 8px;
 border-bottom: 1px solid var(--border);
 flex: 0 0 auto;
 position: relative;
@@ -107,23 +110,27 @@ justify-content: center;
 gap: 2px 6px;
 min-width: 96px;
 }
-/* The header actions (project settings + tool popup) sit on one line.
+/* The header actions (project settings + tool popup) are stacked in a column.
 
-   They used to stack in a column "so the top row stays short". Measured on a
-   390px phone, the column is 28 + 2 + 29 = 59px tall, which made the whole
-   top row 59px and centred the back arrow and the title inside it — 13px of
-   dead space above the title and above the arrow. A row of two 28px targets
-   is 29px tall, keeps both controls at the same right edge, and fits inside
-   the 390px viewport with 8px to spare (382 vs 390), so the title gains the
-   height instead of the padding. */
+   They were briefly put on one row to shorten the top row. Stacked is the
+   layout that reads best here — both controls sit in a single right-hand
+   column, level with the title and the usage chips — so the column is back.
+   Its height (28 + 2 + 29 = 59px) is what sets the top row, so the row is
+   aligned to the top instead of centred: the back arrow and the title then
+   hug the top of that column rather than floating 13px down in the middle of
+   it. That is what keeps the visible text high while the column is tall. */
 .chat-view__head-icons {
   flex: 0 0 auto;
-  align-self: center;
+  align-self: flex-start;
   display: inline-flex;
-  flex-direction: row;
+  flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
+  justify-content: flex-start;
+  /* No gap between the two stacked targets. 2px was pure dead height: the
+     column is the tallest thing in the top row, so every pixel of gap pushed
+     the whole head down. The 28px targets still read as two separate round
+     buttons without it. */
+  gap: 0;
   min-width: var(--tap-sm);
 }
 .chat-view__head-icons > .chat-view__iconbtn,
@@ -1068,6 +1075,12 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 
 .chat-view__head-row--top {
   justify-content: flex-start;
+  /* Top-aligned, not centred. The icon column on the right is 59px tall; with
+     `align-items: center` the back arrow and the title were parked in the
+     middle of that column, 13px below its top — visible dead space above the
+     only two things a reader looks at. Aligning to the top pulls them up to
+     the head's first pixel while the icon column keeps its own height. */
+  align-items: flex-start;
   /* A user-added element (the trace switch) can make the top row wider than a
      390 px phone. Wrapping keeps every control reachable instead of clipping
      the last one off the edge; the model row keeps `flex: 1 1 100%` and order
