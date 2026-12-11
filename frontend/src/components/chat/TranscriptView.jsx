@@ -8,7 +8,7 @@
 
 import { h } from 'preact';
 import { useMemo, useState, useEffect } from 'preact/hooks';
-import { normalizeTranscriptRows } from './transcriptModel.js';
+import { normalizeTranscriptRows, isRunningSubagentRow } from './transcriptModel.js';
 import { useVariableVirtualList } from './useVariableVirtualList.js';
 import { TranscriptRowView, LiveTailView } from './TranscriptRows.jsx';
 
@@ -22,10 +22,17 @@ export function TranscriptView({
   overscanPx = 800,
   keepTail = 4
 }) {
-  const rows = useMemo(
-    () => normalizeTranscriptRows(messages, { defaultModelId }),
-    [messages, defaultModelId]
-  );
+  const { listRows, runningSubagents } = useMemo(() => {
+    const all = normalizeTranscriptRows(messages, { defaultModelId });
+    const list = [];
+    const running = [];
+    for (let i = 0; i < all.length; i++) {
+      const r = all[i];
+      if (isRunningSubagentRow(r)) running.push(r);
+      else list.push(r);
+    }
+    return { listRows: list, runningSubagents: running };
+  }, [messages, defaultModelId]);
 
   // Only subscribe to live tail tool fields when needed by mounted tool cards.
   const [liveSnap, setLiveSnap] = useState(() => (liveTailStore ? liveTailStore.getSnapshot() : null));
@@ -48,7 +55,7 @@ export function TranscriptView({
   }, [liveTailStore]);
 
   const { virtualRows, totalHeight, measureRow } = useVariableVirtualList({
-    items: rows,
+    items: listRows,
     scrollRef,
     gap: 4,
     overscanPx,
@@ -97,6 +104,24 @@ export function TranscriptView({
         )
       )
     ),
-    liveTailStore ? h(LiveTailView, { liveTailStore }) : null
+    liveTailStore ? h(LiveTailView, { liveTailStore }) : null,
+    runningSubagents.length > 0
+      ? h('div', { class: 'chat-view__pinned-subagents' },
+          runningSubagents.map((item) =>
+            h('div', {
+              key: item.key,
+              class: 'chat-view__pinned-subagent',
+              'data-row-key': item.key,
+              'data-pinned-subagent': '1'
+            },
+              h(TranscriptRowView, {
+                row: item,
+                liveTail: liveSnap,
+                onRetry
+              })
+            )
+          )
+        )
+      : null
   );
 }

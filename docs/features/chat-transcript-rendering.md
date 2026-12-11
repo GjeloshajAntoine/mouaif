@@ -12,6 +12,8 @@ No user-visible controls — the behavior is automatic. Open a chat, send a mess
 
 ## Behavior
 
+A background subagent stays at the end of the transcript after its launch receipt. When the final result arrives, its card returns to the original call position and can scroll out of the mounted window.
+
 - **Rows are reused, not rebuilt** — a row keeps its element while its identity is unchanged, so nothing replays the entry animation. The cheap tail-append path applies the same rule: a row already mounted under its key (a live bubble the follower stamped with the persisted row's `seq`) is skipped rather than drawn a second time.
 - **Announcements stay focused** — the transcript scroll container is a `role="log"` with `aria-live="off"`, not one large announcing region. Only the assistant row currently receiving streaming tokens is `aria-live="polite"`; it loses that attribute when finalized, so screen readers do not repeat the entire conversation on every update.
 - **Phone reading clearance** — the transcript reserves a narrow inset beside its floating scroll controls so they do not cover message text or timestamps. The empty-chat hint also has inline margins instead of touching the screen edges.

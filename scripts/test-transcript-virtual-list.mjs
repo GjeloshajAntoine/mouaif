@@ -7,6 +7,7 @@ import {
   normalizeTranscriptRows,
   stableRowKey,
   isRowPinned,
+  isRunningSubagentRow,
   createLiveTailStore
 } from '../frontend/src/components/chat/transcriptModel.js';
 import {
@@ -63,6 +64,33 @@ import {
 
   assert.equal(stableRowKey({ clientId: 'abc', seq: 10 }), 'cid:abc');
   assert.equal(isRowPinned({ kind: 'overlay' }), true);
+
+  // Running vs completed subagent pinning
+  const subMessages = [
+    { role: 'tool', phase: 'call', toolCallId: 'sa1', name: 'subagent', args: { task: 'a' }, seq: 10 },
+    { role: 'tool', phase: 'call', toolCallId: 'sa2', name: 'subagent', args: { task: 'b' }, seq: 11 },
+    { role: 'tool', phase: 'result', toolCallId: 'sa2', name: 'subagent', content: 'done', ok: true, seq: 12 }
+  ];
+  const subRows = normalizeTranscriptRows(subMessages);
+  assert.equal(isRunningSubagentRow(subRows[0]), true, 'running subagent is pinned to bottom');
+  assert.equal(subRows[0].pinned, true, 'running subagent stays pinned');
+  assert.equal(isRunningSubagentRow(subRows[1]), false, 'completed subagent returns to chronological slot');
+  assert.equal(subRows[1].pinned, false, 'completed subagent is not pinned in memory');
+
+  const launch = { ...subMessages[0], args: { background: true } };
+  const receipt = { ...launch, phase: 'result', seq: 11,
+    content: JSON.stringify({ background: true, state: 'running' }) };
+  const [active] = normalizeTranscriptRows([launch, receipt]);
+  assert.equal(isRunningSubagentRow(active), true);
+  assert.equal(active.pinned, true);
+  for (const state of ['completed', 'failed', 'cancelled']) {
+    const final = { ...receipt, seq: 12, content: JSON.stringify({ background: true, state }) };
+    const settled = normalizeTranscriptRows([launch, receipt, final]);
+    assert.equal(settled.length, 1);
+    assert.equal(settled[0].key, active.key);
+    assert.equal(settled[0].pinned, false);
+    assert.equal(isRunningSubagentRow(settled[0]), false);
+  }
   console.log('PASS normalizeTranscriptRows immutable model, pairing, and pinning');
 }
 

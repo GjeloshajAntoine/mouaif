@@ -66,8 +66,31 @@ export function isRenderableMessage(m) {
 }
 
 /**
+ * Whether a normalized row is a currently-running subagent call.
+ * Running subagents are rendered pinned at the bottom of the transcript until
+ * their final result arrives, at which point they return to their chronological slot.
+ * @param {object} row
+ * @returns {boolean}
+ */
+export function isRunningSubagentRow(row) {
+  if (row?.kind !== 'tool' || !isSubagentTool(normalizeToolName(row.toolName))) return false;
+  if (!row.result) return true;
+  if (row.result.ok === false) return false;
+  // The launch receipt is not the final result. History stores it as JSON.
+  let receipt = row.result.content ?? row.result;
+  if (typeof receipt === 'string') {
+   try { receipt = JSON.parse(receipt); } catch { return false; }
+  }
+  if (!receipt || receipt.ok === false) return false;
+  if (!receipt.state) return receipt.backgroundPending === true;
+  return (receipt.background === true || receipt.backgroundPending === true) &&
+   ['running', 'waiting', 'queued', 'stopping'].includes(receipt.state);
+}
+
+/**
  * Whether a normalized row must stay mounted in the virtual list (pinned)
  * because unmounting it would lose live DOM/iframe/media state.
+ * Completed subagents are NOT pinned so off-screen history stays memory-bounded.
  * @param {object} row
  * @returns {boolean}
  */
@@ -76,10 +99,9 @@ export function isRowPinned(row) {
   if (row.kind === 'overlay') return true;
   if (row.kind === 'tool') {
     // Active (unresolved) tool call — updated in place by live stream.
-    if (!row.result) return true;
+    if (!row.result || isRunningSubagentRow(row)) return true;
     const name = normalizeToolName(row.toolName);
     if (name === 'create_mcp_app' || name === 'report_progress' || name === 'ask_user') return true;
-    if (isSubagentTool(name)) return true;
     // MCP tool results that carry an embedded MCP App UI resource.
     if (row.result && row.result.mcpApp) return true;
   }
