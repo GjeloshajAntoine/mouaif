@@ -52,8 +52,8 @@
 .inspector__nav {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 10px 4px;
+  gap: 4px;
+  padding: 2px 10px 6px;
 }
 .inspector__nav-reload {
   flex-shrink: 0;
@@ -62,6 +62,7 @@
   height: var(--tap);
   width: var(--tap);
   border: 1px solid var(--border);
+  border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--fg-soft);
 }
@@ -79,6 +80,7 @@
   height: var(--tap);
   width: var(--tap);
   border: 1px solid var(--border);
+  border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--fg-soft);
 }
@@ -225,10 +227,10 @@ font-size: 0.68rem;
 color: var(--muted);
 }
 .inspector__panels {
-display: flex;
+  display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 0 10px 10px;
+  gap: 12px;
+  padding: 4px 10px 16px;
   min-height: 0;
 }
 .inspector__panel {
@@ -236,7 +238,7 @@ display: flex;
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
   min-height: 0;
@@ -246,16 +248,25 @@ display: flex;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 4px 6px 4px 10px;
+  gap: 6px;
+  padding: 2px 6px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
 }
 .inspector__panel-head-left {
-display: flex;
-align-items: center;
-gap: 8px;
-min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.inspector__panel-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--fg-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The card that is in full screen carries its state in this class, in the
 surface's mount and (because the button reads `props.focused`) in the stacked
@@ -379,23 +390,24 @@ transition: background 120ms ease, color 120ms ease;
   flex: 0 0 auto;
   height: 32dvh;
   min-height: 180px;
+  border: 0;
+  border-radius: 0;
 }
 .inspector__panel-body .inspector__preview {
   flex: 0 0 auto;
-  height: 54dvh;
-  min-height: 220px;
-}
-/* The preview frame is the only tall child of the preview column; the type
-   bar and footer sit below it. Making the frame flex-fill the panel body
-   stops the screenshot from being squeezed into a short strip by those two
-   bars, which is what made the mobile preview cramped. */
-.inspector__panel-body .inspector__preview-frame {
-  flex: 1 1 auto;
   height: auto;
   min-height: 0;
 }
+.inspector__panel-body .inspector__preview-frame {
+  flex: 0 1 auto;
+  height: auto;
+  max-height: 54dvh;
+  min-height: 160px;
+  border: 0;
+  border-radius: 0;
+}
 .inspector__panel-body .inspector__metrics {
-  padding: 8px;
+  padding: 10px;
   /* Metrics grid is 2 columns on mobile, 4 on wider screens. */
 }
 
@@ -484,9 +496,12 @@ transition: background 120ms ease, color 120ms ease;
 .inspector__panels-empty-hint { color: var(--muted-2); font-size: 0.76rem; }
 
 .inspector__status {
-  margin: 0 10px 8px;
-  padding: 2px 4px;
-  font-size: 0.8rem;
+  margin: 0 10px 6px;
+  padding: 0 4px;
+  font-size: 0.76rem;
+}
+.inspector__status:empty {
+  display: none;
 }
 
 
@@ -545,25 +560,31 @@ transition: background 120ms ease, color 120ms ease;
 .inspector__row--error .inspector__row-text,
 .inspector__row--exception .inspector__row-text { color: var(--danger); }
 
-.inspector__row--network { align-items: center; }
+.inspector__row--network {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 10px;
+}
 .inspector__row-method {
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 700;
   color: var(--accent);
   background: var(--accent-soft);
   padding: 1px 6px;
   border-radius: var(--r-sm);
   flex-shrink: 0;
-  min-width: 44px;
+  min-width: 42px;
   text-align: center;
 }
 .inspector__row-status {
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: var(--r-sm);
   flex-shrink: 0;
-  min-width: 40px;
+  min-width: 38px;
   text-align: center;
   background: var(--surface-2);
   color: var(--muted);
