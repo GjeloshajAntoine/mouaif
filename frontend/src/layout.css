@@ -506,6 +506,15 @@ background: var(--bg);
   .app__shell {
     overflow: clip;
   }
+  /* The default iOS status bar already clears the sensor housing. Trim
+     only the blank leading above the first row, not the system inset. */
+  @supports (-webkit-touch-callout: none) {
+    @media (max-width: 480px) and (orientation: portrait) {
+      .app__header.app__header--flush:not(:has(.ext-menu)) ~ .app__main .chat-view__head {
+        margin-top: -6px;
+      }
+    }
+  }
   .app__header {
     /* In an installed app nothing is reserved above the content: the paint
        strip is behind the app's own surfaces and needs no room. See the base

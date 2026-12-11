@@ -2,6 +2,8 @@
 
 ## Overview
 
+On iPhones in portrait, the Home Screen app moves the chat header 6px closer to the status bar when no extension menu is present. Safari tabs keep their usual spacing.
+
 The PWA scaffolding covers four things:
 
 - A `manifest.webmanifest` declaring the app's display metadata, theme color, start URL, scope, and icon set. Vite copies it verbatim from `frontend/public/manifest.webmanifest` into `dist/`, where the Node server serves it at `/manifest.webmanifest` with the `application/manifest+json` MIME.
