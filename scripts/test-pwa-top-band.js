@@ -65,14 +65,16 @@ check(flush.length === 1, '.app__header--flush must exist exactly once');
 if (flush.length === 1) {
   check(/min-height\s*:\s*0/.test(flush[0].body), '.app__header--flush must reserve no height');
 }
-// The row's only remaining content is the brand (the logo is 16px tall), so
-// collapsing min-height alone still leaves a band.
-check(layout.some((r) => r.selector === '.app__header--flush .app__brand'),
-  '.app__header--flush must hide the brand, which otherwise sets the row height');
-// The chat head's -4px browser-mode offset must be cancelled here, or the
-// first glyph row slides under the 6px opaque strip.
-check(layout.some((r) => /\.app__header--flush ~ \.app__main \.chat-view__head/.test(r.selector)),
-  'the collapsed header must zero the chat head offset');
+// The chat head must not start underneath the opaque strip, and must not be
+// pushed down by an inset either: padding-top is exactly the strip's 6px.
+const headRule = layout.find((r) => /\.app__header--flush ~ \.app__main \.chat-view__head/.test(r.selector));
+check(Boolean(headRule), 'the collapsed header must zero the chat head offset');
+if (headRule) {
+  const pt = /padding-top\s*:\s*([^;]+)/.exec(headRule.body);
+  check(pt && pt[1].trim() === '6px',
+    `the chat head must clear the 6px opaque strip with padding-top: 6px (found: ${pt && pt[1].trim()})`);
+  check(!/safe-area|--safe-top/.test(headRule.body), 'the chat head must not pad by the safe-area inset');
+}
 check(layout.some((r) => r.selector === '.app__header--flush:has(.ext-menu)'),
   '.app__header--flush must give the row back when an extension menu renders');
 

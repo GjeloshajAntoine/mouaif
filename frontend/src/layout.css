@@ -421,9 +421,16 @@ background: var(--bg);
    the row collapsed it would slide the first glyph row under the opaque
    paint strip. The sibling combinator reaches main past the banners, and its
    specificity beats the plain .chat-view__head rule in chat-view.css without
-   depending on import order. */
+   depending on import order.
+
+   `padding-top` matches the strip's 6px for the same reason: the strip is
+   fixed at the top of the viewport and opaque, so content that starts at y=0
+   loses its first 6px behind it (measured: the gear's top edge and the title's
+   first row). Six pixels of inset is the difference between "directly under
+   the status bar" and "clipped by a paint target". */
 .app__header--flush ~ .app__main .chat-view__head {
   margin-top: 0;
+  padding-top: 6px;
 }
 /* An installed extension control is the one thing that still needs the row. */
 .app__header--flush:has(.ext-menu) {
