@@ -21,3 +21,10 @@ Rules:
 - **Stop what you start.** If a throwaway process can't be avoided, check that nothing already serves it, keep its pid, and stop it before you finish the turn. A `mouaif serve` supervisor that loses the port race restarts its worker about once a second, indefinitely.
 - **Build gently.** Check `uptime` first, run `nice -n 19 npm run build:web`, and never run two builds at once.
 - **Leave the prod `:8080` process alone.** Never kill or restart it as a side effect of dev work. The test containers are the opposite: start them for a test, stop them after.
+
+## Implementation & verification discipline
+
+- **Trace the active rendering path first.** Before implementing or refactoring a UI surface, verify which component/module is actually mounted in the running app.
+- **No parallel, disconnected replacement components.** Do not leave a new component unmounted alongside a legacy renderer and declare the work done. Wire it into the active view and remove or bypass the superseded path.
+- **Verify runtime integration, not only isolated unit helpers.** Unit tests on pure helpers are necessary but not sufficient; verify the live runtime behavior (e.g. bounded mounted DOM rows for large chats, scroll anchoring, streaming, expanded tool cards) before completing the task.
+
