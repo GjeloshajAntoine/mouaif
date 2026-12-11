@@ -455,18 +455,30 @@ background: var(--bg);
    point; a bar inset from the edge, narrower than the viewport, or translucent
    misses it and the blur stays.
 
-   Height is a flat 6px, deliberately NOT `env(safe-area-inset-top)`. The
-   page always starts below the system status bar (mouaif never sets
-   `black-translucent`), so the inset is 0 on a current install and a stale
-   leftover on a `black`-era one; sizing this to it would paint an opaque band
-   of that height straight over the chat head. 6px is enough for the hit test
-   (`≤ 10px` on a side is sampled as pixels, not CSS). */
+   Height is deliberately NOT `env(safe-area-inset-top)`: the page always
+   starts below the system status bar (mouaif never sets `black-translucent`),
+   so the inset is 0 on a current install and a stale leftover on a
+   `black`-era one, and sizing this to it painted an opaque band of that height
+   straight over the chat head.
+
+   It must also be **taller than 10px**. WebKit reads a candidate's colour from
+   CSS only when neither side of its border box is `≤ 10px`
+   (`primaryBackgroundColorForRenderer`, `thinBorderWidth`); below that it
+   falls back to sampling painted pixels 4–6px down. A 6px strip therefore
+   never supplied a colour, and every slight difference between what was
+   sampled there and `theme_color` showed up as the faint stripe under the
+   status bar. 12px reads the CSS colour 'var(--bg)' directly, which is the
+   same value the page and `theme_color` use.
+
+   It stays OUT of the content's way: the chat head is z-index 1 and paints its
+   own opaque `--bg`, so the strip (the same colour, same position) is only
+   the status-bar paint target, never a cover. */
 .app__ios-top-strip {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: 6px;
+  height: 12px;
   pointer-events: none;
   background: var(--bg);
   z-index: 40;
@@ -491,12 +503,11 @@ background: var(--bg);
      order-dependent override is what let a 6px opaque bar come back above the
      chat head in a Home Screen app only. See the `.app__header--flush` rule
      for the full reasoning. */
-  /* The strip exists to give WebKit a full-bleed opaque candidate under its
-     single 4px hit test — 6px is enough (`≤ 10px` is sampled as pixels, not
-     CSS). Clamped here so a legacy `black`-era inset cannot inflate it into
-     an opaque band that covers the chat head. */
+  /* Clamped so a legacy `black`-era inset cannot inflate the strip into an
+     opaque band over the chat head. 12px is the value that makes WebKit read
+     the CSS colour instead of sampling pixels; see the base rule. */
   .app__ios-top-strip {
-    height: 6px;
+    height: 12px;
   }
   /* The collapsed row above assumes it holds nothing. When an extension does
      put a control in the app header, push it clear of the strip's opaque

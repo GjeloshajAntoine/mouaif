@@ -8,7 +8,7 @@
   "display": "standalone",
   "orientation": "portrait",
   "theme_color": "#0a0d12",
-  "background_color": "#0c0f14",
+  "background_color": "#0a0d12",
   "categories": ["productivity", "developer", "utilities"],
   "icons": [
     {

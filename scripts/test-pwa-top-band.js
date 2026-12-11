@@ -54,9 +54,17 @@ for (const sel of ['.app__header', '.app__ios-top-strip']) {
 //    hit test and above its `<= 10px` pixel-sampling branch, short enough that
 //    it can never cover content.
 const strip = layout.filter((r) => r.selector === '.app__ios-top-strip');
+check(strip.length >= 1, '.app__ios-top-strip rule must exist');
 for (const r of strip) {
   const m = /(?:^|;)\s*height\s*:\s*([^;]+)/.exec(r.body);
-  if (m) check(m[1].trim() === '6px', `.app__ios-top-strip height must be a flat 6px (found: ${m[1].trim()})`);
+  if (!m) continue;
+  const px = /^(\d+)px$/.exec(m[1].trim());
+  check(Boolean(px), `.app__ios-top-strip height must be a flat pixel value (found: ${m[1].trim()})`);
+  // WebKit only reads a candidate's colour from CSS when neither side of its
+  // border box is <= 10px; below that it samples painted pixels, which is what
+  // produced the faint stripe under the status bar.
+  if (px) check(Number(px[1]) > 10,
+    `.app__ios-top-strip must be taller than 10px so WebKit reads its CSS colour (found: ${px[1]}px)`);
 }
 
 // 3. A chat collapses the empty app header; an installed extension restores it.
@@ -121,10 +129,14 @@ if (bg) {
     `theme-color must equal --bg (${bg[1]}), found ${theme && theme[1]}`);
   check(manifest.theme_color.toLowerCase() === bg[1].toLowerCase(),
     `manifest theme_color must equal --bg (${bg[1]}), found ${manifest.theme_color}`);
+  // iOS paints any area the web view does not cover (the status-bar strip) with
+  // the manifest background_color, so a mismatch there is a visible band too.
+  check(manifest.background_color.toLowerCase() === bg[1].toLowerCase(),
+    `manifest background_color must equal --bg (${bg[1]}), found ${manifest.background_color}`);
 }
 
 if (failed) {
   console.error(`\n${failed} assertion(s) failed`);
   process.exit(1);
 }
-console.log('OK — no top band: no inset reservation, 6px strip, flush chat header, matching theme colour');
+console.log('OK — no top band: no inset reservation, 12px colour-extension strip, flush chat header, matching theme and background colour');
