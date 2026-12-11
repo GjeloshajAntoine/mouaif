@@ -65,6 +65,15 @@ for (const r of strip) {
   // produced the faint stripe under the status bar.
   if (px) check(Number(px[1]) > 10,
     `.app__ios-top-strip must be taller than 10px so WebKit reads its CSS colour (found: ${px[1]}px)`);
+  // ...and because it is taller, it must sit behind the content it would
+  // otherwise paint over: z-index 0 is the backdrop, not an overlay.
+  // Only the block that actually paints (the one with a background) needs the
+  // z-index; the standalone clampjust restates the height.
+  if (/background\s*:/.test(r.body)) {
+    const z = /(?:^|;)\s*z-index\s*:\s*([^;]+)/.exec(r.body);
+    check(z && z[1].trim() === '0',
+      `the 12px strip must sit behind content with z-index: 0 (found: ${z ? z[1].trim() : 'none'})`);
+  }
 }
 
 // 3. A chat collapses the empty app header; an installed extension restores it.
@@ -78,13 +87,20 @@ for (const r of flush) {
   check(/^\.app__header\.app__header--flush/.test(r.selector),
     `flush rules must use two-class specificity to beat .app__header (found: ${r.selector})`);
 }
-const flushBase = layout.filter((r) => r.selector === '.app__header.app__header--flush');
-check(flushBase.length === 1, 'the base flush rule must exist exactly once');
-if (flushBase.length === 1) {
-  check(/min-height\s*:\s*0/.test(flushBase[0].body), 'the flush header must reserve no height');
+// The collapse must apply app-wide, not only on a chat: in an installed app
+// the brand row is empty on every route, so a reserved row is dead space above
+// the first screen's own title.
+const collapse = layout.filter((r) => r.selector.split(',').map((s) => s.trim())
+  .includes('.app__header:not(:has(.ext-menu))'));
+check(collapse.length === 1, 'an app-wide `.app__header:not(:has(.ext-menu))` rule must exist');
+if (collapse.length === 1) {
+  check(/min-height\s*:\s*0/.test(collapse[0].body), 'the empty app header must reserve no height');
 }
-check(layout.some((r) => r.selector === '.app__header.app__header--flush .app__brand'),
-  'the flush header must hide the brand, which otherwise sets the row height');
+const brand = layout.filter((r) => /\.app__brand\b/.test(r.selector) && /app__header/.test(r.selector));
+check(brand.some((r) => /min-height|display\s*:\s*none/.test(r.body) || /display\s*:\s*none/.test(r.body)),
+  'the brand must be hidden in the collapsed header (the 16px logo is otherwise the row height)');
+check(brand.some((r) => r.selector.includes(':not(:has(.ext-menu))')),
+  'the brand must be hidden app-wide, not only on a chat');
 
 // The chat head must not be pushed down by any reservation.
 const headRule = layout.find((r) => /app__header\.app__header--flush ~ \.app__main \.chat-view__head/.test(r.selector));
@@ -109,6 +125,11 @@ check(/h\(Header,\s*\{\s*flush:\s*view\.name\s*===\s*'chat'/.test(app),
   "App.jsx must render Header with flush: view.name === 'chat'");
 check(/function Header\(\{\s*flush\s*\}\)/.test(app), 'Header must accept the flush prop');
 check(/app__header--flush/.test(app), 'Header must emit the app__header--flush class');
+
+// main must not add its own invisible top gap under the header.
+const main = layout.filter((r) => r.selector === '.app__main');
+check(main.some((r) => /padding-top\s*:\s*0/.test(r.body)),
+  '.app__main must not add a top gap above the first view');
 
 // 5. The status-bar meta must keep `default`; `black-translucent` is the mode
 //    where the page really runs under the bar and the inset would matter.

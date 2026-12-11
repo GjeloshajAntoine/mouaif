@@ -46,6 +46,10 @@ native status bar in the installed iOS app. */
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
+  /* No top gap: the header above already sits flush and every view supplies
+     its own title padding. 4px here was a second, invisible gap under the
+     status bar on every screen. */
+  padding-top: 0;
   /* The tab bar is a normal flex sibling, not an overlay, so it already
      reduces the main region's height. Reserve only a small content gap;
      adding --tabbar-h here created a duplicate 50px void above the bar
@@ -406,15 +410,24 @@ background: var(--bg);
   This is a flat selector rather than a media block on purpose: the band
   appeared in a Safari tab as well as an installed app, and the empty row is
   dead space in both. */
-.app__header.app__header--flush {
+.app__header.app__header--flush,
+/* Every route, not only a chat: in an installed app the brand row holds
+   nothing (the logo is hidden below and `mouaif` is visually hidden), so a
+   reserved row is pure dead space above the first screen's own title. The
+   general `:not(:has(.ext-menu))` form is what removes it app-wide; keeping it
+   tied to `--flush` left 6px of empty header on Chats, Settings and the
+   Inspector. */
+.app__header:not(:has(.ext-menu)) {
   min-height: 0;
   padding: 0;
   overflow: visible;
 }
 /* The brand is the row's last content: without this it still contributes the
-   16px logo as the row's height, which is the band. On a chat the chat head
-   already shows the title and a back button, so nothing is lost. */
-.app__header.app__header--flush .app__brand {
+   16px logo as the row's height, which is the band. Every screen shows its own
+   title (the page bar, a view head, or the chat head), so the logo adds
+   nothing at the top of the app. */
+.app__header.app__header--flush .app__brand,
+.app__header:not(:has(.ext-menu)) .app__brand {
   display: none;
 }
 /* The chat head's -4px offset exists to cancel browser-mode dead space; with
@@ -481,7 +494,12 @@ background: var(--bg);
   height: 12px;
   pointer-events: none;
   background: var(--bg);
-  z-index: 40;
+  /* BEHIND the content, not over it. The strip has to be taller than 10px for
+     WebKit to read a CSS colour, and at `z-index: 40` those extra pixels would
+     paint over the first thing on every screen. At z-index 0 it is the
+     backdrop that the app's own opaque surfaces draw on top of: it supplies
+     the status-bar colour and covers nothing. */
+  z-index: 0;
 }
 
 @media (display-mode: standalone) and (pointer: coarse) {
@@ -489,11 +507,11 @@ background: var(--bg);
     overflow: clip;
   }
   .app__header {
-    /* In an installed app the only thing above the controls is the 6px paint
-       strip, so the row reserves that and nothing else. See the base
+    /* In an installed app nothing is reserved above the content: the paint
+       strip is behind the app's own surfaces and needs no room. See the base
        `.app__header` rule for why the reported inset is ignored. */
     flex: 0 0 auto;
-    min-height: 6px;
+    min-height: 0;
     padding-top: 0;
     background: var(--bg);
   }
