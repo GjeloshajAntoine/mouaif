@@ -40,7 +40,22 @@
   <meta name="color-scheme" content="dark" />
   <meta name="description" content="mouaif — chat with AI providers, manage prompts, run tools against your projects." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <!--
+    `default`, not `black` and never `black-translucent`.
+
+    On iOS 26/27 the Home-Screen shell reserves a strip for the status bar
+    according to this tag, and `black` reserved one *in addition to* the
+    header's own `--safe-top` reservation: an empty band between the clock and
+    the chat head, with no way to paint it. `black-translucent` is the other
+    extreme — the page runs under the status bar, the shell reports a covered
+    top inset, and WebKit draws its scroll-pocket blur over it (Apple's own
+    comment on WebKit bug 317153 deprecates the key for this reason).
+    `default` leaves the strip to the shell, which colours it from the page,
+    and `.app__ios-top-strip` in src/components/App.jsx keeps a real opaque
+    fixed element at top:0 so WebKit has a colour-extension target instead of
+    the blur. See docs/features/pwa.md.
+  -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="mouaif" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="/manifest.webmanifest" />

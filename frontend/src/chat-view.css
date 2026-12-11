@@ -17,6 +17,11 @@ align-items: center;
 /* Sit the visible controls just under the fixed iOS paint strip. The shell's
   empty brand row otherwise leaves the chat controls a few pixels too low. */
 margin-top: -4px;
+/* In an installed iOS web app the strip is the only thing above this head and
+  the shell's header is a 6px floor, so the offset above would hide the first
+  glyph row behind the strip's opaque paint. The media block that zeroes it
+  lives here rather than in layout.css because this file loads later in the
+  cascade and would otherwise win the tie. */
 /* Keep this painted surface opaque. On iOS standalone, a transparent chat
    head can re-enter WebKit's backdrop composition when it is nudged toward
    the status-bar strip, making the title and controls look soft again. */
@@ -134,6 +139,15 @@ text-decoration: none;
 /* A chat's header is a control strip, not a content card. Keep its controls
 legible at the supplied phone scale while leaving the transcript to own
 the remaining viewport. */
+/* In an installed iOS web app the opaque top strip is the only thing above
+   this head, so the -4px offset (which makes room for the shell's empty brand
+   row in the browser) would hide the first glyph row behind it. No-op
+   elsewhere: `display-mode: standalone` is false in a browser tab. */
+@media (display-mode: standalone) and (pointer: coarse) {
+.chat-view__head {
+  margin-top: 0;
+}
+}
 @media (max-width: 480px) {
 .chat-view__head {
   padding-inline: 8px;

@@ -386,10 +386,21 @@ gap: 4px;
 background: var(--bg);
 }
 
-/* iOS 27 / WebKit status-bar paint workaround. This must be a real element,
-   not a pseudo-element: WebKit ignores a pseudo-element as the opaque paint
-   target for the status-bar region in an installed PWA. Keep the strip fixed
-   to the viewport and non-interactive so the header controls remain tappable. */
+/* iOS 26/27 / WebKit status-bar paint target. Two rules from WebKit's
+   `LocalFrameView::fixedContainerEdges` decide whether the home-screen shell
+   paints a solid colour extension (which hides the scroll-pocket blur) or
+   falls back to the blur:
+     - the candidate must be a real, rendered element — a pseudo-element is
+       never a candidate — that is fixed or sticky, opaque, and wide enough to
+       cover the sample strip;
+     - WebKit hit-tests exactly ONE point: the top-centre of the layout
+       viewport, 4px down. WebKit ignores `pointer-events` on the first pass,
+       so this element may stay non-interactive.
+   `top: 0; left: 0; right: 0` plus an opaque `--bg` is what puts it under that
+   point; a bar inset from the edge, narrower than the viewport, or translucent
+   misses it and the blur stays. Below 10px on a side WebKit samples pixels
+   instead of reading CSS, so the fill only needs to be a uniform opaque
+   colour. Keep it a real element and keep it full-bleed. */
 .app__ios-top-strip {
   position: fixed;
   top: 0;
@@ -406,12 +417,23 @@ background: var(--bg);
     overflow: clip;
   }
   .app__header {
-    /* Reserve only the reported top safe-area inset so the chat header
-       sits directly under the status bar without extra blank space. */
+    /* With `apple-mobile-web-app-status-bar-style=default` the home-screen
+       shell reserves the status-bar strip itself and reports no top safe
+       area, so reserving `--safe-top` here again is what put an empty band
+       between the clock and the chat head. Reserve only the fixed paint
+       strip's own 6px (kept in sync with `.app__ios-top-strip` below) and
+       let the chat head sit directly under it. When the header does hold
+       something (an installed extension menu), its content sets the height,
+       so this is a floor, not a promise of emptiness. */
     flex: 0 0 auto;
-    min-height: var(--safe-top);
+    min-height: max(6px, var(--safe-top));
     background: var(--bg);
   }
+  /* The strip now owns the whole gap above the controls, so the negative
+     offset that used to compensate for the empty brand row would tuck the
+     first row of glyphs behind the strip's opaque paint. (Lives in
+     chat-view.css, not layout.css: that file loads later in the cascade and
+     would win the tie.) */
   /* The decorative M glyph sits inside the status-bar zone on iOS
      standalone PWAs; hide it there so the top edge stays clean. */
   .app__header .app__logo { display: none; }
