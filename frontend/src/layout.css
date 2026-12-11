@@ -372,12 +372,19 @@ chat view's fixed model-picker sheet. */
    real estate on a phone. */
 
 .app__header {
-/* Paint through the status-bar safe area and place the compact brand
-inside it. Without a top inset, the noninteractive brand fits in a 16px row;
-with an inset, main content starts at the safe-area edge. Keep this surface
-opaque: iOS WebKit can blur ordinary in-flow translucent headers, even when
-the actual page scrolls in an inner container. */
-min-height: max(16px, var(--safe-top));
+/* A slim brand row. Never reserve `--safe-top` here.
+
+  mouaif never sets `black-translucent`, so the page always starts *below*
+  the system status bar rather than under it, and the inset is either 0
+  (`default`) or a leftover report from a `black`-era install. Reserving it
+  painted an empty band of exactly that height between the clock and the
+  chat head — the "clear part" — in every mode, not only installed ones.
+  The 6px `.app__ios-top-strip` is the only top reservation, and it exists
+  for WebKit's colour-extension hit test, not for layout.
+
+  Keep this surface opaque: iOS WebKit can blur ordinary in-flow
+  translucent headers even when the page scrolls in an inner container. */
+min-height: 16px;
 padding: 0 8px;
 display: flex;
 align-items: center;
@@ -398,15 +405,20 @@ background: var(--bg);
        so this element may stay non-interactive.
    `top: 0; left: 0; right: 0` plus an opaque `--bg` is what puts it under that
    point; a bar inset from the edge, narrower than the viewport, or translucent
-   misses it and the blur stays. Below 10px on a side WebKit samples pixels
-   instead of reading CSS, so the fill only needs to be a uniform opaque
-   colour. Keep it a real element and keep it full-bleed. */
+   misses it and the blur stays.
+
+   Height is a flat 6px, deliberately NOT `env(safe-area-inset-top)`. The
+   page always starts below the system status bar (mouaif never sets
+   `black-translucent`), so the inset is 0 on a current install and a stale
+   leftover on a `black`-era one; sizing this to it would paint an opaque band
+   of that height straight over the chat head. 6px is enough for the hit test
+   (`≤ 10px` on a side is sampled as pixels, not CSS). */
 .app__ios-top-strip {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: max(env(safe-area-inset-top, 0px), 6px);
+  height: 6px;
   pointer-events: none;
   background: var(--bg);
   z-index: 40;
@@ -417,29 +429,18 @@ background: var(--bg);
     overflow: clip;
   }
   .app__header {
-    /* Reserve exactly the fixed paint strip's 6px, never the reported inset.
-
-       The home-screen shell paints the status bar outside the web view, so
-       the page starts *below* the clock (visible in an installed 27.x app:
-       the clock is above this row, not over it). The legacy `black`
-       status-bar style still reports that whole strip as
-       `env(safe-area-inset-top)`, so honouring the inset here reserved a
-       second, empty band of the same height under the clock — the "clear
-       part". `default` reports 0, but the CSS-only change has to look right
-       in both, and it cannot see which one the install captured.
-
-       This is safe only because mouaif never uses `black-translucent`, the
-       one mode where the page really does run under the status bar and the
-       inset must be honoured; `scripts/test-pwa.js` pins that. */
+    /* In an installed app the only thing above the controls is the 6px paint
+       strip, so the row reserves that and nothing else. See the base
+       `.app__header` rule for why the reported inset is ignored. */
     flex: 0 0 auto;
     min-height: 6px;
     padding-top: 0;
     background: var(--bg);
   }
-  /* The strip above exists to give WebKit a full-bleed opaque candidate under
-     its single 4px hit test — 6px is enough for that (`≤ 10px` is sampled as
-     pixels, not CSS). Clamped here for the same reason as the row: an inset
-     the shell already reserved must not become extra painted height. */
+  /* The strip exists to give WebKit a full-bleed opaque candidate under its
+     single 4px hit test — 6px is enough (`≤ 10px` is sampled as pixels, not
+     CSS). Clamped here so a legacy `black`-era inset cannot inflate it into
+     an opaque band that covers the chat head. */
   .app__ios-top-strip {
     height: 6px;
   }

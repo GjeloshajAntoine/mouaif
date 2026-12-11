@@ -51,7 +51,7 @@ server.listen(0, '127.0.0.1', () => {
       assert(/<link rel="manifest"/i.test(home.body), 'home: <link rel="manifest"> present');
       assert(/href="\/manifest\.webmanifest"/i.test(home.body), 'home: manifest href');
       assert(/<link rel="apple-touch-icon"/i.test(home.body), 'home: <link rel="apple-touch-icon"> present');
-      assert(/theme-color/i.test(home.body), 'home: theme-color meta present');
+      assert(/name="theme-color"\s+content="#0a0d12"/i.test(home.body), 'home: theme-color equals the page --bg token');
       assert(/name="apple-mobile-web-app-status-bar-style"\s+content="default"/i.test(home.body), 'home: iOS status bar left to the shell (default, not black-translucent)');
       assert(/viewport-fit=cover/i.test(home.body), 'home: viewport exposes device safe areas');
       assert(/<title>mouaif<\/title>/i.test(home.body), 'home: title present');
@@ -66,7 +66,7 @@ server.listen(0, '127.0.0.1', () => {
       assert(m.start_url === '/', 'manifest: start_url');
       assert(m.scope === '/', 'manifest: scope');
       assert(m.display === 'standalone', 'manifest: display');
-      assert(m.theme_color === '#111418', 'manifest: theme_color matches app palette');
+      assert(m.theme_color === '#0a0d12', 'manifest: theme_color equals the page --bg token (no band seam)');
       assert(Array.isArray(m.icons) && m.icons.length >= 3, 'manifest: at least 3 icons declared');
       for (const size of ['192x192', '512x512']) {
         const hit = m.icons.find((i) => i.sizes === size);
