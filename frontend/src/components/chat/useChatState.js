@@ -26,6 +26,7 @@ import {
 import {
 renderSystemPromptMessage, renderTranscript, appendMessageToTranscript, appendToolCallCard, appendToolResultCard, cancelTranscriptRender, reconcileTranscript, refreshHeaderCards
 } from './transcript.js';
+import { syncAgentNetwork } from './agentNetworkState.js';
 import { createLiveTailStore } from './transcriptModel.js';
 import { buildToolsCard, toggleTool, toggleToolGroup, toggleAgentFiles, toggleAgentFile, toggleSkills, toggleSkill } from './cards.js';
 import { jumpToSeq as jumpToSeqRow, flashRow, findToolCard } from './jumpToRun.js';
@@ -843,6 +844,7 @@ await sendTurn(state, refs, {
   // the prompt-profile switch.
   const renderTranscriptBound = useCallback(() => {
     refreshHeaderCards(state, refs);
+    syncAgentNetwork(state);
     setTranscriptMessages(session.current.messages);
     updateSwitch(activeProfileId(state), refs);
   }, []);
