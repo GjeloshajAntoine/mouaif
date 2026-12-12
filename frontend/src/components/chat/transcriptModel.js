@@ -101,7 +101,7 @@ export function isRowPinned(row) {
     // Active (unresolved) tool call — updated in place by live stream.
     if (!row.result || isRunningSubagentRow(row)) return true;
     const name = normalizeToolName(row.toolName);
-    if (name === 'create_mcp_app') return true;
+    if (name === 'show_chat_app' || name === 'create_mcp_app') return true;
     // MCP tool results that carry an embedded MCP App UI resource.
     if (row.result && row.result.mcpApp) return true;
   }

@@ -136,11 +136,11 @@ const PARAMETERS = {
         },
         title: { type: 'string', description: 'Chat title (max 200 chars).' },
         name: { type: 'string', description: 'App name (1–100 characters; default On-the-fly app).' },
-        filename: { type: 'string', description: 'Required when creating a new file with source (omit when updating an existing path): .html/.htm or browser .js/.mjs filename.' },
-        source: { type: 'string', description: 'Self-contained HTML or browser JavaScript, at most 512 KiB. Combine with filename to create a new app file, or with an existing path to update that app in place and reload it in the chat. No external assets, imports, Node APIs or network. The host injects window.mouaifApp and window.mouaifAppReady; do not create another bridge. To communicate with the agent in this chat, await window.mouaifAppReady and call window.mouaifApp.sendMessage({ role: "user", content: [{ type: "text", text: "..." }] }); listen for agent messages via window.mouaifApp.addEventListener("toolresult", params => ...) or window.addEventListener("mouaif-app-message", e => ...).' },
-        message: { type: 'string', description: 'Text (1–16384 bytes) to send to the MCP App mounted in this chat. The page receives it as a "toolresult" event and a "mouaif-app-message" event (see `source`).' },
-        inline: { type: 'boolean', description: 'With source or path: true shows the app transparent and inline, with no border, background or title strip, at its place in the chat instead of pinned to the bottom. Give the page a transparent background so it blends in. false restores the framed card; omit to keep the current look.' },
-        relink: { type: 'object', description: 'With path alone: { "linked-artifact": "artifact-to-use-instead" } changes only those artifact: links in the app and reloads it, without resending its source and without a separate approval.' },
+        filename: { type: 'string', description: 'Required when creating a new app with source (creates a chat artifact, not a project file; omit when updating an existing path): .html/.htm or browser .js/.mjs filename.' },
+        source: { type: 'string', description: 'Self-contained HTML or browser JavaScript (max 512 KiB). Combine with filename to create a new chat-artifact app, or with path to update an existing app in place. Offline sandbox: no external assets, imports, Node APIs, or network. Host injects window.mouaifApp and window.mouaifAppReady (do not add another bridge); send text via window.mouaifApp.sendMessage({ role: "user", content: [{ type: "text", text: "..." }] }) and listen for agent messages via window.mouaifApp.addEventListener("toolresult", ...) or window.addEventListener("mouaif-app-message", ...). Link chat-artifact data via artifact:<name> in HTML/CSS/JS string literals (inlined on open; reloads when saved).' },
+        message: { type: 'string', description: 'Text (1–16384 bytes) to send to the app mounted in this chat, delivered as "toolresult" and "mouaif-app-message" events.' },
+        inline: { type: 'boolean', description: 'With source or path: true renders transparent and inline in the chat (no border/title strip; use a transparent page background); false restores the framed card.' },
+        relink: { type: 'object', additionalProperties: { type: 'string' }, description: 'With path alone: map { "old-artifact": "new-artifact" } to swap linked artifact:<name> references and reload without resending source.' },
         description: { type: 'string', description: 'One line saying what this artifact is (max 500 chars). Omit to keep the current one.' },
         request: { type: 'string', description: 'Prepare a separate unsent development chat draft (1–16000 characters); does not generate or start an app.' },
         topic: {
@@ -219,9 +219,8 @@ const SPECS = Object.freeze(Object.fromEntries(TOOL_NAMES.map((name) => {
     properties.limit = { ...properties.limit, description: 'Maximum models to return (default 20, max 100).' };
     properties.providerId = { type: 'string', description: 'Restrict results to this provider connection id; omit to search all configured providers.' };
   }
-  if (name === 'create_mcp_app') {
-    properties.path = { type: 'string', description: 'Existing HTML/browser-JS path relative to the original project folder, not the chat working folder, or artifact:<name> for one of this chat’s artifacts. Pass path alone to open/reload an existing app file, path + source to update it in place, or path + relink to change only its data links. Must resolve inside the project.' };
-    properties.source = { ...properties.source, description: properties.source.description + ' To keep data out of the source, save it with save_artifact and link it via HTML (<script type="application/json" id="data" src="artifact:sales.json"></script>, <img src="artifact:logo.png">), CSS (url(artifact:bg.webp)), or a whole quoted JS string (img.src = \'artifact:logo.png\' — must be a complete string literal, not concatenated). Links are inlined statically when the app opens, and a mounted app reloads when a linked artifact changes.' };
+  if (name === 'show_chat_app') {
+    properties.path = { type: 'string', description: 'Existing HTML/browser-JS path relative to the original project folder (not the chat working folder), or artifact:<name> for one of this chat’s artifacts. Pass path alone to open/reload, path + source to update in place, or path + relink to swap linked artifacts.' };
   }
   if (name === 'read_artifact' || name === 'save_artifact' || name === 'delete_artifact' || name === 'export_artifact') {
     properties.name = { type: 'string', description: 'Artifact file name with its extension, e.g. "sales.json": letters, digits, ".", "_" and "-", no folders.' };

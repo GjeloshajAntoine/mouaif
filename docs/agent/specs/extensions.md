@@ -361,7 +361,7 @@ pass" works from the chat.
 Rules:
 
 - `hook_create` **always shows an approval card, even when the tool is Allow** (`forcePrompt`,
-  like `create_mcp_app` file writes). Session grants don't skip it. The card shows the event,
+  like `show_chat_app` file writes). Session grants don't skip it. The card shows the event,
   the match, the command or script verbatim and the target scope, and lets the user lower the
   scope (app → project → chat) before allowing.
 - Default scope is **chat**. `project` and `app` scopes are only reachable through the card;

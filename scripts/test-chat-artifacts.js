@@ -49,10 +49,10 @@ async function appApi(route, body) {
   const response = await fetch(base + '/api/mcp/apps/' + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { status: response.status, body: await response.json() };
 }
-// A create_mcp_app call as the stream persists it, so a card can mount it.
+// A show_chat_app call as the stream persists it, so a card can mount it.
 function persistCall(chatId, callId, args, result) {
-  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'call', toolCallId: callId, name: 'create_mcp_app', args, content: JSON.stringify(args) });
-  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'result', toolCallId: callId, name: 'create_mcp_app', ok: true, content: JSON.stringify(result) });
+  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'call', toolCallId: callId, name: 'show_chat_app', args, content: JSON.stringify(args) });
+  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'result', toolCallId: callId, name: 'show_chat_app', ok: true, content: JSON.stringify(result) });
 }
 
 (async () => {
@@ -327,17 +327,17 @@ function persistCall(chatId, callId, args, result) {
       let callId;
 
       await check('apps: a new app is an artifact of the chat, and a wrong link is the tool\'s error', async () => {
-        assert.equal((await tool('create_mcp_app', { name: 'Bad', filename: 'bad.html', source: '<img src="artifact:gone.png">' }, chat)).result.code, 'EARTIFACT_MISSING');
+        assert.equal((await tool('show_chat_app', { name: 'Bad', filename: 'bad.html', source: '<img src="artifact:gone.png">' }, chat)).result.code, 'EARTIFACT_MISSING');
         assert.ok(!artifacts.list(projectDir, chat).some(item => item.name === 'bad.html'), 'nothing is written');
-        const made = await tool('create_mcp_app', { name: 'Dash', filename: 'dash.html', source: appSource }, chat);
+        const made = await tool('show_chat_app', { name: 'Dash', filename: 'dash.html', source: appSource }, chat);
         assert.equal(made.ok, true, made.content);
         appPath = made.result.path;
         assert.equal(appPath, 'artifact:dash.html', 'the app is kept in the store');
         assert.deepEqual(made.result.links, ['rows.json']);
         assert.equal(artifacts.get(projectDir, chat, 'dash.html').app, true);
-        const second = await tool('create_mcp_app', { name: 'Dash 2', filename: 'dash.html', source: appSource }, chat);
+        const second = await tool('show_chat_app', { name: 'Dash 2', filename: 'dash.html', source: appSource }, chat);
         assert.equal(second.result.path, 'artifact:dash-2.html', 'a second app does not replace the first');
-        const shown = await tool('create_mcp_app', { path: 'artifact:dash.html', name: 'Dash' }, chat);
+        const shown = await tool('show_chat_app', { path: 'artifact:dash.html', name: 'Dash' }, chat);
         assert.equal(shown.result.path, appPath, 'artifact:<name> shows it again');
         callId = 'call-dash';
         persistCall(chat, callId, { path: appPath }, made.result);
@@ -367,19 +367,19 @@ function persistCall(chatId, callId, args, result) {
         await tool('save_artifact', { name: 'rows-q2.json', content: '{"q":2}' }, chat);
         const appText = () => artifacts.readText(projectDir, chat, appPath).text;
         const before = appText();
-        const missing = await tool('create_mcp_app', { path: appPath, relink: { 'rows.json': 'nope.json' } }, chat);
+        const missing = await tool('show_chat_app', { path: appPath, relink: { 'rows.json': 'nope.json' } }, chat);
         assert.equal(missing.result.code, 'EARTIFACT_MISSING');
         assert.equal(appText(), before, 'a refused relink writes nothing');
-        const absent = await tool('create_mcp_app', { path: appPath, relink: { 'other.json': 'rows-q2.json' } }, chat);
+        const absent = await tool('show_chat_app', { path: appPath, relink: { 'other.json': 'rows-q2.json' } }, chat);
         assert.match(absent.result.message, /It links: rows\.json/);
-        const evil = await tool('create_mcp_app', { path: appPath, relink: { 'rows.json': 'x"></script><script>alert(1)//' } }, chat);
+        const evil = await tool('show_chat_app', { path: appPath, relink: { 'rows.json': 'x"></script><script>alert(1)//' } }, chat);
         assert.equal(evil.result.code, 'EBADINPUT', 'a target cannot carry code');
-        const done = await tool('create_mcp_app', { path: appPath, relink: { 'rows.json': 'rows-q2.json' } }, chat);
+        const done = await tool('show_chat_app', { path: appPath, relink: { 'rows.json': 'rows-q2.json' } }, chat);
         assert.equal(done.ok, true, done.content);
         assert.deepEqual(done.result.relinked, { 'rows.json': 'rows-q2.json' });
         assert.equal(done.result.updated, true);
         assert.equal(appText(), before.replace('artifact:rows.json', 'artifact:rows-q2.json'), 'only the link changed');
-        assert.equal((await tool('create_mcp_app', { path: appPath, relink: { 'rows-q2.json': 'rows.json' }, source: appSource }, chat)).result.code, 'EBADINPUT');
+        assert.equal((await tool('show_chat_app', { path: appPath, relink: { 'rows-q2.json': 'rows.json' }, source: appSource }, chat)).result.code, 'EBADINPUT');
         const mounted = await appApi('mount', { projectDir, chatId: chat, callId });
         assert.ok(mounted.body.html.includes('{"q":2}'), 'the app reads the new file');
         await fetch(base + '/api/mcp/apps/' + mounted.body.id, { method: 'DELETE', body: '{}' });
@@ -462,7 +462,7 @@ function persistCall(chatId, callId, args, result) {
       await check('HTTP: opening an artifact as an app writes the pair a card mounts', async () => {
         const opened = await api('POST', '/page.html/open', chat);
         assert.equal(opened.status, 200, opened.text);
-        const rows = messages.listMessages(projectDir, chat).filter(row => row.name === 'create_mcp_app').slice(-2);
+        const rows = messages.listMessages(projectDir, chat).filter(row => row.name === 'show_chat_app').slice(-2);
         assert.deepEqual(rows.map(row => row.phase), ['call', 'result']);
         assert.equal(rows[0].toolCallId, rows[1].toolCallId);
         assert.equal(JSON.parse(rows[1].content).path, 'artifact:page.html');
@@ -513,7 +513,7 @@ function persistCall(chatId, callId, args, result) {
           assert.equal(opened.status, 200, opened.text);
           script.push({ id: 'turn-save', name: 'save_artifact', args: { name: 'new.json', content: '{"v":2}' } });
           script.push({ id: 'turn-export', name: 'export_artifact', args: { name: 'new.json', path: 'exported.json' } });
-          script.push({ id: 'turn-relink', name: 'create_mcp_app', args: { path: 'artifact:view.html', relink: { 'old.json': 'new.json' } } });
+          script.push({ id: 'turn-relink', name: 'show_chat_app', args: { path: 'artifact:view.html', relink: { 'old.json': 'new.json' } } });
           // The stream has to carry the chat as far as the file tools and image parts.
           script.push({ id: 'turn-read-file', name: 'read_file', args: { path: 'artifact:pic.png' } });
           script.push({ id: 'turn-read-text', name: 'read_file', args: { path: 'artifact:old.json' } });
@@ -550,7 +550,7 @@ function persistCall(chatId, callId, args, result) {
           assert.ok(first.some(m => m.role === 'system' && String(m.content).includes('[artifacts] 3 in this chat')), 'the agent is told what the chat holds');
           const toolIndex = first.findIndex(m => m.role === 'tool');
           assert.ok(toolIndex > 0, 'the opened app is in the history');
-          assert.ok(first[toolIndex - 1].role === 'assistant' && first[toolIndex - 1].tool_calls?.some(call => call.function.name === 'create_mcp_app' && call.id === first[toolIndex].tool_call_id), 'its result answers a call, which strict providers require');
+          assert.ok(first[toolIndex - 1].role === 'assistant' && first[toolIndex - 1].tool_calls?.some(call => call.function.name === 'show_chat_app' && call.id === first[toolIndex].tool_call_id), 'its result answers a call, which strict providers require');
           const names = seen[0].tools.map(item => item.function.name);
           for (const name of ['list_artifacts', 'read_artifact', 'save_artifact', 'delete_artifact', 'export_artifact']) assert.ok(names.includes(name), name + ' is offered');
           // Only the export writes to the project, and the family's Allow does not cover it.
@@ -658,7 +658,7 @@ function persistCall(chatId, callId, args, result) {
       settings.setDbBacked(projectDir, true);
       const id = chats.createChat(projectDir, { title: 'Alias' }).id;
       artifacts.save(projectDir, id, 'rows.json', '[1]');
-      const made = await tool('create_mcp_app', { name: 'Alias', filename: 'alias.html', source: '<script type="application/json" src="artifact:rows.json"></script>' }, id);
+      const made = await tool('show_chat_app', { name: 'Alias', filename: 'alias.html', source: '<script type="application/json" src="artifact:rows.json"></script>' }, id);
       assert.equal(made.ok, true, made.content);
       assert.equal(made.result.path, 'artifact:alias.html');
       assert.equal(rowCount(id), 2, 'the app is a row, although the tool resolves the symlink');

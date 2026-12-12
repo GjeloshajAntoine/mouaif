@@ -489,7 +489,7 @@ async function runSingleToolCall(c, cx) {
         const keys = require('./tools/mouaif.js').permissionKeysTouched(args);
         if (keys.length) { forcePrompt = true; summary = 'permission keys: ' + keys.join(', '); }
       }
-      if (c.name === 'create_mcp_app') {
+      if (c.name === 'show_chat_app' || c.name === 'create_mcp_app') {
       // Creating or updating an interactive app in the chat card always prompts
       // the user even when the family or tool is Allow. The request-only draft
       // and agent-to-app message delivery have no file or server side effects.

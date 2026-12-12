@@ -90,9 +90,9 @@ The agent writes the app once, with a link to its data, and then only changes th
 ```
 
 1. `save_artifact` with `sales.json` stores the data.
-2. `create_mcp_app` with `source` and `filename` creates the app. It is saved as an artifact of the chat, and this step needs your approval as usual. A link to an artifact that doesn't exist fails here, with nothing written.
+2. `show_chat_app` with `source` and `filename` creates the app. It is saved as an artifact of the chat, and this step needs your approval as usual. A link to an artifact that doesn't exist fails here, with nothing written.
 3. For new data, `save_artifact` on `sales.json` is enough. The mounted app reloads by itself.
-4. To read a different file, `create_mcp_app` with `relink` changes only the link and reloads the app:
+4. To read a different file, `show_chat_app` with `relink` changes only the link and reloads the app:
 
 ```json
 { "path": "artifact:dash.html", "relink": { "sales.json": "sales-q2.json" } }
@@ -112,7 +112,7 @@ Links work in HTML apps, in these forms:
 
 A script that sets an image at run time names it in a whole string: `{ look: 'artifact:icon.png' }` then `img.src = c.look` works, while `'artifact:' + name` is not a link and stays broken, because the app has no network to fetch it. A quoted name that isn't in the chat fails like any other link.
 
-A reload starts the app over, so state kept only in the page is lost. To tell a running app something without reloading it, use `create_mcp_app` with `message`.
+A reload starts the app over, so state kept only in the page is lost. To tell a running app something without reloading it, use `show_chat_app` with `message`.
 
 ### Limits
 
@@ -138,7 +138,7 @@ All routes take `?projectDir=` and sit behind the normal origin and access check
 | PUT | `/api/chats/:id/artifacts/:name` | Raw bytes as the body, optional `&description=`. Returns `{ artifact, created }`. |
 | PATCH | `/api/chats/:id/artifacts/:name` | `{ name?, description? }` returns `{ artifact }`. |
 | DELETE | `/api/chats/:id/artifacts/:name` | `{ removed }` |
-| POST | `/api/chats/:id/artifacts/:name/open` | Shows the artifact as an app by writing a `create_mcp_app` call and result to the transcript. |
+| POST | `/api/chats/:id/artifacts/:name/open` | Shows the artifact as an app by writing a `show_chat_app` call and result to the transcript. |
 
 Artifacts share the app's origin, so the file route never lets one run there. Only raster images are served inline. Everything else, SVG included, is an `application/octet-stream` attachment with `Content-Security-Policy: default-src 'none'; sandbox` and `nosniff`. Uploads are read with a limit, so an oversized one stops at 16 MiB.
 

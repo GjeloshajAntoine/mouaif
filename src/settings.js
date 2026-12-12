@@ -550,6 +550,11 @@ const m = require('./migrateAppTools.js');
 // agent / chat / preset tool selections must stay `subagent`.
 return m.run(m.renamePermission('subagent', 'subagents'));
 }
+},
+{
+name: '2026-12-13-rename-create-mcp-app',
+description: 'Rename stored create_mcp_app selections and permissions to show_chat_app',
+run() { const m = require('./migrateAppTools.js'); return m.run(m.renameTool('create_mcp_app', 'show_chat_app')); }
 }
 ];
 function runMigrations() {  const d = db();

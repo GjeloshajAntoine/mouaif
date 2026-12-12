@@ -77,9 +77,9 @@ function openAsApp(projectDir, chatId, name) {
   const created = require('./instant-mcp-apps.js').createApp(projectDir, { path: artifacts.LINK_PREFIX + name, name }, { chatId });
   const toolCallId = 'artifact_' + messages.newClientId('a');
   const args = { path: artifacts.LINK_PREFIX + name, name };
-  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'call', toolCallId, name: 'create_mcp_app', args, content: JSON.stringify(args) });
+  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'call', toolCallId, name: 'show_chat_app', args, content: JSON.stringify(args) });
   const result = { ok: true, ...created, content: [{ type: 'text', text: created.name + ' is ready in this chat.' }] };
-  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'result', toolCallId, name: 'create_mcp_app', ok: true, content: JSON.stringify(result) });
+  messages.appendMessage(projectDir, chatId, { role: 'tool', phase: 'result', toolCallId, name: 'show_chat_app', ok: true, content: JSON.stringify(result) });
   return result;
 }
 

@@ -6,7 +6,7 @@ const TITLES = {
   update_chat: 'Update chat', change_working_folder: 'Change working folder', search_models: 'Search models', start_chat: 'Start chat',
   delete_chat: 'Delete chat', search_chats: 'Search chats', attach_chat_image: 'Attach image', list_artifacts: 'List artifacts', read_artifact: 'Read artifact', save_artifact: 'Save artifact', delete_artifact: 'Delete artifact', export_artifact: 'Export artifact', list_chat_attachments: 'List chat images',
   get_settings: 'Read settings', update_settings: 'Change settings', list_projects: 'List projects', get_app_info: 'Read app info',
-  restart_app: 'Restart app', cli_read: 'Read your terminal', cli_send: 'Type in your terminal', schedule_wake: 'Schedule a wake-up', schedule_list: 'List wake-ups', schedule_cancel: 'Cancel wake-up', webhook_create: 'Create a webhook', webhook_status: 'Read the webhook', webhook_delete: 'Delete the webhook', hook_create: 'Add a hook', hook_list: 'List hooks', hook_delete: 'Delete a hook', run_start: 'Start a long-running run', run_status: 'Read run status', run_end: 'End the run', create_mcp_app: 'Create MCP App', task: 'Update tasks', webpreview: 'Open preview',
+  restart_app: 'Restart app', cli_read: 'Read your terminal', cli_send: 'Type in your terminal', schedule_wake: 'Schedule a wake-up', schedule_list: 'List wake-ups', schedule_cancel: 'Cancel wake-up', webhook_create: 'Create a webhook', webhook_status: 'Read the webhook', webhook_delete: 'Delete the webhook', hook_create: 'Add a hook', hook_list: 'List hooks', hook_delete: 'Delete a hook', run_start: 'Start a long-running run', run_status: 'Read run status', run_end: 'End the run', show_chat_app: 'Show Chat App', create_mcp_app: 'Create MCP App', task: 'Update tasks', webpreview: 'Open preview',
   subagent_messages: 'Read worker messages', subagent_status: 'Check worker', subagent_stop: 'Stop worker', subagent_send: 'Message worker',
   subagent_group_create: 'Create worker group', subagent_group_update: 'Update worker group', subagent_publish: 'Share note',
   subagent_read: 'Read shared note', subagent_group_status: 'Check worker group', subagent_decision: 'Propose group decision', subagent_conflict: 'Report group conflict'
@@ -35,10 +35,10 @@ function compactValue(v) {
 const CHAT_TARGET_TOOLS = new Set(['get_chat', 'update_chat', 'change_working_folder', 'start_chat', 'delete_chat', 'attach_chat_image', 'list_chat_attachments']);
 export function approvalTitle(request) {
   const args = request.details?.args || request.args || {};
-  if (request.tool === 'create_mcp_app' && args.request !== undefined) return 'Prepare app draft';
-  if (request.tool === 'create_mcp_app' && args.message !== undefined) return 'Message MCP App';
-  if (request.tool === 'create_mcp_app' && args.relink !== undefined) return 'Change MCP App data';
-  if (request.tool === 'create_mcp_app' && args.path !== undefined && args.source !== undefined) return 'Update MCP App';
+  if ((request.tool === 'show_chat_app' || request.tool === 'create_mcp_app') && args.request !== undefined) return 'Prepare app draft';
+  if ((request.tool === 'show_chat_app' || request.tool === 'create_mcp_app') && args.message !== undefined) return 'Message Chat App';
+  if ((request.tool === 'show_chat_app' || request.tool === 'create_mcp_app') && args.relink !== undefined) return 'Change Chat App data';
+  if ((request.tool === 'show_chat_app' || request.tool === 'create_mcp_app') && args.path !== undefined && args.source !== undefined) return 'Update Chat App';
   // The first terminal call in a chat asks for access, not for this one call.
   if (request.details?.cliAccess) return 'Use your terminal';
   if (request.tool === 'task') return ({ list: 'List tasks', create: 'Create task', update_progress: 'Update task', complete: 'Complete task' })[args.action] || 'Manage task';

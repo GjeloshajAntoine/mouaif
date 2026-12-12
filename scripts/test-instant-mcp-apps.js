@@ -69,7 +69,7 @@ async function post(route, body, headers = {}) {
     assert(chat.draft.includes(requested.body.path));
     assert.match(chat.draft, /Do not install dependencies/);
     assert.match(chat.draft, /Keep html\/body backgrounds transparent/);
-    assert.match(chat.draft, /create_mcp_app/);
+    assert.match(chat.draft, /show_chat_app/);
     assert.equal(fs.existsSync(path.join(projectDir, requested.body.path)), false, 'request only prepares a draft');
     assert.equal(mcp.listServers(projectDir).length, serverCount, 'request does not register a server');
 
@@ -113,14 +113,14 @@ async function post(route, body, headers = {}) {
     const messages = require('../src/messages.js');
     const host = chats.createChat(projectDir, { title: 'Native app host' });
     const opts = { projectDir, chatId: host.id };
-    const nativeCreated = await native.runAppTool('create_mcp_app', { name: 'Native app', filename: 'native.html', source: html }, opts);
+    const nativeCreated = await native.runAppTool('show_chat_app', { name: 'Native app', filename: 'native.html', source: html }, opts);
     assert.equal(nativeCreated.ok, true, nativeCreated.content);
     assert.equal(nativeCreated.result.name, 'Native app');
     assert.equal(nativeCreated.result.server, undefined, 'native tool does not register a project MCP server');
     assert.equal(mcp.listServers(projectDir).length, serverCount, 'MCP server list stays untouched');
     const callId = 'native-app-call';
-    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'call', name: 'create_mcp_app', toolCallId: callId, content: '{}' });
-    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'result', name: 'create_mcp_app', toolCallId: callId, content: nativeCreated.content });
+    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'call', name: 'show_chat_app', toolCallId: callId, content: '{}' });
+    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'result', name: 'show_chat_app', toolCallId: callId, content: nativeCreated.content });
     const mounted = await post('mount', { chatId: host.id, callId });
     assert.equal(mounted.status, 200, JSON.stringify(mounted.body));
     assert.equal(mounted.body.enabled, true, 'native creation card mounts the app directly');
@@ -128,7 +128,7 @@ async function post(route, body, headers = {}) {
     assert.match(mounted.body.html, /Counter/);
     assert.equal((await post(mounted.body.id + '/call', { requestId: 'req-1', name: 'view', arguments: {} })).status, 403, 'on-the-fly app has no server-callable MCP tools');
     const nativeUpdatedHtml = html.replace('Counter</p>', 'Updated native</p>');
-    const nativeUpdated = await native.runAppTool('create_mcp_app', {
+    const nativeUpdated = await native.runAppTool('show_chat_app', {
     name: 'Native app v2',
     path: nativeCreated.result.path,
     source: nativeUpdatedHtml
@@ -140,18 +140,18 @@ async function post(route, body, headers = {}) {
     const remounted = await post('mount', { chatId: host.id, callId });
     assert.equal(remounted.status, 200);
     assert.match(remounted.body.html, /Updated native/);
-    authz.setAuthorization(projectDir, { tools: { create_mcp_app: { mode: 'off' } } });
+    authz.setAuthorization(projectDir, { tools: { show_chat_app: { mode: 'off' } } });
     assert.equal((await post(mounted.body.id + '/status', {})).status, 403, 'native Off revokes existing mount');
     assert.equal((await post('mount', { chatId: host.id, callId })).status, 403);
-    authz.setAuthorization(projectDir, { tools: { create_mcp_app: { mode: 'ask' } } });
-    const msgOut = await native.runAppTool('create_mcp_app', { name: 'Native app', message: 'Hello from agent' }, opts);
+    authz.setAuthorization(projectDir, { tools: { show_chat_app: { mode: 'ask' } } });
+    const msgOut = await native.runAppTool('show_chat_app', { name: 'Native app', message: 'Hello from agent' }, opts);
     assert.equal(msgOut.ok, true);
     assert.equal(msgOut.result.mode, 'message');
     assert.equal(msgOut.result.message, 'Hello from agent');
     assert.equal(msgOut.result.path, undefined, 'message mode does not create a source file');
     const msgCallId = 'native-msg-call';
-    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'call', name: 'create_mcp_app', toolCallId: msgCallId, content: '{}' });
-    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'result', name: 'create_mcp_app', toolCallId: msgCallId, content: msgOut.content });
+    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'call', name: 'show_chat_app', toolCallId: msgCallId, content: '{}' });
+    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'result', name: 'show_chat_app', toolCallId: msgCallId, content: msgOut.content });
     assert.equal((await post('mount', { chatId: host.id, callId: msgCallId })).body.enabled, false, 'message result card does not mount a second iframe');
     const chatCount = chats.countChats(projectDir);
     for (const args of [{}, { path: 'missing.html', source: html }, { path: 'counter.html', filename: 'mismatch.js', source: html },
@@ -163,24 +163,24 @@ async function post(route, body, headers = {}) {
     { projectDir: home, path: 'counter.html' },
     { filename: 'x.html', source: 'x'.repeat(apps.MAX_SOURCE_BYTES + 1) },
     { path: 'counter.html', source: 'x'.repeat(apps.MAX_SOURCE_BYTES + 1) }]) {
-    const out = await native.runAppTool('create_mcp_app', args, opts);
+    const out = await native.runAppTool('show_chat_app', args, opts);
     assert.equal(out.ok, false, JSON.stringify(args).slice(0, 120));
     }
     assert.equal(mcp.listServers(projectDir).length, serverCount, 'invalid calls do not register apps');
     assert.equal(chats.countChats(projectDir), chatCount, 'invalid requests do not create chats');
     const aborted = new AbortController(); aborted.abort();
-    assert.equal((await native.runAppTool('create_mcp_app', { path: 'counter.html' }, { ...opts, signal: aborted.signal })).result.code, 'EABORTED');
+    assert.equal((await native.runAppTool('show_chat_app', { path: 'counter.html' }, { ...opts, signal: aborted.signal })).result.code, 'EABORTED');
     assert.equal(mcp.listServers(projectDir).length, serverCount);
-    const jsNative = await native.runAppTool('create_mcp_app', { filename: 'native.js', source: nodeSource }, opts);
+    const jsNative = await native.runAppTool('show_chat_app', { filename: 'native.js', source: nodeSource }, opts);
     assert.equal(jsNative.ok, true);
     assert.equal(mcp.listServers(projectDir).length, serverCount, 'JS native app does not register a project MCP server');
     const jsCallId = 'native-js-call';
-    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'call', name: 'create_mcp_app', toolCallId: jsCallId, content: '{}' });
-    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'result', name: 'create_mcp_app', toolCallId: jsCallId, content: jsNative.content });
+    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'call', name: 'show_chat_app', toolCallId: jsCallId, content: '{}' });
+    messages.appendMessage(projectDir, host.id, { role: 'tool', phase: 'result', name: 'show_chat_app', toolCallId: jsCallId, content: jsNative.content });
     const jsMounted = await post('mount', { chatId: host.id, callId: jsCallId });
     assert.equal(jsMounted.status, 200);
     assert.equal(fs.existsSync(sentinel), false, 'native source is never executed in Node');
-    const pathNative = await native.runAppTool('create_mcp_app', { path: 'counter.html' }, { ...opts, workingDir: home });
+    const pathNative = await native.runAppTool('show_chat_app', { path: 'counter.html' }, { ...opts, workingDir: home });
     assert.equal(pathNative.ok, true, 'native paths stay relative to original project');
     assert.equal(pathNative.result.path, 'counter.html');
     assert.equal(mcp.listServers(projectDir).length, serverCount);

@@ -107,7 +107,7 @@ function developmentDraft(request, filename) {
     + 'If host messaging is needed, use window.mouaifApp after the mouaif-app-ready event; '
     + 'send user text with window.mouaifApp.sendMessage({role:"user",content:[{type:"text",text:"..."}]}) and receive agent updates via window.mouaifApp.addEventListener("toolresult", params => ...) or window.addEventListener("mouaif-app-message", e => ...). '
     + 'Do not implement another MCP bridge. '
-    + 'Finish by calling create_mcp_app with path: ' + JSON.stringify(filename) + ' to open the interactive app view in this chat. '
+    + 'Finish by calling show_chat_app with path: ' + JSON.stringify(filename) + ' to open the interactive app view in this chat. '
     + 'Do not register MCP servers or change tool permissions.';
 }
 

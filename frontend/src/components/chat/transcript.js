@@ -982,6 +982,7 @@ const TOOL_VERBS = {
   list_projects: 'Projects',
   get_app_info: 'App info',
   list_features: 'Features',
+  show_chat_app: 'Chat App',
   create_mcp_app: 'MCP App',
   webpreview: 'Preview',
   task: 'Tasks',
@@ -2049,7 +2050,7 @@ export function appendToolResultCard(toolResult, refs) {
   let card = id ? findToolCard(refs, id) : null;
   const isSubagent = isSubagentTool(toolResult && toolResult.name);
 const rawR = coerceToolResult(toolResult && toolResult.result, normalizeToolName(toolResult && toolResult.name));
-  const isMcpAppPathResult = normalizeToolName(toolResult && toolResult.name) === 'create_mcp_app' && !!toolResult.ok && !!(rawR && rawR.path && !rawR.chatId);
+  const isMcpAppPathResult = (normalizeToolName(toolResult && toolResult.name) === 'show_chat_app' || normalizeToolName(toolResult && toolResult.name) === 'create_mcp_app') && !!toolResult.ok && !!(rawR && rawR.path && !rawR.chatId);
   const existingMcpAppCard = isMcpAppPathResult ? findExistingMcpAppCard(refs, rawR, card) : null;
   const isMcpAppCreate = isMcpAppPathResult && !existingMcpAppCard;
   // An update can switch the shown app between framed and inline; replays too,
@@ -2074,7 +2075,7 @@ const rawR = coerceToolResult(toolResult && toolResult.result, normalizeToolName
       pinMcpAppCardToBottom(refs, existingMcpAppCard);
     }
   }
-  if (normalizeToolName(toolResult && toolResult.name) === 'create_mcp_app' && toolResult.ok && !toolResult.replay
+  if ((normalizeToolName(toolResult && toolResult.name) === 'show_chat_app' || normalizeToolName(toolResult && toolResult.name) === 'create_mcp_app') && toolResult.ok && !toolResult.replay
     && rawR && rawR.mode === 'message' && typeof rawR.message === 'string' && refs.mcpAppContext) {
     const dedupeKey = id ? String(id) : '';
     if (!dedupeKey || !_deliveredAppMessageIds.has(dedupeKey)) {

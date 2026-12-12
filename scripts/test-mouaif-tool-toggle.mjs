@@ -184,14 +184,14 @@ function cardHandlers(filter, toolAuth) {
   props.onToggleTool('chats', 'list_chats', false);
   assert.equal(s._seenTool.name, 'list_chats');
   props.onToggleGroup('chats', false);
-  assert.equal(s._seenGroup.names.length, 20);
+  assert.equal(s._seenGroup.names.length, 21);
   assert.equal(s._seenGroup.names[0], 'list_chats');
   // ask_user / task / report_progress / webpreview are the last four leaves
   // of the chats family now — the tools the model uses *inside* a chat.
   assert.equal(s._seenGroup.names.at(-1), 'webpreview');
   assert.equal(s._seenGroup.next, false);
   props.onToggleGroup('mouaif-settings', true);
-  assert.equal(s._seenGroup.names[0], 'create_mcp_app');
+  assert.equal(s._seenGroup.names[0], 'get_settings');
   // A catalog-backed group is untouched: its children ids ARE tool names.
   props.onToggleTool('shell', 'shell', false);
   assert.equal(s._seenTool.name, 'shell', 'a plain tool row keeps its own name');
@@ -477,18 +477,18 @@ try {
     assert.equal(sysPromptRes.status, 200);
     const sysPromptBody = await sysPromptRes.json();
     assert.ok(sysPromptBody.text.includes('list_chats'), 'system prompt feature summary lists the selected tool');
-    assert.ok(!sysPromptBody.text.includes('create_mcp_app'), 'system prompt feature summary omits unchecked tools');
+    assert.ok(!sysPromptBody.text.includes('show_chat_app'), 'system prompt feature summary omits unchecked tools');
     assert.ok(!sysPromptBody.text.includes('[shell]'), 'system prompt feature summary omits unchecked shell');
     assert.ok(!sysPromptBody.text.includes('list_features'), 'system prompt feature summary omits unchecked list_features');
     const featOut = await require('../src/agentFeatures.js').dispatchListFeatures({}, { projectDir: home, chatId: host.id });
     assert.equal(featOut.result.tools.list_chats.selected, true, 'list_features marks selected tool true');
-    assert.equal(featOut.result.tools.create_mcp_app.selected, false, 'list_features marks unchecked tool false');
+    assert.equal(featOut.result.tools.show_chat_app.selected, false, 'list_features marks unchecked tool false');
     assert.equal(featOut.result.tools.shell.selected, false, 'list_features marks unchecked shell false');
 
     // Calling a tool unchecked in the chat's tool filter is rejected with ETOOL_DISABLED.
     let disabledOut;
     global.fetch = async () => new Response('data: ' + JSON.stringify({
-      choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_unselected', type: 'function', function: { name: 'create_mcp_app', arguments: '{}' } }] } }]
+      choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_unselected', type: 'function', function: { name: 'show_chat_app', arguments: '{}' } }] } }]
     }) + '\n\ndata: [DONE]\n\n');
     const events = [];
     await require('../src/ai-stream.js').streamChat({
@@ -497,7 +497,7 @@ try {
       promptSize: 'average', messages: [{ role: 'user', content: 'Try unselected tool' }],
       onEvent: (name, data) => {
         events.push({ name, data });
-        if (name === 'tool_result' && data.name === 'create_mcp_app') {
+        if (name === 'tool_result' && data.name === 'show_chat_app') {
           disabledOut = data.result;
           global.fetch = async () => new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: 'Handled' } }] }) + '\n\ndata: [DONE]\n\n');
         }

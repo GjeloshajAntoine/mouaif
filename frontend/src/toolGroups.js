@@ -56,7 +56,7 @@ export const TOOL_GROUPS = Object.freeze([
     source: 'chats',
     authKey: 'chats',
     binaryTools: ['ask_user'],
-    tools: ['list_chats', 'get_chat', 'create_chat', 'update_chat', 'change_working_folder', 'search_models', 'start_chat', 'delete_chat', 'search_chats', 'attach_chat_image', 'list_chat_attachments', 'list_artifacts', 'read_artifact', 'save_artifact', 'delete_artifact', 'export_artifact', 'ask_user', 'task', 'report_progress', 'webpreview']
+    tools: ['list_chats', 'get_chat', 'create_chat', 'update_chat', 'change_working_folder', 'search_models', 'start_chat', 'delete_chat', 'search_chats', 'attach_chat_image', 'list_chat_attachments', 'list_artifacts', 'read_artifact', 'save_artifact', 'delete_artifact', 'export_artifact', 'show_chat_app', 'ask_user', 'task', 'report_progress', 'webpreview']
   },
   // App data, lifecycle, scheduled wake-ups and long-running runs.
   {
@@ -64,7 +64,7 @@ export const TOOL_GROUPS = Object.freeze([
     name: 'mouaif',
     source: 'mouaif',
     authKey: 'mouaif',
-    tools: ['create_mcp_app', 'get_settings', 'update_settings', 'list_projects', 'restart_app', 'list_features', 'group_cli', 'cli_read', 'cli_send', 'schedule_wake', 'schedule_list', 'schedule_cancel', 'webhook_create', 'webhook_status', 'webhook_delete', 'hook_create', 'hook_list', 'hook_delete']
+    tools: ['get_settings', 'update_settings', 'list_projects', 'restart_app', 'list_features', 'group_cli', 'cli_read', 'cli_send', 'schedule_wake', 'schedule_list', 'schedule_cancel', 'webhook_create', 'webhook_status', 'webhook_delete', 'hook_create', 'hook_list', 'hook_delete']
   },
 
   {

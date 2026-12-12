@@ -264,7 +264,7 @@ export function formatToolArgs(args, toolName) {
   if (name === 'list_chat_attachments') return args.chatId || '';
   if (name === 'read_artifact' || name === 'save_artifact' || name === 'delete_artifact') return args.name || '';
   if (name === 'export_artifact') return [args.name, args.path].filter(Boolean).join(' → ');
-  if (name === 'create_mcp_app') return args.message ? [args.name, args.message].filter(Boolean).join(': ') : (args.name || args.filename || args.path || '');
+  if (name === 'show_chat_app' || name === 'create_mcp_app') return args.message ? [args.name, args.message].filter(Boolean).join(': ') : (args.name || args.filename || args.path || '');
   if (name === 'subagent_status') return args.callId || 'all workers';
   if (name === 'subagent_messages' || name === 'subagent_stop') return args.callId || '';
   if (name === 'subagent_send') return [args.callId, args.message].filter(Boolean).join(': ');
@@ -493,7 +493,7 @@ export function formatResultSummary(name, r) {
     const keys = Object.keys(r).filter(k => k !== 'ok');
     return keys.length ? keys.length + ' features' : null;
   }
-  if (n === 'create_mcp_app') return (r.mode === 'request' || r.chatId) ? 'draft' : r.mode === 'message' ? 'sent' : r.relinked ? 'data link updated' : r.updated ? 'updated' : (r.path ? 'ready' : null);
+  if (n === 'show_chat_app' || n === 'create_mcp_app') return (r.mode === 'request' || r.chatId) ? 'draft' : r.mode === 'message' ? 'sent' : r.relinked ? 'data link updated' : r.updated ? 'updated' : (r.path ? 'ready' : null);
   if (n === 'webpreview') return r.mode || null;
   if (n === 'cli_send') return ({ prompt: 'done', settled: 'done', quiet: 'output stopped', timeout: 'still running', exited: 'shell exited', sent: 'sent', cancelled: 'cancelled' })[r.state] || null;
   if (n === 'cli_read') return typeof r.output === 'string' ? (r.output ? r.output.split('\n').length + ' lines' : 'no new output') : null;

@@ -259,7 +259,7 @@ function createMcpAppsHost(lifecycle = {}) {
         const call = rows.find(r => r.role === 'tool' && r.phase === 'call' && r.toolCallId === callId);
         const result = rows.find(r => r.role === 'tool' && r.phase === 'result' && r.toolCallId === callId);
         if (!call || !result) throw err('EMCP_NOTFOUND', 'Completed tool call not found');
-        if (call.name === 'create_mcp_app') {
+        if (call.name === 'show_chat_app' || call.name === 'create_mcp_app') {
         let created;
         try { created = JSON.parse(result.content); } catch { /* invalid result */ }
         if (created?.ok !== true || !created.path || created.chatId) return sendJSON(res, 200, { enabled: false });

@@ -8,11 +8,11 @@ Create an interactive single-file app view inside the current chat from inline H
 
 ### From a chat tool
 
-Ask the assistant to create or update an interactive app. The native **`create_mcp_app`** tool lives in the **mouaif** tool family and accepts:
+Ask the assistant to create or update an interactive app. The native **`show_chat_app`** tool lives in the **Chats** tool family (it was `create_mcp_app` before the rename; stored selections are migrated) and accepts:
 
 - `source` plus `filename` (`.html`, `.htm`, `.js`, or `.mjs`): stores the source as an [artifact of the chat](./chat-artifacts.md), under a unique name, and renders the interactive app view directly inside the current chat's tool card (without registering a project MCP server or MCP tool).
 - `path`: renders an existing file relative to the original project folder (not the chat's alternate working folder) directly inside the current chat's tool card, or reloads an already-mounted app card for that `path` in place (without registering a project MCP server or MCP tool).
-- `path` plus `source`: updates an existing project-relative `.html`, `.htm`, `.js`, or `.mjs` app file in place (such as the `path` returned by an earlier `create_mcp_app` call) and automatically reloads its mounted app card in the current chat without creating a duplicate iframe.
+- `path` plus `source`: updates an existing project-relative `.html`, `.htm`, `.js`, or `.mjs` app file in place (such as the `path` returned by an earlier `show_chat_app` call) and automatically reloads its mounted app card in the current chat without creating a duplicate iframe.
 - `path` plus `relink`: changes only which [chat artifacts](./chat-artifacts.md) the app links, for example `{ "sales.json": "sales-q2.json" }`, and reloads it. `path` can also be `artifact:<name>`.
 - `message`: pushes a message from the agent to the mounted app view in the current chat using the official `AppBridge` `sendToolInput` / `sendToolResult` notifications (`ui/notifications/tool-input` and `ui/notifications/tool-result`).
 - `request`: prepares a separate development chat with an unsent draft. This mode does not generate source, register a server, start an AI response, or spend credits.
@@ -33,10 +33,10 @@ The successful creation tool card automatically expands, opens the app view imme
 
 ![On-the-fly MCP App rendered in a mobile chat](./images/mcp-apps/inline-and-framed-390.png)
 
-Moving a card keeps its running view, including its state; a browser without `moveBefore` (Chrome before 133, for example) reloads the view instead. Its result includes `name` and `path`. To update an existing app in place, call `create_mcp_app` with `path` (from the earlier creation result) and the updated `source` (or edit the file and call `create_mcp_app` with `path`); the existing mounted app card reloads in place with `updated: true` instead of opening a second iframe. Inside the app:
+Moving a card keeps its running view, including its state; a browser without `moveBefore` (Chrome before 133, for example) reloads the view instead. Its result includes `name` and `path`. To update an existing app in place, call `show_chat_app` with `path` (from the earlier creation result) and the updated `source` (or edit the file and call `show_chat_app` with `path`); the existing mounted app card reloads in place with `updated: true` instead of opening a second iframe. Inside the app:
 
 - **App → Agent (`ui/message`)**: wait for the `mouaif-app-ready` event (or await `window.mouaifAppReady` from a module script) and call `window.mouaifApp.sendMessage({ role: 'user', content: [{ type: 'text', text: '...' }] })`.
-- **Agent → App (`ui/notifications/tool-input` & `ui/notifications/tool-result`)**: register `window.mouaifApp.addEventListener('toolresult', params => ...)` (or `window.addEventListener('mouaif-app-message', e => ...)`), which receives `{ content: [{ type: 'text', text }], structuredContent: { message, name } }` whenever the agent calls `create_mcp_app` with `message`.
+- **Agent → App (`ui/notifications/tool-input` & `ui/notifications/tool-result`)**: register `window.mouaifApp.addEventListener('toolresult', params => ...)` (or `window.addEventListener('mouaif-app-message', e => ...)`), which receives `{ content: [{ type: 'text', text }], structuredContent: { message, name } }` whenever the agent calls `show_chat_app` with `message`.
 
 All existing single-file limits, transparent backgrounds, SDK injection, sandbox isolation and deployment restrictions below apply equally to the native tool. It accepts no custom command, environment, provider credentials or arbitrary project directory.
 
@@ -49,7 +49,7 @@ Open **Settings → This project → MCP servers → Chat apps**. This is projec
 1. Choose **Build with AI in a new chat**, enter a **Name**, and write a **Description**.
 2. Tap **Create draft chat**. A new chat opens with a reviewable draft containing the request, a unique output filename, and single-file/mobile/sandbox constraints.
 3. Choose a model and send the draft. Normal file/shell/tool approvals still apply. Creating the draft does not run an AI request or spend provider credits.
-4. When the HTML file is ready, the agent can call `create_mcp_app` with `path` to open the interactive app view directly in the chat.
+4. When the HTML file is ready, the agent can call `show_chat_app` with `path` to open the interactive app view directly in the chat.
 
 This separates app development from your current feature conversation. Multiple requests get separate chats and random output filenames, so they do not target the same app file. These chats share the project checkout; this is not automatic Git worktree isolation. Use the existing authorized shell and working-folder workflow for larger parallel changes.
 
@@ -58,7 +58,7 @@ This separates app development from your current feature conversation. Multiple 
 1. Choose **Use an HTML or JS file**.
 2. Upload one `.html`, `.htm`, `.js`, or `.mjs` file (with a **Clear** button to switch back), or enter its path in the project.
 3. Tap **Add app**. Uploaded source is validated and saved under `.mouaif/mcp-apps/`; an existing path is validated in place. No MCP server or MCP tool is registered.
-4. Ask a chat to call `create_mcp_app` with that `path` to open the interactive app view in the conversation.
+4. Ask a chat to call `show_chat_app` with that `path` to open the interactive app view in the conversation.
 
 HTML must be self-contained, with inline CSS and browser JavaScript, apart from data it links with `artifact:<name>` ([Chat artifacts](./chat-artifacts.md)). Browser-JS files receive a mobile page shell and a `<main id="app">` mount point. External imports, CDN assets, Node APIs and network requests are not supported by this zero-network view. JavaScript source is never executed on the Node server.
 

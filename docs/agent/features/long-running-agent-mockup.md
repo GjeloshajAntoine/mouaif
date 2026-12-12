@@ -69,7 +69,7 @@ sandbox.
 It is a real AppBridge participant, not a picture of one:
 
 - panel → agent: `window.mouaifApp.sendMessage(...)`;
-- agent → panel: `create_mcp_app({ message })`, delivered through the
+- agent → panel: `show_chat_app({ message })`, delivered through the
   AppBridge `sendToolInput` / `sendToolResult` notifications. The panel
   reads `structuredContent.state` and falls back to a JSON object in a
   plain text reply, so a plain answer still fills it in.

@@ -88,7 +88,7 @@ Below the root chat, a subagent that launches another without naming an agent pa
 | --- | --- |
 | `shell` | the `shell` tool |
 | `file` | `read_file`, `list_files`, `search_files`, `write_file`, `edit_file`, `group_read`, `group_edit` |
-| `chats` | `list_chats`, `get_chat`, `create_chat`, `update_chat`, `change_working_folder`, `search_models`, `start_chat`, `delete_chat`, `search_chats`, `attach_chat_image`, `list_chat_attachments`, `list_artifacts`, `read_artifact`, `save_artifact`, `delete_artifact`, `export_artifact`, `ask_user`, `task`, `report_progress`, `webpreview` |
+| `chats` | `list_chats`, `get_chat`, `create_chat`, `update_chat`, `change_working_folder`, `search_models`, `start_chat`, `delete_chat`, `search_chats`, `attach_chat_image`, `list_chat_attachments`, `list_artifacts`, `read_artifact`, `save_artifact`, `delete_artifact`, `export_artifact`, `show_chat_app`, `ask_user`, `task`, `report_progress`, `webpreview` |
 | `mouaif` | `get_settings`, `update_settings`, `list_projects`, `restart_app`, `list_features` |
 | `subagent` | the `subagent` tool |
 
