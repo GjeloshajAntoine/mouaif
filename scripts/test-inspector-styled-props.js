@@ -107,6 +107,8 @@ assert.ok(/if \(!r\.selectorText\)\{\s*\n[\s\S]{0,600}if \(r\.cssRules\)\{/.test
 assert.ok(/matchMedia\(mq\)\.matches/.test(events), 'the scan skips @media blocks that do not apply');
 
 const panel = read('frontend/src/components/inspector/StylesPanel.jsx');
-assert.ok(/import \{ styledSources, sourceFor \} from '\.\/styledProps\.js'/.test(panel), 'the panel imports styledProps');
+const rulesView = read('frontend/src/components/inspector/RulesView.jsx');
+assert.ok(/import \{ styledSources \} from '\.\/styledProps\.js'/.test(panel), 'the panel imports styledSources');
+assert.ok(/import \{ sourceFor \} from '\.\/styledProps\.js'/.test(rulesView), 'RulesView imports sourceFor');
 
 console.log('PASS inspector styled props (sources, inheritance, shorthands, add-property search, cascade scan)');

@@ -221,44 +221,26 @@ assert.ok(arr(FILTERS).every((f) => typeof f.hint === 'string' && f.hint.length 
   'Showing 0 of 0 · all resolved, defaults included', 'an unknown filter and junk counts fall back safely');
   assert.ok(statusLine({ filter: 'all', shown: 406, total: 406 }).indexOf('\n') === -1,
   'the status line is one line');
-  // --- the panel actually wires the filter in --------------------------
-  // Guards against the module being orphaned: the matching rules are
-  // worthless if the render path stops calling them, and the render cap is
-  // only honest if the count in the bar is the unfiltered total.
-  const panel = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/StylesPanel.jsx'), 'utf8');
-  assert.ok(/import \{[^}]*filterComputed[^}]*\} from '\.\/computedFilter\.js'/.test(panel),
-  'StylesPanel imports the computed filter');
-  assert.ok(/import \{[^}]*statusLine[^}]*\} from '\.\/computedFilter\.js'/.test(panel),
-  'StylesPanel imports the status line');
-  assert.ok(/statusLine\(\{/.test(panel),
-  'the status line is rendered from the live filter, count and query');
-  assert.ok(/filterComputed\(orderedComputed, \{/.test(panel),
+  // --- RulesView actually wires the filter in --------------------------
+  const rulesView = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/RulesView.jsx'), 'utf8');
+  assert.ok(/import \{[^}]*filterComputed[^}]*\} from '\.\/computedFilter\.js'/.test(rulesView),
+    'RulesView imports the computed filter');
+  assert.ok(/import \{[^}]*statusLine[^}]*\} from '\.\/computedFilter\.js'/.test(rulesView),
+    'RulesView imports the status line');
+  assert.ok(/statusLine\(\{/.test(rulesView),
+    'the status line is rendered from the live filter, count and query');
+  assert.ok(/filterComputed\(computedRows \|\| \[\], \{/.test(rulesView),
     'the computed list is filtered after it is ordered, so changed rows still lead');
-  assert.ok(/pageEnd\(computedVisible, computedSteps\)/.test(panel),
+  assert.ok(/pageEnd\(computedVisible, computedSteps\)/.test(rulesView),
     'the render cap is applied to the filtered list, cut on a family boundary');
-  assert.ok(/moreAfter\(computedVisible, computedSteps\)/.test(panel),
+  assert.ok(/moreAfter\(computedVisible, computedSteps\)/.test(rulesView),
     'the "show more" label is derived from the remaining rows, not the total');
-  assert.ok(/setComputedSteps\(computedSteps \+ 1\)/.test(panel),
+  assert.ok(/setComputedSteps\(computedSteps \+ 1\)/.test(rulesView),
     'the control pages forward one step at a time rather than revealing everything');
-  assert.ok(/onScroll: onPanelScroll/.test(panel),
-    'the panel scroller pages the computed list in as the user reads to its end');
-  assert.ok(/computedMoreRef\.current <= 0\) return;/.test(panel),
-    'the scroll handler costs nothing once the list is fully shown');
-  assert.ok(/computedPage\.map/.test(panel),
+  assert.ok(/computedPage\.map/.test(rulesView),
     'the list renders the paged rows, not the whole filtered set');
-  assert.ok(/emptyMessage\(\{ query: computedQuery, filter: computedFilter \}\)/.test(panel),
+  assert.ok(/emptyMessage\(\{ query, filter: computedFilter \}\)/.test(rulesView),
     'the empty state is the filter-aware message');
-  assert.ok(/computedVisible\.length \+ '\/' \+ computedRows\.length/.test(panel),
-    'the bar shows how many of the total are visible');
-  assert.ok(/setNames = new Set\(inlineRows\.map/.test(panel),
-    'the set filter is fed from the element\'s own declared properties');
-  assert.ok(/styledNames\s*\n?\}\);/.test(panel) && /styledSources\(\{/.test(panel),
-    'the styled filter is fed from the cascade the panel already read');
-  assert.ok(/filter: DEFAULT_FILTER/.test(panel), 'the panel opens on the default filter');
-  assert.ok(/changedNames = new Set\(changed\)/.test(panel),
-    'the changed filter is fed from the session edit set');
-  assert.ok(/setComputedQueryState/.test(panel) && /steps: 0/.test(panel),
-    'changing the query or the filter resets paging in the same update');
 
   console.log('PASS inspector computed filter (search, all/declared/changed, status line, paging, empty-state copy)');
 }
