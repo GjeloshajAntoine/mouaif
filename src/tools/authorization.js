@@ -344,14 +344,17 @@ function readChatAuthOverrides(projectDir, chatId) {
 // One native tool's per-chat override, or null. Family leaves resolve
 // through the same precedence as project settings: only family Off beats
 // an explicit leaf decision (including Ask and allowlist).
-function chatNativeOverride(projectDir, chatId, tool) {
-  const overrides = readChatAuthOverrides(projectDir, chatId);
+function chatNativeOverride(projectDir, chatId, tool, ctx) {
+  if (!chatId) return null;
+  const overrides = ctx && Object.prototype.hasOwnProperty.call(ctx, 'chatOverrides')
+    ? ctx.chatOverrides
+    : readChatAuthOverrides(projectDir, chatId);
   if (!overrides) return null;
   const family = configToolName(tool);
   const familyEntry = overrides.native[family] || null;
   const toolEntry = FAMILY_TOOLS.has(tool) ? (overrides.native[tool] || null) : null;
   if (familyEntry && familyEntry.mode === 'off') return familyEntry;
-  if (toolEntry && !familyEntry && effectiveConfig(projectDir, family).mode === 'off') return null;
+  if (toolEntry && !familyEntry && effectiveConfig(projectDir, family, undefined, ctx).mode === 'off') return null;
   return toolEntry || familyEntry || null;
 }
 
@@ -359,8 +362,11 @@ function chatNativeOverride(projectDir, chatId, tool) {
 // the server's slug OR its display id (the write path stores whatever
 // the UI sent), so both are tried; the chat's own maps are tiny. A
 // server-level `off` disables every tool on that server.
-function chatMcpOverride(projectDir, chatId, tool) {
-  const overrides = readChatAuthOverrides(projectDir, chatId);
+function chatMcpOverride(projectDir, chatId, tool, ctx) {
+  if (!chatId) return null;
+  const overrides = ctx && Object.prototype.hasOwnProperty.call(ctx, 'chatOverrides')
+    ? ctx.chatOverrides
+    : readChatAuthOverrides(projectDir, chatId);
   if (!overrides || !overrides.mcp) return null;
   const mcp = overrides.mcp;
   const parsed = parseMcpName(tool);
@@ -525,17 +531,17 @@ function mcpServersBySlug(projectDir, servers) {
   return changed ? out : servers;
 }
 
-function effectiveConfig(projectDir, tool, chatId) {
+function effectiveConfig(projectDir, tool, chatId, ctx) {
   const requestedTool = tool;
   tool = configToolName(tool);
   // Chat decisions change permissions, not the project's timeout bounds.
-  const chatOverride = chatNativeOverride(projectDir, chatId, requestedTool);
+  const chatOverride = chatNativeOverride(projectDir, chatId, requestedTool, ctx);
   if (chatOverride) {
-    const base = effectiveConfig(projectDir, requestedTool);
+    const base = effectiveConfig(projectDir, requestedTool, undefined, ctx);
     return normalizeConfig({ ...base, ...chatOverride }, 'chat', true, requestedTool);
   }
-  const project = settings.getProject(projectDir);
-  const app = settings.getApp();
+  const project = ctx && Object.prototype.hasOwnProperty.call(ctx, 'project') ? ctx.project : settings.getProject(projectDir);
+  const app = ctx && Object.prototype.hasOwnProperty.call(ctx, 'app') ? ctx.app : settings.getApp();
   if (NATIVE_TOOLS.has(tool)) {
     const projectToolValue = FAMILY_TOOLS.has(requestedTool) && project && project.tools && project.tools[requestedTool];
     const appToolValue = FAMILY_TOOLS.has(requestedTool) && app && app.tools && app.tools[requestedTool];
@@ -572,7 +578,7 @@ function effectiveConfig(projectDir, tool, chatId) {
     return normalizeConfig(value, source, true, requestedTool);
   }
   if (tool.startsWith('mcp__')) {
-    const chatOverride = chatMcpOverride(projectDir, chatId, tool);
+    const chatOverride = chatMcpOverride(projectDir, chatId, tool, ctx);
     const { value, source } = mcpLayeredConfig(projectDir, project, app, tool);
     const shared = source === 'project-tool' || source === 'project-server'
     ? mcpLayeredConfig(projectDir, project, app, 'mcp__').value : value;
@@ -589,11 +595,14 @@ function getAuthorization(projectDir, chatId) {
   // override, including ones whose tool or server is currently stopped.
   // Override keys are re-keyed onto server slugs so a hand-edited id-keyed
   // override still lines up with the UI's `servers.<slug>` lookups.
-  const { servers, tools: toolOverrides } = mcpOverrideMaps(projectDir);
+  const project = settings.getProject(projectDir);
+  const app = settings.getApp();
   const chatOverrides = chatId ? readChatAuthOverrides(projectDir, chatId) : null;
+  const ctx = { project, app, chatOverrides };
+  const { servers, tools: toolOverrides } = mcpOverrideMaps(projectDir);
   const chatMcp = chatOverrides && chatOverrides.mcp ? chatOverrides.mcp : null;
   // An uncomposed name resolves only the shared gate, even on a server named 'any'.
-  const mcp = effectiveConfig(projectDir, 'mcp__', chatId);
+  const mcp = effectiveConfig(projectDir, 'mcp__', chatId, ctx);
   const entries = (map, source) => Object.entries(map || {}).map(([name, entry]) => [name, { ...entry, source }]);
   mcp.servers = Object.fromEntries([
     ...entries(mcpServersBySlug(projectDir, servers), 'project-server'),
@@ -605,14 +614,14 @@ function getAuthorization(projectDir, chatId) {
   const view = {
     tools: {
       // Every gate (single tools and family keys), then every family leaf.
-      ...Object.fromEntries([...NATIVE_TOOLS, ...FAMILY_TOOLS].map((name) => [name, effectiveConfig(projectDir, name, chatId)]))
+      ...Object.fromEntries([...NATIVE_TOOLS, ...FAMILY_TOOLS].map((name) => [name, effectiveConfig(projectDir, name, chatId, ctx)]))
     },
     mcp
   };
   // An Off gate masks the mode but must not hide a leaf's own patterns
   // from the settings editor when it reopens that gate.
   if (!chatId) {
-    const stored = settings.getProject(projectDir)?.tools || {};
+    const stored = project?.tools || {};
     for (const name of FAMILY_TOOLS) {
       if (!stored[name]) continue;
       view.tools[name].explicit = true;
