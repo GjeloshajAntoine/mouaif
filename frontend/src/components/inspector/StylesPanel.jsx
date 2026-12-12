@@ -34,9 +34,13 @@
 import { h } from 'preact';
 import { useRef, useState, useEffect, useLayoutEffect, useMemo } from 'preact/hooks';
 import { markChanged, unmarkChanged, orderChangedFirst } from './stylesOrder.js';
-import { applyPinHeight, watchPin } from './pinnedStack.js';
+import { applyPinHeight, applyRailHeight, watchPin } from './pinnedStack.js';
+import { SECTIONS as RAIL_SECTIONS, activeSection, isAtEnd } from './sectionSpy.js';
 import { styledSources, sourceFor } from './styledProps.js';
 import { buildValueIndex, valuesFor } from './valueIndex.js';
+import { StyleControls, revealInPanel } from './StyleControls.jsx';
+import { AddPropertyBrowser } from './AddPropertyBrowser.jsx';
+import { validateDeclaration } from './declaration.js';
 import { TreeNavigator } from './TreeNavigator.jsx';
 import { RulesView } from './RulesView.jsx';
 import { StyleEditSheet } from './StyleEditSheet.jsx';
@@ -194,6 +198,44 @@ const COMMON_CSS = [
 // StylesPanel — the whole "Styles" tab body.
 export function StylesPanel(props) {
 const [model, setModel] = useState(null);
+// addOpen — whether the "Add property" browser is open. It is the browse step
+// between the touch surface's primary button and the edit sheet: it chooses a
+// *property*, then hands it to the same editor a declared row opens.
+const [addOpen, setAddOpen] = useState(false);
+// tabsRef — the touch surface's group chip row, published by StyleControls (it
+// owns the node; this panel owns the scrolling).
+const tabsRef = useRef(null);
+// revealRef — the surface's own reveal, called back *after* the new group has
+// rendered. The chip row is the one node that has to stay put across a group
+// change: switching group replaces every card below it, so a user who had
+// scrolled down to read a group's last card would otherwise land past the end of
+// the new one and see an empty panel. Doing it from an effect (rather than in
+// the tap handler) means the offset is measured against the cards the tap
+// actually produced.
+const revealRef = useRef(null);
+// touchGroup — which group the touch surface is showing, owned here as well as
+// in the surface so *this* panel can scroll the chip row back into view once the
+// new group has rendered (see revealRef). It is only ever set by a tap on a chip
+// and the surface remounts per element, so it never has to survive a selection.
+const [touchGroup, setTouchGroup] = useState('');
+// sectionRefs — one ref per named section, for the section rail. The rail is a
+// row of chips pinned under the identity row: on a phone the panel is four
+// sections deep and scrolling to Computed from the top is a drag.
+const sectionRefs = useRef({});
+// activeId — which section the user is reading, so the rail can report a
+// position instead of only offering destinations (see sectionSpy.js).
+const [activeId, setActiveId] = useState(RAIL_SECTIONS[0].id);
+// spyFrame — the pending rAF handle for the rail's scroll-spy update. A ref, not
+// state: it exists to coalesce reads, not to render.
+const spyFrame = useRef(0);
+// railRef — the rail's own node, measured so the strips below it can pin under it.
+const railRef = useRef(null);
+// rulesTab — the Rules/Computed switch lives in RulesView (it owns the filter and
+// the paging), but the section rail has to be able to *drive* it: only one tab is
+// mounted at a time, so a rail chip for the unmounted tab has no section node to
+// scroll to. The panel therefore owns the tab and the spy ignores the section
+// that is not currently rendered (see syncActiveSection).
+const [rulesTab, setRulesTab] = useState('rules');
 const [loading, setLoading] = useState(false);
 const [error, setError] = useState('');
 // sheet — state for the single StyleEditSheet:
@@ -349,14 +391,125 @@ const [rules, setRules] = useState(null);
 const [rulesBusy, setRulesBusy] = useState(false);
 // rulesSerial — same newest-read-wins guard as treeSerial/shotSerial.
 const rulesSerial = useRef(0);
-// pinHeight — publish the pinned identity row height as a custom property.
+// pinnedStackHeight — how much opaque chrome the destination of a jump will have
+// at the top of the scroller *after* the scroll, which is what a section heading
+// has to clear. Deliberately not "the strips pinned right now": at scrollTop 0 the
+// rail is still in the flow, but jumping to any section scrolls it into its pinned
+// position. Both strips are measured rather than assumed, because the pin grows an
+// error line and the rail wraps with enlarged text.
+//
+// The group chip row is not counted: it is sticky inside the Controls section, so
+// it can only pin within its own section and slides away with it. Counting it made
+// every jump past Controls overshoot by its height. The spy's reading line uses
+// the same two terms, so a tap lands on the chip that ends up lit.
+function pinnedStackHeight() {
+let height = 0;
+for (const node of [pinRef.current, railRef.current]) {
+if (!node) continue;
+height += node.getBoundingClientRect().height;
+}
+return height;
+}
+// scrollToSection — land a section's heading just under the pinned chrome.
+//
+// Rules and Computed are tabs inside one card, so only one of them is mounted. A
+// chip for the other one switches the tab first; the scroll then runs on the next
+// frame, after that tab's section node exists.
+function scrollToSection(id) {
+const wantedTab = id === 'computed' ? 'computed' : 'rules';
+const sameTab = wantedTab === rulesTab;
+if (!sameTab) setRulesTab(wantedTab);
+const run = () => {
+const node = sectionRefs.current[id];
+const panel = panelRef.current;
+if (!node || !panel) return;
+const offset = pinnedStackHeight();
+const top = node.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop - offset - 4;
+setActiveId(id);
+panel.scrollTo({
+top: Math.max(0, top),
+behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+});
+};
+if (sameTab) run();
+else if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+else setTimeout(run, 0);
+}
+// syncActiveSection — recompute which section owns the top of the visible region.
+//
+// Offsets are read live rather than cached: the read happens inside the rAF the
+// scroll handler scheduled, so it costs no forced reflow during the gesture, while
+// a cache would go stale on every post-render growth (the preview arriving, the
+// rules finishing their load, the computed list paging). Sections that are not
+// rendered (the other Rules/Computed tab) are skipped, so the spy never reports a
+// chip whose section is hidden.
+function syncActiveSection() {
+const panel = panelRef.current;
+if (!panel) return;
+const panelTop = panel.getBoundingClientRect().top;
+const boxes = [];
+for (const section of RAIL_SECTIONS) {
+const node = sectionRefs.current[section.id];
+if (!node) continue;
+const box = node.getBoundingClientRect();
+boxes.push({ id: section.id, top: box.top - panelTop + panel.scrollTop });
+}
+if (!boxes.length) return;
+const chrome = (pinRef.current ? pinRef.current.getBoundingClientRect().height : 0)
++ (railRef.current ? railRef.current.getBoundingClientRect().height : 0);
+const next = activeSection(boxes, panel.scrollTop + chrome, {
+atEnd: isAtEnd(panel.scrollTop, panel.clientHeight, panel.scrollHeight)
+});
+setActiveId((current) => (current === next ? current : next));
+}
+// onPanelScroll — the rail follows the scroller through one rAF-coalesced read per
+// frame. A scroll event fires many times per gesture; coalescing keeps the rail
+// from re-rendering several times inside one frame.
+function onPanelScroll() {
+if (!spyFrame.current) {
+spyFrame.current = typeof requestAnimationFrame === 'function'
+? requestAnimationFrame(() => { spyFrame.current = 0; syncActiveSection(); })
+: 0;
+if (!spyFrame.current) syncActiveSection();
+}
+}
+// pinHeight — keep the section rail pinned directly under the identity row rather
+// than on top of it. Both are sticky to this panel's scroller and the rail's offset
+// is the *measured* height of the pin above it. `useLayoutEffect`, not `useEffect`:
+// the property has to be on the element before paint, or the rail is positioned
+// with its fallback for one frame and lands inside the pin.
 useLayoutEffect(() => {
 const panel = panelRef.current;
 if (!panel) return undefined;
-const apply = () => applyPinHeight(panel, pinRef.current);
+const apply = () => {
+applyPinHeight(panel, pinRef.current);
+applyRailHeight(panel, railRef.current);
+};
 const stopPin = watchPin(pinRef.current, apply);
-return () => { stopPin(); };
-}, [crumbsKey, error]);
+const stopRail = watchPin(railRef.current, apply);
+return () => { stopPin(); stopRail(); };
+}, [crumbsKey, error]);// Seed the rail once the panel has content, and again whenever the selection or
+// the visible tab changes: the spy reads live offsets, so it needs no cache, only
+// one measurement after a render that could have moved the sections.
+useLayoutEffect(() => {
+syncActiveSection();
+}, [crumbsKey, rulesTab]);
+// Drop a pending rAF when the panel goes away, so a scroll handler that fired just
+// before an unmount cannot setState on a gone component.
+useEffect(() => () => {
+if (spyFrame.current && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(spyFrame.current);
+spyFrame.current = 0;
+}, []);
+// The chip row is scrolled into view *after* the new group has rendered: this
+// effect runs post-render, so the cards below the row already belong to the group
+// the user tapped and the measurement is against the new height. An empty
+// `touchGroup` means "no group has been tapped yet", including on the panel's
+// first mount.
+useEffect(() => {
+if (!touchGroup) return;
+const reveal = revealRef.current;
+if (reveal) reveal();
+}, [touchGroup]);
 // shotSerial — only the newest capture may write to state. Picks, applies,
 // and manual refreshes can overlap, and a slow capture for a previously
 // selected element must not replace the current element's preview.
@@ -1124,11 +1277,24 @@ const offRows = Object.keys(offDecls)
 .filter((p) => !groupedRows.some((r) => r.prop === p))
 .map((p) => ({ prop: p, value: offDecls[p].value, priority: offDecls[p].priority, off: true }));
 const listedRows = declaredRows.concat(offRows);
+// sectionCount — the number a rail chip carries, so the index says how much is in
+// each section and not just where the sections are. One definition per section,
+// matching the heading's own count where it has one: Controls has none (it is a
+// fixed set of widgets, not a list), Declared counts declarations as written (a
+// `border` row is one), Rules counts *author* rules only (a user-agent-only list is
+// not worth a detour), Computed counts the rows the active filter shows.
+function sectionCount(id) {
+if (id === 'declared') return inlineRows.length ? groupedRows.length : 0;
+if (id === 'rules') return rules && rules.counts ? (rules.counts.author || 0) : 0;
+if (id === 'computed') return computedRows.length ? orderedComputed.length : 0;
+return 0;
+}
 return h('div', {
 class: 'inspector__styles',
 ref: panelRef,
 role: 'group',
-'aria-label': 'Element styles'
+'aria-label': 'Element styles',
+onScroll: onPanelScroll
 },
 // Sticky block: the selected element's identity stays at the top of the
 // panel's scroller while the rows below scroll. Without this the answer to
@@ -1183,6 +1349,34 @@ error
 copyStatus
 ? h('p', { class: 'inspector__style-copied', role: 'status' }, '✓ ' + copyStatus)
 : null
+),
+// Section rail — a row of chips pinned under the identity row that scrolls to each
+// named section and reports which one the user is in. On a phone the panel is four
+// named sections inside a ~3 300 px scroller, so reaching Computed from the top is a
+// 2 000 px drag; each chip is a 44 px tap target. Pinned rather than scrolled away:
+// the rail is the only way back *up* the panel.
+//
+// Two things make it navigation rather than a list of buttons: the spy
+// (sectionSpy.js) lights the chip whose section is on screen and carries the same
+// state to assistive tech via aria-current, and each chip carries a count so an
+// empty section is distinguishable from one not read yet. The chips render from the
+// module's SECTIONS list, so a chip can never name a section the spy cannot report.
+h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'navigation', 'aria-label': 'Jump to section' },
+RAIL_SECTIONS.map((s) => {
+const count = sectionCount(s.id);
+return h('button', {
+class: 'inspector__styles-jump-chip' + (s.id === activeId ? ' is-on' : ''),
+type: 'button',
+key: s.id,
+'aria-current': s.id === activeId ? 'true' : undefined,
+'aria-label': 'Jump to the ' + s.label + ' section'
++ (count ? ', ' + count + (count === 1 ? ' entry' : ' entries') : ''),
+title: 'Jump to the ' + s.label + ' section',
+onClick: () => scrollToSection(s.id)
+},
+h('span', { class: 'inspector__styles-jump-label' }, s.label),
+count ? h('span', { class: 'inspector__styles-jump-count', 'aria-hidden': 'true' }, String(count)) : null);
+})
 ),
 model
 ? h('div', { class: 'inspector__styles-shotwrap' },
@@ -1241,6 +1435,64 @@ h('h3', { class: 'inspector__styles-h' }, 'Element tree'),
 h(TreeNavigator, { tree, onSelect: (levels, index) => selectRelative(levels, index, true) })
 )
 : null,
+h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['controls'] = el; } },
+h('h3', { class: 'inspector__styles-h' }, 'Style controls'),
+h('p', { class: 'inspector__styles-guide' }, 'Adjust with a tap. Tap a value to type it precisely.'),
+h(StyleControls, {
+// Keyed by element: a new selection remounts the surface, which is what resets its
+// group tab to what the new element needs and its box-model edge to padding top.
+key: 'touch-' + ((model && model.objectId) || 'none'),
+ctx: { declared: inlineRows, computed: computedRows },
+unitCtx,
+label,
+// The colours this page already uses for a property, one tap away — the panel's
+// value index answers it, so the swatches cost no page read.
+swatchesFor: (prop) => valuesFor(valueIndex, prop, 6).map((r) => r.value),
+onApply: applyControl,
+// The value button and the colour swatch open the same editor a declared row
+// opens: exact typing, the value-type switch, the unit row and the page's own
+// suggestions live there, and no touch control replaces them.
+onEdit: (prop, value) => openEditor({ prop, value }),
+// A disclosure, not an action: the property browser is a block in this panel, so
+// the same tap that opens it closes it.
+onAddProperty: () => setAddOpen((open) => !open),
+addOpen,
+disabled: loading,
+// The panel scrolls the chip row back into view when the group changes; the
+// surface publishes the row and its own post-render reveal.
+tabsRef,
+revealRef,
+onGroupChange: setTouchGroup
+})
+),
+// The Add-property browser: a section of this card, rendered directly under the
+// ＋ Add property button that opens it, *not* a sheet over the app. Choosing a
+// property is a question about the element the panel is showing — the pinned
+// preview, its identity and the controls already set are the context for every
+// card — so covering them with a scrim put the answer behind the question.
+h(AddPropertyBrowser, {
+open: addOpen,
+ctx: { declared: inlineRows, computed: computedRows },
+suggestions: COMMON_CSS,
+onClose: () => setAddOpen(false),
+onQuickAdd: async (prop, value) => {
+const verdict = validateDeclaration(
+prop,
+value,
+typeof CSS !== 'undefined' && CSS.supports ? (p, v) => CSS.supports(p, v) : null
+);
+if (!verdict.ok) throw new Error(verdict.error);
+await applyEdit(verdict.prop, verdict.value, '');
+setAddOpen(false);
+captureShot();
+},
+onPick: (row) => {
+setAddOpen(false);
+openEditor({ prop: row.prop, value: row.isSet ? row.value : '' });
+}
+}),
+h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['declared'] = el; } },
+h('h3', { class: 'inspector__styles-h' }, 'Declared styles'),
 h(RulesView, {
 selectionKey: model.objectId,
 inlineDecls: listedRows,
@@ -1251,6 +1503,10 @@ highlightedProp,
 computedRows: orderedComputed,
 styledSourceMap,
 styledNameSet: styledNames,
+tab: rulesTab,
+onTabChange: setRulesTab,
+rulesRef: (el) => { if (el) sectionRefs.current['rules'] = el; },
+computedRef: (el) => { if (el) sectionRefs.current['computed'] = el; },
 onToggleInlineDecl: toggleDecl,
 onEditInlineDecl: (row) => openEditor({
 mode: 'edit',
@@ -1267,8 +1523,9 @@ originSelector: info.originSelector,
 originValue: info.originValue,
 isInline: inlineMap.has(info.prop)
 }),
-onAddProperty: () => openEditor({ mode: 'add' })
-}),
+onAddProperty: () => setAddOpen(true)
+})
+),
 h(StyleEditSheet, {
 mode: sheet ? sheet.mode : null,
 prop: sheet ? sheet.prop : '',

@@ -46,9 +46,19 @@ export function RulesView({
   onToggleInlineDecl,
   onEditInlineDecl,
   onOverrideDecl,
-  onAddProperty
+  onAddProperty,
+  tab: tabProp,
+  onTabChange,
+  declaredRef,
+  rulesRef,
+  computedRef
 }) {
-  const [tab, setTab] = useState('rules'); // 'rules' | 'computed'
+  // The tab is controlled by the panel when it passes one: the section rail has to
+  // be able to switch it, because only the mounted tab has a section node to scroll
+  // to. Standalone (no `tab` prop) it keeps its own state as before.
+  const [localTab, setLocalTab] = useState('rules');
+  const tab = tabProp || localTab;
+  const setTab = onTabChange || setLocalTab;
   const [query, setQuery] = useState('');
   const [openMap, setOpenMap] = useState({});
   const [inheritedOpen, setInheritedOpen] = useState({});
@@ -97,6 +107,11 @@ export function RulesView({
       uaRules: ua
     };
   }, [rulesData]);
+
+  // Both tabs share one card, so each tabpanel carries the ref the section rail
+  // measures: the spy skips a section whose node is absent, which is exactly the
+  // unmounted tab.
+  const sectionRef = tab === 'computed' ? computedRef : rulesRef;
 
   // Inline declarations formatted for RuleBlock
   const filteredInline = useMemo(() => {
@@ -221,7 +236,7 @@ export function RulesView({
 
     // 3. Rules tab
     tab === 'rules'
-      ? h('div', { class: 'inspector__rules-panel', role: 'tabpanel', 'aria-label': 'CSS rules' },
+    ? h('div', { class: 'inspector__rules-panel', role: 'tabpanel', 'aria-label': 'CSS rules', ref: sectionRef },
           // element.style — always first, expanded by default
           (!filtering || filteredInline.length > 0)
             ? h(RuleBlock, {
@@ -357,7 +372,7 @@ export function RulesView({
         )
 
       // 4. Computed tab
-      : h('div', { class: 'inspector__computed-panel', role: 'tabpanel', 'aria-label': 'Computed styles' },
+      : h('div', { class: 'inspector__computed-panel', role: 'tabpanel', 'aria-label': 'Computed styles', ref: sectionRef },
           h('div', { class: 'inspector__computed-toolbar' },
             h('div', { class: 'inspector__computed-filters', role: 'group', 'aria-label': 'Filter computed properties' },
               FILTERS.map((f) => h('button', {
