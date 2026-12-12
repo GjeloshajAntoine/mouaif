@@ -188,9 +188,9 @@ function outgoingPeerFor(address) {
 }
 
 // The peer that dials us with `publicKey` (created on first contact).
-function incomingPeerFor(publicKey, machine) {
+function incomingPeerFor(publicKey, machine, rtc = false) {
   ensureTables();
-  const id = 'in_' + fingerprint(publicKey);
+  const id = (rtc ? 'in_rtc_' : 'in_') + fingerprint(publicKey);
   db().prepare('INSERT OR IGNORE INTO share_peers (id, direction, public_key, machine, created_at) VALUES (?, ?, ?, ?, ?)')
     .run(id, 'in', publicKey, machine || null, now());
   db().prepare('UPDATE share_peers SET machine = COALESCE(?, machine), last_seen = ? WHERE id = ?').run(machine || null, now(), id);
@@ -204,7 +204,7 @@ function deletePeer(id) {
 
 function updatePeer(id, fields) {
   ensureTables();
-  const map = { publicKey: 'public_key', machine: 'machine', paired: 'paired', lastSeen: 'last_seen' };
+  const map = { address: 'address', publicKey: 'public_key', machine: 'machine', paired: 'paired', lastSeen: 'last_seen' };
   for (const [key, column] of Object.entries(map)) {
     if (!Object.prototype.hasOwnProperty.call(fields, key)) continue;
     let value = fields[key];

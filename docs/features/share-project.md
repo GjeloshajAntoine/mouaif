@@ -6,7 +6,7 @@ Share a project from the mouaif that has its folder, and add it on another mouai
 
 - **The project runs on the machine that has the folder.** Chats, the agent loop, tools, files, git, hooks, MCP servers and skills all stay there.
 - **The mouaif you use supplies the models.** Through the mouaif it was added on, a shared project uses that mouaif's providers and subscriptions, so the sharing machine needs no provider at all. Opened directly on the sharing machine, the project uses that machine's own providers.
-- The sharing machine always dials out, so nothing is opened on its network. The other mouaif must be reachable at the address you type.
+- WebRTC connects the two servers using a trusted self-hosted signaling service. Neither app needs a public address. Manual WebSocket sharing still requires a reachable recipient.
 
 Both mouaifs must run with [app access](authentication.md) (`--auth`) and an account set up.
 
@@ -15,24 +15,26 @@ Both mouaifs must run with [app access](authentication.md) (`--auth`) and an acc
 ### Share a project (on the mouaif that has the folder)
 
 1. On the project card, open the **⋯** menu and choose **Share project**.
-2. Enter the address of the other mouaif, or tap one you used before. A bare host name means `https://`. A LAN address, `localhost` or a `.local` name means `http://`.
+2. No recipient address is needed for an invitation.
 3. Choose what the share allows:
    - **Files only**: chats, files and git history. The shell, the terminal, project commands, MCP servers, hooks and scheduled or webhook turns are off.
    - **Files and shell**: also the shell, the terminal and project commands, within the project's own tool settings.
-4. Tap **Share**. The first time with a new address, the sheet shows a short code, for example `K7QD-3XPA`. It expires after 15 minutes. **Show a new code** makes another one.
+4. Tap **Create invitation**. Show the QR or send the nine-digit number privately. Anyone who redeems it can accept the selected access, including shell if enabled. Invitations last 15 minutes, can be cancelled and are consumed on the first connection attempt.
 
 The same sheet lists the project's shares with their state (**Waiting to be added** or **Added**), lets you change what a share allows, and has **Stop sharing**.
 
 ### Add the shared project (on the other mouaif)
 
-1. Tap **+** (Add project), then **Shared with me**.
-2. The pending share is listed with the project name, its path and the machine name. The first time, type the code shown on the sharing machine.
-3. Tap **Add**. The project appears in the project list with a **Shared from &lt;machine&gt;** label.
+1. Tap **+** (Add project), then **Join shared project**.
+2. Scan the QR (camera permission and HTTPS or localhost required) or enter the invitation number.
+3. Review the project before accepting. It appears with a **Shared from &lt;machine&gt;** label.
+
+If automatic connection fails, use manual sharing on the owner side. Enter the recipient address and share the first-time pairing code with the recipient. Accept that pending offer under **Join shared project**.
 
 ### After that
 
-- Later shares between the same two mouaifs need no code. You still tap **Add**.
-- **Stop sharing** on the sharing machine removes the project from the other mouaif at once. **Remove shared project** in the card's **⋯** menu, on the other mouaif, does the same from that side.
+- Each WebRTC invitation is for one project. Subsequent manual shares to the same address need no pairing code.
+- **Stop sharing** on the sharing machine removes the project from the other mouaif at once. **Leave shared project** in the card's **⋯** menu, on the other mouaif, does the same from that side.
 - When the sharing machine is off, the card shows **offline** and its chats cannot be read. It comes back on its own when the machine reconnects.
 - The cost on a shared card is what the adding mouaif's providers were billed for that project.
 - The project count at the top of the list includes shared projects.
@@ -82,4 +84,22 @@ A chat of a shared project, used from the mouaif it was added on, never needs a 
 - Scheduled wake-ups and webhook turns of a shared chat run on the sharing machine later, outside the request. They use the sharing machine's own providers.
 - The `search_models` tool lists the sharing machine's provider catalogs, not the adding mouaif's.
 - If the same folder path is already a registered project on the adding mouaif, adding is refused (`ESHARE_DIR_CONFLICT`).
-- Two home machines on different networks cannot share directly yet: the mouaif you add a project on must be reachable from the sharing machine. A live view of the sharing machine's browser is not available either.
+- A live view of the sharing machine's browser is not available. NAT and firewall restrictions may prevent direct connectivity.
+
+## Implementation notes
+
+Run the included signaling service on a trusted host (defaults to loopback port 5733):
+
+```sh
+node src/share-signal.js
+```
+
+Put it behind a private TLS WebSocket proxy or VPN. Restrict access to trusted participants; the broker has no accounts and can see invitation numbers, identities and network candidates. Allow idle WebSockets for at least 15 minutes. Set the same environment variable on both mouaif servers before startup:
+
+```sh
+export MOUAIF_SHARE_SIGNAL=wss://signal.example.org
+```
+
+No broker is selected by default. Configure `MOUAIF_ICE_SERVERS` as a JSON array of ICE server objects for routed networks. The broker matches peers and relays negotiation, not project data. The servers then use the signed share protocol over a reliable WebRTC data channel.
+
+Authenticated `POST /api/share/invite` takes `projectDir` and `access` and returns `number` and `expiresAt`. `POST /api/share/cancel` and `POST /api/share/join` take `number`; joining returns the pending `shareId` and pairing `code` for the existing accept endpoint.

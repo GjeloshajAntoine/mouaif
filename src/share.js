@@ -168,13 +168,21 @@ function nonce() { return crypto.randomBytes(24).toString('base64url'); }
 
 // One connection attempt to an outgoing peer. Resolves the Conn or rejects with
 // a typed error the share sheet can show.
-function dial(peer) {
+const invites = require('./share-invites');
+async function dial(peer, transport) {
+  if (!transport && peer.address.startsWith('rtc:')) {
+    transport = (await invites.reconnect(peer)).socket;
+    if (!state.server || !liveOutgoingShares(peer.id).length) {
+      transport.terminate();
+      throw typed('ESHARE_OFFLINE', 'Sharing stopped');
+    }
+  }
   const WebSocket = loadWs().WebSocket;
   const me = store.identity();
   return new Promise((resolve, reject) => {
     let settled = false;
     const fail = (e) => { if (settled) return; settled = true; try { ws.terminate(); } catch { /* gone */ } reject(e); };
-    const ws = new WebSocket(store.wsUrlFor(peer.address), {
+    const ws = transport || new WebSocket(store.wsUrlFor(peer.address), {
       headers: { [PROTO_HEADER]: String(PROTO) },
       perMessageDeflate: false,
       maxPayload: MAX_PAYLOAD,
@@ -196,6 +204,7 @@ function dial(peer) {
     const myNonce = nonce();
     let step = 'hello';
     let remote = null;
+    if (transport) queueMicrotask(() => ws.emit('open'));
     ws.on('open', () => {
       ws.send(JSON.stringify({ t: 'hello', v: PROTO, machine: store.machineName(), pub: me.publicKey, nonce: myNonce }));
     });
@@ -209,7 +218,7 @@ function dial(peer) {
         if (!store.verify(msg.pub, 'mouaif-share/b/' + myNonce + '/' + me.publicKey, msg.sig)) {
           return fail(typed('EIDENTITY', 'The other mouaif could not prove its identity'));
         }
-        if (peer.paired && peer.publicKey && peer.publicKey !== msg.pub) {
+        if ((transport || peer.paired) && peer.publicKey && peer.publicKey !== msg.pub) {
           return fail(typed('EIDENTITY', 'The mouaif at ' + peer.address + ' is not the one this project was shared with (its key changed). Stop sharing and share again.'));
         }
         remote = msg;
@@ -271,7 +280,7 @@ function handleUpgrade(req, socket, head) {
   state.wss.handleUpgrade(req, socket, head, (ws) => acceptSocket(ws));
 }
 
-function acceptSocket(ws) {
+function acceptSocket(ws, expected) {
   const me = store.identity();
   const myNonce = nonce();
   let step = 'hello';
@@ -301,7 +310,9 @@ function acceptSocket(ws) {
     }
     if (step === 'auth' && msg.t === 'auth') {
       if (!store.verify(remote.pub, 'mouaif-share/a/' + myNonce + '/' + me.publicKey, msg.sig)) return refuse('EIDENTITY', 'The sharing mouaif could not prove its identity');
-      const peer = store.incomingPeerFor(remote.pub, String(remote.machine || '').slice(0, 64));
+      if (expected && expected !== remote.pub) return refuse('EIDENTITY', 'Invitation identity mismatch');
+      const peer = store.incomingPeerFor(remote.pub, String(remote.machine || '').slice(0, 64), !!expected);
+      if (expected) store.updatePeer(peer.id, { address: 'rtc:incoming' });
       if (!peer.paired && !state.conns.has(peer.id) && state.unpaired >= MAX_UNPAIRED_CONNECTIONS) {
         return refuse('ERATE', 'Too many pending shares on this mouaif');
       }
@@ -419,6 +430,11 @@ function onControl(conn, msg) {
 
 // The adding mouaif hears from the sharing machine.
 function onControlFromSharer(conn, msg) {
+  if (msg.t === 'invited') {
+    const share = store.getShare(msg.id);
+    if (share?.peerId === conn.peerId) conn.ws.emit('invited', { shareId: msg.id, code: msg.code });
+    return;
+  }
   if (msg.t === 'offers' && Array.isArray(msg.shares)) {
     const peer = store.getPeer(conn.peerId);
     const offered = new Set();
@@ -909,7 +925,7 @@ function stateForClient() {
   const outgoing = store.listShares({ direction: 'out' }).map((s) => {
     const p = peers.get(s.peerId) || {};
     return Object.assign({}, s, {
-      peer: { id: p.id, address: p.address, machine: p.machine, paired: !!p.paired, online: online(s.peerId), codeExpires: p.codeExpires || null }
+      peer: { id: p.id, address: p.address?.startsWith('rtc:') ? 'WebRTC' : p.address, machine: p.machine, paired: !!p.paired, online: online(s.peerId), codeExpires: p.codeExpires || null }
     });
   });
   const incoming = store.listShares({ direction: 'in' }).map((s) => {
@@ -921,7 +937,7 @@ function stateForClient() {
       usage: store.usageFor(s.id)
     });
   });
-  const addresses = store.listPeers('out').filter((p) => p.address).map((p) => ({ address: p.address, machine: p.machine || null, paired: !!p.paired }));
+  const addresses = store.listPeers('out').filter((p) => p.address && !p.address.startsWith('rtc:')).map((p) => ({ address: p.address, machine: p.machine || null, paired: !!p.paired }));
   return { enabled: enabled(), machine: store.machineName(), outgoing, incoming, addresses };
 }
 
@@ -1023,6 +1039,33 @@ function setAccess(id, access) {
   return { share: next };
 }
 
+async function offer(socket, pub, body, entry) {
+  const target = store.outgoingPeerFor('rtc:' + pub);
+  const peer = store.updatePeer(target.id, { publicKey: pub });
+  const project = require('./projects').listProjects().find(p => p.path === body.projectDir);
+  if (!project || store.listShares({ direction: 'out', peerId: peer.id }).some(s => s.projectDir === project.path)) {
+    throw typed('ESHARE_EXISTS', 'Project unavailable or already shared');
+  }
+  const share = store.createOutgoingShare({ peerId: peer.id, projectDir: project.path, projectName: project.name, access: body.access === 'full' ? 'full' : 'files' });
+  entry.shareId = share.id;
+  if (!state.dialers.has(peer.id)) state.dialers.set(peer.id, { attempt: 0 });
+  const conn = await dial(peer, socket);
+  const code = store.getPeer(peer.id).paired ? null : store.issueCode(peer.id).code;
+  conn.send({ t: 'invited', id: share.id, code });
+}
+
+function receive(socket, pub) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => socket.terminate(), HANDSHAKE_MS + 2000);
+    socket.once('invited', result => { clearTimeout(timer); resolve(result); });
+    socket.once('close', () => {
+      clearTimeout(timer);
+      reject(typed('ESHARE_INVITE', 'Invitation unavailable or project already shared', 409));
+    });
+    acceptSocket(socket, pub);
+  });
+}
+
 async function handleShareApi(req, res, parsed) {
   const { sendJSON, readJsonOr400, checkAccessAttempts, recordAccessFailure, clearAccessFailures } = require('./server-shared.js');
   const urlPath = parsed.pathname;
@@ -1030,6 +1073,12 @@ async function handleShareApi(req, res, parsed) {
   const fail = (e) => sendJSON(res, e.status || (e.code === 'EBADADDRESS' ? 400 : 500), { error: e.message, code: e.code || 'ESHARE' });
   try {
     if (urlPath === '/api/share/state' && method === 'GET') return sendJSON(res, 200, stateForClient());
+    if (method === 'POST' && /^\/api\/share\/(invite|join|cancel)$/.test(urlPath)) {
+    requireEnabled();
+    const body = await readJsonOr400(req, res);
+    if (!body) return;
+    return sendJSON(res, 200, await invites.handle(urlPath.split('/').pop(), body, { offer, receive, stop: stopShare }));
+    }
     if (urlPath === '/api/share/shares' && method === 'POST') {
       const body = await readJsonOr400(req, res);
       if (!body) return;
@@ -1080,12 +1129,27 @@ function attach(server, serverConfig) {
       connectPeer(p.id).catch(() => scheduleRedial(p.id));
     }
   };
+  const pending = new Set();
+  const retry = setInterval(() => {
+    if (!process.env.MOUAIF_SHARE_SIGNAL || !enabled()) return;
+    for (const p of store.listPeers('in')) {
+      if (!p.paired || p.address !== 'rtc:incoming' || online(p.id) || pending.has(p.id)) continue;
+      if (!store.listShares({ direction: 'in', peerId: p.id }).length) continue;
+      pending.add(p.id);
+      invites.reconnect(p).then(({ socket }) => {
+        if (state.server === server && enabled() && !online(p.id)) acceptSocket(socket, p.publicKey);
+        else socket.terminate();
+      }).catch(() => {}).finally(() => pending.delete(p.id));
+    }
+  }, 5000).unref();
+  server.once('close', () => clearInterval(retry));
   server.once('listening', () => setTimeout(reopen, 500).unref());
   server.once('close', () => detach(server));
 }
 
 function detach(server) {
   if (server && state.server !== server) return;
+  invites.close();
   for (const id of [...state.dialers.keys()]) {
     const d = state.dialers.get(id);
     d.stopped = true;

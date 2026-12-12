@@ -445,3 +445,32 @@ export async function shareApi(method, url, body) {
   }
   return r.body;
 }
+
+// ---- Pairing by number (QR-first) --------------------------------------
+//
+// Sharing a project no longer asks for an address: the sharing mouaif asks
+// for an invite and shows it as a QR code (the nine-digit `number`), the other
+// mouaif scans it, reviews the offer and adds it. All three calls are
+// app-level (never forwarded through a share), so they go straight to this
+// mouaif.
+
+// shareInvite(projectDir, access) -> { number, expiresAt }
+// `access` is the level the share will have: 'files' | 'full' (the values the
+// share store, and the ones the sheets show).
+export function shareInvite(projectDir, access) {
+  return shareApi('POST', '/api/share/invite', { projectDir, access });
+}
+
+// shareCancelInvite(number) — withdraw an invite that has not been used, so a
+// number shown on screen stops working the moment it leaves it.
+export function shareCancelInvite(number) {
+  return shareApi('POST', '/api/share/cancel', { number });
+}
+
+// shareJoin(number) -> { shareId, code } — the incoming pending offer the
+// number names. The offer is *reviewed* first: the sheet shows the project,
+// its path and what the share allows, and only then accepts with `code`
+// (POST /api/share/shares/<shareId>/accept).
+export function shareJoin(number) {
+  return shareApi('POST', '/api/share/join', { number });
+}

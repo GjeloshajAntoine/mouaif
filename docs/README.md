@@ -38,7 +38,7 @@ One page per feature: what it does and how to use it.
 - [Scheduled wake-ups and recurring tasks](features/scheduled-wakes.md) — `schedule_wake` runs a prompt in the same chat later or at a regular time, across restarts.
 - [Webhook turns](features/webhook-turns.md) — `webhook_create` gives a chat a secret `/hook/<uuid>` link (GET or POST) that starts a turn with the received data.
 - [Extensions](features/extensions.md) — one `.mouaif-extension.json` file with hooks, a sandboxed UI and an MCP server; imported off behind a permission screen, project ones behind a review.
-- [Share a project](features/share-project.md) — share a project with another mouaif and use it from there, with that mouaif's providers; first-time code, files-only or files-and-shell, stop sharing from either side.
+- [Share a project](features/share-project.md) — share a project with another mouaif and use it from there, with that mouaif's providers; QR/number invitations over WebRTC signaling, manual pairing as a fallback, files-only or files-and-shell, leave from either side.
 - [Hooks](features/hooks.md) — commands that run on each prompt, around each tool call, at the start, end or failure of a turn and before a notification: block, ask, rewrite arguments, add context, start a follow-up turn or silence a push; never approve.
 
 ### Providers and models

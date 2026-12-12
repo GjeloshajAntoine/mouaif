@@ -158,9 +158,9 @@ export function ProjectPickerView(props) {
     type: 'button',
     class: 'picker__shared-link' + (pendingShares ? ' is-pending' : ''),
     onClick: () => nav('projects/shared'),
-    'aria-label': pendingShares ? 'Shared with me, ' + pendingShares + ' waiting' : 'Shared with me'
+    'aria-label': pendingShares ? 'Join shared project, ' + pendingShares + ' waiting' : 'Join shared project'
     },
-    h('span', null, 'Shared with me'),
+    h('span', null, 'Join shared project'),
     pendingShares ? h('span', { class: 'picker__shared-count' }, String(pendingShares)) : h('span', { class: 'picker__shared-chev', 'aria-hidden': 'true' }, '›')
     ),
     h('div', { class: 'picker__bar' },

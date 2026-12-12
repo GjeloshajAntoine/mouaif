@@ -863,3 +863,236 @@ border-left: 1px solid var(--border);
   white-space: nowrap;
 }
 .project-card__extension-icon { flex: 0 0 auto; }
+
+/* ---- QR-first sharing (docs/features/share-project.md) ----------------
+   The invite card in the Share sheet, the scan sheet that reads it, and the
+   scan-first bar on the Shared with me page. Mobile first: one column, 44 px
+   targets, the QR as big as the sheet allows so a phone camera reads it from
+   arm's length. */
+
+/* The invite: a white card with a black code — a themed code is one a camera
+   may refuse — then the number in the same digits the code carries. */
+.share-invite {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.85rem 0.85rem 0.9rem;
+  margin: 0 0 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  text-align: center;
+}
+.share-invite__lead { margin: 0; color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
+.share-invite__lead strong { color: var(--fg); font-weight: 600; }
+.share-invite__qr,
+.qrsh__qr {
+  width: min(58vw, 15rem);
+  aspect-ratio: 1 / 1;
+  max-width: 100%;
+  padding: 0.5rem;
+  box-sizing: border-box;
+  background: #ffffff;
+  border-radius: var(--r-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.qrsh__svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.qrsh__qr-note { margin: 0; padding: 0.5rem; color: #3a3a3a; font-size: 0.75rem; line-height: 1.4; }
+.share-invite__number {
+  margin: 0.1rem 0 0;
+  font: 700 1.5rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.share-invite__meta { margin: 0; color: var(--muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.share-invite__meta[data-expired="1"] { color: var(--warning, var(--muted)); }
+.share-invite__note { margin: 0; color: var(--muted); font-size: 0.75rem; }
+.share-invite__actions { display: flex; gap: 0.5rem; width: 100%; margin-top: 0.15rem; }
+.share-invite__btn { flex: 1 1 0; min-height: var(--tap); }
+.share-invite[data-expired="1"] .share-invite__qr { opacity: 0.35; }
+.share-invite--empty { gap: 0.55rem; }
+.share-invite--empty .share-invite__lead { color: var(--fg); }
+
+/* The old address form: a disclosure under the code, never above it. */
+.share-sheet__fallback {
+  margin: 0 0 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+.share-sheet__fallback > summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+  list-style: none;
+}
+.share-sheet__fallback > summary::-webkit-details-marker { display: none; }
+.share-sheet__fallback[open] > summary { border-bottom: 1px solid var(--border); color: var(--fg); }
+.share-sheet__fallback .share-sheet__form { padding: 0.75rem; }
+
+/* ---- The scan sheet --------------------------------------------------- */
+.join__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: var(--safe-top, 0px) var(--safe-right, 0px) 0 var(--safe-left, 0px);
+}
+.join__sheet {
+  width: 100%;
+  max-width: 34rem;
+  max-height: 92dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 0 1rem calc(1rem + var(--safe-bottom, 0px));
+  background: var(--surface);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.join__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding-top: 0.9rem; }
+.join__title { margin: 0; font-size: 1.05rem; }
+.join__sub { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.8rem; }
+.join__close {
+  flex: none;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--fg);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.join__scan { display: flex; flex-direction: column; gap: 0.6rem; }
+.join__lead { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
+.join__stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 52dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-md);
+  background: #10151d;
+  overflow: hidden;
+}
+.join__video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.join__canvas { display: none; }
+.join__stage[data-phase="failed"] .join__video,
+.join__stage[data-phase="review"] .join__video { display: none; }
+/* The aiming frame: four corner marks, sized off the stage so it scales. */
+.join__frame {
+  position: absolute;
+  inset: 12%;
+  border-radius: var(--r-sm);
+  background:
+    linear-gradient(var(--accent), var(--accent)) left top / 2.25rem 3px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left top / 3px 2.25rem no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 2.25rem 3px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right top / 3px 2.25rem no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 2.25rem 3px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 3px 2.25rem no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 2.25rem 3px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 3px 2.25rem no-repeat;
+  pointer-events: none;
+  animation: join-frame-pulse 2.4s ease-in-out infinite;
+}
+@keyframes join-frame-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.join__stage-note {
+  position: absolute;
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--r-pill);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.78rem;
+  text-align: center;
+  max-width: 85%;
+}
+.join__stage-note--busy { bottom: 0.75rem; }
+.join__hint { margin: 0; color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
+.join__error {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--r-sm);
+  background: var(--warning-soft);
+  color: var(--fg);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+.join__manual { display: flex; flex-direction: column; gap: 0.5rem; }
+.join__field { display: flex; flex-direction: column; gap: 0.3rem; }
+.join__label { font-size: 0.82rem; font-weight: 600; }
+.join__input {
+  width: 100%;
+  box-sizing: border-box;
+  font: 600 1.1rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.join__meta { margin: 0; color: var(--muted); font-size: 0.76rem; text-align: center; }
+.join__btn { width: 100%; min-height: var(--tap); }
+.join__foot { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.74rem; text-align: center; }
+
+/* ---- Review step ------------------------------------------------------ */
+.join__review {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.join__review-lead { margin: 0; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
+.join__review-name { margin: 0; font-size: 1.1rem; font-weight: 650; overflow-wrap: anywhere; }
+.join__review-path { margin: 0; color: var(--muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+.join__review-facts { list-style: none; margin: 0.15rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.82rem; color: var(--muted); }
+.join__review-facts li { display: flex; align-items: center; gap: 0.35rem; }
+.join__dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--muted); }
+.join__dot[data-online="1"] { background: var(--success); }
+.join__review-note { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.76rem; line-height: 1.45; }
+.join__actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
+
+/* ---- Shared with me: scan first --------------------------------------- */
+.shared-in__scan { display: flex; flex-direction: column; gap: 0.5rem; }
+.shared-in__scan-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--tap);
+}
+.shared-in__scan-hint { margin: 0; color: var(--muted); font-size: 0.78rem; line-height: 1.45; }
+.shared-in__manual { display: flex; flex-direction: column; gap: 0.5rem; }
+.shared-in__manual-actions { display: flex; flex-direction: column; gap: 0.5rem; }
+.shared-in__link {
+  align-self: flex-start;
+  min-height: var(--tap-sm);
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}

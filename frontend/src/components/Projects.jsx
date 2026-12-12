@@ -54,7 +54,7 @@ function ProjectMenu({ project, onRename, onUnregister, onMove, canMoveUp, canMo
       }, '⋯'),
       h('div', { class: 'menu-pop project-card__menu-pop', hidden: !open, role: 'menu', onClick: (e) => e.stopPropagation() },
         project.shared.online ? h('button', { type: 'button', onClick: () => { setOpen(false); nav('settings/project?projectDir=' + encodeURIComponent(project.path) + '&from=projects'); } }, 'Settings…') : null,
-        h('button', { type: 'button', 'data-danger': '1', onClick: () => { setOpen(false); onUnregister(project); } }, 'Remove shared project')));
+        h('button', { type: 'button', 'data-danger': '1', onClick: () => { setOpen(false); onUnregister(project); } }, 'Leave shared project')));
   }
 
   return h('div', { ref: menuRef, class: 'project-card__menu' },
@@ -809,9 +809,9 @@ export function ProjectsView({ parked = false }) {
 
   async function unregisterProject(project) {
     if (project.shared) {
-      if (!confirm('Remove shared project "' + (project.name || project.path) + '" from this mouaif? It stays on ' + project.shared.machine + '.')) return;
+      if (!confirm('Leave "' + (project.name || project.path) + '"? It stays on ' + project.shared.machine + '.')) return;
       try { await shareApi('DELETE', '/api/share/shares/' + project.shared.id); }
-      catch (err) { alert('remove failed: ' + err.message); return; }
+      catch (err) { alert('leave failed: ' + err.message); return; }
       loadShareState();
       return;
     }

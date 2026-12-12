@@ -123,6 +123,9 @@ async function main(tmp) {
   await new Promise((r) => sharer.listen(0, '127.0.0.1', r));
   const A = 'http://127.0.0.1:' + sharer.address().port;
 
+  const broker = require('../src/share-signal').start({ host: '127.0.0.1', port: 0 });
+  await new Promise(resolve => broker.once('listening', resolve));
+  process.env.MOUAIF_SHARE_SIGNAL = 'ws://127.0.0.1:' + broker.address().port;
   const worker = new Worker(__filename, {
     env: Object.assign({}, process.env, { MOUAIF_HOME: path.join(tmp, 'home-adder'), MOUAIF_MACHINE_NAME: 'adder-box' })
   });
@@ -492,8 +495,26 @@ async function main(tmp) {
     });
     ok('stop sharing works from the adding side too');
 
+    const invite = () => call(A2, asAlice, 'POST', '/api/share/invite', { projectDir, access: 'files' });
+    const join = number => call(B, asBob, 'POST', '/api/share/join', { number });
+    const revoked = await invite();
+    assert.equal(revoked.status, 200, revoked.text);
+    await call(A2, asAlice, 'POST', '/api/share/cancel', { number: revoked.body.number });
+    assert.notEqual((await join(revoked.body.number)).status, 200);
+    const invitation = await invite();
+    assert.match(invitation.body.number, /^\d{9}$/);
+    const joined = await join(invitation.body.number);
+    assert.equal(joined.status, 200, joined.text);
+    assert.notEqual((await join(invitation.body.number)).status, 200);
+    const rtcId = joined.body.shareId;
+    const result = await call(B, asBob, 'POST', '/api/share/shares/' + rtcId + '/accept', { code: joined.body.code });
+    assert.equal(result.status, 200, result.text);
+    const chats = await call(B, asBob, 'GET', '/s/' + rtcId + '/api/chats?projectDir=' + q(projectDir));
+    assert.equal(chats.status, 200, chats.text);
+    ok('revoked and replayed invitations fail; the joined project serves chats over WebRTC');
     console.log('share e2e: ' + passed + ' checks');
   } finally {
+    broker.close();
     worker.postMessage({ type: 'stop' });
     await new Promise((r) => setTimeout(r, 200));
     try { await worker.terminate(); } catch { /* stopped */ }
