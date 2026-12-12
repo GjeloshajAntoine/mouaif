@@ -1429,6 +1429,7 @@ setRunningVisible(false);
     const next = ensureChatSession(session.current, projectDir, chatId);
     if (next !== session.current) {
       session.current = next;
+      refs._pendingAgentFrames?.clear();
       liveTailStore.reset();
       setTranscriptMessages(next.messages);
     }

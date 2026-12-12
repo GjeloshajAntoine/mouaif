@@ -8,6 +8,7 @@
 // matches the rest of the transcript which is also imperative.
 
 import { renderMarkdown } from '../../markdown.js';
+import { isRunningSubagentRow } from './transcriptModel.js';
 import { mountMcpApp, deliverMcpAppMessage, reloadMcpApp } from './McpAppFrame.jsx';
 import { findToolRenderer, mountToolRenderer, appendMessageActions, appendMessageAnnotations } from './extensionRenderer.js';
 import { authorizationCard } from './cards.js';
@@ -1760,11 +1761,23 @@ export function handleSubagentStreamEvent(ev, data, refs) {
       }
     }
     const innerCard = findSubagentCard(refs, data.parentCallId);
-    if (innerCard) return handleSubagentStreamEvent({ eventName: innerKind }, Object.assign({ parentCallId: data.parentCallId }, innerData || {}), refs);
+    if (innerCard || refs.liveTailStore) return handleSubagentStreamEvent({ eventName: innerKind }, Object.assign({}, innerData || {}, { parentCallId: data.parentCallId }), refs);
     return true;
   }
   const card = findSubagentCard(refs, data && data.parentCallId);
+  if (!card && refs.liveTailStore && data?.parentCallId) {
+    // The stream can beat both the Preact commit and the follower's call page.
+    const pending = refs._pendingAgentFrames ||= new Map();
+    const id = String(data.parentCallId);
+    const frames = pending.get(id) || [];
+    frames.push({ ev, data });
+    if (frames.length > 512) frames.shift();
+    pending.set(id, frames);
+    if (pending.size > 32) pending.delete(pending.keys().next().value);
+    return true;
+  }
   if (!card) return false;
+  if (refs.liveTailStore && card.classList.contains('tool-card--result')) return true;
   // A delegated round just settled: re-read the running cost from the frame's
   // own result (its `totalCost` is the run's price SO FAR) and redraw it on
   // the head. The mid-run `usage_update` frames land while the run is still
@@ -1909,6 +1922,7 @@ export function handleSubagentStreamEvent(ev, data, refs) {
     if (hint) hint.remove();
     // Same row builder the settled render uses, so the live view and the
     // final view of one call cannot differ in label, args or status dot.
+    if (data.id && live.querySelector('[data-nested-tool-id="' + cssEscape(String(data.id)) + '"]')) return true;
     const row = buildSubagentToolRow(data.name, data.id, formatToolArgs(data.args, data.name), data.args);
     if (!isSubagentTool(data.name)) {
       const firstRunningSubagent = firstRunningNestedSubagentRow(live);
@@ -1940,7 +1954,9 @@ export function handleSubagentStreamEvent(ev, data, refs) {
       }
     }
     let row = data.id ? live.querySelector('[data-nested-tool-id="' + cssEscape(String(data.id)) + '"]') : null;
-    if (!row) row = firstUnsettledNestedToolRow(live) || live.querySelector('.tool-card__subagent-tool:last-child');
+    if (!row && !data.id) row = firstUnsettledNestedToolRow(live) || live.querySelector('.tool-card__subagent-tool:last-child');
+    if (isSubagentTool(data.name) && isRunningSubagentRow({ kind: 'tool', toolName: data.name,
+    result: { content: data.result, ok: data.ok } })) return true;
     if (row) {
       row._settled = true;
       if (row.dataset) row.dataset.settled = '1';
@@ -1956,6 +1972,27 @@ export function handleSubagentStreamEvent(ev, data, refs) {
     return true;
   }
   return false;
+}
+
+// Preact owns placement. Scope the shared rich card builders to one host:
+// neither an insert nor a slot restore may touch the virtual spacer's siblings.
+export function syncDelegateCard(host, row, refs) {
+  const local = { ...refs, transcript: { current: host }, liveTailStore: null, _suspendScrollPin: true };
+  const id = row.toolCallId || row.key;
+  const running = isRunningSubagentRow(row);
+  const card = host.firstElementChild || appendToolCallCard({ id, name: row.toolName, args: row.args }, local, true);
+  if (row.seq != null) card.dataset.seq = row.seq;
+  const pending = refs?._pendingAgentFrames;
+  const frames = pending?.get(id);
+  pending?.delete(id);
+  if (running) {
+    for (const frame of frames || []) handleSubagentStreamEvent(frame.ev, frame.data, refs);
+    return;
+  }
+  if (card._delegateResult === row.result) return;
+  card._delegateResult = row.result;
+  appendToolResultCard({ id, name: row.toolName, args: row.args, result: row.result.content,
+    ok: row.ok, seq: row.resultSeq, hooks: row.result.hooks, replay: true }, local);
 }
 
 // appendToolResultCard(toolResult, refs)

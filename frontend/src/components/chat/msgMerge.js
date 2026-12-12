@@ -116,6 +116,15 @@ export function mergeServerRows(state, rows) {
         }
         continue;
       }
+      // Background results can arrive in any order. A same-role match can
+      // consume another agent's call and leave its real result orphaned.
+      if (row.role === 'tool' && row.toolCallId) {
+      const twin = out.findIndex(m => m?.role === 'tool' && m.seq == null &&
+      m.phase === row.phase && m.toolCallId === row.toolCallId);
+      if (twin >= 0) out.splice(twin, 1);
+      out.splice(insertionPointFor(out, row.seq), 0, row);
+      continue;
+      }
       // Legacy rows (saved before clientId existed, or from a server
       // that does not echo it) fall back to guessing. Positional align
       // with the trailing optimistic run: the next

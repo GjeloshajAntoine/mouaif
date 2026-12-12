@@ -4,6 +4,8 @@
 
 Delegate isolated, throwaway work without blocking the parent’s ability to observe or steer it. Background handles, controls and sibling handoffs belong to one parent turn; use real chats for independently resumable delegation.
 
+A running delegate remains mounted below the live answer, even while you read older messages. A launch receipt is not completion. The final result moves the same keyed row back to its call position if visible, or lets it leave the window. Expand the card to inspect nested activity; running children follow the same ordering inside their parent.
+
 ## Usage
 
 Enable the **Subagent** tool family and select the needed tools in the chat. Existing approvals, model overrides, named-agent pins, explicit image selection and tool restrictions still apply. Ordinary `subagent` calls wait for completion unless `background` is true.

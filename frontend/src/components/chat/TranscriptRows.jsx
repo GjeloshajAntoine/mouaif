@@ -19,7 +19,7 @@ import {
  TOOL_ARGS_PREVIEW_CHARS
 } from './tools.js';
 import { buildToolArgs, renderToolResultBody } from './toolRender.js';
-import { toolCardLabel } from './transcript.js';
+import { toolCardLabel, syncDelegateCard } from './transcript.js';
 import { copyText, messageCopyText } from './utils.js';
 
 function formatTime(ts) {
@@ -483,7 +483,15 @@ function isProgressRow(row, liveLevel) {
 /**
  * Dispatcher for any normalized TranscriptRow.
  */
-export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview, onRetry }) {
+function DelegateCard({ row, chatRefs }) {
+ const host = useRef(null);
+ useLayoutEffect(() => {
+  syncDelegateCard(host.current, row, chatRefs);
+ }, [row, chatRefs]);
+ return h('div', { ref: host, class: 'chat-view__delegate' });
+}
+
+export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview, onRetry, chatRefs }) {
   switch (row.kind) {
     case 'user':
       return h(UserMessageRow, { row });
@@ -492,6 +500,7 @@ export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview,
     case 'tool':
       // A progress call owns its bar on its own row, at its own place in the
       // conversation — never a detached card appended at the transcript end.
+      if (isSubagentTool(row.toolName)) return h(DelegateCard, { row, chatRefs });
       if (isProgressRow(row, liveLevel)) return h(ProgressCardRow, { row, liveLevel });
       return h(ToolCardRow, { row, liveShellOutput, liveReview });
     case 'error':

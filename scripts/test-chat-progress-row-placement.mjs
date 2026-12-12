@@ -36,7 +36,9 @@ import { createLiveTailStore } from './frontend/src/components/chat/transcriptMo
 import './frontend/src/style.css';
 
 const liveTailStore = createLiveTailStore();
+import { handleSubagentStreamEvent } from './frontend/src/components/chat/transcript.js';
 const scrollRef = { current: null };
+const chatRefs = { transcript: scrollRef, liveTailStore, _suspendScrollPin: true };
 const messages = [
   { role: 'user', seq: 1, content: 'Build the project', ts: new Date().toISOString() },
   { role: 'tool', phase: 'call', toolCallId: 'p1', name: 'report_progress', seq: 2,
@@ -54,8 +56,10 @@ const messages = [
 ];
 
 function Fixture() {
-  const [msgs] = useState(messages);
+  const [msgs, setMessages] = useState(messages);
+  window.setMessages = setMessages;
   return h(TranscriptView, {
+    chatRefs,
     messages: msgs,
     defaultModelId: 'fixture',
     scrollRef,
@@ -65,6 +69,7 @@ function Fixture() {
 render(h(Fixture), document.getElementById('root'));
 
 window.fixture = {
+  frame: (eventName, data) => handleSubagentStreamEvent({ eventName }, { parentCallId: 'parent', ...data }, chatRefs),
   liveTailStore,
   scrollRef,
   cards: () => Array.from(document.querySelectorAll('.tool-card--progress')),
@@ -186,7 +191,35 @@ try {
   assert.equal(settled.percent, '100%');
   assert.equal(settled.status, 'completed');
 
-  console.log('PASS progress cards render in their own conversation row inside the virtual list (390px)');
+  const delegates = await evaluate(`(async () => {
+    const tick = () => new Promise(resolve => setTimeout(resolve, 100));
+    const call = { role: 'tool', phase: 'call', name: 'subagent', toolCallId: 'parent', args: { task: 'read' }, seq: 8 };
+    const child = { name: 'subagent', id: 'child', args: { task: 'check' } };
+    const receipt = { background: true, state: 'running' };
+    setMessages(m => [...m, call, { ...call, phase: 'result', content: receipt, seq: 9 },
+      { role: 'user', content: 'later', seq: 10 }]);
+    fixture.frame('tool_call', child);
+    await tick();
+    const card = document.querySelector('[data-tool-id="parent"]');
+    card.querySelector('.tool-card__head').click();
+    const live = card.querySelector('.tool-card__subagent-live');
+    const nested = live.querySelector('[data-nested-tool-id="child"]');
+    fixture.frame('tool_call', child);
+    fixture.frame('tool_result', { ...child, result: receipt, ok: true });
+    fixture.frame('message', { delta: 'after child' });
+    fixture.liveTailStore.appendDelta('parent text');
+    await tick();
+    const pinned = fixture.rows().at(-1).contains(card) && live.lastElementChild === nested;
+    fixture.frame('tool_result', { ...child, result: { text: 'done' }, ok: true });
+    const returned = live.firstElementChild === nested && live.children.length === 2;
+    fixture.liveTailStore.clearSegment();
+    setMessages(m => [...m, { ...call, phase: 'result', content: { text: 'finished' }, seq: 11, ok: true }]);
+    await tick();
+    return [pinned, returned, card.isConnected, card.classList.contains('is-expanded'),
+      fixture.rows().at(-2).contains(card), card.textContent.includes('finished')];
+  })()`);
+  assert.deepEqual(delegates, Array(6).fill(true), 'delegate and nested child retain identity and restore ordering');
+  console.log('PASS mounted progress and nested delegate transitions (390px)');
 } finally {
   if (cdp) cdp.close();
   if (chrome) {

@@ -20,6 +20,12 @@ async function run() {
     '../frontend/src/components/chat/msgMerge.js'
   );
 
+  const agent = { role: 'tool', phase: 'call', toolCallId: 'agent' };
+  const other = { ...agent, toolCallId: 'other' };
+  const reversed = mergeServerRows({ messages: [agent, other] }, [{ ...other, seq: 1 }]);
+  t('out-of-order tool persistence preserves unrelated optimistic calls',
+    reversed.length === 2 && reversed.includes(agent) && !reversed.includes(other), reversed);
+
   // Case 1: optimistic user msg (no seq) + server-persisted twin (seq 0).
   let s = { messages: [{ role: 'user', content: 'hi', ts: 'C' }] };
   let out = mergeServerRows(s, [{ role: 'user', content: 'hi', ts: 'S', seq: 0 }]);
