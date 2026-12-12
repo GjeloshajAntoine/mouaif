@@ -530,6 +530,26 @@ shareModelBookmarks();
 name: '2026-10-30-fold-get-app-info',
 description: 'Rename stored get_app_info selections and permissions to list_features',
 run() { const m = require('./migrateAppTools.js'); return m.run(m.renameTool('get_app_info', 'list_features')); }
+},
+{
+name: '2026-12-12-split-subagent-launch-key',
+description: 'Move the stored subagent family gate from tools.subagent to tools.subagents',
+run() {
+// The Subagent family gate used to be keyed by the launch tool's own name,
+// so the launch row and the whole family shared one entry: turning launch
+// `off` disabled all eleven orchestration tools too. The gate is now
+// `tools.subagents` and `tools.subagent` is the launch leaf.
+//
+// Every stored `tools.subagent` was written while the two keys were the
+// same thing, so it means the family gate and moves to `tools.subagents`;
+// leaving it in place would silently narrow a family `off` to launch only.
+// A project that already has a `tools.subagents` entry keeps it, and the
+// stale `tools.subagent` is dropped either way.
+const m = require('./migrateAppTools.js');
+// Permissions only: the model-facing tool is still called `subagent`, so
+// agent / chat / preset tool selections must stay `subagent`.
+return m.run(m.renamePermission('subagent', 'subagents'));
+}
 }
 ];
 function runMigrations() {  const d = db();

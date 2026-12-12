@@ -308,7 +308,10 @@ function toolMatches(patterns, tool) {
 function toolFamily(tool) {
   const name = String(tool || '');
   if (name.startsWith('mcp__')) return 'mcp';
-  try { return require('./tools/authorization.js').configToolName(name); } catch { return name; }
+  try {
+    const family = require('./tools/authorization.js').configToolName(name);
+    return family === 'subagents' ? 'subagent' : family;
+  } catch { return name; }
 }
 
 // The MCP server slug of `mcp__<slug>__<tool>`, or null.

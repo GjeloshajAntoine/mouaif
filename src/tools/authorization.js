@@ -253,7 +253,7 @@ const FAMILY_EXTRAS = Object.freeze({
   chats: Object.freeze(['ask_user', 'task', 'report_progress', 'webpreview'])
 });
 const TOOL_FAMILIES = Object.freeze(Object.assign(
-  { file: Object.freeze([...FILE_TOOL_NAMES]), subagent: require('./subagent-orchestration.js').FAMILY_NAMES },
+  { file: Object.freeze([...FILE_TOOL_NAMES]), subagents: require('./subagent-orchestration.js').FAMILY_NAMES },
   APP_TOOL_NAMES.reduce((families, name) => {
     const source = APP_TOOL_DEFINITIONS[name].source;
     (families[source] = families[source] || []).push(name);
@@ -274,7 +274,7 @@ const FAMILY_TOOLS = new Set(Object.keys(FAMILY_OF));
 // (`restart_app`, `list_features`, `group_cli`, `ask_user`, `task`,
 // `report_progress` and `webpreview` resolve through their family instead
 // of a gate of their own).
-const NATIVE_TOOLS = new Set(['shell', 'subagent', ...Object.keys(TOOL_FAMILIES)]);
+const NATIVE_TOOLS = new Set(['shell', ...Object.keys(TOOL_FAMILIES)]);
 
 // familyTools(gate) -> Set — the tool names an `off` on this gate hides.
 function familyTools(gate) {

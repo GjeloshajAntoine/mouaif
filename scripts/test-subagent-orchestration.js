@@ -204,7 +204,7 @@ async function integration() {
     for (mode of ['steer', 'cancel', 'approval', 'end']) {
       parentRound = childRound = 0; childPending = null;
       currentProject = path.join(tmp, mode); fs.mkdirSync(currentProject);
-      settings.setProject(currentProject, { models: [{ id: 'mock', provider: 'openai-compatible' }], tools: { subagent: { mode: 'allow' }, shell: { mode: 'ask' } } });
+      settings.setProject(currentProject, { models: [{ id: 'mock', provider: 'openai-compatible' }], tools: { subagents: { mode: 'allow' }, shell: { mode: 'ask' } } });
       const chat = chats.createChat(currentProject, {}); currentChat = chat.id;
       const childReady = new Promise((resolve) => { signalChildReady = resolve; });
       const nextTurnReady = new Promise((resolve) => { signalNextTurnReady = resolve; });

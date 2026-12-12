@@ -144,10 +144,7 @@ check('groupAuthKey resolves a family and refuses a category', () => {
   // (`shell`) legitimately has its tool name as the key.
   for (const group of model.TOOL_GROUPS) {
     if (!group.authKey || group.tools.length < 2) continue;
-    // Subagent retains its pre-existing gate/name for backward compatibility.
-    // The launch leaf edits that same gate; controls have optional overrides.
-    if (group.id === 'subagent') assert.equal(group.tools[0], group.authKey);
-    else assert.ok(!group.tools.includes(group.authKey), group.id + ' must not list its family gate as a leaf');
+    assert.ok(!group.tools.includes(group.authKey), group.id + ' must not list its family gate as a leaf');
   }
 });
 check('isBinaryTool narrows ask_user only', () => {

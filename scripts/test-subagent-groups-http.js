@@ -46,7 +46,7 @@ const server = http.createServer((req, res) => {
   try {
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     settings.setApp({ providers: [{ id: 'openai-compatible', type: 'openai-compatible', baseUrl: 'http://127.0.0.1:' + server.address().port }] });
-    settings.setProject(tmp, { models: [{ id: 'mock', provider: 'openai-compatible' }], tools: { subagent: { mode: 'allow' }, file: { mode: 'off' } } });
+    settings.setProject(tmp, { models: [{ id: 'mock', provider: 'openai-compatible' }], tools: { subagents: { mode: 'allow' }, file: { mode: 'off' } } });
     const chat = chats.createChat(tmp, {});
     const req = { method: 'POST', headers: {}, on(event, cb) {
       if (event === 'data') process.nextTick(() => cb(Buffer.from(JSON.stringify({ projectDir: tmp, modelId: 'mock', content: 'parent' }))));
@@ -59,7 +59,7 @@ const server = http.createServer((req, res) => {
     assert.equal(require('../src/messages.js').listMessages(tmp, chat.id).filter((m) => m.role === 'tool' && m.phase === 'result' && m.toolCallId === 'worker').length, 1);
     // Group metadata cannot confer File tools or override a disabled send leaf.
     await assert.rejects(auth.authorize({ projectDir: tmp, chatId: chat.id, tool: 'read_file', callId: 'file' }), { code: 'ETOOL_DISABLED' });
-    settings.setProject(tmp, { tools: { subagent: { mode: 'allow' }, subagent_send: { mode: 'off' } } });
+    settings.setProject(tmp, { tools: { subagents: { mode: 'allow' }, subagent_send: { mode: 'off' } } });
     await assert.rejects(auth.authorize({ projectDir: tmp, chatId: chat.id, tool: 'subagent_send', callId: 'send' }), { code: 'ETOOL_DISABLED' });
     console.log('cooperative groups HTTP: member context, artifact provenance, completion, saved result and file/leaf authorization passed');
   } finally { server.closeAllConnections(); await new Promise((r) => server.close(r)); settings.close(); }

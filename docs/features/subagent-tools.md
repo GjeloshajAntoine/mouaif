@@ -72,7 +72,7 @@ When a subagent fails, its card and the bottom notice show the reason and offer 
 
 ## Limits and permissions
 
-- All twelve names resolve through the existing `tools.subagent` gate, with the normal family/per-leaf authorization behavior. No new permission bypass or REST endpoint is added. Direct composer `@agent` remains synchronous.
+- All twelve names resolve through the existing `tools.subagents` family gate, with the normal family/per-leaf authorization behavior. `tools.subagent` is now the launch tool's own leaf entry, so turning launch off no longer disables the other eleven. No new permission bypass or REST endpoint is added. Direct composer `@agent` remains synchronous.
 - A turn's publications are capped at 64. Each child has 128 public polling entries, each at most 2,048 characters; its inbox has at most 16 messages of 4,096 characters. Final status text is capped at 16,384 characters. Summaries are capped at 8,192 characters and file references at 20 entries.
 - Polling never copies reasoning, raw tool results, shell output, images or file bodies. Model-written prose is not a secrecy boundary: an assistant can repeat information it already accessed, as with ordinary chat answers.
 - Unknown handles return `EUNKNOWN_CALL`; unknown handoffs return `EUNKNOWN_PUBLICATION`. Handoffs cannot overwrite an existing name (`EEXISTS`). This is a coordination bus, not a persistent scratchpad.

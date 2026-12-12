@@ -33,7 +33,7 @@ Two advertised tools are conditional, so they have no row — they are switched 
 
 ### Families
 
-Every group with an Off / Ask / Allow control is a **family**: one gate key under `tools.<key>` in the project (or app, or chat) settings. A single-tool family's key is the tool name. A multi-tool family (**Subagent** → `subagent`, **File tools** → `file`, **Chats** → `chats`, **mouaif** → `mouaif`) has one key for all of its leaves, and each leaf may also carry its own entry:
+Every group with an Off / Ask / Allow control is a **family**: one gate key under `tools.<key>` in the project (or app, or chat) settings. A single-tool family's key is the tool name. A multi-tool family (**Subagent** → `subagents`, **File tools** → `file`, **Chats** → `chats`, **mouaif** → `mouaif`) has one key for all of its leaves, and each leaf may also carry its own entry:
 
 ```json
 {

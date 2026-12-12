@@ -74,6 +74,22 @@ function renameTool(from, to) {
   return (value) => walk(value, transform);
 }
 
+// renamePermission(from, to) -> converter: moves a stored permission row from
+// `from` to `to` (unless `to` already exists), leaving tool selections intact.
+function renamePermission(from, to) {
+  const transform = {
+    selection: (value) => value,
+    permissions: (value) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.prototype.hasOwnProperty.call(value, from)) return value;
+      const next = { ...value };
+      if (!Object.prototype.hasOwnProperty.call(next, to)) next[to] = next[from];
+      delete next[from];
+      return next;
+    }
+  };
+  return (value) => walk(value, transform);
+}
+
 function run(convert = config) {
   const settings = require('./settings.js');
   require('./chatdb.js').ensureChatTables();
@@ -117,4 +133,4 @@ function run(convert = config) {
   return complete;
 }
 
-module.exports = { config, renameTool, run };
+module.exports = { config, renamePermission, renameTool, run };

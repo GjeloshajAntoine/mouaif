@@ -73,7 +73,7 @@ function summaryLine(id, catalog, authTools, enabledTools = null) {
 function summaryLines(catalog, authTools, skip = new Set(), enabledTools = null) {
   const lines = [];
   for (const group of groups()) {
-    if (!group.authKey || group.tools.length < 2 || skip.has(group.authKey)) continue;
+    if (!group.authKey || group.tools.length < 2 || skip.has(group.authKey) || skip.has(group.id)) continue;
     const line = summaryLine(group.id, catalog, authTools, enabledTools);
     if (line) lines.push(line);
   }

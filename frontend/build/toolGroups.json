@@ -12,7 +12,7 @@
     "id": "subagent",
     "name": "Subagent",
     "source": "subagent",
-    "authKey": "subagent",
+    "authKey": "subagents",
     "tools": [
       "subagent",
       "subagent_messages",

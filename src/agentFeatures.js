@@ -125,7 +125,8 @@ if (Array.isArray(mcpServers) && mcpServers.length) {
   try {
     const agents = require('./agents.js');
     const list = agents.list(projectDir);
-    if (list.length) {
+    const launch = require('./toolGroups.js').summaryLine('subagent', nativeCatalog, authz && authz.tools, ['subagent']);
+    if (list.length && launch && isToolSelected('subagent')) {
       feat.push('[agents] ' + list.length + ' available — subagent delegation targets');
     }
   } catch { /* safe default */ }
@@ -217,7 +218,7 @@ async function dispatchListFeatures(args, opts) {
     for (const name of [...authz.NATIVE_TOOLS, ...authz.FAMILY_TOOLS]) {
       const cfg = tools[name] || { mode: 'ask' };
       const isFamilyKey = authz.TOOL_FAMILIES && Object.prototype.hasOwnProperty.call(authz.TOOL_FAMILIES, name);
-      const selected = !enabledTools || (isFamilyKey && name !== 'subagent'
+      const selected = !enabledTools || (isFamilyKey
         ? authz.TOOL_FAMILIES[name].some((leaf) => enabledTools.has(leaf))
         : enabledTools.has(name));
       state.tools[name] = {
