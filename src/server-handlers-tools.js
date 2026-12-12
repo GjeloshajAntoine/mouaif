@@ -1009,8 +1009,10 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     // the call's requested model below, so it beats an agent pin or a
     // chat/project subagent default like a model-chosen one does; before,
     // it only replaced the last-resort fallback and a pin silently won.
-    const modelId = typeof body.modelId === 'string' && body.modelId ? body.modelId : (chat.modelId || '');
-    const providerId = typeof body.providerId === 'string' && body.providerId ? body.providerId : (chat.providerId || '');
+    const requested = require('./ai-stream.js').requestedSubagentModel(body);
+    if (requested && (!requested.providerId || !requested.modelId)) return sendJSON(res, 400, { error: 'providerId and modelId must be supplied together', code: 'EBADINPUT' });
+    const modelId = requested ? requested.modelId : (chat.modelId || '');
+    const providerId = requested ? requested.providerId : (chat.providerId || '');
     if (!modelId) return sendJSON(res, 400, { error: 'No model selected for this chat' });
     let model;
     try { model = resolveModel(modelId, projectDir, providerId); }
@@ -1026,10 +1028,7 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     if (agentName) args.agent = agentName;
     if (context) args.context = context;
     if (Object.prototype.hasOwnProperty.call(body, 'images')) args.images = body.images;
-    if (typeof body.modelId === 'string' && body.modelId) {
-      args.modelId = body.modelId;
-      if (typeof body.providerId === 'string' && body.providerId) args.providerId = body.providerId;
-    }
+    if (requested) Object.assign(args, requested);
 
     const callId = 'direct_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     const events = [];

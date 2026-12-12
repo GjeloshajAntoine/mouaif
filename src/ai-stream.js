@@ -3349,6 +3349,7 @@ module.exports = {
   streamChat,
   // the advertised tool list; also read by the chat tool preview
   collectToolSpecs,
+  requestedSubagentModel,
   // the per-chat allowlist matcher, exported for tests
   toolListed,
   runSingleToolCall,

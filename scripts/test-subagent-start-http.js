@@ -42,8 +42,16 @@ async function main() {
   const chat = chats.createChat(projectDir, {});
   chats.updateChat(projectDir, chat.id, { modelId: 'mock', providerId: 'openai-compatible' });
   try {
+    for (const partial of [{ providerId: 'openai-compatible' }, { modelId: 'mock' }]) {
+    const res = response();
+    await handleTools(request({ projectDir, chatId: chat.id, task: 'Review', ...partial }, false), res, { pathname: '/api/tools/subagent' });
+    assert.equal(res.statusCode, 400);
+    const failure = JSON.parse(res.body);
+    assert.equal(failure.code, 'EBADINPUT');
+    assert.equal(failure.error, 'providerId and modelId must be supplied together');
+    }
     for (const streaming of [true, false]) {
-      const arrived = new Promise((resolve) => { resolveRequest = resolve; });
+    const arrived = new Promise((resolve) => { resolveRequest = resolve; });
       const res = response();
       const running = handleTools(request({ projectDir, chatId: chat.id, task: 'Review', context: 'Evidence', agent: 'Search' }, streaming), res, { pathname: '/api/tools/subagent' });
       let timer;
