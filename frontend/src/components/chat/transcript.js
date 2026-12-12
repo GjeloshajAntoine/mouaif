@@ -3697,7 +3697,7 @@ cursor = card;
 // unchanged before calling (a changed prefix requires renderTranscript).
 export function syncTranscriptAppend(state, refs, prevCount) {
   if (refs && refs.liveTailStore) {
-    syncAgentNetwork(state);
+    if (state.messages.length <= prevCount) return;
     if (state._renderTranscript) state._renderTranscript();
     afterTranscriptAppend(refs, true);
     return;
@@ -4514,6 +4514,7 @@ export function refreshHeaderCards(state, refs) {
 //     owns the scroll; a concurrent reconcile would fight it (and render only
 //     the tail that renderTranscript's chunked branch would have covered).
 export function reconcileTranscript(state, refs) {
+  if (refs.liveTailStore) return state._reconcileTranscript?.();
   const el = refs.transcript.current;
   if (!el) return;
   syncAgentNetwork(state);
@@ -4535,6 +4536,7 @@ export function reconcileTranscript(state, refs) {
 }
 
 export function renderTranscript(state, refs) {
+if (refs.liveTailStore) return state._renderTranscript?.();
 if (!refs.transcript.current) return;
 // The agent network dock reads the same rows (agentNetworkState.js).
 syncAgentNetwork(state);

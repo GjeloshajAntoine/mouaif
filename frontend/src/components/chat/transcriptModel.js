@@ -101,7 +101,7 @@ export function isRowPinned(row) {
     // Active (unresolved) tool call — updated in place by live stream.
     if (!row.result || isRunningSubagentRow(row)) return true;
     const name = normalizeToolName(row.toolName);
-    if (name === 'create_mcp_app' || name === 'report_progress' || name === 'ask_user') return true;
+    if (name === 'create_mcp_app') return true;
     // MCP tool results that carry an embedded MCP App UI resource.
     if (row.result && row.result.mcpApp) return true;
   }
@@ -157,6 +157,7 @@ export function normalizeTranscriptRows(messages, opts = {}) {
   const defaultModelId = opts.defaultModelId || 'assistant';
   const rows = [];
   const toolRowIndexByCallId = new Map();
+  let precedingUser = null;
 
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
@@ -244,6 +245,7 @@ export function normalizeTranscriptRows(messages, opts = {}) {
     }
 
     if (kind === 'user') {
+      precedingUser = m;
       const row = {
         key: stableRowKey(m),
         kind: 'user',
@@ -291,6 +293,7 @@ export function normalizeTranscriptRows(messages, opts = {}) {
       const row = {
         key: stableRowKey(m),
         kind: 'error',
+        retryUser: precedingUser,
         seq: typeof m.seq === 'number' && Number.isFinite(m.seq) ? m.seq : null,
         content: m.content || '',
         ts: m.ts || null,

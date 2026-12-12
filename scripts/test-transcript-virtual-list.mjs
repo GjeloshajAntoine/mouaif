@@ -101,6 +101,11 @@ import {
     { role: 'tool', phase: 'result', toolCallId: 'dup1', name: 'shell', ok: true, content: 'ok' },
     { seq: 3, role: 'tool', phase: 'result', toolCallId: 'dup1', name: 'shell', ok: true, content: 'ok' }
   ];
+  const [user, error, progress] = normalizeTranscriptRows([dupMessages[0],
+    { role: 'system', content: '⚠ failed', seq: 2 },
+    { role: 'tool', name: 'report_progress', phase: 'result', toolCallId: 'p', seq: 3 }]);
+  assert.equal(error.retryUser, user.message);
+  assert.equal(progress.pinned, false, 'completed progress rows can leave the window');
   const dupRows = normalizeTranscriptRows(dupMessages);
   assert.equal(dupRows.length, 2, 'duplicate user seq and duplicate tool call/result collapse cleanly');
   assert.equal(dupRows[0].key, 'seq:1');

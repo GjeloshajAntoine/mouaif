@@ -103,6 +103,9 @@
 /* Rows prepended above the viewport (older pages, chunked backfill) are not
   seen arriving, so they skip the entry animation. */
 .chat-view__transcript > .is-backfilled { animation: none; }
+.chat-view__virtual-row .chat-msg:not(.chat-msg--flash) { animation: none; }
+/* The list compensates for its own changing offsets. */
+.chat-view__virtual-spacer { overflow-anchor: none; }
 /* ---- Off-screen row skipping (cheap windowing) --------------------
    After every older page has loaded the whole chat stays in the DOM, so a
    long agentic transcript lays out and paints hundreds of rows that are

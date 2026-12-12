@@ -18,7 +18,7 @@
 // Core math is exported as pure functions (`buildPrefixSums`, `findIndexAtOffset`,
 // `computeVirtualRange`) so unit tests can verify them in plain Node without DOM.
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'preact/hooks';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'preact/hooks';
 
 /**
  * Build a prefix-sum array of length `count + 1` where `sums[i]` is the top
@@ -153,6 +153,7 @@ export function useVariableVirtualList({
   gap = 4,
   overscanPx = 800,
   keepTail = 4,
+  pinnedToBottom,
   anchorScroll = true
 }) {
   const measuredRef = useRef(new Map());
@@ -175,11 +176,25 @@ export function useVariableVirtualList({
     [items, measureVersion, gap]
   );
 
-  // Latest sums/items refs for ResizeObserver callback without recreating the observer.
+  // Preserve the first visible key, not an array index. Apply the correction
+  // after the spacer grows so the browser cannot clamp it to the old height.
   const sumsRef = useRef(sums);
-  sumsRef.current = sums;
   const itemsRef = useRef(items);
-  itemsRef.current = items;
+  useLayoutEffect(() => {
+   const el = scrollRef.current;
+   const old = itemsRef.current;
+   const offsets = sumsRef.current;
+   sumsRef.current = sums;
+   itemsRef.current = items;
+   if (!el || !anchorScroll || !old.length || pinnedToBottom?.current) return;
+   const top = el.scrollTop - listOffsetRef.current;
+   if (top < 0) return;
+   const i = findIndexAtOffset(offsets, top);
+   const j = old === items ? i : items.findIndex(item => item.key === old[i].key);
+   if (j < 0 || sums[j] === offsets[i]) return;
+   el.scrollTop += sums[j] - offsets[i];
+   setScrollState({ scrollTop: Math.max(0, el.scrollTop - listOffsetRef.current), viewportHeight: viewportHeightRef.current });
+  }, [items, sums, anchorScroll, scrollRef, pinnedToBottom]);
 
   // Prune stale measured keys when items shrink or chat switches.
   useEffect(() => {
@@ -198,11 +213,7 @@ export function useVariableVirtualList({
     if (typeof ResizeObserver !== 'function') return undefined;
     const ro = new ResizeObserver((entries) => {
       const map = measuredRef.current;
-      const scroller = scrollRef && scrollRef.current;
-      const curSums = sumsRef.current;
-      const curItems = itemsRef.current;
       let changed = false;
-      let scrollDelta = 0;
 
       for (const entry of entries) {
         const el = entry.target;
@@ -215,26 +226,10 @@ export function useVariableVirtualList({
         const prevH = map.get(key);
         if (prevH !== undefined && Math.abs(prevH - nextH) < 0.5) continue;
 
-        // Scroll anchoring: if this row sits above the current list-relative
-        // scrollTop, shift scrollTop by the height delta so visible content stays put.
-        if (anchorScroll && scroller && scroller.scrollTop > 0) {
-          const listScrollTop = Math.max(0, scroller.scrollTop - listOffsetRef.current);
-          const idx = curItems.findIndex((it) => it.key === key);
-          if (idx >= 0 && curSums[idx] < listScrollTop) {
-            const oldH = prevH !== undefined
-              ? prevH
-              : ((curItems[idx] && curItems[idx].estimatedHeight) || 64);
-            scrollDelta += (nextH - oldH);
-          }
-        }
-
         map.set(key, nextH);
         changed = true;
       }
 
-      if (scrollDelta !== 0 && scroller) {
-        scroller.scrollTop = Math.max(0, scroller.scrollTop + scrollDelta);
-      }
       if (changed) {
         setMeasureVersion((v) => v + 1);
       }
@@ -340,19 +335,40 @@ export function useVariableVirtualList({
   }, [items, scrollRef]);
 
   // Precompute pinned indices once per items change.
+  // Select the new band around the same key before diffing a prepend, or
+  // Preact would discard and immediately recreate every visible row.
+  let rangeTop = scrollState.scrollTop;
+  const previous = itemsRef.current;
+  if (anchorScroll && previous.length && previous !== items && rangeTop > 0 && !pinnedToBottom?.current) {
+   const i = findIndexAtOffset(sumsRef.current, rangeTop);
+   const j = items.findIndex(item => item.key === previous[i].key);
+   if (j >= 0) rangeTop += sums[j] - sumsRef.current[i];
+  }
+  useLayoutEffect(() => {
+   const el = scrollRef.current;
+   if (!el) return;
+   el._messageTops = () => {
+    const tops = [];
+    items.forEach((item, i) => {
+     if (item.kind !== 'tool') tops.push(listOffsetRef.current + sums[i]);
+    });
+    return tops;
+   };
+   return () => { delete el._messageTops; };
+  }, [items, sums, scrollRef]);
   const pinnedIndices = useMemo(() => collectPinnedIndices(items), [items]);
 
   const range = useMemo(
    () => computeVirtualRange({
     items,
     sums,
-    scrollTop: scrollState.scrollTop,
+    scrollTop: rangeTop,
     viewportHeight: scrollState.viewportHeight,
     overscanPx,
     keepTail,
     pinnedIndices
    }),
-   [items, sums, scrollState.scrollTop, scrollState.viewportHeight, overscanPx, keepTail, pinnedIndices]
+   [items, sums, rangeTop, scrollState.viewportHeight, overscanPx, keepTail, pinnedIndices]
   );
 
   // Scroll to a specific item index (e.g. jumpToSeq / jumpToToolCard).

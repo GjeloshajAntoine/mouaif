@@ -1426,8 +1426,13 @@ setRunningVisible(false);
   // Replacing the object, not clearing fields, is what makes a late write
   // from the previous chat land in a detached session instead of this one.
   useEffect(() => {
-    session.current = ensureChatSession(session.current, projectDir, chatId);
-  }, [chatId, projectDir]);
+    const next = ensureChatSession(session.current, projectDir, chatId);
+    if (next !== session.current) {
+      session.current = next;
+      liveTailStore.reset();
+      setTranscriptMessages(next.messages);
+    }
+  }, [chatId, projectDir, liveTailStore]);
 
   // A failed subagent card's Retry (renderSubagentChat). The run belonged to
   // a turn that has ended, so it cannot be resumed; the button sends a

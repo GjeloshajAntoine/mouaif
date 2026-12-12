@@ -516,13 +516,14 @@ function contentTop(el, row) {
 export function scrollToAdjacentMessage(refs, dir) {
   const el = refs.transcript.current;
   if (!el) return;
-  const rows = messageRows(el);
+  const rows = el._messageTops ? null : messageRows(el);
+  const tops = rows ? rows.map(r => contentTop(el, r)) : el._messageTops();
   const line = el.scrollTop + NAV_TOP_GAP;
-  const idx = findAdjacentMessage(rows.map((r) => contentTop(el, r)), line, dir, NAV_MIN_STEP);
+  const idx = findAdjacentMessage(tops, line, dir, NAV_MIN_STEP);
   // Past the last row — or the next row is the tail that can never reach
   // the top because the view is already as low as it goes — is "bottom":
   // re-pin rather than unpinning at the bottom with nothing to scroll.
-  if (dir > 0 && (idx < 0 || contentTop(el, rows[idx]) - NAV_TOP_GAP >= el.scrollHeight - el.clientHeight - 1)) {
+  if (dir > 0 && (idx < 0 || tops[idx] - NAV_TOP_GAP >= el.scrollHeight - el.clientHeight - 1)) {
     scrollTranscriptToBottom(refs);
     return;
   }
@@ -536,7 +537,8 @@ export function scrollToAdjacentMessage(refs, dir) {
     el.scrollTop = 0;
     return;
   }
-  alignRowToTop(refs, el, rows[idx]);
+  if (rows) alignRowToTop(refs, el, rows[idx]);
+  else el.scrollTop = Math.max(0, tops[idx] - NAV_TOP_GAP);
 }
 
 // scrollTranscriptToTop(refs)

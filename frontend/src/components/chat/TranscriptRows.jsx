@@ -5,7 +5,7 @@
 // data-* attributes defined in chat-transcript.css and tool-cards.css.
 
 import { h } from 'preact';
-import { useState, useEffect, useRef, useMemo } from 'preact/hooks';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'preact/hooks';
 import { renderMarkdown } from '../../markdown.js';
 import { formatCost, formatTokens } from '../../usage.js';
 import {
@@ -155,7 +155,7 @@ export function AssistantMessageRow({ row, isLive = false }) {
         )
         : null,
       h('div', {
-        class: 'chat-msg__md',
+        class: 'chat-msg__md chat-msg__answer',
         dangerouslySetInnerHTML: { __html: html }
       }),
       Array.isArray(row.images) && row.images.length
@@ -223,11 +223,11 @@ export function ErrorMessageRow({ row, onRetry }) {
     'data-seq': row.seq != null ? String(row.seq) : undefined
   },
     h('div', { class: 'chat-msg__body' }, row.content || 'Error'),
-    onRetry
-      ? h('button', {
+    onRetry && row.retryUser
+    ? h('button', {
         type: 'button',
         class: 'btn btn--sm chat-msg__retry',
-        onClick: () => onRetry(row)
+        onClick: () => onRetry({ content: row.retryUser.content || '', attachments: row.retryUser.attachments || [] })
       }, 'Retry')
       : null
   );
@@ -467,13 +467,13 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
  * tool card: a `report_progress` call, or a `task` call carrying a level.
  * Both the call phase (args carry the level) and the settled phase qualify.
  */
-function isProgressRow(row, liveTail) {
+function isProgressRow(row, liveLevel) {
  const name = normalizeToolName(row.toolName);
  if (name === 'report_progress') return true;
  if (name !== 'task') return false;
  // A live frame already reported a level for this call (the usual shape: a
  // `task` progress update whose args carry only an action and a taskId).
- if (liveTail && row.toolCallId && liveTail.progress[row.toolCallId]) return true;
+ if (liveLevel) return true;
  // `task` creation / listing carries no level and keeps the ordinary card.
  if (!row.result) return false;
  const parsed = coerceToolResult(row.result.content, name);
@@ -483,7 +483,7 @@ function isProgressRow(row, liveTail) {
 /**
  * Dispatcher for any normalized TranscriptRow.
  */
-export function TranscriptRowView({ row, liveTail, onRetry }) {
+export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview, onRetry }) {
   switch (row.kind) {
     case 'user':
       return h(UserMessageRow, { row });
@@ -492,17 +492,8 @@ export function TranscriptRowView({ row, liveTail, onRetry }) {
     case 'tool':
       // A progress call owns its bar on its own row, at its own place in the
       // conversation — never a detached card appended at the transcript end.
-      if (isProgressRow(row, liveTail)) {
-        return h(ProgressCardRow, {
-          row,
-          liveLevel: liveTail && row.toolCallId ? liveTail.progress[row.toolCallId] : null
-        });
-      }
-      return h(ToolCardRow, {
-        row,
-        liveShellOutput: liveTail && row.toolCallId ? liveTail.shellOutput[row.toolCallId] : '',
-        liveReview: liveTail && row.toolCallId ? liveTail.shellReviews[row.toolCallId] : null
-      });
+      if (isProgressRow(row, liveLevel)) return h(ProgressCardRow, { row, liveLevel });
+      return h(ToolCardRow, { row, liveShellOutput, liveReview });
     case 'error':
       return h(ErrorMessageRow, { row, onRetry });
     case 'system':
@@ -517,7 +508,7 @@ export function TranscriptRowView({ row, liveTail, onRetry }) {
  */
 export function LiveTailView({ liveTailStore }) {
   const [snap, setSnap] = useState(() => liveTailStore.getSnapshot());
-  useEffect(() => liveTailStore.subscribe(setSnap), [liveTailStore]);
+  useLayoutEffect(() => liveTailStore.subscribe(setSnap), [liveTailStore]);
   if (!snap || !snap.active) return null;
   return h(AssistantMessageRow, {
     isLive: true,

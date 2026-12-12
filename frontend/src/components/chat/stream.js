@@ -1509,8 +1509,8 @@ state.messages = state.messages.filter((m) => m !== userMsg);
         // Update the just-finalized row's meta line so the segment
         // shows its cost immediately without waiting for the
         // post-stream reconciliation.
-        if (refs.transcript.current) {
-          const rows = refs.transcript.current.querySelectorAll('.chat-msg--assistant');
+        if (!refs.liveTailStore && refs.transcript.current) {
+        const rows = refs.transcript.current.querySelectorAll('.chat-msg--assistant');
           const lastRow = rows.length ? rows[rows.length - 1] : null;
           if (lastRow) {
             if (lastRow._wake) lastRow._wake();

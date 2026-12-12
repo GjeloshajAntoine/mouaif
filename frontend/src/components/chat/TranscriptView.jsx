@@ -7,15 +7,46 @@
 //   - `LiveTailView` (isolated live streaming tail)
 
 import { h } from 'preact';
-import { useMemo, useState, useEffect } from 'preact/hooks';
+import { memo } from 'preact/compat';
+import { useMemo, useState, useLayoutEffect, useCallback } from 'preact/hooks';
 import { normalizeTranscriptRows, isRunningSubagentRow } from './transcriptModel.js';
 import { useVariableVirtualList } from './useVariableVirtualList.js';
 import { TranscriptRowView, LiveTailView } from './TranscriptRows.jsx';
 
-export function TranscriptView({
+// Normalization creates new wrappers, but unchanged immutable source messages
+// survive prepends and tail appends. Offset changes only affect the outer div.
+const RowContent = memo(TranscriptRowView, (a, b) =>
+  a.row.message === b.row.message && a.row.call === b.row.call && a.row.result === b.row.result &&
+  a.row.modelId === b.row.modelId && a.row.retryUser === b.row.retryUser &&
+  a.liveLevel === b.liveLevel && a.liveShellOutput === b.liveShellOutput &&
+  a.liveReview === b.liveReview && a.onRetry === b.onRetry && a.chatRefs === b.chatRefs);
+
+function VirtualRow({ item, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry }) {
+  const measure = useCallback(el => measureRow(item.key, el), [measureRow, item.key]);
+  const id = item.toolCallId;
+  return h('div', {
+    ref: measure,
+    class: 'chat-view__virtual-row',
+    'data-row-key': item.key,
+    'data-pinned': item.pinned ? '1' : undefined,
+    'data-pinned-subagent': isRunningSubagentRow(item) ? '1' : undefined,
+    style: { position: 'absolute', top: 0, left: 0, right: 0,
+      transform: 'translate3d(0, ' + offsetTop + 'px, 0)' }
+  }, item.kind === 'live' ? h(LiveTailView, { liveTailStore }) : h(RowContent, {
+    row: item, chatRefs, onRetry,
+    liveLevel: id && liveSnap?.progress[id],
+    liveShellOutput: id && liveSnap?.shellOutput[id],
+    liveReview: id && liveSnap?.shellReviews[id]
+  }));
+}
+
+const liveRow = { key: 'live-tail', kind: 'live', pinned: true, estimatedHeight: 64 };
+
+export const TranscriptView = memo(function TranscriptView({
   messages,
   defaultModelId,
   scrollRef,
+  chatRefs,
   liveTailStore,
   headerSlot,
   onRetry,
@@ -36,12 +67,12 @@ export function TranscriptView({
 
   // Only subscribe to live tail tool fields when needed by mounted tool cards.
   const [liveSnap, setLiveSnap] = useState(() => (liveTailStore ? liveTailStore.getSnapshot() : null));
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!liveTailStore) return undefined;
-    return liveTailStore.subscribe((next) => {
+    const update = (next) => {
       setLiveSnap((prev) => {
         if (
-          prev &&
+          prev && prev.active === next.active &&
           prev.shellOutput === next.shellOutput &&
           prev.shellReviews === next.shellReviews &&
           prev.progress === next.progress &&
@@ -51,11 +82,16 @@ export function TranscriptView({
         }
         return next;
       });
-    });
+    };
+    update(liveTailStore.getSnapshot());
+    return liveTailStore.subscribe(update);
   }, [liveTailStore]);
 
+  const items = useMemo(() => listRows.concat(liveSnap?.active ? [liveRow] : [], runningSubagents),
+    [listRows, runningSubagents, liveSnap?.active]);
   const { virtualRows, totalHeight, measureRow } = useVariableVirtualList({
-    items: listRows,
+    items,
+    pinnedToBottom: chatRefs?.pinnedToBottom,
     scrollRef,
     gap: 4,
     overscanPx,
@@ -81,47 +117,9 @@ export function TranscriptView({
         flexShrink: 0
       }
     },
-      virtualRows.map(({ item, offsetTop }) =>
-        h('div', {
-          key: item.key,
-          ref: (el) => measureRow(item.key, el),
-          class: 'chat-view__virtual-row',
-          'data-row-key': item.key,
-          'data-pinned': item.pinned ? '1' : undefined,
-          style: {
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            transform: 'translate3d(0, ' + Math.round(offsetTop) + 'px, 0)'
-          }
-        },
-          h(TranscriptRowView, {
-            row: item,
-            liveTail: liveSnap,
-            onRetry
-          })
-        )
-      )
-    ),
-    liveTailStore ? h(LiveTailView, { liveTailStore }) : null,
-    runningSubagents.length > 0
-      ? h('div', { class: 'chat-view__pinned-subagents' },
-          runningSubagents.map((item) =>
-            h('div', {
-              key: item.key,
-              class: 'chat-view__pinned-subagent',
-              'data-row-key': item.key,
-              'data-pinned-subagent': '1'
-            },
-              h(TranscriptRowView, {
-                row: item,
-                liveTail: liveSnap,
-                onRetry
-              })
-            )
-          )
-        )
-      : null
+      virtualRows.map(({ item, offsetTop }) => h(VirtualRow, {
+        key: item.key, item, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry
+      }))
+    )
   );
-}
+});

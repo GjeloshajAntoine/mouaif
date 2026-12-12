@@ -6,7 +6,7 @@
 // file's only job is to wire props, return the JSX, and forward
 // the action callbacks to the right elements.
 import { h } from 'preact';
-import { useRef, useEffect, useMemo, useState } from 'preact/hooks';
+import { useRef, useEffect, useMemo, useState, useCallback } from 'preact/hooks';
 import { useChatState } from './useChatState.js';
 import { ChatHeader } from './ChatHeader.jsx';
 import { ChatScrollNav } from './ChatScrollNav.jsx';
@@ -62,6 +62,8 @@ toPublicImageAttachments
 
 export function ChatView(props) {
   const s = useChatState(props);
+  const chatState = s.state;
+  const onRetry = useCallback((payload) => chatState._retryFailedTurn(payload), [chatState]);
   const {
   refs,
   transcriptMessages, liveTailStore,
@@ -619,9 +621,8 @@ h(TranscriptView, {
   defaultModelId: (picker && picker.modelId) || 'assistant',
   scrollRef: refs.transcript,
   liveTailStore,
-  onRetry: (row) => {
-    if (s.state && s.state._retryFailedTurn) s.state._retryFailedTurn(row);
-  }
+  chatRefs: refs,
+  onRetry
 }),
 h(ChatScrollNav, {
   scrollNavRef: refs.scrollNav,
