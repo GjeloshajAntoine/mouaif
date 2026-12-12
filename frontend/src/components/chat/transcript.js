@@ -3007,6 +3007,18 @@ export function updateProgressCard(refs, data) {
     afterTranscriptAppend(refs, false);
     return;
   }
+  // The virtualized TranscriptView owns the transcript: its rows come from
+  // state.messages (the report_progress / task tool row) plus liveTailStore.
+  // Building a card here and appending it to the transcript would put it
+  // AFTER the virtual spacer, i.e. below every conversation row — the reason
+  // every progress bar piled up at the bottom of the chat instead of sitting
+  // at its own call. Record the level for the live row and let the row's
+  // component draw the bar.
+  if (refs.liveTailStore) {
+    if (data.callId != null && data.callId !== '') refs.liveTailStore.updateProgress(data.callId, data);
+    afterTranscriptAppend(refs, false);
+    return null;
+  }
   const card = getOrCreateProgressCard(refs, data.callId, data.title);
   if (!card) return;
 

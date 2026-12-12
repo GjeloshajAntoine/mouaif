@@ -14,7 +14,9 @@ The `average` and `extensive` prompt profiles instruct the model to call `report
 | `src/ai.js` | Tool advertised to models in `toolSpecs`; dispatch for `report_progress` calls |
 | `src/index.js` | Tool listed in `/api/tools/list` catalog and prompt-profile previews |
 | `src/tools/authorization.js` | Native authorization/visibility state for the Settings UI |
-| `frontend/src/components/chat/transcript.js` | `updateProgressCard` — progress card DOM construction and update |
+| `frontend/src/components/chat/transcript.js` | `updateProgressCard` — routes a `progress_update` frame to the call's row (nested subagent row, or the live tail store) instead of building a detached card |
+| `frontend/src/components/chat/TranscriptRows.jsx` | `ProgressCardRow` — the progress row rendered by the virtualized transcript, plus `isProgressRow` |
+| `frontend/src/components/chat/transcriptModel.js` | `liveTailStore.updateProgress` — the newest frame per call id |
 | `frontend/src/components/chat/stream.js` | SSE `progress_update` event handler |
 | `src/server-handlers-chats.js` | Per-chat progress push notification (title carries the usage label) |
 | `src/promptProfiles.js` | `average` / `extensive` guidance to report progress and completion |

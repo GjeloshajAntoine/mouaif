@@ -15,6 +15,7 @@ import {
  isSubagentTool,
  coerceToolResult,
  normalizeToolName,
+ progressLevelOf,
  TOOL_ARGS_PREVIEW_CHARS
 } from './tools.js';
 import { buildToolArgs, renderToolResultBody } from './toolRender.js';
@@ -232,6 +233,118 @@ export function ErrorMessageRow({ row, onRetry }) {
   );
 }
 
+/**
+ * Progress card row: the report_progress / task card.
+ *
+ * Drawn from the tool row itself — its call arguments carry the level a
+ * `progress_update` frame first reported, and its result carries the settled
+ * one. `liveLevel` is the newest frame for this call id from the live tail
+ * store, so the bar still moves between the call and its result.
+ */
+export function ProgressCardRow({ row, liveLevel }) {
+ const name = normalizeToolName(row.toolName);
+  const parsedCall = useMemo(
+    () => (name === 'task' ? (row.args && row.args.task) || row.args : row.args),
+    [name, row.args]
+  );
+  const parsedResult = useMemo(
+    () => (row.result ? coerceToolResult(row.result.content, name) : null),
+    [row.result && row.result.content, name]
+  );
+  const level = useMemo(() => {
+   // A settled row's own result wins: it is the authoritative final level, and
+   // a buffered live frame from before the result would otherwise pin the bar
+   // on "running" forever. The live frame is the source only while the row is
+   // still mid-call, and the call arguments are the last fallback.
+   if (row.result) {
+    const settled = progressLevelOf(name, parsedResult);
+    if (settled) return settled;
+    const live = progressLevelOf(null, liveLevel);
+    if (live) return live;
+    return null;
+   }
+   const live = progressLevelOf(null, liveLevel);
+   if (live) return live;
+   return progressLevelOf(name, parsedCall);
+  }, [liveLevel, row.result, name, parsedResult, parsedCall]);
+
+  // No level yet (a `task` call that only created or completed a task, or a
+  // report whose args were rejected): fall back to the compact tool-card face
+  // rather than dropping the call out of the transcript entirely.
+  if (!level) {
+   const ok = row.result ? row.ok !== false : null;
+   const pillText = !row.result ? 'running' : ok ? 'ok' : 'error';
+   const pillClass = !row.result ? 'tool-card__pill--busy' : ok ? 'tool-card__pill--ok' : 'tool-card__pill--err';
+   const fallbackSummary = row.result ? formatResultSummary(name, parsedResult) : null;
+   return h('div', {
+   class: 'tool-card' + (row.result ? ' tool-card--result' : ' tool-card--call'),
+    'data-tool-id': row.toolCallId || undefined,
+    'data-tool-name': name || undefined,
+    'data-seq': row.seq != null ? String(row.seq) : undefined
+   },
+    h('button', { type: 'button', class: 'tool-card__head', 'aria-expanded': 'false' },
+     h('span', { class: 'tool-card__chev', 'aria-hidden': 'true' },
+      h('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'currentColor' },
+       h('path', { d: 'M9 5.5 15.5 12 9 18.5l1.4 1.4L18.3 12l-7.9-7.9L9 5.5Z' })
+      )
+     ),
+     h('span', { class: 'tool-card__name' }, toolCardLabel(name)),
+     fallbackSummary ? h('span', { class: 'tool-card__summary' }, fallbackSummary) : null,
+     h('span', { class: 'tool-card__pill ' + pillClass }, pillText)
+    )
+   );
+  }
+
+  const title = (row.args && row.args.title)
+   || (row.args && row.args.task && row.args.task.title)
+   || (parsedResult && parsedResult.title)
+   || (parsedResult && parsedResult.task && parsedResult.task.title)
+   || (liveLevel && liveLevel.title)
+   || 'Progress';
+  const pillClass = level.status === 'completed'
+   ? 'tool-card__pill--ok'
+   : level.status === 'failed'
+    ? 'tool-card__pill--err'
+    : 'tool-card__pill--busy';
+  const pillText = level.status === 'completed' ? 'completed' : level.status === 'failed' ? 'failed' : 'running';
+
+  // The head is a plain row, not a disclosure: a progress card's whole content
+  // is the bar and its message, and both stay visible (see
+  // `.tool-card--progress .tool-card__body` in tool-cards.css). A chevron that
+  // toggles nothing would be an affordance that lies.
+  return h('div', {
+   class: 'tool-card tool-card--progress' + (row.result ? ' tool-card--result' : ' tool-card--call'),
+   'data-progress-id': row.toolCallId || undefined,
+   'data-tool-id': row.toolCallId || undefined,
+   'data-tool-name': name || undefined,
+   'data-status': level.status,
+   'data-seq': row.seq != null ? String(row.seq) : undefined
+  },
+   h('div', { class: 'tool-card__head' },
+    h('span', { class: 'tool-card__name' }, title),
+    h('span', { class: 'tool-card__pill ' + pillClass, 'aria-label': pillText, title: pillText }, pillText)
+   ),
+   h('div', { class: 'tool-card__body' },
+    h('div', { class: 'tool-card__progress-row' },
+     h('div', { class: 'tool-card__progress-bar-wrap' },
+      // role=progressbar: the level is announced, not just painted.
+      h('div', {
+       class: 'tool-card__progress-bar',
+       style: { width: level.percent + '%' },
+       role: 'progressbar',
+       'aria-valuenow': String(level.percent),
+       'aria-valuemin': '0',
+       'aria-valuemax': '100',
+       'aria-label': title
+      })
+     ),
+     h('span', { class: 'tool-card__progress-pct' }, level.percent + '%')
+    ),
+    h('div', { class: 'tool-card__progress-msg' }, level.message)
+   )
+  );
+ }
+
 function shortHeadText(text, max) {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
   if (!s || s.length <= max) return s;
@@ -350,6 +463,24 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
 }
 
 /**
+ * Whether a tool row is drawn as a progress card rather than an ordinary
+ * tool card: a `report_progress` call, or a `task` call carrying a level.
+ * Both the call phase (args carry the level) and the settled phase qualify.
+ */
+function isProgressRow(row, liveTail) {
+ const name = normalizeToolName(row.toolName);
+ if (name === 'report_progress') return true;
+ if (name !== 'task') return false;
+ // A live frame already reported a level for this call (the usual shape: a
+ // `task` progress update whose args carry only an action and a taskId).
+ if (liveTail && row.toolCallId && liveTail.progress[row.toolCallId]) return true;
+ // `task` creation / listing carries no level and keeps the ordinary card.
+ if (!row.result) return false;
+ const parsed = coerceToolResult(row.result.content, name);
+ return !!(parsed && parsed.task && parsed.task.total != null);
+}
+
+/**
  * Dispatcher for any normalized TranscriptRow.
  */
 export function TranscriptRowView({ row, liveTail, onRetry }) {
@@ -359,6 +490,14 @@ export function TranscriptRowView({ row, liveTail, onRetry }) {
     case 'assistant':
       return h(AssistantMessageRow, { row });
     case 'tool':
+      // A progress call owns its bar on its own row, at its own place in the
+      // conversation — never a detached card appended at the transcript end.
+      if (isProgressRow(row, liveTail)) {
+        return h(ProgressCardRow, {
+          row,
+          liveLevel: liveTail && row.toolCallId ? liveTail.progress[row.toolCallId] : null
+        });
+      }
       return h(ToolCardRow, {
         row,
         liveShellOutput: liveTail && row.toolCallId ? liveTail.shellOutput[row.toolCallId] : '',

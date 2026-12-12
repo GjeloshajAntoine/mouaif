@@ -32,14 +32,18 @@ The model calls `report_progress` with this schema:
 
 ## Frontend rendering
 
-When the server emits a `progress_update` SSE event, the frontend renders a `.tool-card--progress` card in the transcript with:
+A progress report is a tool call like any other, so its card is a **transcript row**: it is drawn from the call/result pair in the chat's message list and therefore sits at its own place in the conversation, between the turns that surround it. It is never appended separately at the end of the transcript.
+
+The card is a `.tool-card--progress` with:
 
 - A header showing the `title` and a status pill (running / completed / failed)
-- A progress bar (width animates from `current / total`)
+- A progress bar (width animates from `current / total`), exposed as `role="progressbar"` with `aria-valuenow`
 - A percentage label (e.g. "42%")
 - An optional status message
 
-Completed/failed statuses auto-expand the card; running cards stay collapsed.
+The bar and message are always visible — a progress card has no collapsed state and no chevron.
+
+While the call is still in flight, each `progress_update` frame updates that same card in place, keyed by the call id: the bar moves and the message changes without adding another card or a duplicate row on reconnect. Once the call's result arrives, the result's own level is the authoritative one (a completed report reads 100% and turns green).
 
 The title takes the whole head row on one line (a long title ends with an ellipsis), and a top-level progress card keeps a right-hand strip clear so the floating scroll-nav rail never covers the percentage label when the card is the latest row.
 
