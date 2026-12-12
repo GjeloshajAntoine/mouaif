@@ -211,8 +211,9 @@ export function useVariableVirtualList({
   // Set up ResizeObserver once.
   useEffect(() => {
     if (typeof ResizeObserver !== 'function') return undefined;
+    let layoutFrame = 0;
     const ro = new ResizeObserver((entries) => {
-      const map = measuredRef.current;
+    const map = measuredRef.current;
       let changed = false;
 
       for (const entry of entries) {
@@ -230,8 +231,14 @@ export function useVariableVirtualList({
         changed = true;
       }
 
-      if (changed) {
-        setMeasureVersion((v) => v + 1);
+      // The spacer is itself observed by the bottom-follow and geometry
+      // observers. Resizing that ancestor during delivery triggers a browser
+      // ResizeObserver loop error. Commit the new geometry outside delivery.
+      if (changed && !layoutFrame) {
+      layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = 0;
+      setMeasureVersion(v => v + 1);
+      });
       }
     });
     roRef.current = ro;
@@ -239,6 +246,7 @@ export function useVariableVirtualList({
     for (const el of rowElementsRef.current.values()) ro.observe(el);
     return () => {
       ro.disconnect();
+      if (layoutFrame) cancelAnimationFrame(layoutFrame);
       roRef.current = null;
     };
   }, [scrollRef, anchorScroll]);
@@ -285,13 +293,24 @@ export function useVariableVirtualList({
     sync();
     scroller.addEventListener('scroll', onScroll, { passive: true });
     let scrollerRo = null;
+    let headerObserver = null;
     if (typeof ResizeObserver === 'function') {
       scrollerRo = new ResizeObserver(onResize);
       scrollerRo.observe(scroller);
       // Expanding a header moves the list without resizing the viewport.
       for (const child of scroller.children) scrollerRo.observe(child);
-    }
-    return () => {
+      // Header cards arrive asynchronously, after the initial observer pass.
+      headerObserver = new MutationObserver(records => {
+       for (const record of records) {
+       for (const child of record.removedNodes) if (child.nodeType === 1) scrollerRo.unobserve(child);
+       for (const child of record.addedNodes) if (child.nodeType === 1) scrollerRo.observe(child);
+       }
+       onResize();
+      });
+      headerObserver.observe(scroller, { childList: true });
+      }
+      return () => {
+      headerObserver?.disconnect();
       scroller.removeEventListener('scroll', onScroll);
       if (scrollerRo) scrollerRo.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
@@ -357,19 +376,26 @@ export function useVariableVirtualList({
    return () => { delete el._messageTops; };
   }, [items, sums, scrollRef]);
   const pinnedIndices = useMemo(() => collectPinnedIndices(items), [items]);
-
-  const range = useMemo(
-   () => computeVirtualRange({
+  // A server MCP resource is discovered only after expansion. Keep its host
+  // alive without pinning every historical MCP tool invocation.
+  const indexByKey = useMemo(() => new Map(items.map((item, index) => [item.key, index])), [items]);
+  const range = useMemo(() => {
+   const retained = new Set(pinnedIndices);
+   for (const [key, el] of rowElementsRef.current) {
+    const index = indexByKey.get(key);
+    if (items[index]?.kind !== 'tool' || retained.has(index)) continue;
+    if (el.querySelector('.tool-card--mcp-app, .tool-card.is-expanded[data-user-open]')) retained.add(index);
+   }
+   return computeVirtualRange({
     items,
     sums,
     scrollTop: rangeTop,
     viewportHeight: scrollState.viewportHeight,
     overscanPx,
     keepTail,
-    pinnedIndices
-   }),
-   [items, sums, rangeTop, scrollState.viewportHeight, overscanPx, keepTail, pinnedIndices]
-  );
+    pinnedIndices: Array.from(retained)
+    });
+   }, [items, sums, rangeTop, scrollState.viewportHeight, overscanPx, keepTail, pinnedIndices, indexByKey]);
 
   // Scroll to a specific item index (e.g. jumpToSeq / jumpToToolCard).
   const scrollToIndex = useCallback((index, behavior = 'auto') => {

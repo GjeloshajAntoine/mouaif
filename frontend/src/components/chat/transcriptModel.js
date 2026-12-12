@@ -157,6 +157,7 @@ export function normalizeTranscriptRows(messages, opts = {}) {
   const defaultModelId = opts.defaultModelId || 'assistant';
   const rows = [];
   const toolRowIndexByCallId = new Map();
+  const anonymousCalls = new Map();
   let precedingUser = null;
 
   for (let i = 0; i < messages.length; i++) {
@@ -200,13 +201,18 @@ export function normalizeTranscriptRows(messages, opts = {}) {
         estimatedHeight: 64
       };
       if (callId) toolRowIndexByCallId.set(callId, rows.length);
+      else {
+      const queue = anonymousCalls.get(toolName) || [];
+      queue.push(rows.length);
+      anonymousCalls.set(toolName, queue);
+      }
       rows.push(row);
       continue;
     }
 
     if (kind === 'tool_result') {
-      const callId = m.toolCallId ? String(m.toolCallId) : '';
-      const existingIdx = callId ? toolRowIndexByCallId.get(callId) : undefined;
+    const callId = m.toolCallId ? String(m.toolCallId) : '';
+    const existingIdx = callId ? toolRowIndexByCallId.get(callId) : anonymousCalls.get(normalizeToolName(m.name))?.shift();
       if (existingIdx !== undefined) {
         const prev = rows[existingIdx];
         const merged = {

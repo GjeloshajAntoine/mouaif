@@ -5,7 +5,7 @@
 // data-* attributes defined in chat-transcript.css and tool-cards.css.
 
 import { h } from 'preact';
-import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'preact/hooks';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'preact/hooks';
 import { renderMarkdown } from '../../markdown.js';
 import { formatCost, formatTokens } from '../../usage.js';
 import {
@@ -19,7 +19,7 @@ import {
  TOOL_ARGS_PREVIEW_CHARS
 } from './tools.js';
 import { buildToolArgs, renderToolResultBody } from './toolRender.js';
-import { toolCardLabel, syncDelegateCard } from './transcript.js';
+import { toolCardLabel, syncRichToolCard } from './transcript.js';
 import { copyText, messageCopyText } from './utils.js';
 
 function formatTime(ts) {
@@ -130,7 +130,7 @@ export function UserMessageRow({ row }) {
  */
 export function AssistantMessageRow({ row, isLive = false }) {
   const time = formatTime(row.ts);
-  const html = useMemo(() => renderMarkdown(row.content || ''), [row.content]);
+  const html = useMemo(() => isLive ? null : renderMarkdown(row.content || ''), [isLive, row.content]);
   const [reasoningOpen, setReasoningOpen] = useState(false);
 
   return h('div', {
@@ -154,8 +154,8 @@ export function AssistantMessageRow({ row, isLive = false }) {
           h('div', { class: 'chat-msg__reasoning-body' }, row.reasoning)
         )
         : null,
-      h('div', {
-        class: 'chat-msg__md chat-msg__answer',
+      isLive ? h('div', { class: 'chat-msg__answer' }, row.content) : h('div', {
+      class: 'chat-msg__md chat-msg__answer',
         dangerouslySetInnerHTML: { __html: html }
       }),
       Array.isArray(row.images) && row.images.length
@@ -358,7 +358,9 @@ function shortHeadText(text, max) {
  * bounded details match the UI spec (docs/features/tool-card-usability.md).
  */
 export function ToolCardRow({ row, liveShellOutput, liveReview }) {
-  const [expanded, setExpanded] = useState(false);
+  const [userOpen, setUserOpen] = useState(null);
+  const expanded = userOpen ?? (row.ok === false || (!row.result && row.toolName === 'shell'));
+  const toggle = useCallback(() => setUserOpen(!expanded), [expanded]);
   const bodyRef = useRef(null);
   const name = normalizeToolName(row.toolName);
   const hasResult = !!row.result;
@@ -415,19 +417,26 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
       body.className = 'tool-card__body';
       const argsEl = buildToolArgs(row.args, name);
       if (argsEl) body.appendChild(argsEl);
-      if (liveShellOutput) {
-        const pre = document.createElement('pre');
-        pre.className = 'tool-preview__pre tool-card__pre--live';
-        pre.textContent = liveShellOutput;
-        body.appendChild(pre);
-      }
-    }
-  }, [expanded, hasResult, name, row.result && row.result.content, row.args, row.ok, liveShellOutput]);
+     }
+    }, [expanded, hasResult, name, row.result && row.result.content, row.args, row.ok]);
+
+    useEffect(() => {
+     const body = bodyRef.current;
+     if (!body || !expanded || hasResult || !liveShellOutput) return;
+     let pre = body.querySelector('.tool-card__pre--live');
+     if (!pre) {
+      pre = document.createElement('pre');
+      pre.className = 'tool-preview__pre tool-card__pre--live';
+      body.appendChild(pre);
+     }
+     pre.textContent = liveShellOutput;
+    }, [expanded, hasResult, name, row.args, liveShellOutput]);
 
   const statusClass = !hasResult ? 'tool-card--call' : 'tool-card--result';
 
   return h('div', {
     class: 'tool-card ' + statusClass + (expanded ? ' is-expanded' : ''),
+    'data-user-open': userOpen ? '1' : undefined,
     'data-tool-id': row.toolCallId || undefined,
     'data-tool-name': name || undefined,
     'data-seq': row.seq != null ? String(row.seq) : undefined
@@ -436,7 +445,7 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
       type: 'button',
       class: 'tool-card__head',
       'aria-expanded': expanded ? 'true' : 'false',
-      onClick: () => setExpanded((v) => !v)
+      onClick: toggle
     },
       h('span', { class: 'tool-card__chev', 'aria-hidden': 'true' },
         h('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'currentColor' },
@@ -483,12 +492,12 @@ function isProgressRow(row, liveLevel) {
 /**
  * Dispatcher for any normalized TranscriptRow.
  */
-function DelegateCard({ row, chatRefs }) {
+function RichToolCard({ row, chatRefs }) {
  const host = useRef(null);
  useLayoutEffect(() => {
-  syncDelegateCard(host.current, row, chatRefs);
+  syncRichToolCard(host.current, row, chatRefs);
  }, [row, chatRefs]);
- return h('div', { ref: host, class: 'chat-view__delegate' });
+ return h('div', { ref: host, class: 'chat-view__rich-tool' });
 }
 
 export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview, onRetry, chatRefs }) {
@@ -500,7 +509,9 @@ export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview,
     case 'tool':
       // A progress call owns its bar on its own row, at its own place in the
       // conversation — never a detached card appended at the transcript end.
-      if (isSubagentTool(row.toolName)) return h(DelegateCard, { row, chatRefs });
+      if (isSubagentTool(row.toolName) || row.toolName === 'create_mcp_app' || row.rawName?.startsWith('mcp__') || row.toolName === 'webpreview') {
+      return h(RichToolCard, { row, chatRefs });
+      }
       if (isProgressRow(row, liveLevel)) return h(ProgressCardRow, { row, liveLevel });
       return h(ToolCardRow, { row, liveShellOutput, liveReview });
     case 'error':

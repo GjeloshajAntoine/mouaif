@@ -549,6 +549,7 @@
 
 /* ---- Live cursor -------------------------------------------------- */
 
+.chat-msg[data-live="1"] .chat-msg__answer { white-space: pre-wrap; }
 .chat-msg[data-live="1"] .chat-msg__body::after {
   content: "▍";
   display: inline-block;

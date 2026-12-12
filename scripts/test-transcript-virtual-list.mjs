@@ -106,6 +106,10 @@ import {
     { role: 'tool', name: 'report_progress', phase: 'result', toolCallId: 'p', seq: 3 }]);
   assert.equal(error.retryUser, user.message);
   assert.equal(progress.pinned, false, 'completed progress rows can leave the window');
+  const anon = normalizeTranscriptRows([{ ...launch, toolCallId: '' },
+    { ...receipt, toolCallId: '', content: 'finished' }]);
+  assert.equal(anon.length, 1);
+  assert.equal(anon[0].pinned, false);
   const dupRows = normalizeTranscriptRows(dupMessages);
   assert.equal(dupRows.length, 2, 'duplicate user seq and duplicate tool call/result collapse cleanly');
   assert.equal(dupRows[0].key, 'seq:1');

@@ -237,7 +237,15 @@ export async function runAgentCommand(agentName, task, state, refs) {
   // working…" forever. On the error path there is no id to adopt, so the card
   // is retired instead of left hanging (the error card the same path renders
   // is the user-facing report).
-  const pendingCard = appendToolCallCard({ id: 'pending', name: 'subagent', args }, refs);
+  let pendingId = refs.liveTailStore ? newClientId('pending') : 'pending';
+  const pendingCard = appendToolCallCard({ id: pendingId, name: 'subagent', args }, refs);
+  const adoptId = id => {
+    if (!id || id === pendingId) return;
+    if (refs.liveTailStore) {
+      state.messages = state.messages.map(m => m.toolCallId === pendingId ? { ...m, toolCallId: id } : m);
+    } else if (pendingCard?.isConnected) rekeyToolCard(refs, id, pendingCard);
+    pendingId = id;
+  };
   const answerClientId = newClientId('g');
   setChatStatus(refs, 'running agent ' + agentName + '…', 'busy');
   if (refs.sendBtn.current) refs.sendBtn.current.disabled = true;
@@ -262,11 +270,11 @@ export async function runAgentCommand(agentName, task, state, refs) {
         if (!line.trim()) return;
         const frame = JSON.parse(line);
         if (frame.type === 'result') { result = frame.result; return; }
-        if (!pendingCard || !pendingCard.isConnected) return;
+        if (!refs.liveTailStore && !pendingCard?.isConnected) return;
         if (state.props.projectDir !== projectDir || state.props.chatId !== chatId) return;
         const data = frame.data || {};
         if (frame.name === 'tool_call' && data.name === 'subagent') {
-          rekeyToolCard(refs, data.id, pendingCard);
+          adoptId(data.id);
           agentNetworkEvent(state, null, 'tool_call', data);
         } else if (frame.name === 'subagent_event') {
         handleSubagentStreamEvent({ eventName: data.kind }, Object.assign({ parentCallId: data.parentCallId }, data.data || {}), refs);
@@ -303,7 +311,7 @@ export async function runAgentCommand(agentName, task, state, refs) {
     // Nothing will ever fold into the placeholder card: retire it so the
     // transcript is not left with a spinner that can never resolve.
     if (pendingCard && pendingCard.isConnected) pendingCard.remove();
-    appendToolResultCard({ id: null, name: 'subagent', args, ok: false, result: { error: String(err) } }, refs);
+    appendToolResultCard({ id: pendingId, name: 'subagent', args, ok: false, result: { error: String(err) } }, refs);
     setChatStatus(refs, 'agent error', 'error');
     if (refs.sendBtn.current) refs.sendBtn.current.disabled = false;
     if (typeof state._setRunningVisible === 'function') state._setRunningVisible(false);
@@ -316,11 +324,8 @@ export async function runAgentCommand(agentName, task, state, refs) {
   // result updates this card in place (head rebuilt with the ok/error pill)
   // instead of adding a duplicate.
   const serverId = body.id || (body.toolCall && body.toolCall.id) || null;
-  if (pendingCard && pendingCard.isConnected) {
-    if (serverId) rekeyToolCard(refs, serverId, pendingCard);
-    else if (!body.ok) pendingCard.remove(); // failed with no id: don't strand it
-  }
-  appendToolResultCard({ id: body.id || null, name: 'subagent', ok: !!body.ok, result: body.result || body }, refs);
+  adoptId(serverId);
+  appendToolResultCard({ id: pendingId, name: 'subagent', ok: !!body.ok, result: body.result || body }, refs);
   agentNetworkEvent(state, null, 'tool_result', { id: serverId, name: 'subagent', ok: !!body.ok, result: body.result || body });
   applyMouaifToolResult({ name: 'subagent', result: body.result || body }, state, refs);
   // Fold the persisted agent result into the live transcript immediately.
@@ -379,7 +384,7 @@ export async function runMcpCommand(serverId, toolName, label, state, refs, args
         : resumed;
     }
   } catch (err) {
-    appendToolResultCard({ id: null, name: label || toolName, args: callArgs, ok: false, result: { error: String(err) } }, refs);
+    appendToolResultCard({ id: callId, name: label || toolName, args: callArgs, ok: false, result: { error: String(err) } }, refs);
     setChatStatus(refs, 'MCP error', 'error');
     if (refs.sendBtn.current) refs.sendBtn.current.disabled = false;
     return;
@@ -1546,22 +1551,6 @@ state.messages = state.messages.filter((m) => m !== userMsg);
       });
     } else if (ev.eventName === 'tool_call') {
       markToolUsed(state, refs, data && data.name);
-      // When the virtualized TranscriptView owns the transcript, state.messages
-      // is the source of truth, so a live tool call must land there as well.
-      if (refs && refs.liveTailStore && data) {
-        const callId = data.id ? String(data.id) : '';
-        const already = callId && state.messages.some((m) => m && m.role === 'tool' && m.phase === 'call' && String(m.toolCallId || '') === callId);
-        if (!already) {
-          state.messages = state.messages.concat([{
-            role: 'tool',
-            phase: 'call',
-            toolCallId: callId || undefined,
-            name: data.name || '',
-            args: data.args || null,
-            ts: new Date().toISOString()
-          }]);
-        }
-      }
       appendToolCallCard(data, refs);
       agentNetworkEvent(state, null, 'tool_call', data);
     } else if (ev.eventName === 'prompt_hooks') {
@@ -1570,20 +1559,6 @@ state.messages = state.messages.filter((m) => m !== userMsg);
       // A chat event for extension views that declared it (extensionEvents.js).
       if (data && typeof data.event === 'string') forwardHostEvent(state.props.projectDir, state.props.chatId, data.event, data);
     } else if (ev.eventName === 'tool_result') {
-      if (refs && refs.liveTailStore && data) {
-        const callId = data.id ? String(data.id) : '';
-        state.messages = state.messages.concat([{
-          role: 'tool',
-          phase: 'result',
-          toolCallId: callId || undefined,
-          name: data.name || '',
-          args: data.args || null,
-          ok: typeof data.ok === 'boolean' ? data.ok : true,
-          content: data.result,
-          result: data.result,
-          ts: new Date().toISOString()
-        }]);
-      }
       appendToolResultCard(data, refs);
       agentNetworkEvent(state, null, 'tool_result', data);
       if (data) applyMouaifToolResult(data, state, refs);
@@ -1729,7 +1704,7 @@ setChatStatus(refs, 'error: ' + (data.code || '') + ' ' + (data.message || ''), 
   }
   // The turn is over: delegations it left running ended with it.
   agentNetworkTurnEnded(state);
-  const finalLive = refs.transcript.current
+  const finalLive = !refs.liveTailStore && refs.transcript.current
     ? refs.transcript.current.querySelector('[data-live="1"]')
     : null;
   const hasFinalAssistantText = !!(assembled.trim() || reasoning.trim());
@@ -1756,6 +1731,9 @@ setChatStatus(refs, 'error: ' + (data.code || '') + ' ' + (data.message || ''), 
       const meta = finalLive.querySelector('.chat-msg__meta');
       if (meta) renderUsageMeta(meta, persisted, state);
     }
+  } else if (refs.liveTailStore) {
+    refs.liveTailStore.clearSegment();
+    updateUsageSummary(state, null, refs);
   } else if (finalLive && finalLive.parentNode) {
     finalLive.remove();
     updateUsageSummary(state, null, refs);

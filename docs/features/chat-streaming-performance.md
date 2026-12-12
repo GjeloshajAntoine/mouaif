@@ -2,7 +2,9 @@
 
 ## Overview
 
-The chat transcript renders streamed text **incrementally** while an SSE turn is streaming. Each delta is appended as a single text node instead of rebuilding the whole element from the full accumulated string. This removes the O(n²) re-encode and per-delta DOM teardown/recreate that made long turns burn CPU and memory.
+The mounted transcript updates the live answer as plain text while an SSE turn is streaming. Only the tail subscribes to text changes. Markdown is rendered on settlement, not parsed again for each token.
+
+Direct commands and model tool frames publish calls and results to the same message list. Delegate and MCP App cards use the shared rich renderer inside a keyed virtual row; the renderer controls the card body, not the conversation order.
 
 The same treatment applies to the live previews that stream *beside* the reply: a shell command's output and a delegated subagent's nested answer.
 
@@ -13,9 +15,9 @@ No user-visible controls — the behavior is automatic. Open a chat and watch a 
 ## Behavior
 
 - **Assistant reply** — token deltas append to the answer element in the live bubble.
-- **Shell output** — chunks append to the card's live preview. The preview is capped (120 KiB); past the cap the tail is replaced by a one-time truncation notice, and the full output still arrives with the tool result, which replaces the preview entirely.
+- **Shell output** — the virtual card keeps its preview element and shows the latest 262,144 characters. The full result replaces the preview on settlement.
 - **Subagent reply** — nested deltas append to the delegated bubble, and nested shell output appends the same way.
-- **Preview scrolling** — the live preview is pinned to its bottom at most once per animation frame, so a burst of chunks costs one layout instead of two per chunk. A command that streams output faster than the frame rate no longer stalls the page.
+- **Layout** — measured heights are committed outside ResizeObserver delivery, so changing the virtual spacer cannot feed back into the same observer cycle.
 
 ## Related
 

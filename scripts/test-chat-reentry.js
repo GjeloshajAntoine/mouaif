@@ -252,7 +252,7 @@ function clientReplay() {
     appendDeltaToLive: (delta) => received.push(delta), handleShellOutputEvent: (data) => received.push(data.delta), clearLiveSegment() {},
     appendMessageToTranscript() {}, renderAssistantBody() {}, afterTranscriptAppend() {},
     // The follower info line (live.js) is defined above the slice taken below.
-    resetFollowerMeta() {}, paintFollowerMeta() {}, followerCounter: () => ({ add() {}, reset() {}, rate: () => null })
+    clearFollowerCost() {}, resetFollowerMeta() {}, paintFollowerMeta() {}, followerCounter: () => ({ add() {}, reset() {}, rate: () => null })
   });
   vm.runInContext(liveSource.slice(liveSource.indexOf('function isCurrentChat('), liveSource.indexOf('function handleLiveRunEnd(')) + ';this.dispatch=dispatchLiveEvent;', context);
   const state = { props: { projectDir: '/test', chatId: 'a' }, liveRunId: 'old', nextLiveSeq: 50, runSettled: true };
@@ -272,6 +272,15 @@ function clientReplay() {
   context.restore({ text: 'partial plus missed tokens', reasoning: 'full reasoning' }, { transcript: { current: { querySelector: () => row } } }, state);
   assert.equal(row._content, 'partial plus missed tokens');
   assert.equal(row._reasoning, 'full reasoning');
+  vm.runInContext(transcript.slice(transcript.indexOf('export function finalizeLiveSegment('), transcript.indexOf('export function clearLiveSegment(')).replace('export function ', 'function ') + ';this.finalize=finalizeLiveSegment;', context);
+  const snapshot = { active: true, content: 'finished' };
+  const virtual = { liveTailStore: { getSnapshot: () => snapshot, clearSegment() {} } };
+  state.messages = [];
+  context.finalize(virtual, state, 12, 'saved');
+  context.finalize(virtual, state, 12, 'saved');
+  assert.equal(state.messages.length, 1);
+  assert.equal(state.messages[0].content, 'finished');
+  assert.equal(state.messages[0].seq, undefined, 'do not advance past unsynced tool calls');
   console.log('PASS client resets new-run cursors, deduplicates same-run replay, and replaces retained segment snapshots');
 }
 

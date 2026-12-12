@@ -518,7 +518,7 @@ setCustomActions(next);
   if (!refsRef.current) refsRef.current = {
     back, chatName, chatMeta, usageSummaryRef, usageSummary: usageSummaryRef, providerCreditRef,
     setupCard, transcript,
-    liveTailStore,
+    liveTailStore, transcriptState: state,
     thinkingLevel, thinkingLevelCustom, maxOutputTokens,
     promptInput, imageInput, draftSaveTimer, sendBtn, stopBtn, status,
     jumpBtn, scrollNav, toolsCard, agentFilesCard, skillsCard,

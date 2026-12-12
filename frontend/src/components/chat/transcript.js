@@ -743,6 +743,13 @@ export function restoreLiveSegment(data, refs, state) {
 // which is the same one-row-per-segment shape the owner stream produces.
 export function finalizeLiveSegment(refs, state, seq, clientId) {
   if (refs && refs.liveTailStore) {
+    const snap = refs.liveTailStore.getSnapshot();
+    // Bridge the gap to the follower poll without advancing its seq cursor:
+    // earlier tool rows may still be in flight. The persisted clientId wins.
+    if (snap.active && clientId && !state.messages.some(m => m.clientId === clientId || (seq != null && m.seq === seq))) {
+      state.messages = state.messages.concat({ role: 'assistant', clientId, modelId: snap.modelId,
+        ts: snap.ts, content: snap.content, reasoning: snap.reasoning, images: snap.images });
+    }
     refs.liveTailStore.clearSegment();
     return;
   }
@@ -1300,6 +1307,7 @@ function finishToolCardHead(head, toolName, args, pillClass, pillText, resultSum
     // the user closed stays collapsed when the successful result
     // lands (see appendToolResultCard).
     card._userCollapsed = !card.classList.contains('is-expanded');
+    if (card.dataset && !card._userCollapsed) card.dataset.userOpen = '1';
     head.setAttribute('aria-expanded', String(!card._userCollapsed));
     // Result bodies build lazily on first expand (see
     // appendToolResultCard). Triggering the build here — inside the
@@ -1365,9 +1373,22 @@ return entry.id;
 // live SSE stream), shell call cards show "Waiting for results…" instead
 // of "Running…" and stay collapsed. There is no `shell_output` stream to
 // fill them, so an auto-expanded empty body is confusing.
+// Both direct composer commands and model streams enter here. The state
+// setter publishes one immutable snapshot; never append a second DOM card.
+function recordToolFrame(refs, phase, data) {
+  const state = refs.transcriptState;
+  if (!state || !data) return;
+  const id = data.id ? String(data.id) : '';
+  if (phase === 'call' && id && state.messages.some(m => m.role === 'tool' && m.phase === phase && m.toolCallId === id)) return;
+  const row = { role: 'tool', phase, toolCallId: id, name: data.name || '', args: data.args || null,
+    ts: new Date().toISOString() };
+  if (phase === 'result') Object.assign(row, { ok: data.ok !== false, content: data.result, hooks: data.hooks });
+  state.messages = state.messages.concat(row);
+}
+
 export function appendToolCallCard(toolCall, refs, isReplay) {
   if (refs && refs.liveTailStore) {
-    // Virtualized TranscriptView renders tool cards from state.messages.
+    if (!isReplay) recordToolFrame(refs, 'call', toolCall);
     // Still dismiss any superseded overlay card for this callId.
     if (refs.transcript.current && toolCall && toolCall.id) {
       for (const stale of refs.transcript.current.querySelectorAll(OVERLAY_CARD_SELECTOR)) {
@@ -1976,8 +1997,9 @@ export function handleSubagentStreamEvent(ev, data, refs) {
 
 // Preact owns placement. Scope the shared rich card builders to one host:
 // neither an insert nor a slot restore may touch the virtual spacer's siblings.
-export function syncDelegateCard(host, row, refs) {
-  const local = { ...refs, transcript: { current: host }, liveTailStore: null, _suspendScrollPin: true };
+export function syncRichToolCard(host, row, refs) {
+  const local = { ...refs, transcript: { current: host }, appRoot: refs?.transcript,
+    liveTailStore: null, _suspendScrollPin: true };
   const id = row.toolCallId || row.key;
   const running = isRunningSubagentRow(row);
   const card = host.firstElementChild || appendToolCallCard({ id, name: row.toolName, args: row.args }, local, true);
@@ -1985,14 +2007,16 @@ export function syncDelegateCard(host, row, refs) {
   const pending = refs?._pendingAgentFrames;
   const frames = pending?.get(id);
   pending?.delete(id);
-  if (running) {
+  if (!row.result || running) {
     for (const frame of frames || []) handleSubagentStreamEvent(frame.ev, frame.data, refs);
     return;
   }
-  if (card._delegateResult === row.result) return;
-  card._delegateResult = row.result;
-  appendToolResultCard({ id, name: row.toolName, args: row.args, result: row.result.content,
-    ok: row.ok, seq: row.resultSeq, hooks: row.result.hooks, replay: true }, local);
+  if (card._renderedResult === row.result) return;
+  // An optimistic app result acquiring its disk seq must not restart the iframe.
+  if (card._renderedResult && card.querySelector('.mcp-app-slot')) return;
+  card._renderedResult = row.result;
+  appendToolResultCard({ id, name: row.rawName || row.toolName, args: row.args, result: row.result.content,
+    ok: row.ok, seq: row.resultSeq, hooks: row.result.hooks, replay: row.resultSeq != null }, local);
 }
 
 // appendToolResultCard(toolResult, refs)
@@ -2007,6 +2031,12 @@ const _reloadedAppUpdateIds = new Set();
 
 export function appendToolResultCard(toolResult, refs) {
   if (refs && refs.liveTailStore) {
+    if (!toolResult.replay) recordToolFrame(refs, 'result', toolResult);
+    if (toolResult.id) {
+      for (const stale of refs.transcript.current?.querySelectorAll(OVERLAY_CARD_SELECTOR) || []) {
+        if ((stale.dataset.authCallId || stale.dataset.authDecisionId) === String(toolResult.id)) stale.remove();
+      }
+    }
     afterTranscriptAppend(refs, false);
     return;
   }
@@ -4004,7 +4034,7 @@ function findExistingMcpAppCard(refs, rawR, currentCard) {
   if (!el || !rawR || typeof rawR.path !== 'string') return null;
   const wantedPath = rawR.path.trim().replace(/^\.\/+/, '');
   if (!wantedPath) return null;
-  const children = el.children || [];
+  const children = refs.appRoot?.current?.querySelectorAll('.tool-card--mcp-app') || el.children || [];
   for (let i = children.length - 1; i >= 0; i--) {
     const child = children[i];
     if (!child || child === currentCard || !(child.classList && child.classList.contains('tool-card--mcp-app'))) continue;
