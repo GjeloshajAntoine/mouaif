@@ -693,6 +693,7 @@ if (!props.length) continue;
 sink.push({ rule: {
 selectorList: { selectors: [{ text: r.selectorText }] },
 origin: "regular",
+sourceURL: (r.parentStyleSheet && r.parentStyleSheet.href) || "",
 media: cond ? [{ text: cond }] : [],
 style: { cssProperties: props }
 } });

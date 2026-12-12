@@ -96,6 +96,31 @@ export function propsOf(style) {
   return out;
 }
 
+// sourceLocationOf — short human-readable stylesheet location (`file.css:142`),
+// derived from CDP's `rule.styleSheetId` + `rule.selectorList.range` (when a
+// `sheets` map of `styleSheetId -> sourceURL` is provided) or `rule.sourceURL`
+// from the in-page scan fallback. Returns '' when no source URL is known.
+export function sourceLocationOf(rule, sheets) {
+  if (!rule) return '';
+  let url = rule.sourceURL || '';
+  if (!url && rule.styleSheetId && sheets) {
+    url = typeof sheets.get === 'function' ? (sheets.get(rule.styleSheetId) || '') : (sheets[rule.styleSheetId] || '');
+  }
+  if (!url) return '';
+  let label = String(url);
+  try {
+    const u = new URL(label);
+    const parts = u.pathname.split('/').filter(Boolean);
+    label = parts.length ? parts[parts.length - 1] : (u.host || label);
+  } catch {
+    const parts = label.split('/').filter(Boolean);
+    if (parts.length) label = parts[parts.length - 1];
+  }
+  const range = (rule.selectorList && rule.selectorList.range) || (rule.style && rule.style.range);
+  const line = range && typeof range.startLine === 'number' ? range.startLine + 1 : null;
+  return line ? label + ':' + line : label;
+}
+
 // ruleEntry — one normalized rule. `inherited` is a human label for the
 // ancestor the rule was matched on, or '' when the rule applies to the
 // selected element itself. `more` is how many declarations were cut by the
@@ -110,6 +135,7 @@ function ruleEntry(rule, opts) {
     selector: opts.selector,
     origin,
     group: ORIGIN_GROUP[origin] || 'author',
+    source: opts.source != null ? opts.source : sourceLocationOf(rule, opts.sheets),
     media: mediaTextOf(rule),
     inherited: opts.inherited || '',
     props: shown,
@@ -137,11 +163,53 @@ function entriesFromStyleList(list, opts) {
       id: opts.prefix + '-m' + i,
       selector: selectorTextOf(rules[i]) || '(unknown)',
       origin: rules[i].origin || 'regular',
-      inherited: opts.inherited
+      inherited: opts.inherited,
+      sheets: opts.sheets
     });
     if (entry) out.push(entry);
   }
   return out;
+}
+
+// annotateCascadeWinners — mark overridden declarations across the normalized
+// rule list. Because `rules` is already ordered highest-precedence first
+// (element.style, then own matched rules most-specific first, then inherited
+// rules nearest-ancestor first), we can determine exact winners for exact
+// property names in two passes: `!important` declarations win over normal ones,
+// and within the same importance tier the first enabled declaration wins.
+// Declarations that lose get `overriddenBy` set to the winning rule's selector
+// (or `element.style`). Shorthand-vs-longhand conflicts are deliberately left
+// neutral rather than guessed.
+function annotateCascadeWinners(rules) {
+  const importantWinner = new Map();
+  const normalWinner = new Map();
+
+  for (const r of rules) {
+    const label = r.origin === 'inline' && !r.inherited
+      ? 'element.style'
+      : (r.inherited ? r.selector + ' (' + r.inherited + ')' : r.selector);
+    for (const p of r.props) {
+      if (p.disabled) continue;
+      const key = p.name.toLowerCase();
+      if (p.important) {
+        if (!importantWinner.has(key)) importantWinner.set(key, { ruleId: r.id, prop: p, label });
+      } else {
+        if (!normalWinner.has(key)) normalWinner.set(key, { ruleId: r.id, prop: p, label });
+      }
+    }
+  }
+
+  for (const r of rules) {
+    for (const p of r.props) {
+      if (p.disabled) continue;
+      const key = p.name.toLowerCase();
+      const winner = importantWinner.get(key) || normalWinner.get(key);
+      if (winner && winner.prop !== p) {
+        p.overridden = true;
+        p.overriddenBy = winner.label;
+      }
+    }
+  }
 }
 
 // normalizeMatchedRules — the one entry point. `raw` is a
@@ -156,6 +224,7 @@ function entriesFromStyleList(list, opts) {
 export function normalizeMatchedRules(raw, opts) {
   const source = raw || {};
   const ancestors = (opts && opts.ancestors) || [];
+  const sheets = (opts && opts.sheets) || null;
   const rules = [];
 
   // element.style first — the same slot the desktop Styles pane gives it,
@@ -163,11 +232,12 @@ export function normalizeMatchedRules(raw, opts) {
   const inline = ruleEntry({ style: source.inlineStyle }, {
     id: 'inline',
     selector: 'element.style',
-    origin: 'inline'
+    origin: 'inline',
+    source: 'Inline'
   });
   if (inline) rules.push(inline);
 
-  rules.push(...entriesFromStyleList(source.matchedCSSRules, { prefix: 'own' }));
+  rules.push(...entriesFromStyleList(source.matchedCSSRules, { prefix: 'own', sheets }));
 
   // Inherited: one entry per ancestor, nearest first. Chrome's chain and
   // the ancestor label list are both built by walking up from the element,
@@ -180,11 +250,14 @@ export function normalizeMatchedRules(raw, opts) {
       id: 'inh' + i + '-inline',
       selector: 'element.style',
       origin: 'inline',
+      source: 'Inline',
       inherited: from
     });
     if (inlineEntry) rules.push(inlineEntry);
-    rules.push(...entriesFromStyleList(group.matchedCSSRules, { prefix: 'inh' + i, inherited: from }));
+    rules.push(...entriesFromStyleList(group.matchedCSSRules, { prefix: 'inh' + i, inherited: from, sheets }));
   }
+
+  annotateCascadeWinners(rules);
 
   const counts = { total: rules.length, author: 0, userAgent: 0 };
   for (const r of rules) {
