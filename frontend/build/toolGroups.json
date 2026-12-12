@@ -53,6 +53,7 @@
       "save_artifact",
       "delete_artifact",
       "export_artifact",
+      "show_chat_app",
       "ask_user",
       "task",
       "report_progress",
@@ -65,7 +66,6 @@
     "source": "mouaif",
     "authKey": "mouaif",
     "tools": [
-      "create_mcp_app",
       "get_settings",
       "update_settings",
       "list_projects",
