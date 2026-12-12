@@ -44,7 +44,7 @@ export function toolModeSegs(name, activeMode, onPick, modes) {
     tool: name,
     name,
     mode: activeMode,
-    namePrefix: 'sp',
+    namePrefix: 'sp-group',
     modes: modes || TOOL_MODE_CHOICES,
     onPick: (mode) => onPick(mode)
   });

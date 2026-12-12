@@ -2,6 +2,7 @@
 // Shared by the project settings page and the chat view's tools card.
 
 import { h } from 'preact';
+import { toolPermission } from '../../toolGroups.js';
 import { fetchJson } from '../../api.js';
 
 // The ONE per-tool authorization control (Off / Ask / Allow, or
@@ -51,7 +52,8 @@ export function ToolAuthSeg({
           value: m.value,
           checked: active === m.value,
           onChange: () => {
-          if (onPick) onPick(m.value, m.value === 'allow' ? [] : list);
+          const mode = m.value === 'ask' && list.length && modes.length > 2 ? 'allowlist' : m.value;
+          if (onPick) onPick(mode, list);
           }
           }),
           h('span', { class: 'seg__pill' }, m.label)
@@ -67,7 +69,7 @@ export function toolModeSegs(name, activeMode, onPick, modes) {
     tool: name,
     name,
     mode: activeMode,
-    namePrefix: 'sp',
+    namePrefix: 'sp-group',
     modes: modes || TOOL_MODE_CHOICES,
     onPick: (mode) => onPick(mode)
   });
@@ -146,17 +148,12 @@ export async function saveMcpAuthorization(projectDir, patch) {
 }
 
 // Effective MCP authorization for one server (decisions §18 layering):
-// the per-server override under `servers.<slug>` wins when it carries a
-// mode; otherwise the shared gate applies. `shared` is the project's
+// a chat shared gate supersedes a project server. `shared` is the merged
 // `mcp` block ({ mode, allowlist, ... }) from GET /api/tools/authorization.
 export function mcpEffective(servers, slug, shared) {
-  const entry = servers && typeof servers === 'object' ? servers[slug] : null;
-  const overridden = !!(entry && typeof entry.mode === 'string' && entry.mode);
-  const mode = overridden ? entry.mode : ((shared && shared.mode) || 'ask');
-  const allowlist = overridden
-    ? (Array.isArray(entry.allowlist) ? entry.allowlist : [])
-    : (Array.isArray(shared && shared.allowlist) ? shared.allowlist : []);
-  return { overridden, mode, allowlist };
+  const entry = toolPermission('mcp__' + slug + '__*', {}, { ...shared, servers, tools: null });
+  const overridden = !!servers && entry === servers[slug];
+  return { overridden, mode: entry.mode || 'ask', allowlist: entry.allowlist || [] };
 }
 
 // One Off/Ask/Allow segmented control for MCP authorization, shared by
@@ -190,9 +187,8 @@ export function McpAuthSeg({ name, slug, servers, shared, namePrefix = 'mcp', on
           onChange: () => {
           if (!onSave) return;
           let mode = m.value;
-          let list = Array.isArray(eff.allowlist) ? eff.allowlist : [];
-          if (mode === 'allow') list = [];
-          else if (mode === 'ask' && list.length) mode = 'allowlist';
+          const list = Array.isArray(eff.allowlist) ? eff.allowlist : [];
+          if (mode === 'ask' && list.length) mode = 'allowlist';
           onSave(slug
           ? { servers: { [slug]: { mode, allowlist: list } } }
           : { mode, allowlist: list });

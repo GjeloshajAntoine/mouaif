@@ -171,7 +171,7 @@ import { saveChatToolAuthorization, saveChatMcpAuthorization } from '../settings
   *
   * Internal bookkeeping (underscore fields that hold data, not callbacks):
   * @property {string} _persistedModelPair  "providerId|modelId" last saved.
-  * @property {number} _authSaveSeq  Ticket for ordering auth saves.
+  * @property {Promise<boolean>} _authWrites  Tail of the chat authorization writes.
   * @property {Object|null} _chatAuthOverrides  This chat's own auth overrides.
   * @property {Object|null} _chatSaveSession  updateChat write queue.
   * @property {Object|null} _skillSaveSession  skillState.js write queue.
@@ -576,6 +576,8 @@ state._setCustomActions(response.body.actions);
     if (m && typeof m === 'object') {
       const prev = mcpAuth.current;
       mcpAuth.current = {
+        source: m.source,
+        share: m.share,
         mode: m.mode || prev.mode,
         allowlist: Array.isArray(m.allowlist) ? m.allowlist : prev.allowlist,
         servers: (m.servers && typeof m.servers === 'object') ? m.servers : prev.servers,
@@ -790,6 +792,7 @@ await sendTurn(state, refs, {
     const ok = await saving;
     setToolDataStamp((v) => v + 1);
     if (ok !== false) refreshSystemPrompt(state, refs);
+    return ok;
   }, [updateChatBound]);
   const onToggleAgentFiles = useCallback((next) => {
     toggleAgentFiles(next, state, refs, updateChatBound, () => refreshSystemPrompt(state, refs));

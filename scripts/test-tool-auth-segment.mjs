@@ -16,15 +16,15 @@ import { transform } from 'esbuild';
 // What must hold now:
 //   1. a Tap on ToolAuthSeg calls onPick exactly once — no onClear hook;
 //   2. the same for McpAuthSeg (per-server and shared flavours);
-//   3. Allow still drops the allowlist, other modes keep it;
+//   3. mode changes preserve patterns and Ask reactivates them;
 //   4. the chat call sites no longer pass onClear, so the hook's
 //      _saveToolAuth/_saveMcpAuth are the single writers per tap;
-//   5. the hook carries a monotonic ticket so an out-of-order response
-//      cannot apply a stale echo.
+//   5. the hook serializes writes and reloads persisted state on failure.
 
 const transformSource = async (relPath) => {
   const source = await readFile(new URL('../' + relPath, import.meta.url), 'utf8');
   const replaced = source
+    .replace('../../toolGroups.js', new URL('../frontend/src/toolGroups.js', import.meta.url).href)
     .replace("import { h } from 'preact';", 'const h = (type, props, ...children) => ({ type, props, children });')
     .replace("import { fetchJson } from '../../api.js';", 'const fetchJson = async () => ({ status: 200, body: {} });');
   const transformed = await transform(replaced, { loader: 'jsx', format: 'esm' });
@@ -61,11 +61,11 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
       !/onClear\s*[,})]/.test(src) && !/if \(onClear\)/.test(src));
   }
 
-  // A tap on Allow fires exactly one pick and clears the allowlist.
+  // Allow leaves the patterns stored but inactive.
   calls.length = 0;
   radioFor(tree, 'allow').props.onChange();
   check('Allow fires exactly one write', calls.length === 1, JSON.stringify(calls));
-  check('Allow drops the allowlist', calls[0] && calls[0].mode === 'allow' && calls[0].allowlist.length === 0, JSON.stringify(calls[0]));
+  check('Allow keeps the allowlist', calls[0] && calls[0].mode === 'allow' && calls[0].allowlist[0] === '^ls$', JSON.stringify(calls[0]));
 
   // A tap on Off fires exactly one pick and KEEPS the allowlist.
   calls.length = 0;
@@ -77,7 +77,7 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
   calls.length = 0;
   radioFor(tree, 'ask').props.onChange();
   check('Ask fires exactly one write', calls.length === 1, JSON.stringify(calls));
-  check('Ask keeps the allowlist', calls[0] && calls[0].mode === 'ask' && calls[0].allowlist[0] === '^ls$', JSON.stringify(calls[0]));
+  check('Ask restores the allowlist', calls[0] && calls[0].mode === 'allowlist' && calls[0].allowlist[0] === '^ls$', JSON.stringify(calls[0]));
 }
 
 // ---- 2. McpAuthSeg: per-server and shared -----------------------------
@@ -96,6 +96,11 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
   check('MCP per-server write carries no null (clear) entry',
     !saved.some((p) => p.servers && p.servers.git === null), JSON.stringify(saved));
 
+  const chatShared = McpAuthSeg({
+    name: 'git', slug: 'git', servers: { git: { mode: 'off', source: 'project-server' } },
+    shared: { mode: 'allow', source: 'chat' }
+  });
+  check('chat shared gate beats project server Off on the server row', radioFor(chatShared, 'allow').props.checked);
   const sharedSaved = [];
   const shared = McpAuthSeg({
     name: 'Any MCP', slug: null, servers: {}, shared: { mode: 'ask' },

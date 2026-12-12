@@ -299,6 +299,18 @@ const askLeaf = chatsRow.tools.find((t) => t.id === 'ask_user');
 assert.equal(askLeaf.control.attrs.modes.length, 2, 'the ask_user leaf narrows to Off / Ask');
 assert.equal(chatsRow.tools.find((t) => t.id === 'task').control.attrs.modes.length, 3, 'a sibling leaf keeps all three');
 assert.equal(binaryView.render().find((n) => typeof n.attrs.onToggleTool === 'function').attrs.groups.find((g) => g.id === 'ask_user'), undefined, 'Ask user is no longer a row of its own');
+const launchView = createView({}, ['subagent', 'subagent_send'].map((name) => ({ name, kind: 'native', source: 'subagent' })), {
+  authorization: { tools: { subagents: { mode: 'ask', allowlist: ['family'] }, subagent_send: { mode: 'ask', allowlist: ['own'] } }, mcp: {} }
+});
+launchView.render(); await launchView.load();
+const launchRow = treeFor(launchView).attrs.groups.find((g) => g.id === 'subagent');
+const launch = launchRow.tools.find((t) => t.id === 'subagent');
+assert.notEqual(launch.control.attrs.namePrefix, launchRow.control.attrs.namePrefix, 'separate radio groups');
+await launch.control.attrs.onPick('off', []);
+await launchRow.control.attrs.onPick('allow');
+assert.deepEqual(launchView.requests.filter((r) => r.tools).map((r) => r.tools), [
+  { subagent: { mode: 'off', allowlist: [] } }, { subagents: { mode: 'allow', allowlist: ['family'] } }
+], 'family picks leave launch and sibling overrides untouched');
 const queued = createView({}, permissionCatalog);
 queued.render(); await queued.load();
 let queuedTree = treeFor(queued);

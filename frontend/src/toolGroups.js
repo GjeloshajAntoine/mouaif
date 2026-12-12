@@ -162,12 +162,18 @@ export function isFamilyLeaf(name) {
 export function toolPermission(name, native = {}, mcp = {}) {
   if (name.startsWith('mcp__')) {
     const slug = name.slice(5).split('__')[0];
-    if (mcp.servers && mcp.servers[slug] && mcp.servers[slug].mode === 'off') {
-      return mcp.servers[slug];
-    }
-    return (mcp.tools && mcp.tools[name]) || (mcp.servers && mcp.servers[slug]) || mcp;
+    const server = mcp.servers && mcp.servers[slug];
+    const tool = mcp.tools && mcp.tools[name];
+    if (mcp.share === 'denied') return mcp;
+    if (server?.source === 'chat-server' && server.mode === 'off') return server;
+    if (tool?.source === 'chat-tool') return tool;
+    if (server?.source === 'chat-server') return server;
+    if (mcp.source === 'chat') return mcp;
+    if (server?.mode === 'off') return server;
+    return tool?.mode ? tool : (server?.mode ? server : mcp);
   }
   const gate = FAMILY_OF[name];
   if (gate && native[gate] && native[gate].mode === 'off') return native[gate];
-  return native[name] || (gate ? native[gate] : null) || {};
+  const entry = native[name] || (gate ? native[gate] : null) || {};
+  return isBinaryTool(name) && entry.mode !== 'off' ? { ...entry, mode: 'ask' } : entry;
 }

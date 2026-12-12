@@ -230,6 +230,9 @@ assert.equal(FAMILY_OF.shell, undefined, 'a single tool is its own gate');
   assert.equal(seeded.state._seenGroup && seeded.state._seenGroup.next, true, 'the pick turns the Off family on first');
   same(seeded.state._seenGroup.names, groupToolNames(seeded.props.groups.find((g) => g.id === 'chats')), 'with every function of the family');
   same(picked, [['chats', 'allow', []]], 'the family segment writes its gate in one call');
+  seeded.state._toggleToolGroup = async () => false;
+  assert.equal(await chatSeg.props.onPick('allow', []), false);
+  assert.equal(picked.length, 1, 'a failed selection stops the final mode write');
   // A deselected tool reads Off on its switch, even when its gate says Ask.
   const deselected = cardHandlers(allChatsBut('list_chats'));
   const leaf = deselected.props.groups.find((g) => g.id === 'chats').tools.find((t) => t.id === 'list_chats');

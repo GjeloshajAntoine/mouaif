@@ -149,7 +149,8 @@ export function SettingsMcpEditView(props) {
   async function saveToolAuth(composedName, value) {
     if (!projectDir) return;
     setToolAuthMsg('saving…');
-    const patch = { [composedName]: value === 'inherit' ? null : { mode: value } };
+    const mode = value === 'ask' && mcpAuth.tools?.[composedName]?.allowlist?.length ? 'allowlist' : value;
+    const patch = { [composedName]: value === 'inherit' ? null : { mode } };
     try {
       const r = await fetchJson('/api/tools/authorization', {
         method: 'PUT',
@@ -161,7 +162,7 @@ export function SettingsMcpEditView(props) {
         setMcpAuth((prev) => {
           const tools = Object.assign({}, prev.tools);
           if (value === 'inherit') delete tools[composedName];
-          else tools[composedName] = { mode: value };
+          else tools[composedName] = { ...tools[composedName], mode };
           return Object.assign({}, prev, { tools });
         });
       } else {
@@ -306,7 +307,7 @@ export function SettingsMcpEditView(props) {
     return filteredTools.map((t) => {
       const composed = t.composedName || ('mcp__' + ((currentServer && currentServer.slug) || '') + '__' + t.name);
       const entry = mcpAuth.tools && mcpAuth.tools[composed];
-      const value = (entry && entry.mode) || 'inherit';
+      const value = segMode(entry && entry.mode) || 'inherit';
       return h('li', { key: composed, class: 'mcp__tools-row' },
         h('div', { class: 'mcp__tools-head' },
           h('div', { class: 'mcp__tools-titles' },

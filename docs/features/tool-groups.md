@@ -44,7 +44,7 @@ Every group with an Off / Ask / Allow control is a **family**: one gate key unde
 }
 ```
 
-The same precedence applies to every multi-tool family: a leaf `off` always wins, a family `allow` beats any other leaf value, otherwise the leaf entry wins over the family. A family `off` hides every leaf from the model.
+A family `off` hides every leaf from the model. Otherwise an explicit leaf decision wins over the family at the same scope, including `ask` under `allow`. The `subagent` leaf controls launch only; `subagents` controls the whole family.
 
 A **single-tool** group (`shell`) is its own gate, so its key is just the tool name. Every `tools.<name>` these pages name is one of the keys the server resolves: a family gate, a single-tool gate, or a family leaf that may carry its own override. A key the server does not know is stored and never read, so it silently does nothing — `scripts/test-tool-groups.mjs` fails on one.
 

@@ -142,7 +142,8 @@ export function SettingsMcpView(props = {}) {
 
   function saveToolAuth(composedName, value) {
     if (!projectDir) return;
-    const nextPatch = { tools: { [composedName]: value === 'inherit' ? null : { mode: value } } };
+    const mode = value === 'ask' && mcpAuth.tools?.[composedName]?.allowlist?.length ? 'allowlist' : value;
+    const nextPatch = { tools: { [composedName]: value === 'inherit' ? null : { mode } } };
     saveAuthPatch(nextPatch, 'saved');
   }
 
@@ -327,7 +328,7 @@ export function SettingsMcpView(props = {}) {
         tools.map((t) => {
           const composed = t.composedName || ('mcp__' + slug + '__' + t.name);
           const ov = mcpAuth.tools && mcpAuth.tools[composed];
-          const toolMode = (ov && ov.mode) || 'inherit';
+          const toolMode = segMode(ov && ov.mode) || 'inherit';
           return h('li', { key: composed, class: 'mcp__drawer-item' },
             h('div', { class: 'mcp__drawer-info' },
               h('code', { class: 'mcp__drawer-name' }, t.name || composed),

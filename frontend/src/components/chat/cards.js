@@ -159,12 +159,8 @@ function buildToolsCard(state) {
       });
     for (const child of (g.tools || [])) {
       const leafBinary = isBinaryTool(child.id);
-      const inherited = cur.mode || 'ask';
-      const leafCur = auth[child.id];
-      const rawMode = inherited === 'off'
-        ? 'off'
-        : ((leafCur && leafCur.mode) || inherited);
-      const leafMode = leafBinary && rawMode === 'allow' ? 'ask' : rawMode;
+      const leafCur = toolPermission(child.id, auth);
+      const leafMode = leafCur.mode || 'ask';
       const leafRow = rowState(child, g);
       child.control = h(ToolAuthSeg, {
         tool: child.id,
@@ -1363,7 +1359,7 @@ export async function toggleToolGroup(names, next, state, refs, updateChat) {
     const servers = {};
     for (const key of mcpServerOnly) {
       const slug = key.slice(5, -3);
-      servers[slug] = { mode: next ? 'ask' : 'off', allowlist: [] };
+      servers[slug] = { mode: next ? 'ask' : 'off' };
     }
     try {
       if (!saveMcp || await saveMcp({ servers }) === false) {
@@ -1455,8 +1451,9 @@ export async function toggleToolGroup(names, next, state, refs, updateChat) {
         if (cfg.mode !== 'off') continue;
         if (name.startsWith('mcp__')) {
           const slug = name.slice(5).split('__')[0];
-          mcp.servers[slug] = { mode: 'ask', allowlist: [] };
-          mcp.tools[name] = { mode: 'ask', allowlist: [] };
+          const server = toolPermission('mcp__' + slug + '__*', {}, curMcp);
+          if (server.mode === 'off') mcp.servers[slug] = { mode: 'ask', allowlist: server.allowlist || [] };
+          mcp.tools[name] = { mode: 'ask', allowlist: curMcp.tools?.[name]?.allowlist || cfg.allowlist || [] };
         } else {
           // Restore the family gate if it is Off, and also the leaf itself if
           // the leaf carries its own Off override.

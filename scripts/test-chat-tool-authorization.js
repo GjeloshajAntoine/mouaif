@@ -73,6 +73,144 @@ function fetchJson(port, method, urlPath, body) {
   });
 }
 
+async function precedenceMatrix(chatId) {
+  const assert = require('node:assert/strict');
+  const { toolPermission, groupAuthKey } = await import('../frontend/src/toolGroups.js');
+  const { collectToolSpecs } = require('../src/ai-stream.js');
+  const { buildFeatureSummary } = require('../src/agentFeatures.js');
+  const project = (tools) => authz.setAuthorization(projectDir, { tools });
+  const chat = (patch) => authz.setChatAuthorization(projectDir, chatId, patch);
+  const modes = ['off', 'ask', 'allowlist', 'allow'];
+  const entry = (mode) => ({ mode, allowlist: ['match'] });
+  let sequence = 0;
+  async function verify(tool, mode, source) {
+    const view = authz.getAuthorization(projectDir, chatId);
+    const displayed = toolPermission(tool, view.tools, view.mcp);
+    const cfg = authz.effectiveConfig(projectDir, tool, chatId);
+    assert.equal(displayed.mode, mode, tool + ' display');
+    assert.equal(cfg.mode, mode, tool + ' execution config');
+    if (source) {
+      assert.equal(displayed.source, source);
+      assert.equal(cfg.source, source);
+    }
+    const specs = collectToolSpecs({ projectDir, chatId }).visibleToolSpecs;
+    assert.equal(specs.some((s) => s.function.name === tool), mode !== 'off', tool + ' advertisement');
+    for (const summary of mode === 'allowlist' ? ['match', 'miss'] : ['miss']) {
+      const callId = 'matrix_' + (++sequence);
+      const result = authz.authorize({ projectDir, chatId, callId, tool, summary });
+      if (mode === 'off') {
+        await assert.rejects(result, { code: 'ETOOL_DISABLED' });
+        continue;
+      }
+      const gate = await result;
+      assert.equal(gate.decision, mode === 'allow' || summary === 'match' ? 'allow' : 'prompt', tool + ' decision');
+      if (gate.decision === 'prompt') {
+        authz.recordDecision(projectDir, chatId, callId, 'allow-once');
+        await gate.wait;
+      }
+    }
+  }
+
+  const launchGate = groupAuthKey('subagent');
+  assert.notEqual(launchGate, 'subagent');
+  for (const [family, leaf] of [['file', 'read_file'], ['chats', 'list_chats'], ['mouaif', 'get_settings'], [launchGate, 'subagent']]) {
+    for (const scope of ['project', 'chat', 'inherited']) {
+      chat(null);
+      for (const parent of modes) {
+        if (scope === 'inherited') project({ [family]: entry(parent) });
+        for (const child of modes) {
+          const pair = { [family]: entry(parent), [leaf]: entry(child) };
+          if (scope === 'project') project(pair);
+          else chat({ native: scope === 'chat' ? pair : { [leaf]: entry(child) } });
+          const stored = scope === 'project' ? settings.getProject(projectDir).tools : chats.getChat(projectDir, chatId).toolAuth.native;
+          assert.equal(stored[leaf].mode, child, scope + ' stored leaf');
+          assert.equal((scope === 'inherited' ? settings.getProject(projectDir).tools : stored)[family].mode, parent);
+          await verify(leaf, parent === 'off' ? 'off' : child);
+        }
+      }
+    }
+    check(family + ' × leaf × scope × mode', true);
+  }
+  chat(null);
+  project({ read_file: { mode: 'allowlist', allowlist: ['private'] } });
+  project({ file: { mode: 'off', allowlist: ['family'] } });
+  project({ file: { mode: 'allow', allowlist: ['family'] } });
+  assert.deepEqual(settings.getProject(projectDir).tools.read_file.allowlist, ['private']);
+  assert.equal(authz.effectiveConfig(projectDir, 'read_file').mode, 'allowlist');
+  settings.setProject(projectDir, { agents: [{ name: 'Review', content: 'Review changes' }] });
+  const summary = (tools) => buildFeatureSummary({ projectDir, chat: { tools }, authz: authz.getAuthorization(projectDir, chatId) });
+  chat({ native: { [launchGate]: entry('allow'), subagent_send: entry('ask') } });
+  assert.match(summary(['subagent']), /\[agents\]/);
+  assert.doesNotMatch(summary(['subagent_send']), /\[agents\]/);
+  chat({ native: { subagent: entry('off') } });
+  assert.doesNotMatch(summary(['subagent']), /\[agents\]/);
+  assert.equal(chats.getChat(projectDir, chatId).toolAuth.native.subagent_send.mode, 'ask');
+  await verify('subagent', 'off');
+  await verify('subagent_send', 'ask');
+  chat(null);
+  const bounds = { defaultTimeoutMs: 1234, maxTimeoutMs: 5678 };
+  project({ shell: { mode: 'ask', ...bounds }, file: { mode: 'ask', ...bounds } });
+  chat({ native: { shell: { mode: 'allow' }, write_file: { mode: 'allow' } } });
+  const inherited = authz.effectiveConfig(projectDir, 'write_file', chatId);
+  assert.equal(inherited.defaultTimeoutMs, 1234);
+  assert.equal(inherited.maxTimeoutMs, 5678);
+  await verify('shell', 'allow');
+  const call = { projectDir, chatId, tool: 'shell', callId: 'bounded' };
+  assert.equal((await authz.authorize(call)).timeoutMs, 1234);
+  assert.equal((await authz.authorize({ ...call, timeoutMs: 9000 })).timeoutMs, 5678);
+
+  const mcp = require('../src/mcp.js');
+  const original = mcp.listComposedToolSpecs;
+  const name = 'mcp__matrix__read';
+  mcp.listComposedToolSpecs = () => [{ name, parameters: { type: 'object' } }];
+  try {
+    const write = (patch) => authz.setAuthorization(projectDir, { mcp: patch });
+    const server = (mode) => ({ servers: { matrix: mode && entry(mode) } });
+    const tool = (mode) => ({ tools: { [name]: mode && entry(mode) } });
+    authz.setAppMcpAuthorization(entry('ask'));
+    await verify(name, 'ask', 'app');
+    write({ ...entry('allowlist'), ...bounds, ...server('allowlist'), ...tool('allowlist') });
+    write({ mode: 'off', servers: { matrix: { mode: 'off' } }, tools: { [name]: { mode: 'allow' } } });
+    const persisted = JSON.parse(readIfExists(MCP_FILE)).authorization;
+    assert.equal(persisted.tools[name].mode, 'allow');
+    assert.equal(persisted.servers.matrix.mode, 'off');
+    for (const cfg of [persisted, persisted.servers.matrix, persisted.tools[name]]) assert.deepEqual(cfg.allowlist, ['match']);
+    await verify(name, 'off', 'project-server');
+    chat({ mcp: tool('allow') });
+    await verify(name, 'allow', 'chat-tool');
+    chat({ mcp: { ...tool(null), shared: entry('allow') } });
+    await verify(name, 'allow', 'chat');
+    write(server('ask'));
+    chat(null);
+    await verify(name, 'allow', 'project-tool');
+    chat({ mcp: { shared: entry('off') } });
+    await verify(name, 'off', 'chat');
+    chat({ mcp: server('ask') });
+    await verify(name, 'ask', 'chat-server');
+    chat({ mcp: { shared: entry('allowlist'), ...server('allowlist'), ...tool('allowlist') } });
+    const raw = chats.getChat(projectDir, chatId).toolAuth.mcp;
+    for (const cfg of [raw.shared, raw.servers.matrix, raw.tools[name]]) assert.deepEqual(cfg, entry('allowlist'));
+    await verify(name, 'allowlist', 'chat-tool');
+    assert.equal(authz.effectiveConfig(projectDir, name, chatId).maxTimeoutMs, 5678);
+    chat({ mcp: server('off') });
+    await verify(name, 'off', 'chat-server');
+    chat({ mcp: { ...server('allowlist'), ...tool(null) } });
+    await verify(name, 'allowlist', 'chat-server');
+    chat({ mcp: server(null) });
+    await verify(name, 'allowlist', 'chat');
+    chat(null);
+    write(tool(null));
+    await verify(name, 'ask', 'project-server');
+    write(server(null));
+    await verify(name, 'off', 'project');
+    write({ mode: 'ask', allowlist: [] });
+    assert.deepEqual(authz.getAuthorization(projectDir).mcp.allowlist, []);
+    check('MCP layers, patterns and timeout bounds', true);
+  } finally {
+    mcp.listComposedToolSpecs = original;
+  }
+}
+
 async function main() {
   // Project baseline: shell asks, and the project file exists so a stray
   // write is detectable byte for byte.
@@ -246,6 +384,12 @@ async function main() {
       r.status === 200 && r.body.tools.shell.mode === 'ask' && r.body.chat === undefined,
       JSON.stringify(r.body && r.body.tools && r.body.tools.shell));
 
+    authz.setChatAuthorization(projectDir, chatC.id, { mcp: { shared: { mode: 'off' } } });
+    r = await fetchJson(port, 'PUT', '/api/tools/authorization', { scope: 'chat', projectDir, chatId: chatC.id, chat: null });
+    check('chat: null clears native and MCP together', r.status === 200 && r.body.chat === null
+    && r.body.tools.shell.mode === 'ask' && r.body.mcp.source !== 'chat'
+    && chats.getChat(projectDir, chatC.id).toolAuth === undefined);
+
     // A missing chat is a 404, not a silent project-scoped write.
     r = await fetchJson(port, 'PUT', '/api/tools/authorization', {
       scope: 'chat', projectDir, chatId: 'deadbeef', chat: { native: { shell: { mode: 'allow' } } }
@@ -269,6 +413,7 @@ async function main() {
     await new Promise((resolve) => server.close(resolve));
   }
 
+  await precedenceMatrix(chats.createChat(projectDir, { title: 'Matrix' }).id);
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
 }

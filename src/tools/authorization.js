@@ -165,21 +165,6 @@ function normalizeConfig(raw, source, enabled, tool) {
   // The set is currently empty (its only member, the image tool, was
   // removed); it stays wired for a future tool whose first use has a cost.
   if (tool && DEFAULT_OFF_TOOLS.has(tool) && !Object.prototype.hasOwnProperty.call(value, 'mode')) mode = 'off';
-  // A per-chat override is a decision the USER just made in this chat
-  // (decisions §17), not a config file that could carry a stale or
-  // hand-edited shape. It is the most specific layer of all.
-  if (source === 'chat') {
-    return {
-      enabled: enabled !== false,
-      mode,
-      allowlist: Array.isArray(value.allowlist) ? value.allowlist.filter((x) => typeof x === 'string') : [],
-      defaultTimeoutMs: Number.isFinite(value.defaultTimeoutMs)
-        ? Math.max(1, Math.min(MAX_TIMEOUT_MS, Math.round(value.defaultTimeoutMs)))
-        : Math.min(DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS),
-      maxTimeoutMs: MAX_TIMEOUT_MS,
-      source
-    };
-  }
   const maxTimeoutMs = Number.isFinite(value.maxTimeoutMs)
     ? Math.max(1, Math.min(MAX_TIMEOUT_MS, Math.round(value.maxTimeoutMs)))
     : MAX_TIMEOUT_MS;
@@ -294,8 +279,8 @@ function familyTools(gate) {
 //     native: { shell: { mode, allowlist }, file: { mode }, … },
 //     mcp: {
 //       shared:  { mode, allowlist },      // every MCP call in this chat
-//       servers: { <slug>: { mode } },     // one server  (matched by slug OR id)
-//       tools:   { mcp__<slug>__<t>: { mode } }  // one composed tool
+//       servers: { <slug>: { mode, allowlist } }, // one server (matched by slug OR id)
+//       tools:   { mcp__<slug>__<t>: { mode, allowlist } }  // one composed tool
 //     }
 //   }
 //
@@ -338,7 +323,7 @@ function readChatAuthOverrides(projectDir, chatId) {
       ? entry.mode
       : null;
     const shared = modeOf(m.shared);
-    if (shared) { mcp.shared = { mode: shared }; any = true; }
+    if (shared) { mcp.shared = chatPermission(m.shared); any = true; }
     for (const key of ['servers', 'tools']) {
       const map = (m[key] && typeof m[key] === 'object' && !Array.isArray(m[key])) ? m[key] : null;
       if (!map) continue;
@@ -346,21 +331,19 @@ function readChatAuthOverrides(projectDir, chatId) {
       for (const [name, entry] of Object.entries(map)) {
         const mode = modeOf(entry);
         if (!mode) continue;
-        kept[name] = Object.assign({}, entry, { mode });
+        kept[name] = chatPermission(entry);
       }
       if (Object.keys(kept).length) { mcp[key] = kept; any = true; }
     }
-    if (any) out.mcp = mcp;
+    if (Object.keys(mcp).length) out.mcp = mcp;
   }
   if (!any) return null;
   return out;
 }
 
 // One native tool's per-chat override, or null. Family leaves resolve
-// through the same precedence as project settings: a family `off` disables
-// every leaf, an explicit leaf `off` tightens a family `allow`, a family
-// `allow` covers every non-disabled leaf, and otherwise a leaf override
-// wins over its family gate.
+// through the same precedence as project settings: only family Off beats
+// an explicit leaf decision (including Ask and allowlist).
 function chatNativeOverride(projectDir, chatId, tool) {
   const overrides = readChatAuthOverrides(projectDir, chatId);
   if (!overrides) return null;
@@ -368,8 +351,7 @@ function chatNativeOverride(projectDir, chatId, tool) {
   const familyEntry = overrides.native[family] || null;
   const toolEntry = FAMILY_TOOLS.has(tool) ? (overrides.native[tool] || null) : null;
   if (familyEntry && familyEntry.mode === 'off') return familyEntry;
-  if (toolEntry && toolEntry.mode === 'off') return toolEntry;
-  if (familyEntry && familyEntry.mode === 'allow') return familyEntry;
+  if (toolEntry && !familyEntry && effectiveConfig(projectDir, family).mode === 'off') return null;
   return toolEntry || familyEntry || null;
 }
 
@@ -466,7 +448,7 @@ function hasMcpOverride(entry) {
   return !!(entry && typeof entry === 'object' && typeof entry.mode === 'string' && entry.mode);
 }
 
-// MCP authorization is layered, most specific first (decisions §18):
+// Server Off closes the server. Otherwise, most specific first (decisions §18):
 //   1. authorization.tools.<composedName>   — one tool on one server
 //   2. authorization.servers.<serverSlug>   — every tool on that server
 //   3. authorization                        — the project-wide MCP gate
@@ -479,9 +461,10 @@ function mcpLayeredConfig(projectDir, project, app, tool) {
   const parsed = parseMcpName(tool);
   if (parsed) {
     const toolValue = auth.tools && auth.tools[tool];
-    if (hasMcpOverride(toolValue)) return { value: toolValue, source: 'project-tool' };
     const serversBySlug = auth.servers ? mcpServersBySlug(projectDir, auth.servers) : undefined;
     const serverValue = serversBySlug && serversBySlug[parsed.slug];
+    if (serverValue && serverValue.mode === 'off') return { value: serverValue, source: 'project-server' };
+    if (hasMcpOverride(toolValue)) return { value: toolValue, source: 'project-tool' };
     if (hasMcpOverride(serverValue)) return { value: serverValue, source: 'project-server' };
   }
   if (hasMcpOverride(auth)) return { value: auth, source: 'project' };
@@ -545,21 +528,12 @@ function mcpServersBySlug(projectDir, servers) {
 function effectiveConfig(projectDir, tool, chatId) {
   const requestedTool = tool;
   tool = configToolName(tool);
-  // Chat override wins over everything below it — the user made that
-  // choice in this chat's own Tools card, and this is the gate that
-  // decides whether the tool is offered to the model at all.
+  // Chat decisions change permissions, not the project's timeout bounds.
   const chatOverride = chatNativeOverride(projectDir, chatId, requestedTool);
   if (chatOverride) {
-    const cfg = normalizeConfig(chatOverride, 'chat', true, tool);
-    // A binary tool stays binary however the chat wrote its mode: the Chats
-    // row's segment stores `native.chats = allow`, which is a family key, so
-    // the clamp in normalizeConfig (keyed on the family) would miss it and
-    // the gate would auto-answer the user's question. `ask` is the strongest
-    // thing `ask_user` can honor short of `off`.
-    if (BINARY_MODE_TOOLS.has(requestedTool) && cfg.mode !== 'off') cfg.mode = 'ask';
-    return cfg;
+    const base = effectiveConfig(projectDir, requestedTool);
+    return normalizeConfig({ ...base, ...chatOverride }, 'chat', true, requestedTool);
   }
-  const resolved = settings.getResolved(projectDir);
   const project = settings.getProject(projectDir);
   const app = settings.getApp();
   if (NATIVE_TOOLS.has(tool)) {
@@ -570,21 +544,11 @@ function effectiveConfig(projectDir, tool, chatId) {
     let value;
     let source;
     if (FAMILY_TOOLS.has(requestedTool)) {
-    // Family leaves (file operations, chat and app functions) can persist
-    // per-leaf overrides, while a family-level `off` disables the entire
-    // family and a family-level `allow` covers every non-disabled leaf.
-    // A stale per-leaf `ask` / `allowlist` entry must not mask
-    // `tools.file.mode = allow`, or the prompt says File tools are allowed
-    // while read_file still asks. Only an explicit per-leaf `off` tightens
-    // family Allow, and a family `off` always disables its leaves.
+    // Off closes the gate. Otherwise an explicit leaf, even Ask under Allow, wins.
     if (projectFamilyValue && projectFamilyValue.mode === 'off') { value = projectFamilyValue; source = 'project'; }
-    else if (projectToolValue && projectToolValue.mode === 'off') { value = projectToolValue; source = 'project-tool'; }
-    else if (projectFamilyValue && projectFamilyValue.mode === 'allow') { value = projectFamilyValue; source = 'project'; }
+    else if (!projectFamilyValue && appFamilyValue?.mode === 'off') { value = appFamilyValue; source = 'app'; }
     else if (projectToolValue) { value = projectToolValue; source = 'project-tool'; }
     else if (projectFamilyValue) { value = projectFamilyValue; source = 'project'; }
-    else if (appFamilyValue && appFamilyValue.mode === 'off') { value = appFamilyValue; source = 'app'; }
-    else if (appToolValue && appToolValue.mode === 'off') { value = appToolValue; source = 'app-tool'; }
-    else if (appFamilyValue && appFamilyValue.mode === 'allow') { value = appFamilyValue; source = 'app'; }
     else if (appToolValue) { value = appToolValue; source = 'app-tool'; }
     else if (appFamilyValue) { value = appFamilyValue; source = 'app'; }
     else { value = {}; source = 'default'; }
@@ -601,13 +565,20 @@ function effectiveConfig(projectDir, tool, chatId) {
     // The *requested* name decides the default, not the family name: a leaf
     // listed in DEFAULT_OFF_TOOLS resolves to `off` while its siblings
     // default to `ask`. Storing any mode — family or leaf — overrides that.
+    if (source === 'project-tool' || source === 'app-tool') {
+      const { defaultTimeoutMs, maxTimeoutMs } = projectFamilyValue || appFamilyValue || {};
+      value = { defaultTimeoutMs, maxTimeoutMs, ...value };
+    }
     return normalizeConfig(value, source, true, requestedTool);
   }
   if (tool.startsWith('mcp__')) {
     const chatOverride = chatMcpOverride(projectDir, chatId, tool);
-    if (chatOverride) return normalizeConfig(chatOverride.value, chatOverride.source, true, tool);
     const { value, source } = mcpLayeredConfig(projectDir, project, app, tool);
-    return normalizeConfig(value, source, true, tool);
+    const shared = source === 'project-tool' || source === 'project-server'
+    ? mcpLayeredConfig(projectDir, project, app, 'mcp__').value : value;
+    const { defaultTimeoutMs, maxTimeoutMs } = shared;
+    const base = normalizeConfig({ defaultTimeoutMs, maxTimeoutMs, ...value }, source, true, tool);
+    return chatOverride ? normalizeConfig({ ...base, ...chatOverride.value }, chatOverride.source, true, tool) : base;
   }
   return normalizeConfig({ mode: 'off' }, 'default', false, tool);
 }
@@ -621,13 +592,16 @@ function getAuthorization(projectDir, chatId) {
   const { servers, tools: toolOverrides } = mcpOverrideMaps(projectDir);
   const chatOverrides = chatId ? readChatAuthOverrides(projectDir, chatId) : null;
   const chatMcp = chatOverrides && chatOverrides.mcp ? chatOverrides.mcp : null;
-  const mcp = effectiveConfig(projectDir, 'mcp__any__tool', chatId);
-  mcp.servers = chatId
-    ? Object.assign({}, mcpServersBySlug(projectDir, servers), chatMcp && chatMcp.servers ? chatMcp.servers : {})
-    : mcpServersBySlug(projectDir, servers);
-  mcp.tools = chatId
-    ? Object.assign({}, toolOverrides, chatMcp && chatMcp.tools ? chatMcp.tools : {})
-    : toolOverrides;
+  // An uncomposed name resolves only the shared gate, even on a server named 'any'.
+  const mcp = effectiveConfig(projectDir, 'mcp__', chatId);
+  const entries = (map, source) => Object.entries(map || {}).map(([name, entry]) => [name, { ...entry, source }]);
+  mcp.servers = Object.fromEntries([
+    ...entries(mcpServersBySlug(projectDir, servers), 'project-server'),
+    ...entries(chatMcp && mcpServersBySlug(projectDir, chatMcp.servers), 'chat-server')
+  ]);
+  mcp.tools = Object.fromEntries([
+    ...entries(toolOverrides, 'project-tool'), ...entries(chatMcp && chatMcp.tools, 'chat-tool')
+  ]);
   const view = {
     tools: {
       // Every gate (single tools and family keys), then every family leaf.
@@ -635,6 +609,16 @@ function getAuthorization(projectDir, chatId) {
     },
     mcp
   };
+  // An Off gate masks the mode but must not hide a leaf's own patterns
+  // from the settings editor when it reopens that gate.
+  if (!chatId) {
+    const stored = settings.getProject(projectDir)?.tools || {};
+    for (const name of FAMILY_TOOLS) {
+      if (!stored[name]) continue;
+      view.tools[name].explicit = true;
+      if (view.tools[name].mode === 'off') view.tools[name].allowlist = normalizeConfig(stored[name], 'project-tool', true, name).allowlist;
+    }
+  }
   // Chat-scoped reads advertise what this chat has pinned; a project-scoped
   // read never invents a `chat` block, so project settings cannot mistake a
   // per-chat override for a project value.
@@ -656,9 +640,7 @@ function getAppMcpAuthorization() {
   return { mcp: { mode: cfg.mode, allowlist: cfg.allowlist, servers: {}, tools: {} } };
 }
 
-// Write the app-level MCP shared gate. Accepts { mode?, allowlist? }; the
-// off / allow / ask modes persist only { mode }, allowlist persists the
-// pattern list. Returns the re-read app authorization view.
+// Write the app-level MCP shared gate. Returns the re-read app authorization view.
 function setAppMcpAuthorization(patch) {
   if (!patch || typeof patch !== 'object') throw typedError('EBADINPUT', 'authorization patch is required');
   const p = patch.mcp || patch;
@@ -667,7 +649,7 @@ function setAppMcpAuthorization(patch) {
   const auth = (app && app.mcp && app.mcp.authorization && typeof app.mcp.authorization === 'object')
     ? Object.assign({}, app.mcp.authorization)
     : {};
-  const cfg = normalizeConfig(p, 'app', true);
+  const cfg = normalizeConfig({ ...auth, ...p }, 'app', true);
   const shaped = mcpPersistShape(cfg);
   auth.mode = shaped.mode;
   if (Object.prototype.hasOwnProperty.call(shaped, 'allowlist')) auth.allowlist = shaped.allowlist;
@@ -677,14 +659,19 @@ function setAppMcpAuthorization(patch) {
   return getAppMcpAuthorization();
 }
 
-// Shape a normalized MCP auth entry for persistence. `off` / `allow` /
-// `ask` write only { mode }; `allowlist` also writes the pattern list.
+// Keep inactive patterns until the user explicitly clears them.
 // Everything else (timeouts) is dropped — the shared gate's timeouts
 // still apply to every MCP call.
 function mcpPersistShape(cfg) {
   const out = { mode: cfg.mode };
-  if (cfg.mode === 'allowlist') out.allowlist = cfg.allowlist;
+  if (cfg.mode === 'allowlist' || cfg.allowlist.length) out.allowlist = cfg.allowlist;
   return out;
+}
+
+// A mode-only edit leaves stored patterns intact, even while inactive.
+function chatPermission(entry, previous) {
+  const list = Array.isArray(entry.allowlist) ? entry.allowlist : previous?.allowlist;
+  return { mode: entry.mode, allowlist: Array.isArray(list) ? list.map(String).filter(Boolean) : [] };
 }
 
 // Write the per-chat authorization overrides (decisions §17). This is the
@@ -694,9 +681,10 @@ function mcpPersistShape(cfg) {
 //
 // Patch shape — every key optional:
 //   { native: { shell: { mode, allowlist } | null, … },
-//     mcp: { shared: { mode } | null,
-//            servers: { <slug|id>: { mode } | null },
-//            tools:   { <composedName>: { mode } | null } } }
+//     mcp: { shared: { mode, allowlist } | null,
+//            servers: { <slug|id>: { mode, allowlist } | null },
+//            tools:   { <composedName>: { mode, allowlist } | null } } }
+// A null patch clears both sections.
 // A `null` entry clears that one override; `null`/omitted sections are
 // left untouched. The whole map is replaced with `null` when the last
 // override is cleared, so "no overrides" keeps a single representation.
@@ -706,7 +694,7 @@ function setChatAuthorization(projectDir, chatId, patch) {
   const chats = require('../chats.js');
   const existing = chats.getChat(projectDir, chatId);
   if (!existing) throw typedError('ENOTFOUND', 'chat not found');
-  const current = readChatAuthOverrides(projectDir, chatId) || { native: {}, mcp: null };
+  const current = (patch !== null && readChatAuthOverrides(projectDir, chatId)) || { native: {}, mcp: null };
   const next = {
     native: Object.assign({}, current.native),
     mcp: current.mcp ? JSON.parse(JSON.stringify(current.mcp)) : null
@@ -734,9 +722,7 @@ function setChatAuthorization(projectDir, chatId, patch) {
     }
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
     const mode = MODES.has(entry.mode) ? entry.mode : 'ask';
-    const shaped = { mode };
-    if (Array.isArray(entry.allowlist)) shaped.allowlist = entry.allowlist.map((x) => String(x)).filter(Boolean);
-    next.native[name] = shaped;
+    next.native[name] = chatPermission({ mode, allowlist: entry.allowlist }, next.native[name]);
     if (TOOL_FAMILIES[name]) {
       for (const leaf of TOOL_FAMILIES[name]) {
         if (!Object.prototype.hasOwnProperty.call(nativePatch, leaf)) delete next.native[leaf];
@@ -749,8 +735,7 @@ function setChatAuthorization(projectDir, chatId, patch) {
       const entry = p.mcp.shared;
       if (entry === null) delete m.shared;
       else if (entry && typeof entry === 'object' && MODES.has(entry.mode)) {
-        m.shared = { mode: entry.mode };
-        if (Array.isArray(entry.allowlist)) m.shared.allowlist = entry.allowlist.map((x) => String(x)).filter(Boolean);
+        m.shared = chatPermission(entry, m.shared);
       }
     }
     for (const key of ['servers', 'tools']) {
@@ -762,7 +747,7 @@ function setChatAuthorization(projectDir, chatId, patch) {
         if (entry === null) { delete map[name]; continue; }
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
         if (!MODES.has(entry.mode)) continue;
-        map[name] = { mode: entry.mode };
+        map[name] = chatPermission(entry, map[name]);
       }
       if (Object.keys(map).length) m[key] = map;
       else delete m[key];
@@ -790,7 +775,19 @@ function setAuthorization(projectDir, patch) {
     if (patch.tools && patch.tools[name]) {
       // A permission-only edit must not reset the current timeout bounds,
       // including bounds inherited from the app or the file-tool family.
-      const cfg = normalizeConfig(Object.assign({}, effectiveConfig(projectDir, name), patch.tools[name]), 'project', true);
+      const stored = project.tools && project.tools[name];
+      const family = FAMILY_OF[name];
+      // Older settings clients fan a family pick out to every member.
+      // Do not overwrite a pinned leaf with that copy of the gate.
+      const gate = family && patch.tools[family];
+      if (gate?.mode && TOOL_FAMILIES[family].every((leaf) => {
+      const copy = patch.tools[leaf];
+      const mode = BINARY_MODE_TOOLS.has(leaf) && gate.mode === 'allow' ? 'ask' : gate.mode;
+      return copy?.mode === mode && JSON.stringify(copy.allowlist) === JSON.stringify(gate.allowlist)
+      && copy.defaultTimeoutMs === undefined && copy.maxTimeoutMs === undefined;
+      })) continue;
+      // Explicit leaf patches may carry their own patterns and timeout bounds.
+      const cfg = normalizeConfig(Object.assign({}, effectiveConfig(projectDir, name), stored, patch.tools[name]), 'project', true, name);
       // Preserve entries already applied from this patch. A request can
       // update the file family and every nested file tool atomically.
       next.tools = Object.assign({}, project.tools, next.tools);
@@ -813,9 +810,7 @@ function setAuthorization(projectDir, patch) {
       ? Object.assign({}, mcpConfig.authorization)
       : {};
     if (typeof p.mode === 'string' && p.mode) {
-      // The shared gate. Tighten the persisted shape the same way the
-      // overrides are stored (off/allow/ask write only { mode }).
-      const mcpAuth = normalizeConfig(p, 'project', true);
+      const mcpAuth = normalizeConfig({ ...auth, ...p }, 'project', true);
       const shaped = mcpPersistShape(mcpAuth);
       shaped.defaultTimeoutMs = mcpAuth.defaultTimeoutMs;
       shaped.maxTimeoutMs = mcpAuth.maxTimeoutMs;
@@ -841,7 +836,7 @@ function setAuthorization(projectDir, patch) {
         if (typeof name !== 'string' || !name) continue;
         const storeKey = idToSlug.has(name) ? idToSlug.get(name) : name;
         if (entry == null) { delete auth[key][storeKey]; continue; }
-        const cfg = normalizeConfig(entry, 'project', true);
+        const cfg = normalizeConfig({ ...(auth[key][storeKey] || auth[key][name]), ...entry }, 'project', true);
         auth[key][storeKey] = mcpPersistShape(cfg);
       }
       // Normalize the server map on write too: a hand-edited override

@@ -124,7 +124,9 @@ async function main() {
   const staleLeafAsk = await authz.authorize({
     projectDir, chatId: 'a1b2c3d4', callId: 'call_file_family_allow', tool: 'read_file', summary: 'README.md'
   });
-  assert.equal(staleLeafAsk.decision, 'allow', 'family allow must not be masked by a stale per-file ask override');
+  assert.equal(staleLeafAsk.decision, 'prompt', 'an explicit per-file Ask tightens family Allow');
+  authz.recordDecision(projectDir, 'a1b2c3d4', 'call_file_family_allow', 'allow-once');
+  await staleLeafAsk.wait;
   settings.setProject(projectDir, {
     tools: {
       file: { enabled: true, mode: 'allow' },
@@ -137,9 +139,8 @@ async function main() {
     'explicit per-file off still disables that one operation'
   );
 
-  // The settings parent checkbox writes the family and all leaves in one
-  // request. Every entry must survive the write loop so the UI cannot fall
-  // into a stale mixed state after the response is re-read.
+  // Older settings clients fan the parent checkbox out to all leaves.
+  // A previously pinned leaf must survive that bulk edit.
   authz.setAuthorization(projectDir, {
     tools: Object.fromEntries(['file', ...authz.FILE_TOOL_NAMES].map((name) => [name, { mode: 'off' }]))
   });
@@ -150,6 +151,9 @@ async function main() {
   authz.setAuthorization(projectDir, {
     tools: Object.fromEntries(['file', ...authz.FILE_TOOL_NAMES].map((name) => [name, { mode: 'allow' }]))
   });
+
+  assert.equal(authz.effectiveConfig(projectDir, 'read_file').mode, 'off', 'bulk Allow preserves the pinned Off');
+  assert.equal(authz.effectiveConfig(projectDir, 'write_file').mode, 'allow', 'unconfigured siblings still inherit');
 
   // Chats and mouaif are families exactly like `file`: one gate per family,
   // per-leaf overrides on top, the same Allow / Off precedence.

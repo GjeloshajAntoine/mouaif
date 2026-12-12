@@ -14,7 +14,7 @@ import { nav, back } from '../router.js';
 import { ToolTree, shortDesc, buildToolGroups } from './ToolTree.jsx';
 import { ToolViewEditor } from './settings/ToolViewEditor.jsx';
 import { normalizeToolView, toolViewSummary } from '../toolView.js';
-import { TOOL_GROUPS, GROUP_BY_ID, isBinaryTool, isFamilyLeaf, toolGroupId } from '../toolGroups.js';
+import { TOOL_GROUPS, GROUP_BY_ID, isBinaryTool, isFamilyLeaf, toolGroupId, toolPermission } from '../toolGroups.js';
 import { sectionIcon, toolModeSegs } from './settingsProjectUi.js';
 import { shellReviewFromResolved } from './chat/shellReview.js';
 import { McpAuthSeg, ToolAuthSeg, segMode, TOOL_MODE_CHOICES, ASK_USER_MODE_CHOICES } from './settings/toolAuth.js';
@@ -510,15 +510,10 @@ return withChat + (ctxFrom ? '&from=' + encodeURIComponent(ctxFrom) : '');
     const group = GROUP_BY_ID[groupId];
     if (!group || !group.authKey) return Promise.resolve(false);
     const family = toolAuth[group.authKey] || {};
-    const allowlist = newMode === 'allow' ? [] : (family.allowlist || []);
-    const names = [group.authKey].concat(group.tools.filter((name) => name !== group.authKey));
-    // A binary leaf (ask_user) only knows Off / Ask: a family `allow` writes it
-    // `ask`, which is the strongest thing it can honor. The server clamps the
-    // same way, so an unclamped write would just leave a dead `allow` behind.
-    const tools = Object.fromEntries(names.map((name) => [
-      name,
-      { mode: (newMode === 'allow' && isBinaryTool(name)) ? 'ask' : newMode, allowlist }
-    ]));
+    // Unpinned members inherit the gate. Writing them would pin them too.
+    const allowlist = family.allowlist || [];
+    const mode = newMode === 'ask' && allowlist.length ? 'allowlist' : newMode;
+    const tools = { [group.authKey]: { mode, allowlist } };
     return saveAuthorization({ tools }, (text) => setToolMsg(msgKey, text));
   }
 
@@ -530,20 +525,19 @@ return withChat + (ctxFrom ? '&from=' + encodeURIComponent(ctxFrom) : '');
   function pickLeafMode(name, mode, allowlist) {
     const groupId = toolGroupId(name);
     const group = groupId ? GROUP_BY_ID[groupId] : null;
-    const list = mode === 'allow' ? [] : (allowlist || (toolAuth[name] || {}).allowlist || []);
+    const list = allowlist || (toolAuth[name] || {}).allowlist || [];
+    if (mode === 'ask' && list.length && !isBinaryTool(name)) mode = 'allowlist';
     if (mode !== 'off' && group && group.authKey) {
       const family = toolAuth[group.authKey] || {};
       if (family.mode === 'off') {
         const tools = {
-          [group.authKey]: { mode: 'ask', allowlist: family.allowlist || [] },
+          [group.authKey]: { mode: family.allowlist?.length ? 'allowlist' : 'ask', allowlist: family.allowlist || [] },
           [name]: { mode: (mode === 'allow' && isBinaryTool(name)) ? 'ask' : mode, allowlist: list }
         };
         for (const sibling of group.tools) {
           if (sibling === name || sibling === group.authKey) continue;
           const sibAuth = toolAuth[sibling];
-          if (!sibAuth || sibAuth.mode === 'off') {
-            tools[sibling] = { mode: 'off', allowlist: (sibAuth && sibAuth.allowlist) || [] };
-          }
+          if (!sibAuth || (!sibAuth.explicit && sibAuth.mode === 'off')) tools[sibling] = { mode: 'off' };
         }
         return saveAuthorization({ tools }, (text) => setToolMsg(groupId, text));
       }
@@ -650,7 +644,7 @@ setPreviewPromptOpen(true);
     const entry = mcpAuth.servers && mcpAuth.servers[slug];
     return saveMcpAuthorization({ servers: { [slug]: {
       mode: newMode,
-      allowlist: newMode === 'allow' ? [] : (entry && Array.isArray(entry.allowlist) ? entry.allowlist : [])
+      allowlist: entry && entry.allowlist
     } } });
   }
 
@@ -663,7 +657,7 @@ setPreviewPromptOpen(true);
     const prefix = 'mcp__' + slug + '__';
     const tools = {};
     for (const [name, entry] of Object.entries((mcpAuth && mcpAuth.tools) || {})) {
-      if (name.startsWith(prefix) && entry && entry.mode === 'off') tools[name] = null;
+      if (name.startsWith(prefix) && entry && entry.mode === 'off') tools[name] = entry.allowlist?.length ? { mode: 'allowlist' } : null;
     }
     const sharedMode = (mcpAuth && mcpAuth.mode) || 'ask';
     const serverEntry = mcpAuth && mcpAuth.servers && mcpAuth.servers[slug];
@@ -674,7 +668,7 @@ setPreviewPromptOpen(true);
     // tools are Off), preserve the server's mode and only clear the Off leaves.
     const effMode = (serverEntry && serverEntry.mode) ? serverEntry.mode : sharedMode;
     if (effMode === 'off') {
-      patch.servers = { [slug]: sharedMode === 'off' ? { mode: 'ask', allowlist } : null };
+      patch.servers = { [slug]: allowlist.length ? { mode: 'allowlist', allowlist } : (sharedMode === 'off' ? { mode: 'ask' } : null) };
     }
     if (Object.keys(tools).length) patch.tools = tools;
     if (!Object.keys(patch).length) return Promise.resolve(true);
@@ -689,7 +683,7 @@ setPreviewPromptOpen(true);
     const serverEntry = slug && mcpAuth.servers && mcpAuth.servers[slug];
     const sharedMode = (mcpAuth && mcpAuth.mode) || 'ask';
     const effMode = (serverEntry && serverEntry.mode) ? serverEntry.mode : sharedMode;
-    const patch = { tools: { [toolName]: { mode, allowlist: mode === 'allow' ? [] : allowlist } } };
+    const patch = { tools: { [toolName]: { mode, allowlist } } };
     if (slug && effMode === 'off') {
       const prefix = 'mcp__' + slug + '__';
       const server = (mcpServers || []).find((s) => s && (s.slug || s.id) === slug);
@@ -706,13 +700,13 @@ setPreviewPromptOpen(true);
         if (sibling === toolName) continue;
         const sibEntry = mcpAuth.tools && mcpAuth.tools[sibling];
         if (!sibEntry || !sibEntry.mode || sibEntry.mode === 'off') {
-          patch.tools[sibling] = { mode: 'off', allowlist: [] };
+          patch.tools[sibling] = { mode: 'off' };
         }
       }
-      if (serverEntry && serverEntry.mode === 'off' && sharedMode !== 'off') {
+      if (serverEntry && serverEntry.mode === 'off' && sharedMode !== 'off' && !serverEntry.allowlist?.length) {
         patch.servers = { [slug]: null };
       } else {
-        patch.servers = { [slug]: { mode: 'ask', allowlist: [] } };
+        patch.servers = { [slug]: { mode: serverEntry?.allowlist?.length ? 'allowlist' : 'ask' } };
       }
     }
     return saveMcpAuthorization(patch);
@@ -720,13 +714,13 @@ setPreviewPromptOpen(true);
 
   function toggleMcpToolAuth(toolName, checked) {
     if (!checked) {
-      return saveMcpAuthorization({ tools: { [toolName]: { mode: 'off', allowlist: [] } } });
+      return saveMcpAuthorization({ tools: { [toolName]: { mode: 'off' } } });
     }
     const slug = toolName.startsWith('mcp__') ? toolName.slice(5).split('__')[0] : '';
     const serverEntry = slug && mcpAuth.servers && mcpAuth.servers[slug];
     const sharedMode = (mcpAuth && mcpAuth.mode) || 'ask';
     const effMode = (serverEntry && serverEntry.mode) ? serverEntry.mode : sharedMode;
-    const patch = { tools: { [toolName]: null } };
+    const patch = { tools: { [toolName]: mcpAuth.tools?.[toolName]?.allowlist?.length ? { mode: 'allowlist' } : null } };
     if (slug && effMode === 'off') {
       const prefix = 'mcp__' + slug + '__';
       const server = (mcpServers || []).find((s) => s && (s.slug || s.id) === slug);
@@ -743,13 +737,13 @@ setPreviewPromptOpen(true);
         if (sibling === toolName) continue;
         const sibEntry = mcpAuth.tools && mcpAuth.tools[sibling];
         if (!sibEntry || !sibEntry.mode || sibEntry.mode === 'off') {
-          patch.tools[sibling] = { mode: 'off', allowlist: [] };
+          patch.tools[sibling] = { mode: 'off' };
         }
       }
-      if (serverEntry && serverEntry.mode === 'off' && sharedMode !== 'off') {
+      if (serverEntry && serverEntry.mode === 'off' && sharedMode !== 'off' && !serverEntry.allowlist?.length) {
         patch.servers = { [slug]: null };
       } else {
-        patch.servers = { [slug]: { mode: 'ask', allowlist: [] } };
+        patch.servers = { [slug]: { mode: serverEntry?.allowlist?.length ? 'allowlist' : 'ask' } };
       }
     }
     return saveMcpAuthorization(patch);
@@ -912,7 +906,7 @@ setPreviewPromptOpen(true);
     const label = group.name;
     const binary = isBinaryTool(group.id);
     const childTools = members.map((tool) => {
-    // A leaf carries its own override until the family mode moves it;
+    // A leaf keeps its own override across family edits;
     // a leaf without one reads the family mode, so the row and its
     // children always agree on screen. A family-level `off` disables
     // every leaf, matching effectiveConfig on the server.
@@ -921,16 +915,12 @@ setPreviewPromptOpen(true);
     // even when its family row carries the full three-way segment:
     // a family `allow` shows as Ask, the strongest mode it honors.
     const leafBinary = isBinaryTool(tool.name);
-    const inherited = family.mode;
-    const rawMode = inherited === 'off'
-      ? 'off'
-      : ((leafAuth && leafAuth.mode) || inherited);
-    const mode = leafBinary && rawMode === 'allow' ? 'ask' : rawMode;
+    const mode = toolPermission(tool.name, toolAuth).mode || 'ask';
     return leaf(tool, {
     checked: isOn(mode),
     control: h(ToolAuthSeg, {
     tool: tool.name, mode, allowlist: (leafAuth && leafAuth.allowlist) || family.allowlist,
-    namePrefix: 'sp', modes: leafBinary ? ASK_USER_MODE_CHOICES : TOOL_MODE_CHOICES,
+    namePrefix: 'sp-leaf', modes: leafBinary ? ASK_USER_MODE_CHOICES : TOOL_MODE_CHOICES,
     onPick: (next, list) => (group.tools.length > 1
     ? pickLeafMode(tool.name, next, list)
     : saveToolAuthorization(tool.name, next, list, group.id))
@@ -983,7 +973,7 @@ setPreviewPromptOpen(true);
       const toolCount = serverTools.length;
       const mcpChildTools = serverTools.map((tool) => {
       const toolEntry = mcpAuth.tools && mcpAuth.tools[tool.name];
-      const mode = (effMode === 'off') ? 'off' : (toolEntry && toolEntry.mode ? toolEntry.mode : effMode);
+      const mode = toolPermission(tool.name, {}, mcpAuth).mode || 'ask';
       const allowlist = (toolEntry && Array.isArray(toolEntry.allowlist))
       ? toolEntry.allowlist
       : ((entry && Array.isArray(entry.allowlist)) ? entry.allowlist : (Array.isArray(mcpAuth.allowlist) ? mcpAuth.allowlist : []));

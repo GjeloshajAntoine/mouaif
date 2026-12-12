@@ -162,13 +162,8 @@ export function ToolPopup(props) {
           onSelect: onToggleToolGroup
         });
         for (const child of (g.tools || [])) {
-          const leafBinary = isBinaryTool(child.id);
-          const inherited = cur.mode || 'ask';
-          const leafCur = auth[child.id];
-          const rawMode = inherited === 'off'
-            ? 'off'
-            : ((leafCur && leafCur.mode) || inherited);
-          const leafMode = leafBinary && rawMode === 'allow' ? 'ask' : rawMode;
+          const leafCur = toolPermission(child.id, auth);
+          const leafMode = leafCur.mode || 'ask';
           child.control = h(AuthSegment, {
             toolName: child.id,
             groupId: g.id + '-' + child.id,

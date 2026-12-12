@@ -257,7 +257,7 @@ dbPatch.autoRetry = patch.autoRetry === true;
 // structured one the authorization module owns:
 //   { native: { shell: { mode, allowlist }, … },
 //     mcp: { shared: …, servers: { <slug>: { mode } }, tools: { <name>: { mode } } } }
-// Only `mode` (and a native `allowlist`) are persisted; everything else is
+// Only `mode` and `allowlist` are persisted; everything else is
 // dropped so the chat record can never accumulate arbitrary payloads. An
 // empty map is stored as `null`: "no overrides" has exactly one
 // representation. Anything that is not an object is ignored so a malformed
@@ -285,7 +285,7 @@ const m = patch.toolAuth.mcp;
 if (m && typeof m === 'object' && !Array.isArray(m)) {
 const mcpOut = {};
 if (m.shared && typeof m.shared === 'object' && typeof m.shared.mode === 'string' && m.shared.mode) {
-mcpOut.shared = { mode: m.shared.mode };
+mcpOut.shared = { mode: m.shared.mode, allowlist: Array.isArray(m.shared.allowlist) ? m.shared.allowlist.map(String).filter(Boolean) : [] };
 }
 for (const key of ['servers', 'tools']) {
 const map = (m[key] && typeof m[key] === 'object' && !Array.isArray(m[key])) ? m[key] : null;
@@ -295,7 +295,7 @@ for (const [name, value] of Object.entries(map)) {
 if (typeof name !== 'string' || !name) continue;
 if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
 if (typeof value.mode !== 'string' || !value.mode) continue;
-kept[name] = { mode: value.mode };
+kept[name] = { mode: value.mode, allowlist: Array.isArray(value.allowlist) ? value.allowlist.map(String).filter(Boolean) : [] };
 }
 if (Object.keys(kept).length) mcpOut[key] = kept;
 }
