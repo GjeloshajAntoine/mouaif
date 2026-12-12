@@ -7,6 +7,16 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.16.0] — 2026-12-12
+
+### Added
+
+- **Invite a project by QR code** — sharing no longer needs the recipient's address: the sharing mouaif asks for an invitation and shows it as a QR code plus a nine-digit number, the other mouaif scans or types it, reviews the project and accepts. Invitations expire after 15 minutes, can be cancelled and are consumed on first use, and the two servers connect over a WebRTC data channel negotiated through an optional self-hosted signaling service (`MOUAIF_SHARE_SIGNAL`), with the manual WebSocket dial kept as the fallback. New endpoints `POST /api/share/invite`, `/api/share/cancel` and `/api/share/join`, gated behind the same app access. See [share a project](docs/features/share-project.md).
+
+### Fixed
+
+- **The virtualized transcript is the only message source under load** — direct tool results, rich app cards, progress cards and subagent follower settlement all route through the mounted `TranscriptView` instead of appending rows beside it, keyed chat rows and the reading position survive a re-window, and nested subagent cards persist through launch receipts and out-of-order settlement. A late live frame updates its own existing card in place instead of drawing a second one. See [chat transcript rendering](docs/features/chat-transcript-rendering.md).
+
 ## [0.15.0] — 2026-12-12
 
 ### Fixed
@@ -656,6 +666,7 @@ which is the version shown by `mouaif info` and printed by `mouaif --help`.
   subagents) with per-project **Off / Ask / Allow** gating.
 - Access authentication with a setup link and QR code.
 
+[0.16.0]: https://www.npmjs.com/package/mouaif/v/0.16.0
 [0.9.0]: https://www.npmjs.com/package/mouaif/v/0.9.0
 [0.8.5]: https://www.npmjs.com/package/mouaif/v/0.8.5
 [0.8.0]: https://www.npmjs.com/package/mouaif
