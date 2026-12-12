@@ -7,6 +7,12 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.15.0] — 2026-12-12
+
+### Fixed
+
+- **Shared with me is always reachable** — the Add project page only showed the **Shared with me** entry while an invitation was waiting, so a fresh install had no way into the shared list. The entry is now always present, keeps its accent styling only while invitations wait and shows a chevron otherwise, and the shared-project cards get name, path and meta rows with full-width actions. See [share a project](docs/features/share-project.md).
+
 ## [0.14.0] — 2026-12-12
 
 ### Added
