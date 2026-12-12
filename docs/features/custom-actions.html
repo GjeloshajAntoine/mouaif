@@ -43,7 +43,7 @@
 <h2 id="overview">Overview</h2>
 <p>Custom actions are project-scoped shortcuts that run a saved CLI command or MCP tool without a model round-trip. They are stored in the project’s <code>customActions</code> setting and remain protected by the underlying Shell or MCP authorization mode.</p>
 <h2 id="usage">Usage</h2>
-<p>Open <strong>Project settings → More settings → Custom actions</strong>, then add an action.</p>
+<p>Open <strong>Project settings → More settings → Custom actions</strong>, then add an action. Actions belong to a project: opened without one (an old link or bookmark), the list and editor say <strong>No project selected</strong> and offer the project picker instead of a form the server would refuse.</p>
 <h3 id="cli-action">CLI action</h3>
 <p>Choose <strong>CLI</strong>, give the action an ID, and enter a non-interactive command. The command runs with the project folder as its working directory.</p>
 <pre><code class="language-json">{

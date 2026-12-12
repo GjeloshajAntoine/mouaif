@@ -42,7 +42,7 @@
       <h1 id="background-job-handles">Background job handles</h1>
 <blockquote><p><strong>Historical implementation reference.</strong> The grouped CLI and job-handle tools below are no longer model-facing. Use <a href="shell-tool.html"><code>shell</code></a> with <code>async: true</code> for background execution; inspect its returned PID and log with shell commands. New scheduled wakes are time-only.</p></blockquote>
 <h2 id="overview">Overview</h2>
-<p>Background <code>group_cli</code> results now include a stable <code>jobId</code> alongside the PID and log path. The record is kept for a day, across restarts.</p>
+<p>Background <code>group_cli</code> results now include a stable <code>jobId</code> alongside the PID and log path. The record is kept across restarts and is never deleted on its own.</p>
 <h2 id="usage">Usage</h2>
 <p>Start an asynchronous command with the existing grouped CLI tool:</p>
 <pre><code class="language-json">{&quot;commands&quot;:[{&quot;cmd&quot;:&quot;npm run build&quot;,&quot;async&quot;:true}]}</code></pre>

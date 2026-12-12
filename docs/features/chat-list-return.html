@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Returning from a chat to the list — mouaif docs</title>
+  <meta name="description" content="Opening a chat from the **Chats** tab and going back now returns to the same list: the same scroll position, the same open search, the same per-card filter,…" />
+  <meta property="og:site_name" content="mouaif docs" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Returning from a chat to the list — mouaif docs" />
+  <meta property="og:description" content="Opening a chat from the **Chats** tab and going back now returns to the same list: the same scroll position, the same open search, the same per-card filter,…" />
+  <meta property="og:url" content="https://gjeloshajantoine.github.io/mouaif/features/chat-list-return.html" />
+  <link rel="stylesheet" href="../assets/site.css" />
+</head>
+<body>
+  <nav class="topnav" aria-label="Primary">
+<a class="topnav-brand" href="../index.html"><span class="logo">m</span> mouaif</a>
+<div class="topnav-links">
+<a href="../index.html">Home</a>
+<a href="../features/getting-started.html">Getting started</a>
+<a href="../features/cli-commands.html">CLI</a>
+<a href="../features/authentication.html">Authentication</a>
+<a href="../features/app-abilities.html">App abilities</a>
+<a href="../features/draft-craft.html">Draft Craft</a>
+</div>
+</nav>
+  <div class="site">
+    <aside class="sidebar">
+<h1><span class="logo">m</span> mouaif docs</h1>
+<div class="tag">user guide</div>
+<h2>Setup and usage</h2>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../features/getting-started.html">Getting started</a></li>
+<li><a href="../features/cli-commands.html">CLI commands</a></li>
+<li><a href="../features/authentication.html">Authentication</a></li>
+<li><a href="../features/app-abilities.html">App abilities</a></li>
+<li><a href="../features/draft-craft.html">Draft Craft</a></li>
+</ul>
+</aside>
+    <main class="main">
+      <h1 id="returning-from-a-chat-to-the-list">Returning from a chat to the list</h1>
+<h2 id="overview">Overview</h2>
+<p>Opening a chat from the <strong>Chats</strong> tab and going back now returns to the same list: the same scroll position, the same open search, the same per-card filter, and no &quot;loading chats…&quot; flash. The chat slides in from the right when it opens, and the list slides back in from the left when you leave it, so the two read as one stack of pages.</p>
+<p>Before this, opening a chat unmounted the Chats tab. Back rebuilt it from the network: every card showed &quot;loading chats…&quot;, the cards replayed their entrance animation, and the list was scrolled back to the top.</p>
+<h2 id="usage">Usage</h2>
+<ul><li><p>Tap a chat (or <strong>+ New chat</strong>) on a project card. The chat slides in.</p></li><li><p>Tap the chat header&#39;s Back arrow, or use the system Back gesture. The list slides back in where you left it.</p></li><li><p>The list refreshes in the background when it comes back, so a renamed, new or deleted chat shows up without a loading state.</p></li><li><p>With <strong>Reduce motion</strong> turned on in the system settings, both moves are instant.</p>
+<p>The list is kept through every full-page screen reached from it: a chat, a project settings page opened from that chat, another chat linked from it, the folder picker. Leaving through a tab (Inspector or Settings) drops it, and the next visit to Chats loads it fresh.</p></li></ul>
+<h2 id="implementation-notes">Implementation notes</h2>
+<ul><li><p><code>App.jsx</code> renders <code>ProjectsView</code> with a stable key while the route is the list, and keeps rendering it with <code>parked: true</code> while the route is any full-page route (<code>FULL_PAGE_ROUTES</code>) reached from the list. The page that was opened is rendered next to it.</p></li><li><p>A parked <code>ProjectsView</code> section is <code>hidden</code>, <code>inert</code> and <code>aria-hidden</code>. <code>layout.css</code> forces <code>display: none</code> on it, because the list section takes <code>display: flex</code> on a wide screen with a single project.</p></li><li><p>Hiding the section and turning <code>.app__main</code> into the chat&#39;s flex column both reset scroll offsets. <code>ProjectsView</code> keeps the main region&#39;s offset with a scroll listener (by the time it renders parked, App has already made the main region a non-scrolling flex column, so the offset reads 0), reads each card&#39;s chat-list offset in the render that parks it, and writes both back in a layout effect when it is shown again.</p></li><li><p>When the list is shown again, <code>ProjectsView</code> bumps a <code>revision</code> that every <code>ChatList</code> watches. The refresh is quiet: it keeps the rows on screen and asks for as many rows as were already loaded (up to the server&#39;s 100-row page), so the restored scroll position still exists.</p></li><li><p><code>app__main--from-list</code> is set on the main region while a chat opened from the list is showing. It plays <code>mouaif-push-in</code> on the <code>.chat-view</code> once, on mount. The return plays <code>mouaif-return-in</code> through the <code>projects-view--return</code> class, which is removed on <code>animationend</code>.</p></li><li><p>Both animations use a transform for 220 ms. While one plays, a fixed-position sheet inside the chat is positioned against the chat view instead of the window. The transform is gone once the animation ends.</p></li><li><p>History is unchanged: the Back arrow still steps back through the browser history (<code>router.js</code> <code>back()</code>).</p></li></ul>
+      <div class="footer">Generated from <code>docs/</code> by <code>scripts/build-docs.js</code>. Open an issue on the repo to suggest changes.</div>
+    </main>
+  </div>
+</body>
+</html>

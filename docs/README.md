@@ -125,7 +125,7 @@ One page per feature: what it does and how to use it.
 - [Live tool preview](features/live-tool-preview.md) — live tool output when you return to a running chat.
 - [Live events](features/live-events.md) — one event stream per tab tells the page when a chat, run or approval changed, instead of polling.
 - [Shell tool](features/shell-tool.md) — the model runs commands in the project and reads the output.
-- [Shell review](features/shell-review.md) — a second model reads a command before you approve it, with its own model, prompt, and review button.
+- [CLI auto-approve](features/shell-review.md) — a second model reads a command before you approve it, and can auto-approve the safe ones.
 - [Tool wording](features/tool-overrides.md) — named wording sets for tool descriptions and field names; copy Built-in, edit, compare, import, and pick the set a project's chats use.
 - [File tools](features/file-tools.md) — the model lists, searches, reads, and edits project files.
 - [Grouped file tools](features/grouped-file-tools.md) — read several files or apply several block replacements in one call.

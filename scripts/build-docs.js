@@ -1537,7 +1537,7 @@ mouaif serve --auth</code></pre>
 <ul>
 <li>Let CI, an alert or a form <strong>start a chat turn</strong> by calling a secret webhook link. <a href="features/webhook-turns.html">Webhook turns</a></li>
 <li>Give a run a <strong>budget and a watchdog</strong> so it can work for hours and stop on its own. <a href="features/long-running-runs.html">Long-running runs</a></li>
-<li>Have a second model <strong>review each shell command</strong> and auto-allow the safe ones. <a href="features/shell-review.html">Shell review</a></li>
+<li>Have a second model <strong>review each shell command</strong> and auto-approve the safe ones. <a href="features/shell-review.html">CLI auto-approve</a></li>
 <li><strong>Share a project</strong> with another mouaif instance. <a href="features/share-project.html">Share a project</a></li>
 <li>Connect extra tools through <strong>MCP</strong> — stdio, HTTP or SSE, with OAuth sign-in, from the built-in store or by hand. <a href="features/mcp.html">MCP</a></li>
 <li>Delegate work to named <strong>agents</strong>, each with its own instructions, tool allowlist, model and thinking level. <a href="features/agents.html">Agents</a></li>

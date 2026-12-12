@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Live voice — mouaif docs</title>
+  <meta name="description" content="Live mode lets you have a spoken, interruptible realtime conversation directly inside any chat when you pick a Live-capable model (tagged **LIVE** in the chat…" />
+  <meta property="og:site_name" content="mouaif docs" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Live voice — mouaif docs" />
+  <meta property="og:description" content="Live mode lets you have a spoken, interruptible realtime conversation directly inside any chat when you pick a Live-capable model (tagged **LIVE** in the chat…" />
+  <meta property="og:url" content="https://gjeloshajantoine.github.io/mouaif/features/live-voice.html" />
+  <link rel="stylesheet" href="../assets/site.css" />
+</head>
+<body>
+  <nav class="topnav" aria-label="Primary">
+<a class="topnav-brand" href="../index.html"><span class="logo">m</span> mouaif</a>
+<div class="topnav-links">
+<a href="../index.html">Home</a>
+<a href="../features/getting-started.html">Getting started</a>
+<a href="../features/cli-commands.html">CLI</a>
+<a href="../features/authentication.html">Authentication</a>
+<a href="../features/app-abilities.html">App abilities</a>
+<a href="../features/draft-craft.html">Draft Craft</a>
+</div>
+</nav>
+  <div class="site">
+    <aside class="sidebar">
+<h1><span class="logo">m</span> mouaif docs</h1>
+<div class="tag">user guide</div>
+<h2>Setup and usage</h2>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../features/getting-started.html">Getting started</a></li>
+<li><a href="../features/cli-commands.html">CLI commands</a></li>
+<li><a href="../features/authentication.html">Authentication</a></li>
+<li><a href="../features/app-abilities.html">App abilities</a></li>
+<li><a href="../features/draft-craft.html">Draft Craft</a></li>
+</ul>
+</aside>
+    <main class="main">
+      <h1 id="live-voice">Live voice</h1>
+<h2 id="overview">Overview</h2>
+<p>Live mode lets you have a spoken, interruptible realtime conversation directly inside any chat when you pick a Live-capable model (tagged <strong>LIVE</strong> in the chat model picker). Both sides are transcribed while they speak, completed turns are saved as real chat messages, existing chat history is sent as context when the session opens, and usage/cost are attributed to the chat and project.</p>
+<p>It runs on the <strong>Gemini Live API</strong>, through the models a Gemini connection lists as answering <code>bidiGenerateContent</code> (for example <code>gemini-live-2.5-flash</code> or a <code>*-native-audio-*</code> model). Live-only models replace the text composer with the Live bar; dual-mode models show the Live bar alongside the normal composer. A standalone sandbox is also available under <strong>Settings → App defaults → Live voice</strong> (<code>#/settings/live-voice</code>) for voice/instructions defaults and quick tests.</p>
+<p>The provider key never reaches the browser. The page opens a WebSocket on mouaif (<code>/api/ai/realtime</code>), and the server opens the Live session upstream with the connection&#39;s key and relays between the two.</p>
+<h2 id="usage">Usage</h2>
+<ol><li><p>Connect a Gemini provider in <strong>Settings → Providers</strong> if you have not already.</p></li><li><p>Open <strong>Settings → App defaults → Live voice</strong> (or <code>#/settings/live-voice</code>).</p></li><li><p>Pick a <strong>Live model</strong>. A remembered model, or the only one offered, is selected for you.</p></li><li><p>Optionally pick a <strong>Voice</strong> and write <strong>Instructions</strong> (sent as the system instruction, for example <code>Answer briefly. Speak French.</code>). Both are saved app-wide.</p></li><li><p>Tap <strong>Start talking</strong> and allow the microphone. When the status line says <code>Connected — start talking.</code>, speak.</p></li><li><p>While the session is open:</p></li></ol>
+<ul><li><p><strong>Mute</strong> stops sending the microphone and tells the model the audio has ended. <strong>Unmute</strong> resumes it.</p></li><li><p><strong>Or type a message…</strong> sends a typed turn, which is useful on a desktop without a microphone.</p></li><li><p>Speaking while the model talks interrupts it: the queued audio is dropped at once.</p></li></ul>
+<ol><li><p>Tap <strong>End session</strong> to close it. The session also ends itself after 10:00.</p></li><li><p>Under <strong>Conversation</strong>, use <strong>Copy</strong>, <strong>Insert in chat</strong> (fills the latest chat&#39;s draft), <strong>Open in chat</strong> (fills it and goes there), or <strong>Clear</strong>. Nothing is sent to a chat by itself.</p>
+<p>The line under the session controls reports the tokens used so far and what they cost. <code>--</code> means the cost is unknown, not free: Gemini&#39;s catalog does not publish prices for Live models, so a session is priced only when a pricing record for the model exists (see <a href="usage-metrics.html">Usage metrics</a>).</p></li></ol>
+<h2 id="behavior">Behavior</h2>
+<ul><li><p><strong>The model list is the realtime slice only.</strong> <code>GET /api/ai/realtime/models</code> reads each connected Gemini connection&#39;s catalog and keeps the rows answering <code>bidiGenerateContent</code>. A connection of another type is not asked. One unreachable connection is reported by name and does not empty the list.</p></li><li><p><strong>The microphone opens before the session.</strong> A refused permission is reported with nothing sent upstream.</p></li><li><p><strong>Audio formats.</strong> The microphone is captured at the device rate through an AudioWorklet (a ScriptProcessor on browsers without one), averaged down to 16 kHz mono PCM16, and sent in 100 ms frames. The model&#39;s speech arrives as 24 kHz mono PCM16 and is played back to back. Echo cancellation, noise suppression and auto gain are requested from the browser, so the model&#39;s own voice from the speaker is not heard as the user.</p></li><li><p><strong>Failures name their cause.</strong> A rejected key, an unknown model, or a setup the provider refuses is shown in the provider&#39;s own words, and the session closes.</p></li><li><p><strong>A session counts tokens per turn.</strong> The provider may report usage more than once in a turn; the newest report of a turn is counted once, when the turn completes.</p></li><li><p><strong>Leaving the page ends the session</strong> and releases the microphone.</p></li><li><p><strong>Not attributed to a chat.</strong> Like a test run on the Dictation page, a session&#39;s cost is shown on the page only and is not added to any chat or project total.</p></li></ul>
+<h2 id="related">Related</h2>
+<ul><li><p><a href="dictation.html">Dictation</a> — one-way speech-to-text into a chat draft.</p></li><li><p><a href="model-picker.html">Model picker</a> — the chat models list, which leaves Live models out.</p></li><li><p><a href="usage-metrics.html">Usage metrics</a> — how a cost is resolved.</p></li><li><p><a href="app-and-project-settings.html">App and project settings</a> — the <code>liveVoice</code> app-level key.</p></li></ul>
+      <div class="footer">Generated from <code>docs/</code> by <code>scripts/build-docs.js</code>. Open an issue on the repo to suggest changes.</div>
+    </main>
+  </div>
+</body>
+</html>

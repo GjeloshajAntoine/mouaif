@@ -1,23 +1,23 @@
-# Shell review — review commands and auto-allow safe CLI calls on Ask
+# CLI auto-approve — review commands and auto-allow safe CLI calls on Ask
 
 ## Overview
 
 The shell tool can run any command in the project, and its authorization card asks *you* whether a command may run when set to `Ask`. On a phone, `rm -rf dist .env && git clean -xdf` is easy to approve by accident, while routine read-only commands (`ls`, `git status`, `npm test`) are tedious to approve one by one.
 
-Shell review uses **the same model as the rest of the app** (the active chat's model, or the project's model) and **one prompt** to read a proposed command, report its side effects with a `SAFE`, `CAUTION` or `DANGER` verdict, and — when **Auto-allow SAFE commands when CLI is on Ask** is enabled — automatically approve `SAFE` commands (`allow-once`) so they run immediately while `CAUTION` and `DANGER` commands still wait on the approval card.
+CLI auto-approve uses **the same model as the rest of the app** (the active chat's model, or the project's model) and **one prompt** to read a proposed command, report its side effects with a `SAFE`, `CAUTION` or `DANGER` verdict, and — when **Auto-approve SAFE commands** is enabled — automatically approve `SAFE` commands (`allow-once`) so they run immediately while `CAUTION` and `DANGER` commands still wait on the approval card.
 
 ## Usage
 
-### 1. Configure shell review
+### 1. Configure CLI auto-approve
 
-Shell review lives at **Settings → Project settings → Shell review** (`#/settings/project/shell-review?projectDir=…`).
+CLI auto-approve lives at **Settings → Project settings → CLI auto-approve** (`#/settings/project/shell-review?projectDir=…`).
 
 The page has a **Review model** picker and three review controls:
 
 | Control | What it does |
 | --- | --- |
 | **Mode** | `Off` (default) never reviews automatically. `On demand` only reviews when you tap **Review a command** in the chat tool menu. `Always` reviews every shell command when the CLI is set to `Ask`. |
-| **Auto-allow SAFE commands when CLI is on Ask** | Enabled by default when review is on. When the review answers `SAFE`, the pending `Ask` prompt is automatically approved (`allow-once`) and the command runs right away; `CAUTION`, `DANGER`, or a failed review still waits for your decision on the card. |
+| **Auto-approve SAFE commands** | Enabled by default when review is on. When the review answers `SAFE`, the pending `Ask` prompt is automatically approved (`allow-once`) and the command runs right away; `CAUTION`, `DANGER`, or a failed review still waits for your decision on the card. |
 | **Prompt** | What the model is asked (its system message). Blank uses the built-in instruction: describe the effects, then answer with one verdict line — `SAFE`, `CAUTION` or `DANGER`. Saved automatically as you type. |
 
 **Review model** follows the [model picker specification](./model-picker.md), including its compact chat-style trigger without extra descriptive text. It opens the shared model picker with saved project models and connected providers’ live chat catalogs. It includes the same app-wide **Pinned** and **Recent** sections, pin actions, search, and **Refresh models** action as the chat picker. Choose a separate reviewer or clear the choice with **Same as the chat**. Selection saves automatically together with the mode, prompt, and auto-approval setting; no configuration-file editing is needed.
@@ -35,11 +35,11 @@ Open the chat's wrench (**Tool settings**) popup and tap **Review a command**. T
 3. read the verdict block, with the model and the review's cost underneath;
 4. optionally edit the **Review prompt** and tap **Save prompt** to reuse that wording next time.
 
-### 3. Automatic review and auto-allow on Ask
+### 3. Automatic review and auto-approve on Ask
 
 With **Mode** set to `Always` and the shell tool set to `Ask`, every proposed shell command is reviewed as soon as the approval prompt is reached:
 
-- If **Auto-allow SAFE commands when CLI is on Ask** is enabled and the verdict is `SAFE`, the command is automatically approved (`allow-once`), runs immediately, and attaches the `Safe · Auto-allowed` review block to the shell card.
+- If **Auto-approve SAFE commands** is enabled and the verdict is `SAFE`, the command is automatically approved (`allow-once`), runs immediately, and attaches the `Safe · Auto-allowed` review block to the shell card.
 - If the verdict is `CAUTION` or `DANGER` (or auto-allow is unchecked), the verdict appears in the approval card's **Second opinion** block above the *Once / Session / Always / Deny* buttons, and the command waits for your decision.
 
 ## REST

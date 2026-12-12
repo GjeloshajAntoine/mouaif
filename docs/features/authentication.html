@@ -77,8 +77,11 @@ npx mouaif serve --auth --user alice</code></pre>
 <h2 id="manage-access-in-the-app">Manage access in the app</h2>
 <p>Open <strong>Settings → Access &amp; passkeys</strong> to:</p>
 <ul><li><p>change the password;</p></li><li><p>add or remove passkeys;</p></li><li><p>review and revoke signed-in sessions.</p>
-<p>Changing the password signs out every other browser and removes existing passkeys; the device you changed it from stays signed in. The username stays the same.</p>
-<p>To be alerted when a new browser signs in, see <a href="login-notification.html">Login notification</a>.</p></li></ul>
+<p>Changing the password signs out every other browser and removes existing passkeys; the device you changed it from stays signed in. The username stays the same.</p></li></ul>
+<h3 id="login-survives-a-normal-restart">Login survives a normal restart</h3>
+<p>A successful browser login is stored in mouaif&#39;s app SQLite database, not only in the worker&#39;s memory. Its <code>mouaif_access</code> cookie lasts 30 days, so a normal worker restart (including <code>--watch</code> and the in-app restart action) does not require you to sign in again, provided the worker uses the same <code>MOUAIF_HOME</code>.</p>
+<p>The separate <code>mouaif_session</code> cookie is a short-lived per-worker browser/CSRF cookie. It is intentionally not persisted. If a browser sends its old value after a worker restart, the first same-origin request refreshes it automatically; this does not sign the browser out. Clearing cookies, changing the password, revoking the session, or allowing the 30-day access session to expire still requires sign-in again.</p>
+<p>To be alerted when a new browser signs in, see <a href="login-notification.html">Login notification</a>.</p>
 <h2 id="authenticate-command-line-requests">Authenticate command-line requests</h2>
 <p>When app access is enabled, command-line requests such as <code>curl</code> must send HTTP Basic authentication with the app username and password you created during setup:</p>
 <pre><code class="language-bash">curl --user &#39;alice:a-long-password&#39; http://127.0.0.1:5732/api/settings</code></pre>

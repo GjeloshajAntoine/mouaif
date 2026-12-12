@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lazy sheet loading failures — mouaif docs</title>
+  <meta name="description" content="The sheets that are not needed at startup — the CLI terminal, the Git modal, the Files editor, screen capture, artifacts, the web-preview viewer and the image…" />
+  <meta property="og:site_name" content="mouaif docs" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Lazy sheet loading failures — mouaif docs" />
+  <meta property="og:description" content="The sheets that are not needed at startup — the CLI terminal, the Git modal, the Files editor, screen capture, artifacts, the web-preview viewer and the image…" />
+  <meta property="og:url" content="https://gjeloshajantoine.github.io/mouaif/features/lazy-sheet-loading.html" />
+  <meta property="og:image" content="https://gjeloshajantoine.github.io/mouaif/features/images/lazy-sheet-error.png" />
+  <meta property="og:image:alt" content="The sheets that are not needed at startup — the CLI terminal, the Git modal, the Files editor, screen capture, artifacts, the web-preview viewer and the image…" />
+  <meta property="og:image:width" content="390" />
+  <meta property="og:image:height" content="513" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://gjeloshajantoine.github.io/mouaif/features/images/lazy-sheet-error.png" />
+  <meta name="twitter:image:alt" content="The sheets that are not needed at startup — the CLI terminal, the Git modal, the Files editor, screen capture, artifacts, the web-preview viewer and the image…" />
+  <link rel="stylesheet" href="../assets/site.css" />
+</head>
+<body>
+  <nav class="topnav" aria-label="Primary">
+<a class="topnav-brand" href="../index.html"><span class="logo">m</span> mouaif</a>
+<div class="topnav-links">
+<a href="../index.html">Home</a>
+<a href="../features/getting-started.html">Getting started</a>
+<a href="../features/cli-commands.html">CLI</a>
+<a href="../features/authentication.html">Authentication</a>
+<a href="../features/app-abilities.html">App abilities</a>
+<a href="../features/draft-craft.html">Draft Craft</a>
+</div>
+</nav>
+  <div class="site">
+    <aside class="sidebar">
+<h1><span class="logo">m</span> mouaif docs</h1>
+<div class="tag">user guide</div>
+<h2>Setup and usage</h2>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../features/getting-started.html">Getting started</a></li>
+<li><a href="../features/cli-commands.html">CLI commands</a></li>
+<li><a href="../features/authentication.html">Authentication</a></li>
+<li><a href="../features/app-abilities.html">App abilities</a></li>
+<li><a href="../features/draft-craft.html">Draft Craft</a></li>
+</ul>
+</aside>
+    <main class="main">
+      <h1 id="lazy-sheet-loading-failures">Lazy sheet loading failures</h1>
+<h2 id="overview">Overview</h2>
+<p>The sheets that are not needed at startup — the CLI terminal, the Git modal,<br>the Files editor, screen capture, artifacts, the web-preview viewer and the<br>image annotator — are separate code chunks, downloaded the first time you open<br>them. When that download fails, the sheet now <strong>says so and offers the way out</strong><br>instead of doing nothing.</p>
+<p>Before this, a failed download was silent: tapping <strong>Cli</strong> in the File menu<br>opened the sheet&#39;s overlay with no sheet inside it, and every later tap did the<br>same. Nothing on screen explained it, and the session could not recover.</p>
+<p><img src="images/lazy-sheet-error.png" alt="The CLI sheet&amp;#39;s error card at 390 px: a warning glyph, &amp;quot;Could not load the CLI<br>sheet. The app was probably updated since this page was loaded. Reload the app<br>to continue.&amp;quot;, and two full-width buttons, Reload the app and<br>Close." loading="lazy" /></p>
+<h2 id="usage">Usage</h2>
+<p>Tap the menu entry as usual. If the sheet&#39;s code cannot be downloaded, the<br>sheet&#39;s place shows a short card:</p>
+<ul><li><p><strong>What failed</strong> — the sheet you asked for, named in plain words.</p></li><li><p><strong>Why, most likely</strong> — the app was updated since the page was loaded.</p></li><li><p><strong>Reload the app</strong> — fetches the current page and the current code. This is<br>  the action that fixes it.</p></li><li><p><strong>Close</strong> — dismisses the card. Tapping the backdrop does the same.</p>
+<p>Opening the same entry again shows the same card. <strong>There is deliberately no<br>Retry button</strong> — see below.</p>
+<p>Opening any <em>other</em> sheet is unaffected: only the chunk that failed is missing.</p></li></ul>
+<h2 id="behavior">Behavior</h2>
+<h3 id="why-the-sheet-used-to-be-silent">Why the sheet used to be silent</h3>
+<p>Each sheet&#39;s component is referenced from the main bundle by a <strong>content-hashed<br>file name</strong> (<code>assets/CliModal-&lt;hash&gt;.js</code>). The page keeps that name in memory for<br>as long as the tab lives.</p>
+<p>If mouaif is rebuilt or redeployed while the tab is open — including by an<br>in-app restart, or by a <code>--watch</code> rebuild — the server publishes a new build and<br>the old chunk file is gone. <code>src/server-web-static.js</code> answers a request for a<br>missing asset with <code>404 { &quot;error&quot;: &quot;Not found&quot; }</code>, the dynamic <code>import()</code><br>rejects, and the old code path reacted by clearing the component state it had<br>already cleared:</p>
+<pre><code class="language-js">// Before: a failure that changes nothing
+import(&#39;./CliModal.jsx&#39;)
+  .then((mod) =&gt; setCliModal(() =&gt; mod.CliModal))
+  .catch(() =&gt; setCliModal(null));   // it was already null</code></pre>
+<p>Nothing re-ran (the effect&#39;s dependencies never changed) and nothing was<br>rendered (<code>open &amp;&amp; View ? … : null</code>), so the sheet stayed dead until a full<br>reload. The service worker does not help: it never cached a chunk that was never<br>fetched, and activating a new worker deletes the old caches.</p>
+<h3 id="the-rule-now">The rule now</h3>
+<p><code>frontend/src/hooks/useLazySheet.js</code> turns a load into explicit state:</p>
+<div class="table-wrap"><table><thead><tr><th><code>status</code></th><th>Meaning</th><th>What the caller renders</th></tr></thead><tbody><tr><td><code>idle</code></td><td>never asked for</td><td>nothing</td></tr><tr><td><code>loading</code></td><td>the chunk is in flight</td><td>the sheet, once <code>View</code> exists</td></tr><tr><td><code>ready</code></td><td>the chunk is loaded</td><td>the sheet</td></tr><tr><td><code>error</code></td><td>the chunk could not be loaded</td><td>the error card</td></tr></tbody></table></div>
+<p>The sheet&#39;s &quot;open&quot; flag and its &quot;code is here&quot; status are separate, which is what<br>makes a failure renderable at all.</p>
+<h3 id="why-reload-and-not-retry">Why Reload, and not Retry</h3>
+<p>The HTML specification memoizes a failed module in the document&#39;s module map.<br>Every later <code>import()</code> of the same specifier rejects again <strong>without issuing a<br>request</strong> — measured in Chrome, the first failure is one network request and the<br>second is zero. A Retry button would therefore be a button that provably cannot<br>work, which is worse than no button at all.</p>
+<p>A fresh document is the one thing that does work: <code>index.html</code> is<br>network-first in the service worker (<code>frontend/build/sw-src.js</code>), so the reload<br>names the build the server actually has now, and the sheet opens normally.</p>
+<pre><code class="language-text">could not load  ──▶ error card ──▶ Reload the app ──▶ fresh index.html
+                                                        │
+                                                        └─▶ current chunk name ──▶ sheet opens</code></pre>
+<h3 id="two-placements">Two placements</h3>
+<ul><li><p><strong>Replaces the sheet</strong> — the CLI and Git modals, which the File toolbar owns.<br>  The card is itself a full-screen sheet (<code>.sheet-err__overlay</code> /<br>  <code>.sheet-err__sheet</code> in <code>frontend/src/sheets.css</code>), because the sheet it stands<br>  in for would have been one.</p></li><li><p><strong>Fills an open sheet</strong> — the Files editor, artifacts, screen capture, the<br>  web-preview viewer and the image annotator. Their own overlay is already up, so<br>  the block (<code>inline</code>) fills its body instead of opening a second overlay.</p>
+<p>Every action is a full-width target of at least 44 px at 360 px wide, and the<br>row becomes a column of buttons on a tablet or desktop card.</p></li></ul>
+<h2 id="tests">Tests</h2>
+<pre><code class="language-bash">node scripts/test-lazy-sheet.js</code></pre>
+<ul><li><p>The message names the sheet, reads as a stale build, and never offers a retry.</p></li><li><p><code>reloadDocument()</code> reloads when there is a window and reports <code>false</code> when<br>  there is not.</p></li><li><p>The state machine: a failure is <code>error</code> (not a silent <code>null</code>), is <strong>not</strong><br>  re-requested, a success is not re-fetched, two taps in flight issue one<br>  request, and a chunk missing its export is reported.</p></li><li><p>A source guard: <code>FileToolbar.jsx</code> and <code>Chat.jsx</code> route every lazily loaded<br>  sheet through <code>useLazySheet</code>, contain no swallowed <code>.catch(() =&gt; {})</code>, render<br>  the error card on <code>status === &#39;error&#39;</code>, and the card itself offers only<br>  actions that can work.</p>
+<p>Verified in the browser against the test mouaif: with the CLI chunk removed from<br>the served build, tapping File → Cli showed the card full-screen at 390 px with<br>44 px buttons, <code>Close</code> dismissed it, reopening showed it again, and restoring the<br>chunk plus <strong>Reload the app</strong> opened the terminal normally. Git, artifacts,<br>screen capture and the Files editor still opened their own sheets throughout.</p></li></ul>
+<h2 id="related">Related</h2>
+<ul><li><p><a href="cli-modal.html">CLI modal</a> — the sheet whose silent failure this fixes.</p></li><li><p><a href="file-toolbar.html">File toolbar</a> — the menu that opens Git and CLI.</p></li><li><p><a href="frontend-lazy-settings.html">Frontend lazy settings</a> — the same code-splitting<br>  approach for the settings pages.</p></li></ul>
+      <div class="footer">Generated from <code>docs/</code> by <code>scripts/build-docs.js</code>. Open an issue on the repo to suggest changes.</div>
+    </main>
+  </div>
+</body>
+</html>

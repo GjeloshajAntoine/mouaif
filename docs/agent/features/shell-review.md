@@ -1,4 +1,4 @@
-# Shell review — implementation notes
+# CLI auto-approve — implementation notes
 
 > Agent-facing reference for [`docs/features/shell-review.md`](../../features/shell-review.md). The human-facing surface lives in that file; the implementation details, wire shapes, and source paths live here.
 
@@ -16,7 +16,7 @@
 | `frontend/src/components/chat/shellReview.js` | `shellReviewFromResolved`, `verdictMeta`, `buildReviewBlock`, `applyReviewToCard`. |
 | `frontend/src/components/chat/ShellReviewSheet.jsx` | The on-demand sheet (lazy chunk). |
 | `frontend/src/components/chat/ToolPopup.jsx` | The **Review a command** action row. |
-| `frontend/src/components/ShellReviewPage.jsx` | The Shell review page (`settingsProjectShellReview`): mode, auto-allow on Ask toggle, and review prompt. |
+| `frontend/src/components/ShellReviewPage.jsx` | The CLI auto-approve page (`settingsProjectShellReview`): mode, auto-approve SAFE toggle, and review prompt. |
 | `frontend/src/components/chat/cards.js` | Renders `request.review` in the approval card. |
 | `frontend/src/components/chat/transcript.js` | `handleShellReviewEvent` folds a frame into the card by call id. |
 
