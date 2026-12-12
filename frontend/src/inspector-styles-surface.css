@@ -348,7 +348,12 @@
 }
 .inspector__cascade { gap: 0.25rem; margin-top: 0; }
 .inspector__cascade .inspector__rule-head { padding-block: 0.25rem; }
-.inspector__cascade .inspector__decl-main { padding-block: 0.1875rem; }
+/* Keep the decorative arrow inside the button's hit area in both tabs. */
+.inspector__cascade .inspector__decl-row { position: relative; }
+.inspector__cascade .inspector__decl-main { padding-block: 0.1875rem; padding-right: 1.75rem; }
+.inspector__cascade .inspector__decl-chev { position: absolute; right: 0; pointer-events: none; }
+/* The editor portal is a sibling of the fullscreen panel (z-index 90). */
+.inspector__overlay:has(> .inspector__edit-sheet) { z-index: 91; }
 .inspector__cascade .inspector__decl-code { font-size: 0.8125rem; line-height: 1.3; }
 .inspector__cascade .inspector__decl-row:is(.is-off, .is-overridden) .inspector__decl-code {
   /* Keep the strike-through without fading the text. */
