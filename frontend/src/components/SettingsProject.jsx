@@ -1646,12 +1646,12 @@ class: 'view-back',
         ),
         h('a', {
         class: 'group__row settings-project__link-row settings-project__options-link',
-        'aria-label': 'Shell review',
+        'aria-label': 'CLI auto-approve',
         href: settingsLink('settings/project/shell-review', navContext())
         },
         h('span', { class: 'group__row-body' },
-        h('span', { class: 'group__row-label' }, 'Shell review'),
-        h('span', { class: 'settings-project__link-sub' }, 'Prompt and auto-allow when CLI is set to Ask')
+        h('span', { class: 'group__row-label' }, 'CLI auto-approve'),
+        h('span', { class: 'settings-project__link-sub' }, 'Auto-approve safe commands on Ask')
         ),
         h('span', { class: 'group__row-detail' }, shellReviewSummary),
         h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')

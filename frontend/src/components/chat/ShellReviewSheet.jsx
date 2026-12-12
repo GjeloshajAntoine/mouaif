@@ -78,8 +78,8 @@ export function ShellReviewSheet({ projectDir, chatId, initialCommand = '', onCl
           ? (providerLabel(next.providerId) + ' · ' + next.modelId)
           : 'the chat’s current model';
         setStatus(next.mode === 'off'
-          ? 'Shell review is off — open Shell review to turn it on.'
-          : 'Reviewed by ' + modelLabel);
+        ? 'CLI auto-approve is off — open settings to turn it on.'
+        : 'Reviewed by ' + modelLabel);
       } catch (err) {
         if (!cancelled) setStatus('Cannot load settings: ' + (err && err.message ? err.message : String(err)));
       }
@@ -197,7 +197,7 @@ export function ShellReviewSheet({ projectDir, chatId, initialCommand = '', onCl
       h('div', { class: 'sr__body' },
         h('p', { class: 'hint hint--compact sr__status', 'aria-live': 'polite' }, status),
         !ready && config ? h('a', { class: 'btn sr__settings-link', href: settingsHref },
-          'Open Shell review settings') : null,
+        'Open CLI auto-approve settings') : null,
         h('label', { class: 'label sr__label', for: 'sr-command' }, 'Command'),
         h('textarea', {
           ref: commandRef,

@@ -377,32 +377,32 @@ const TYPES = [
   {
     id: 'shellReview.mode', shape: 'value', scopes: ['app', 'project'], doc: 'settings', path: 'shellReview.mode',
     field: { type: 'enum', options: ['off', 'always', 'ask'], default: 'off' },
-    label: 'Shell review', description: 'Have a second model explain a shell command before it runs.',
-    keywords: ['shell', 'review', 'command', 'explain', 'safety'],
+    label: 'CLI auto-approve', description: 'Review shell commands and auto-approve safe ones.',
+    keywords: ['shell', 'review', 'cli', 'auto-approve', 'command', 'safety'],
     group: 'Tools', page: 'settings/project/shell-review',
     resettable: true, writers: ALL_WRITERS
   },
   {
     id: 'shellReview.providerId', shape: 'value', scopes: ['app', 'project'], doc: 'settings', path: 'shellReview.providerId',
     field: { type: 'string' },
-    label: 'Shell review provider', description: 'Provider connection of the reviewing model.',
-    keywords: ['shell', 'review'],
+    label: 'CLI auto-approve provider', description: 'Provider connection of the reviewing model.',
+    keywords: ['shell', 'review', 'cli', 'auto-approve'],
     group: 'Tools', page: 'settings/project/shell-review',
     resettable: true, writers: ALL_WRITERS
   },
   {
     id: 'shellReview.modelId', shape: 'value', scopes: ['app', 'project'], doc: 'settings', path: 'shellReview.modelId',
     field: { type: 'string' },
-    label: 'Shell review model', description: 'Model that reviews shell commands.',
-    keywords: ['shell', 'review'],
+    label: 'CLI auto-approve model', description: 'Model that reviews shell commands.',
+    keywords: ['shell', 'review', 'cli', 'auto-approve'],
     group: 'Tools', page: 'settings/project/shell-review',
     resettable: true, writers: ALL_WRITERS
   },
   {
     id: 'shellReview.prompt', shape: 'value', scopes: ['app', 'project'], doc: 'settings', path: 'shellReview.prompt',
     field: { type: 'text', large: true },
-    label: 'Shell review prompt', description: 'Instructions the reviewing model gets.',
-    keywords: ['shell', 'review', 'prompt'],
+    label: 'CLI auto-approve prompt', description: 'Instructions the reviewing model gets.',
+    keywords: ['shell', 'review', 'cli', 'auto-approve', 'prompt'],
     group: 'Tools', page: 'settings/project/shell-review',
     resettable: true, writers: ALL_WRITERS
   },

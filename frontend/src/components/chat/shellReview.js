@@ -10,9 +10,9 @@ import { providerLabel } from '../../api.js';
 // Review modes, mirroring REVIEW_MODES in src/shellReview.js. The settings
 // select is built from this list, so the two surfaces cannot drift.
 export const SHELL_REVIEW_MODES = Object.freeze([
-  { value: 'off', label: 'Off — never review commands' },
-  { value: 'ask', label: 'On demand — only from the Review command button' },
-  { value: 'always', label: 'Always — review every shell command when CLI is on Ask' }
+  { value: 'off', label: 'Off' },
+  { value: 'ask', label: 'On demand' },
+  { value: 'always', label: 'Always (when CLI is on Ask)' }
 ]);
 
 // shellReviewFromResolved(resolved) -> { mode, providerId, modelId, prompt, autoAllow, configured }

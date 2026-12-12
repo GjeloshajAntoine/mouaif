@@ -31,7 +31,7 @@ const stripModule = (text) => text
 const read = (rel) => stripModule(fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8'));
 
 // ---- 1. the shared choice model -----------------------------------------
-const helpersContext = vm.createContext({ document: { createElement: () => ({}) } });
+const helpersContext = vm.createContext({ document: { createElement: () => ({}) }, providerLabel: (id) => String(id || '') });
 // `const` bindings in a vm script are not context properties, so the module
 // is evaluated with an explicit export list appended — the same trick the
 // render test uses for the component files.
@@ -204,10 +204,9 @@ function byId(nodes, id) {
   assert.equal(pickers[0].attrs.recent[0].id, 'recent-model');
   const thinking = flat.find(node => node.tag === 'thinking-select');
   assert.ok(thinking, 'review has shared reasoning control');
-  assert.equal(thinking.attrs.class, 'settings-project__select', 'reasoning matches full-width settings controls');
+  assert.equal(thinking.attrs.class, 'chat-view__thinking-select', 'reasoning sits on the model row like the chat header');
   assert.equal(thinking.attrs.id, 'sr-thinking');
   assert.ok(!JSON.stringify(pickers[0].children).includes('thinking-select'), 'reasoning is not hidden inside picker options');
-  assert.match(JSON.stringify(rendered.view), /Thinking \/ reasoning/, 'reasoning has a visible label');
   thinking.attrs.onChange('high');
   await settle();
   assert.equal(rendered.requests.at(-1).shellReview.thinkingLevel, 'high');
@@ -236,22 +235,21 @@ function byId(nodes, id) {
   const titles = flat.filter((n) => has(n, 'settings-project__item-title'))
     .map((n) => n.children.join(''));
   assert.ok(titles.includes('Mode'), 'the Mode row is titled like a settings row');
-  assert.ok(titles.includes('Auto-allow SAFE commands when CLI is on Ask'), 'the Auto-allow row is titled like a settings row');
-  assert.ok(titles.includes('Review prompt'), 'the prompt row is titled like a settings row');
+  assert.ok(titles.includes('Auto-approve SAFE commands'), 'the auto-approve row is titled like a settings row');
+  assert.ok(titles.includes('Prompt'), 'the prompt row is titled like a settings row');
   assert.ok(!flat.some((n) => cls(n).includes('settings-project__shell-review') && !/warn|prompt|model|providers/.test(cls(n))),
     'no bespoke page container remains');
   assert.ok(!flat.some((n) => cls(n) === 'row'),
     'no generic .row wrapper inside the page');
-  assert.match(JSON.stringify(root), /settings-project__item-note/, 'rows carry the shared note line');
+  // The page is a plain list of controls: no lede and no per-row standing
+  // description, only transient save feedback.
+  assert.ok(!flat.some((n) => cls(n).split(/\s+/).includes('settings-project__lede')),
+    'no explanatory lede');
+  assert.ok(!flat.some((n) => cls(n).split(/\s+/).includes('settings-project__item-note')),
+    'no per-row note lines');
   const text = JSON.stringify(rendered.view);
   assert.equal(pickers[0].attrs.variant, 'chat', 'compact chat trigger required by the picker spec');
-  assert.match(text, /Reviewed by the chat’s current model/, 'the row states it uses the chat model');
-  const noteNode = flat.find((n) => cls(n).split(/\s+/).includes('settings-project__item-note')
-    && JSON.stringify(n.children).includes('Reviewed by'));
-  assert.ok(noteNode, 'the standing state renders as a settings note');
-  assert.ok(!flat.some((n) => cls(n).split(/\s+/).includes('settings-project__item-status')
-    && JSON.stringify(n.children).includes('Reviewed by')),
-    'the standing state is never painted as save feedback');
+  assert.ok(!/settings-project__item-status/.test(text), 'an idle page shows no status line');
 }
 {
   // Changing mode or autoAllow saves ONE complete block and keeps the prompt.
@@ -277,12 +275,11 @@ function byId(nodes, id) {
   const prompt = byId(flatten(rendered.view), 'sr-prompt');
   prompt.attrs.onInput({ currentTarget: { value: 'Review it.' } });
   assert.equal(rendered.requests.length, 0, 'typing alone does not write');
-  assert.match(JSON.stringify(rendered.view), /Saved automatically as you type/, 'the prompt row says it autosaves');
 }
 {
-  // Off with nothing configured still renders and explains the state.
+  // Off with nothing configured still renders its controls.
   const rendered = await renderShellReviewPage({ resolved: {} }).load();
-  assert.match(JSON.stringify(rendered.view), /Off — commands are not reviewed/);
+  assert.equal(byId(flatten(rendered.view), 'sr-mode').attrs.value, 'off');
   const mode = byId(flatten(rendered.view), 'sr-mode');
   mode.attrs.onChange({ target: { value: 'always' } });
   await settle();
@@ -349,7 +346,7 @@ function makeDomNode(tag) {
   };
 }
 function renderReviewBlock(review) {
-  const context = vm.createContext({ document: { createElement: makeDomNode } });
+  const context = vm.createContext({ document: { createElement: makeDomNode }, providerLabel: (id) => String(id || '') });
   vm.runInContext(read('frontend/src/components/chat/shellReview.js')
     + '\n;globalThis.__block = buildReviewBlock; globalThis.__apply = applyReviewToCard;', context);
   return context.__block(review);
@@ -373,7 +370,7 @@ function renderReviewBlock(review) {
   // Approval card placement: applyReviewToCard inserts the review block ABOVE
   // `.tool-card__actions` (and never inside the `<pre class="tool-card__body">`
   // command detail or below the decision buttons).
-  const context = vm.createContext({ document: { createElement: makeDomNode } });
+  const context = vm.createContext({ document: { createElement: makeDomNode }, providerLabel: (id) => String(id || '') });
   vm.runInContext(read('frontend/src/components/chat/shellReview.js')
     + '\n;globalThis.__apply = applyReviewToCard;', context);
   const authCard = makeDomNode('div');
@@ -398,7 +395,8 @@ function renderReviewBlock(review) {
 {
   const source = fs.readFileSync(new URL('../frontend/src/components/chat/ToolPopup.jsx', import.meta.url), 'utf8');
   assert.match(source, /Review a command/, 'the popup carries the review row');
-  assert.match(source, /openReview\(draftCommand/, 'the row seeds the sheet with the composer draft');
+  assert.match(source, /openReview\(typeof getDraftCommand === 'function' \? \(getDraftCommand\(\) \|\| ''\) : \(draftCommand \|\| ''\)\)/,
+    'the row seeds the sheet with the composer draft');
   assert.match(source, /ShellReviewSheet/, 'the sheet is wired in');
   assert.match(source, /tool-popup__actions/, 'the row is its own action block, not a tree row');
   // The sheet must be outside the popup card: a sheet inside the fixed popup
