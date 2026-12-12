@@ -7,6 +7,33 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.14.0] — 2026-12-12
+
+### Added
+
+- **One registry for everything the agent can reach** — tools, slash commands, extension agents, skills and prompts are described in `src/content/registry.js` and routed through it, so a new ability is added in one place. Extension UI slots and host actions let an extension draw into the chat, and two new hook stages — `context.build` and `turn.retry` — can add context before a model call and observe a retried turn. See [extensions](docs/features/extensions.md) and [hooks](docs/features/hooks.md).
+- **A delegated conversation is stored outside the message row** — a `subagent` result keeps a pointer and a count (`chatStored`, `chatCount`) and its turns live in the `subagent_chat_store` table, so one delegation no longer makes a multi-megabyte `message_store` row that every chat open, older-agents page, `get_chat` and trace write had to pay for. Existing inline rows keep rendering and migrate in the background. See [subagent transcript storage](docs/features/subagent-transcript-storage.md).
+- **`get_chat` paginates and reads one message whole** — the native tool takes `beforeSeq`/`messageLimit` for a page of history and `seq` with `offset`/`limit` for a full body, and reports `nextBeforeSeq`, `truncated` and `totalChars`, so a long chat can be read in pieces instead of being cut off.
+- **The Clear theme** joins the built-in themes.
+- **`@Terminal` and a CLI category in the `@` list** point the agent at your open terminal sheet.
+- **The composer microphone sits beside Send** instead of stacking above the pill, and retracts while you type.
+
+### Changed
+
+- **Shell review is now CLI auto-approve** — the same reviewer model, prompt and SAFE/CAUTION/DANGER verdicts, presented as auto-approval: the project settings page, its link row, the chat sheet and the settings registry use the new name, and the page keeps only the model picker, the mode select, the auto-approve toggle and the prompt. See [CLI auto-approve](docs/features/shell-review.md).
+- **The chat header and scroll navigation are their own module**, separate from the transcript.
+
+### Fixed
+
+- **The virtualized transcript is the only message source** — while the windowed list is mounted, the legacy imperative appenders refresh it instead of drawing a second row outside the virtual spacer, so a live tool call cannot be duplicated or lost when the window scrolls away.
+- **The installed iPhone app fits the screen** — the empty header row collapses, the status-bar strip is painted behind the content instead of over the chat head, the soft keyboard no longer leaves a gap, and the service worker stops caching the app shell. See [PWA](docs/features/pwa.md).
+
+### Performance
+
+- **Search is answered from a trigram index** instead of scanning the transcript.
+- **Older agent rows are projected** and the chat-list index was upgraded, cutting the cost of opening a chat with long histories.
+- **Per-keystroke work in the composer and the tool popup** is reduced.
+
 ## [0.13.0] — 2026-11-30
 
 ### Added
