@@ -1546,6 +1546,22 @@ state.messages = state.messages.filter((m) => m !== userMsg);
       });
     } else if (ev.eventName === 'tool_call') {
       markToolUsed(state, refs, data && data.name);
+      // When the virtualized TranscriptView owns the transcript, state.messages
+      // is the source of truth, so a live tool call must land there as well.
+      if (refs && refs.liveTailStore && data) {
+        const callId = data.id ? String(data.id) : '';
+        const already = callId && state.messages.some((m) => m && m.role === 'tool' && m.phase === 'call' && String(m.toolCallId || '') === callId);
+        if (!already) {
+          state.messages = state.messages.concat([{
+            role: 'tool',
+            phase: 'call',
+            toolCallId: callId || undefined,
+            name: data.name || '',
+            args: data.args || null,
+            ts: new Date().toISOString()
+          }]);
+        }
+      }
       appendToolCallCard(data, refs);
       agentNetworkEvent(state, null, 'tool_call', data);
     } else if (ev.eventName === 'prompt_hooks') {
@@ -1554,13 +1570,27 @@ state.messages = state.messages.filter((m) => m !== userMsg);
       // A chat event for extension views that declared it (extensionEvents.js).
       if (data && typeof data.event === 'string') forwardHostEvent(state.props.projectDir, state.props.chatId, data.event, data);
     } else if (ev.eventName === 'tool_result') {
-    appendToolResultCard(data, refs);
-    agentNetworkEvent(state, null, 'tool_result', data);
-    if (data) applyMouaifToolResult(data, state, refs);
-    // The model changed this chat's hooks: the hooks bar reloads at once.
-    if (data && (data.name === 'hook_create' || data.name === 'hook_delete') && data.ok && typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent(CHAT_HOOKS_CHANGED));
-    }
+      if (refs && refs.liveTailStore && data) {
+        const callId = data.id ? String(data.id) : '';
+        state.messages = state.messages.concat([{
+          role: 'tool',
+          phase: 'result',
+          toolCallId: callId || undefined,
+          name: data.name || '',
+          args: data.args || null,
+          ok: typeof data.ok === 'boolean' ? data.ok : true,
+          content: data.result,
+          result: data.result,
+          ts: new Date().toISOString()
+        }]);
+      }
+      appendToolResultCard(data, refs);
+      agentNetworkEvent(state, null, 'tool_result', data);
+      if (data) applyMouaifToolResult(data, state, refs);
+      // The model changed this chat's hooks: the hooks bar reloads at once.
+      if (data && (data.name === 'hook_create' || data.name === 'hook_delete') && data.ok && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(CHAT_HOOKS_CHANGED));
+      }
     } else if (ev.eventName === 'progress_update') {
       // Real-time progress bar from the model's report_progress tool.
       // Creates or updates a progress card in the transcript with a

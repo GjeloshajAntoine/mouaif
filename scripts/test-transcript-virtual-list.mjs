@@ -91,6 +91,22 @@ import {
     assert.equal(settled[0].pinned, false);
     assert.equal(isRunningSubagentRow(settled[0]), false);
   }
+  // Duplicate tool calls (same toolCallId) and duplicate seqs must never
+  // produce repeated rows or duplicate keys.
+  const dupMessages = [
+    { seq: 1, role: 'user', content: 'hi' },
+    { seq: 1, role: 'user', content: 'hi' },
+    { role: 'tool', phase: 'call', toolCallId: 'dup1', name: 'shell', args: { cmd: 'ls' } },
+    { seq: 2, role: 'tool', phase: 'call', toolCallId: 'dup1', name: 'shell', args: { cmd: 'ls' } },
+    { role: 'tool', phase: 'result', toolCallId: 'dup1', name: 'shell', ok: true, content: 'ok' },
+    { seq: 3, role: 'tool', phase: 'result', toolCallId: 'dup1', name: 'shell', ok: true, content: 'ok' }
+  ];
+  const dupRows = normalizeTranscriptRows(dupMessages);
+  assert.equal(dupRows.length, 2, 'duplicate user seq and duplicate tool call/result collapse cleanly');
+  assert.equal(dupRows[0].key, 'seq:1');
+  assert.equal(dupRows[1].key, 'tool:dup1');
+  assert.equal(dupRows[1].seq, 2);
+  assert.equal(dupRows[1].resultSeq, 3);
   console.log('PASS normalizeTranscriptRows immutable model, pairing, and pinning');
 }
 

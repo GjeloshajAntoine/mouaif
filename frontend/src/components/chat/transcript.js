@@ -429,6 +429,13 @@ function renderWebhookBody(body, content) {
 // Append a chat bubble. `isLive` marks the row as the current
 // streaming target so subsequent deltas find it without rebuilding.
 export function appendMessageToTranscript(m, isLive, refs, state) {
+  // When Preact's virtualized TranscriptView owns the transcript, state.messages
+  // is the single source of truth — never append a second imperative DOM bubble
+  // outside the virtual spacer (which duplicates rows and puts them out of order).
+  if (refs && refs.liveTailStore) {
+    if (!isLive) afterTranscriptAppend(refs, true);
+    return;
+  }
   if (!refs.transcript.current) return;
   const empty = refs.transcript.current.querySelector('.chat-view__empty');
   if (empty) empty.remove();
@@ -856,6 +863,20 @@ export function appendReasoningToLive(delta, refs, state) {
 // is already present in state.messages without appending it a second time.
 export function appendErrorCard(message, refs, state, opts) {
 if (!refs.transcript.current) return;
+// Keep local failures classified exactly like saved failures. Otherwise a
+// rebuild turns this row into a plain system bubble and drops its Retry.
+const errorContent = /^⚠(?:\s|$)/.test(String(message || '')) ? String(message) : '⚠ ' + String(message || 'Request failed');
+// With the virtualized TranscriptView mounted, state.messages is the source of
+// truth: append the error row there and let the list render it.
+if (refs && refs.liveTailStore) {
+  if (state && (!opts || opts.persist !== false)) {
+    const errRow = { role: 'system', content: errorContent, ts: new Date((opts && opts.ts) || Date.now()).toISOString() };
+    if (opts && typeof opts.clientId === 'string' && opts.clientId) errRow.clientId = opts.clientId;
+    state.messages = state.messages.concat([errRow]);
+  }
+  afterTranscriptAppend(refs, true);
+  return;
+}
 const empty = refs.transcript.current.querySelector('.chat-view__empty');
 if (empty) empty.remove();
 const row = document.createElement('div');
@@ -872,9 +893,6 @@ head.appendChild(role);
 head.appendChild(ts);
 const body = document.createElement('div');
 body.className = 'chat-msg__body';
-// Keep local failures classified exactly like saved failures. Otherwise a
-// rebuild turns this row into a plain system bubble and drops its Retry.
-const errorContent = /^⚠(?:\s|$)/.test(String(message || '')) ? String(message) : '⚠ ' + String(message || 'Request failed');
 body.textContent = errorContent;
 row.appendChild(head);
 row.appendChild(body);
@@ -1347,6 +1365,19 @@ return entry.id;
 // of "Running…" and stay collapsed. There is no `shell_output` stream to
 // fill them, so an auto-expanded empty body is confusing.
 export function appendToolCallCard(toolCall, refs, isReplay) {
+  if (refs && refs.liveTailStore) {
+    // Virtualized TranscriptView renders tool cards from state.messages.
+    // Still dismiss any superseded overlay card for this callId.
+    if (refs.transcript.current && toolCall && toolCall.id) {
+      for (const stale of refs.transcript.current.querySelectorAll(OVERLAY_CARD_SELECTOR)) {
+        if ((stale.dataset.authCallId || stale.dataset.authDecisionId) === String(toolCall.id)) {
+          stale.remove();
+        }
+      }
+    }
+    afterTranscriptAppend(refs, false);
+    return null;
+  }
   if (!refs.transcript.current) return;
   const empty = refs.transcript.current.querySelector('.chat-view__empty');
   if (empty) empty.remove();
@@ -1938,6 +1969,10 @@ const _deliveredAppMessageIds = new Set();
 const _reloadedAppUpdateIds = new Set();
 
 export function appendToolResultCard(toolResult, refs) {
+  if (refs && refs.liveTailStore) {
+    afterTranscriptAppend(refs, false);
+    return;
+  }
   if (!refs.transcript.current) return;
   // Adopt the id of an unidentified call card when this result has none of
   // its own. Without this the two sides disagree on the key and the call
@@ -3649,6 +3684,12 @@ cursor = card;
 // run started in another tab. Callers must verify the prefix is
 // unchanged before calling (a changed prefix requires renderTranscript).
 export function syncTranscriptAppend(state, refs, prevCount) {
+  if (refs && refs.liveTailStore) {
+    syncAgentNetwork(state);
+    if (state._renderTranscript) state._renderTranscript();
+    afterTranscriptAppend(refs, true);
+    return;
+  }
   const transcriptEl = refs.transcript.current;
   if (!transcriptEl) return;
   const total = state.messages.length;
@@ -4583,6 +4624,7 @@ return null;
 // (as the server window returns it). Returns true when any row was
 // inserted.
 export function prependOlderTranscript(state, refs, messages) {
+  if (refs && refs.liveTailStore) return Array.isArray(messages) && messages.length > 0;
 const el = refs.transcript.current;
 if (!el || !Array.isArray(messages) || !messages.length) return false;
 const contentStart = findTranscriptContentStart(el);
@@ -4685,6 +4727,10 @@ function scrollTranscriptToBottomImpl(refs) {
 // content as markdown and removes the data-live marker so the
 // next deltas create a fresh live row.
 export function finalizeLiveMessage(message, refs) {
+  if (refs && refs.liveTailStore) {
+    refs.liveTailStore.clearSegment();
+    return;
+  }
   if (!refs.transcript.current) return;
   const liveRow = refs.transcript.current.querySelector('[data-live="1"]');
   if (liveRow) {

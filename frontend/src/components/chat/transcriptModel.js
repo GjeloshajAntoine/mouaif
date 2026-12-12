@@ -165,6 +165,22 @@ export function normalizeTranscriptRows(messages, opts = {}) {
 
     if (kind === 'tool_call') {
       const callId = m.toolCallId ? String(m.toolCallId) : '';
+      const existingIdx = callId ? toolRowIndexByCallId.get(callId) : undefined;
+      // A repeated call event (same toolCallId) merges into the row already
+      // built, so the live stream cannot produce duplicate cards or keys.
+      if (existingIdx !== undefined) {
+        const prev = rows[existingIdx];
+        const merged = {
+          ...prev,
+          seq: prev.seq != null ? prev.seq : (typeof m.seq === 'number' && Number.isFinite(m.seq) ? m.seq : null),
+          args: prev.args || m.args || null,
+          call: prev.call || m
+        };
+        merged.pinned = isRowPinned(merged);
+        merged.estimatedHeight = estimateRowHeight(merged);
+        rows[existingIdx] = Object.freeze(merged);
+        continue;
+      }
       const toolName = normalizeToolName(m.name);
       const key = callId ? 'tool:' + callId : stableRowKey(m);
       const row = {
@@ -221,6 +237,7 @@ export function normalizeTranscriptRows(messages, opts = {}) {
         };
         row.pinned = isRowPinned(row);
         row.estimatedHeight = estimateRowHeight(row);
+        if (callId) toolRowIndexByCallId.set(callId, rows.length);
         rows.push(Object.freeze(row));
       }
       continue;
@@ -299,11 +316,17 @@ export function normalizeTranscriptRows(messages, opts = {}) {
     rows.push(Object.freeze(row));
   }
 
-  // Freeze any unresolved tool rows left in `rows`.
+  // Also deduplicate non-tool rows by key so duplicate seq/clientId entries
+  // can never produce repeated Preact keys or stacked virtual rows.
+  const seenKeys = new Set();
+  const deduped = [];
   for (let i = 0; i < rows.length; i++) {
-    if (!Object.isFrozen(rows[i])) rows[i] = Object.freeze(rows[i]);
+   const r = Object.isFrozen(rows[i]) ? rows[i] : Object.freeze(rows[i]);
+   if (r.key && seenKeys.has(r.key)) continue;
+   if (r.key) seenKeys.add(r.key);
+   deduped.push(r);
   }
-  return Object.freeze(rows);
+  return Object.freeze(deduped);
 }
 
 // ---- Isolated Live Tail Store ---------------------------------------------

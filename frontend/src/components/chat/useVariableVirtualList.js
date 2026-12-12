@@ -159,6 +159,11 @@ export function useVariableVirtualList({
   const [measureVersion, setMeasureVersion] = useState(0);
   const [scrollState, setScrollState] = useState({ scrollTop: 0, viewportHeight: 800 });
 
+  // Cached list-relative geometry updated only on ResizeObserver / mount,
+  // never read via getBoundingClientRect() during scroll events.
+  const listOffsetRef = useRef(0);
+  const viewportHeightRef = useRef(800);
+
   // Track mounted row DOM elements by key so ResizeObserver can map entries back.
   const rowElementsRef = useRef(new Map());
   const keyByElementRef = useRef(new WeakMap());
@@ -210,11 +215,12 @@ export function useVariableVirtualList({
         const prevH = map.get(key);
         if (prevH !== undefined && Math.abs(prevH - nextH) < 0.5) continue;
 
-        // Scroll anchoring: if this row sits above the current scrollTop,
-        // shift scrollTop by the height delta so visible content stays put.
+        // Scroll anchoring: if this row sits above the current list-relative
+        // scrollTop, shift scrollTop by the height delta so visible content stays put.
         if (anchorScroll && scroller && scroller.scrollTop > 0) {
+          const listScrollTop = Math.max(0, scroller.scrollTop - listOffsetRef.current);
           const idx = curItems.findIndex((it) => it.key === key);
-          if (idx >= 0 && curSums[idx] < scroller.scrollTop) {
+          if (idx >= 0 && curSums[idx] < listScrollTop) {
             const oldH = prevH !== undefined
               ? prevH
               : ((curItems[idx] && curItems[idx].estimatedHeight) || 64);
@@ -247,11 +253,26 @@ export function useVariableVirtualList({
     const scroller = scrollRef && scrollRef.current;
     if (!scroller) return undefined;
     let rafId = 0;
+
+    // Measure the spacer offset and viewport height only on mount and on
+    // ResizeObserver callbacks, never on scroll frames (no forced reflow).
+    const measureGeometry = () => {
+      const spacer = scroller.querySelector('.chat-view__virtual-spacer');
+      if (spacer) {
+        listOffsetRef.current = Math.max(
+          0,
+          spacer.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientTop
+        );
+      } else {
+        listOffsetRef.current = 0;
+      }
+      viewportHeightRef.current = scroller.clientHeight || 800;
+    };
+
     const sync = () => {
       rafId = 0;
-      const spacer = scroller.querySelector('.chat-view__virtual-spacer');
-      const st = spacer ? scroller.getBoundingClientRect().top + scroller.clientTop - spacer.getBoundingClientRect().top : scroller.scrollTop;
-      const vh = scroller.clientHeight || 800;
+      const st = Math.max(0, scroller.scrollTop - listOffsetRef.current);
+      const vh = viewportHeightRef.current;
       setScrollState((prev) =>
         (Math.abs(prev.scrollTop - st) < 1 && Math.abs(prev.viewportHeight - vh) < 1)
           ? prev
@@ -261,11 +282,16 @@ export function useVariableVirtualList({
     const onScroll = () => {
       if (!rafId) rafId = requestAnimationFrame(sync);
     };
+    const onResize = () => {
+      measureGeometry();
+      onScroll();
+    };
+    measureGeometry();
     sync();
     scroller.addEventListener('scroll', onScroll, { passive: true });
     let scrollerRo = null;
     if (typeof ResizeObserver === 'function') {
-      scrollerRo = new ResizeObserver(onScroll);
+      scrollerRo = new ResizeObserver(onResize);
       scrollerRo.observe(scroller);
       // Expanding a header moves the list without resizing the viewport.
       for (const child of scroller.children) scrollerRo.observe(child);
@@ -291,6 +317,28 @@ export function useVariableVirtualList({
     }
   }, []);
 
+  // Re-measure the spacer offset whenever the rows change (header cards mount
+  // or unmount, chat switches) so listOffsetRef never stays stale.
+  useEffect(() => {
+    const scroller = scrollRef && scrollRef.current;
+    if (!scroller) return;
+    const spacer = scroller.querySelector('.chat-view__virtual-spacer');
+    const nextOffset = spacer
+      ? Math.max(0, spacer.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientTop)
+      : 0;
+    if (Math.abs(nextOffset - listOffsetRef.current) >= 1) {
+      listOffsetRef.current = nextOffset;
+      const st = Math.max(0, scroller.scrollTop - nextOffset);
+      const vh = scroller.clientHeight || viewportHeightRef.current || 800;
+      viewportHeightRef.current = vh;
+      setScrollState((prev) =>
+        (Math.abs(prev.scrollTop - st) < 1 && Math.abs(prev.viewportHeight - vh) < 1)
+          ? prev
+          : { scrollTop: st, viewportHeight: vh }
+      );
+    }
+  }, [items, scrollRef]);
+
   // Precompute pinned indices once per items change.
   const pinnedIndices = useMemo(() => collectPinnedIndices(items), [items]);
 
@@ -311,7 +359,9 @@ export function useVariableVirtualList({
   const scrollToIndex = useCallback((index, behavior = 'auto') => {
     const scroller = scrollRef && scrollRef.current;
     if (!scroller || index < 0 || index >= itemsRef.current.length) return;
-    const top = sumsRef.current[index] || 0;
+    // Rows are positioned inside the spacer, which itself starts
+    // listOffsetRef.current below the scroller's top edge.
+    const top = listOffsetRef.current + (sumsRef.current[index] || 0);
     scroller.scrollTo({ top, behavior });
   }, [scrollRef]);
 
