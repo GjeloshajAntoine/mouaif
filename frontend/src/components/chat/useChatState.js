@@ -876,55 +876,43 @@ await sendTurn(state, refs, {
   //
   // `mode: null` clears this chat's override for that tool, so the row
   // falls back to the project / app value.
-  // Monotonic counter shared by the two auth-save paths. Every save takes
-  // the next ticket and only the response holding the newest ticket may
-  // apply its echo to the auth state. Without it two in-flight saves could
-  // resolve out of order and an older response (e.g. a previous tap) would
-  // overwrite the newer one — the segment would flip back on its own.
-  // It lives on `state` (which persists across renders) because this block
-  // runs on every render and a plain local would reset the ticket each time.
-  if (typeof state._authSaveSeq !== 'number') state._authSaveSeq = 0;
+  // Both kinds of edit replace the same chat record. Serialize the requests,
+  // not just their echoes, and render only the last complete view.
+  function queueAuthWrite(save) {
+    const current = () => state.props.projectDir === projectDir && state.props.chatId === chatId;
+    const write = (state._authWrites || Promise.resolve()).then(async () => {
+      if (!projectDir || !chatId || !current()) return false;
+      let response;
+      let ok = false;
+      try {
+        response = await save();
+        if (response.status !== 200 || !response.body) throw new Error('HTTP ' + response.status);
+        ok = true;
+      } catch (error) {
+        if (!current()) return false;
+        if (status.current) status.current.textContent = 'Tool permission was not saved: ' + error.message;
+        response = await fetchJson(chatAuthUrl(projectDir, chatId)).catch(() => null);
+      }
+      if (!current()) return false;
+      if (state._authWrites === write) {
+        if (response?.status === 200 && response.body) applyChatAuthResponse(response.body);
+        if (state._updateToolsCard) state._updateToolsCard();
+        setAuthStamp((n) => n + 1);
+        refreshSystemPrompt(state, refs);
+      }
+      return ok;
+    }).catch(() => false);
+    state._authWrites = write;
+    return write;
+  }
 
-  state._saveToolAuth = async (tool, mode, allowlist) => {
-    const d = projectDir;
-    if (!d || !chatId) return;
-    const entry = mode == null ? null : { mode, allowlist: allowlist || [] };
-    const seq = ++state._authSaveSeq;
-    const r = await saveChatToolAuthorization(d, chatId, { native: { [tool]: entry } });
-    if (state.props.projectDir !== d || state.props.chatId !== chatId) return false;
-    if (seq !== state._authSaveSeq) return r.status === 200;
-    if (r.status === 200 && r.body) {
-      // The response is the chat-scoped view of EVERY tool (chat override
-      // layered over the project value), so one save cannot leave the other
-      // rows showing a stale project mode.
-      applyChatAuthResponse(r.body);
-      if (state._updateToolsCard) state._updateToolsCard();
-      // Re-render the composer ToolPopup (it reads the same auth state).
-      setAuthStamp((n) => n + 1);
-      refreshSystemPrompt(state, refs);
-    } else if (status.current) status.current.textContent = 'Tool permission was not saved: HTTP ' + r.status;
-    return r.status === 200;
+  state._saveToolAuth = (tool, mode, allowlist) => {
+    const entry = mode == null ? null : { mode, allowlist };
+    return queueAuthWrite(() => saveChatToolAuthorization(projectDir, chatId, { native: { [tool]: entry } }));
   };
-
-  // Save an MCP authorization patch ({ shared?, servers?, tools? }) for
-  // THIS CHAT. A `null` entry clears the chat's override for that
-  // server/tool and restores the project's `.mcp.json` value. Mirrors
-  // _saveToolAuth: PUT, merge the echoed state, re-render the card.
-  state._saveMcpAuth = async (patch) => {
-    const d = projectDir;
-    if (!d || !chatId || !patch || typeof patch !== 'object') return;
-    const seq = ++state._authSaveSeq;
-    const r = await saveChatMcpAuthorization(d, chatId, patch);
-    if (state.props.projectDir !== d || state.props.chatId !== chatId) return false;
-    if (seq !== state._authSaveSeq) return r.status === 200;
-    if (r.status === 200 && r.body) {
-      applyChatAuthResponse(r.body);
-      if (state._updateToolsCard) state._updateToolsCard();
-      // Re-render the composer ToolPopup (it reads the same auth state).
-      setAuthStamp((n) => n + 1);
-      refreshSystemPrompt(state, refs);
-    } else if (status.current) status.current.textContent = 'Tool permission was not saved: HTTP ' + r.status;
-    return r.status === 200;
+  state._saveMcpAuth = (patch) => {
+    if (!patch || typeof patch !== 'object') return Promise.resolve(false);
+    return queueAuthWrite(() => saveChatMcpAuthorization(projectDir, chatId, patch));
   };
 
   // Start an MCP server on demand from the chat tools tree's reload

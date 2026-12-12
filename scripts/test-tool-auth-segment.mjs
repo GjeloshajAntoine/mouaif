@@ -136,10 +136,32 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
 // ---- 4. The hook guards against out-of-order responses ----------------
 {
   const hook = await readFile(new URL('../frontend/src/components/chat/useChatState.js', import.meta.url), 'utf8');
-  check('useChatState defines an auth-save ticket', /_authSaveSeq/.test(hook));
-  check('both save paths check their ticket before applying',
-    (hook.match(/seq !== state\._authSaveSeq/g) || []).length === 2,
-    String((hook.match(/seq !== state\._authSaveSeq/g) || []).length));
+  const state = { props: { projectDir: 'project', chatId: 'chat' } };
+  const calls = [];
+  const applied = [];
+  let finish;
+  const first = new Promise((resolve) => { finish = resolve; });
+  const writers = hook.slice(hook.indexOf('function queueAuthWrite('), hook.indexOf('// Start an MCP server on demand'));
+  const install = new Function('state', 'saveChatToolAuthorization', 'saveChatMcpAuthorization', 'fetchJson', 'applyChatAuthResponse', `
+    const { projectDir, chatId } = state.props;
+    const refs = {}, status = {}, chatAuthUrl = () => 'reload', setAuthStamp = () => {}, refreshSystemPrompt = () => {};
+    ${writers}
+  `);
+  install(state, () => { calls.push('native'); return first; },
+    async () => { calls.push('mcp'); return { status: 500 }; },
+    async () => { calls.push('reload'); return { status: 200, body: 'persisted' }; },
+    (body) => applied.push(body));
+  const a = state._saveToolAuth('shell', 'allow');
+  const b = state._saveMcpAuth({ shared: { mode: 'ask' } });
+  await Promise.resolve();
+  assert.deepEqual(calls, ['native']);
+  finish({ status: 200, body: 'older' });
+  assert.deepEqual(await Promise.all([a, b]), [true, false]);
+  assert.deepEqual(calls, ['native', 'mcp', 'reload']);
+  assert.deepEqual(applied, ['persisted']);
+  assert.equal(await state._saveToolAuth('shell', 'ask'), true);
+  assert.deepEqual(applied, ['persisted', 'older']);
+  check('failed selection propagates to pickThrough', /const onToggleToolGroup[^]*?return ok;\s*}, \[updateChatBound\]/.test(hook));
 }
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
