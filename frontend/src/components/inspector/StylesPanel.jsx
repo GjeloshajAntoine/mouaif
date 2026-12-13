@@ -1425,17 +1425,6 @@ onEditRow: (row) => openEditor({ prop: row.prop, value: row.to })
 // Deliberately *inside the scroll flow*, not in the sticky block above it.
 // Both strips are horizontal scrollers a full tap-target tall, and pinning
 // them cost ~80 px of the 352 px scroller on a 360 × 680 phone — about two
-// property rows, for a navigation affordance that is used deliberately and
-// rarely. Reading values is what happens constantly, so the pin carries only
-// the element header and the preview, and the tree scrolls away behind it.
-// The element label in the header keeps "what is selected" on screen at all
-// times; this section answers "what is it inside of".
-(tree && ((tree.ancestors && tree.ancestors.length) || (tree.children && tree.children.length)))
-? h('div', { class: 'inspector__styles-section' },
-h('h3', { class: 'inspector__styles-h' }, 'Element tree'),
-h(TreeNavigator, { tree, onSelect: (levels, index) => selectRelative(levels, index, true) })
-)
-: null,
 mode === 'add'
 ? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['controls'] = el; } },
 h('h3', { class: 'inspector__styles-h' }, 'Style controls'),
