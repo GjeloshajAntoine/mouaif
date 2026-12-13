@@ -22,7 +22,8 @@ mouaif then tests the connection. If it works, you return to the list. If it doe
 
 ### Connection status
 
-The provider list shows how each connection is doing:
+The provider list shows how each connection is doing. Connections with a saved API key show a masked `API key: ••••••••` marker; open the provider to replace the key. The actual key is never sent to or displayed by the browser.
+
 
 | Status | What it means |
 |--------|---------------|

@@ -61,6 +61,7 @@ export function SettingsProvidersView() {
         if (!p.name && p.id !== type) bits.push(p.id);
         if (p.baseUrl && p.baseUrl !== (def && def.defaultBaseUrl)) bits.push(p.baseUrl);
         if (p.auth === 'oauth' && p.oauthAccount) bits.push(p.oauthAccount);
+        if (p.hasApiKey) bits.push('API key: ••••••••');
         return h('li', { class: 'provider-row', key: p.id },
           h('a', { class: 'provider-row__main', href: '#/settings/providers/' + encodeURIComponent(p.id) },
             h('div', { class: 'provider-row__body' },
@@ -532,6 +533,9 @@ export function SettingsProviderEditView(props) {
   );
   const keyRow = h('div', { class: 'row row--apikey' },
     h('label', { class: 'label', for: 'sp-key' }, keyRequired ? 'API key' : 'API key (optional)'),
+    current && current.hasApiKey
+      ? h('p', { class: 'hint hint--compact' }, 'Registered API key: ••••••••. Paste a new key to replace it; the saved key is never shown.' )
+      : null,
     h('input', { class: 'input', id: 'sp-key', type: 'password', autocomplete: 'off',
       placeholder: current && current.hasApiKey ? 'Saved. Paste a new key to replace it.' : (keyRequired ? 'Paste your key' : 'Leave empty if none is needed'),
       value: apiKeyValue, onInput: (e) => setApiKeyValue(e.target.value) })
