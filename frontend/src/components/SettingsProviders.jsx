@@ -532,9 +532,11 @@ export function SettingsProviderEditView(props) {
       value: baseUrlVal, onInput: (e) => setBaseUrlVal(e.target.value) })
   );
   const keyRow = h('div', { class: 'row row--apikey' },
-    h('label', { class: 'label', for: 'sp-key' }, keyRequired ? 'API key' : 'API key (optional)'),
+    h('label', { class: 'label', for: 'sp-key' }, current && current.hasApiKey
+    ? 'API key · •••••••• (registered)'
+    : (keyRequired ? 'API key' : 'API key (optional)')),
     current && current.hasApiKey
-      ? h('p', { class: 'hint hint--compact' }, 'Registered API key: ••••••••. Paste a new key to replace it; the saved key is never shown.' )
+    ? h('p', { class: 'hint hint--compact' }, 'A key is registered. Paste a new key to replace it; the saved key is never shown.')
       : null,
     h('input', { class: 'input', id: 'sp-key', type: 'password', autocomplete: 'off',
       placeholder: current && current.hasApiKey ? 'Saved. Paste a new key to replace it.' : (keyRequired ? 'Paste your key' : 'Leave empty if none is needed'),

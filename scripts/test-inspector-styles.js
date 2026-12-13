@@ -532,7 +532,7 @@ async function main() {
   // and a drag surface that steps siblings vertically and depth sideways.
   const panelJsx = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/StylesPanel.jsx'), 'utf8');
   const navJsx = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/TreeNavigator.jsx'), 'utf8');
-  assert.ok(/h\(TreeNavigator, \{ tree, onSelect: selectRelative \}\)/.test(panelJsx),
+  assert.ok(/h\(TreeNavigator, \{ tree, onSelect: \(levels, index\) => selectRelative\(levels, index, true\) \}\)/.test(panelJsx),
     'the Styles panel renders the tree navigator');
   for (const head of ['Parent', 'Siblings', 'Children']) {
     assert.ok(navJsx.includes("'" + head + "'"), 'the navigator has a ' + head + ' column');
@@ -595,15 +595,14 @@ async function main() {
   // overflow the chip's rounded border.
   assert.ok(/\.tnav__label\s*\{[^}]*text-overflow:\s*ellipsis/.test(panelCss),
     'a navigator row clips its label on a span, not on the flex button');
-  const panelSrc = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/StylesPanel.jsx'), 'utf8');
+  const rulesViewSrc = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/RulesView.jsx'), 'utf8');
   // Every computed row is an editor button on the value the page reports now,
   // and names where the value comes from (element.style, a rule, inherited).
-  assert.ok(/class: 'inspector__styles-row-main inspector__computed-rowbtn'/.test(panelSrc),
-  'every computed row is rendered as an editor button');
-  assert.ok(/onClick: \(\) => openEditor\(\{ prop: row\.prop, value: row\.value \}\)/.test(panelSrc),
-  'a computed row opens the editor on the value the page reports now');
-  assert.ok(/inspector__computed-source/.test(panelSrc) && /'browser default'/.test(panelSrc),
-  'a computed row shows its source, and says so when it is a browser default');
+  assert.ok(/class: 'inspector__decl-main'/.test(rulesViewSrc)
+    && /onOverrideDecl\(\{[\s\S]*?prop: row\.prop/.test(rulesViewSrc),
+    'every computed row is rendered as an editor button');
+  assert.ok(/srcLabel = changedRow \? 'changed here' : \(src \? src\.label : 'browser default'\)/.test(rulesViewSrc),
+    'a computed row shows its source, and says so when it is a browser default');
   const rowBtnRule = /\.inspector__styles-row-main\.inspector__computed-rowbtn\s*\{([^}]*)\}/.exec(panelCss);
   assert.ok(rowBtnRule && /min-height:\s*var\(--tap\)/.test(rowBtnRule[1]),
   'the computed row button is a full 44 px tap target');
@@ -614,7 +613,7 @@ async function main() {
   // by `margin-left: auto` — stayed on the first row at 360 px while the chips
   // dropped to the next one, so the bar read "COMPUTED 0/406 ... SHOW" with the
   // chips below and the word attached to nothing.
-  assert.ok(/inspector__computed-showgroup/.test(panelSrc),
+  assert.ok(/inspector__computed-showgroup/.test(rulesViewSrc),
     'the computed Show label and its chips are rendered inside one wrapper');
   const showGroupRule = /\.inspector__computed-showgroup\s*\{([^}]*)\}/.exec(panelCss);
   assert.ok(showGroupRule, '.inspector__computed-showgroup has its own rule');

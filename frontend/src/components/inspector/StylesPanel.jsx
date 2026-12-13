@@ -236,6 +236,10 @@ const railRef = useRef(null);
 // scroll to. The panel therefore owns the tab and the spy ignores the section
 // that is not currently rendered (see syncActiveSection).
 const [rulesTab, setRulesTab] = useState('rules');
+// mode — the Styles card's two top-level tabs: **Values** shows what the element
+// has (Declared / Rules / Computed lists), **Add** shows the touch controls and
+// the Add-property browser. One card, two flows; only one is mounted at a time.
+const [mode, setMode] = useState('values');
 const [loading, setLoading] = useState(false);
 const [error, setError] = useState('');
 // sheet — state for the single StyleEditSheet:
@@ -1361,22 +1365,19 @@ copyStatus
 // state to assistive tech via aria-current, and each chip carries a count so an
 // empty section is distinguishable from one not read yet. The chips render from the
 // module's SECTIONS list, so a chip can never name a section the spy cannot report.
-h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'navigation', 'aria-label': 'Jump to section' },
-RAIL_SECTIONS.map((s) => {
-const count = sectionCount(s.id);
-return h('button', {
-class: 'inspector__styles-jump-chip' + (s.id === activeId ? ' is-on' : ''),
+h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'tablist', 'aria-label': 'Style flow' },
+['values', 'add'].map((m) => h('button', {
+class: 'inspector__styles-jump-chip' + (mode === m ? ' is-on' : ''),
 type: 'button',
-key: s.id,
-'aria-current': s.id === activeId ? 'true' : undefined,
-'aria-label': 'Jump to the ' + s.label + ' section'
-+ (count ? ', ' + count + (count === 1 ? ' entry' : ' entries') : ''),
-title: 'Jump to the ' + s.label + ' section',
-onClick: () => scrollToSection(s.id)
+key: m,
+role: 'tab',
+'aria-selected': String(mode === m),
+'aria-label': m === 'values' ? 'Show the element’s current values' : 'Add or adjust styles',
+title: m === 'values' ? 'Show the element’s current values' : 'Add or adjust styles',
+onClick: () => setMode(m)
 },
-h('span', { class: 'inspector__styles-jump-label' }, s.label),
-count ? h('span', { class: 'inspector__styles-jump-count', 'aria-hidden': 'true' }, String(count)) : null);
-})
+h('span', { class: 'inspector__styles-jump-label' }, m === 'values' ? 'Values' : 'Add')
+))
 ),
 model
 ? h('div', { class: 'inspector__styles-shotwrap' },
@@ -1435,7 +1436,8 @@ h('h3', { class: 'inspector__styles-h' }, 'Element tree'),
 h(TreeNavigator, { tree, onSelect: (levels, index) => selectRelative(levels, index, true) })
 )
 : null,
-h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['controls'] = el; } },
+mode === 'add'
+? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['controls'] = el; } },
 h('h3', { class: 'inspector__styles-h' }, 'Style controls'),
 h('p', { class: 'inspector__styles-guide' }, 'Adjust with a tap. Tap a value to type it precisely.'),
 h(StyleControls, {
@@ -1464,13 +1466,15 @@ tabsRef,
 revealRef,
 onGroupChange: setTouchGroup
 })
-),
+)
+: null,
 // The Add-property browser: a section of this card, rendered directly under the
 // ＋ Add property button that opens it, *not* a sheet over the app. Choosing a
 // property is a question about the element the panel is showing — the pinned
 // preview, its identity and the controls already set are the context for every
 // card — so covering them with a scrim put the answer behind the question.
-h(AddPropertyBrowser, {
+mode === 'add'
+? h(AddPropertyBrowser, {
 open: addOpen,
 ctx: { declared: inlineRows, computed: computedRows },
 suggestions: COMMON_CSS,
@@ -1490,8 +1494,10 @@ onPick: (row) => {
 setAddOpen(false);
 openEditor({ prop: row.prop, value: row.isSet ? row.value : '' });
 }
-}),
-h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['declared'] = el; } },
+})
+: null,
+mode === 'values'
+? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['declared'] = el; } },
 h('h3', { class: 'inspector__styles-h' }, 'Declared styles'),
 h(RulesView, {
 selectionKey: model.objectId,
@@ -1523,9 +1529,10 @@ originSelector: info.originSelector,
 originValue: info.originValue,
 isInline: inlineMap.has(info.prop)
 }),
-onAddProperty: () => setAddOpen(true)
+onAddProperty: () => { setMode('add'); setAddOpen(true); }
 })
-),
+)
+: null,
 h(StyleEditSheet, {
 mode: sheet ? sheet.mode : null,
 prop: sheet ? sheet.prop : '',

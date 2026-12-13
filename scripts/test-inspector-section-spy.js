@@ -41,9 +41,9 @@ const BOXES = [
 console.log('sectionSpy');
 
 // ---- the destination list ----------------------------------------------
-check('the four sections are named in scroll order',
-  mod.SECTIONS.map((s) => s.id).join(',') === 'controls,declared,rules,computed'
-  && mod.SECTION_IDS.length === 4);
+check('the three value sections are named in scroll order',
+  mod.SECTIONS.map((s) => s.id).join(',') === 'declared,rules,computed'
+  && mod.SECTION_IDS.length === 3);
 
 // ---- the reading line --------------------------------------------------
 check('a scroll inside the first section reports it',
@@ -120,12 +120,12 @@ const stylesCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspecto
 const surfaceCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspector-styles-surface.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
-check('the rail renders its chips from the shared list',
-  /SECTIONS\.map\(\(s\) =>/.test(panelSource)
-  && !/\{ id: 'controls', label: 'Controls' \}/.test(panelSource),
-  'a second hand-written list is how the chips and the spy drift apart');
-check('the active chip carries a class and aria-current',
-  /' is-on'/.test(panelSource) && /'aria-current': s\.id === activeId \? 'true' : undefined/.test(panelSource));check('a tap sets the destination as current immediately',
+check('the flow switch renders its two tabs',
+  /\['values', 'add'\]\.map\(\(m\) =>/.test(panelSource)
+  && /'Values'/.test(panelSource) && /'Add'/.test(panelSource),
+  'the card leads with Values / Add, not a four-chip section rail');
+check('the active tab carries a class and aria-selected',
+  /' is-on'/.test(panelSource) && /'aria-selected': String\(mode === m\)/.test(panelSource));check('a tap sets the destination as current immediately',
   /setActiveId\(id\)/.test(panelSource),
   'waiting for the smooth scroll leaves the old chip lit, which reads as a missed tap');
 check('the spy runs on scroll through one rAF',

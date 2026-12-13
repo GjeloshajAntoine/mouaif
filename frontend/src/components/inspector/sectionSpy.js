@@ -23,7 +23,6 @@
 // the panel renders its chips from this list and the spy returns these ids, so
 // a chip can never name a section the spy cannot report.
 export const SECTIONS = [
-  { id: 'controls', label: 'Controls' },
   { id: 'declared', label: 'Declared' },
   { id: 'rules', label: 'Rules' },
   { id: 'computed', label: 'Computed' }
