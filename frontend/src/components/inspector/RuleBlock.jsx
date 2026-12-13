@@ -1,10 +1,13 @@
 // RuleBlock — one CSS rule (element.style, matched author rule, inherited rule,
 // or browser-default rule) with a tappable header and its declarations.
 import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import { RuleEditor } from './RuleEditor.jsx';
 import { DeclarationRow } from './DeclarationRow.jsx';
 
 export function RuleBlock({
   selector,
+  editor,
   source,
   media,
   originLabel,
@@ -18,7 +21,16 @@ export function RuleBlock({
   onSelectDecl,
   footer
 }) {
+  const [active, setActive] = useState(null);
   const count = declarations ? declarations.length : 0;
+  const draft = active && declarations.find((d) => d.name === active && !d.disabled);
+  function renderEditor(decl) {
+    return h(RuleEditor, {
+      ...editor, key: decl?.name || 'add', decl, override: !editable,
+      onClose: () => setActive(null),
+      onMore: () => { setActive(null); onSelectDecl(decl); }
+    });
+  }
 
   return h('section', { class: 'inspector__rule-block' + (open ? ' is-open' : '') },
     h('button', {
@@ -47,7 +59,9 @@ export function RuleBlock({
       ? h('div', { class: 'inspector__rule-body' },
           count > 0
             ? h('ul', { class: 'inspector__rule-list' },
-                declarations.map((decl) => h(DeclarationRow, {
+                declarations.map((decl) => decl === draft
+                ? h('li', { key: 'editor' }, renderEditor(decl))
+                : h(DeclarationRow, {
                   key: decl.key || (decl.name + ':' + (decl.disabled ? 'off' : 'on')),
                   prop: decl.name,
                   value: decl.value,
@@ -59,7 +73,7 @@ export function RuleBlock({
                   editable: !!editable,
                   highlighted: highlightedProp && highlightedProp === decl.name && !decl.disabled,
                   onToggle: editable && onToggleDecl ? (on) => onToggleDecl(decl, on) : null,
-                  onSelect: () => onSelectDecl && onSelectDecl(decl)
+                  onSelect: () => editor ? setActive(decl.name) : onSelectDecl && onSelectDecl(decl)
                 }))
               )
             : (editable
@@ -68,7 +82,12 @@ export function RuleBlock({
           more > 0
             ? h('p', { class: 'inspector__rule-more' }, '+' + more + ' more declaration' + (more === 1 ? '' : 's'))
             : null,
-          footer || null
+          editable && editor && !draft
+          ? active === '+' ? renderEditor(null) : h('button', {
+          class: 'inspector__add-prop-btn', type: 'button', onClick: () => setActive('+')
+          }, '＋ Add property')
+          : null,
+          !active && footer || null
         )
       : null
   );

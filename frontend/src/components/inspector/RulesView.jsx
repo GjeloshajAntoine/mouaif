@@ -34,6 +34,7 @@ function matchesFilter(prop, value, q) {
 }
 
 export function RulesView({
+  editor,
   selectionKey,
   inlineDecls,      // grouped inline declarations + offDecls
   rulesData,        // { rules, counts, truncated } | null
@@ -244,6 +245,8 @@ export function RulesView({
                 originLabel: 'Inline',
                 open: isRuleOpen('inline', true),
                 onToggleOpen: () => toggleRule('inline', true),
+                key: selectionKey,
+                editor,
                 declarations: filteredInline,
                 editable: true,
                 highlightedProp,
@@ -253,7 +256,7 @@ export function RulesView({
                   type: 'button',
                   class: 'inspector__add-prop-btn',
                   onClick: onAddProperty
-                }, '＋ Add property')
+                }, 'Browse properties')
               })
             : null,
 
@@ -263,9 +266,10 @@ export function RulesView({
             : null,
 
           visibleOwnAuthor.map((rule) => {
-            const decls = filterRuleProps(rule);
-            return h(RuleBlock, {
-              key: rule.id,
+          const decls = filterRuleProps(rule);
+          return h(RuleBlock, {
+          editor,
+          key: selectionKey + ':' + rule.id,
               selector: rule.selector,
               source: rule.source,
               media: rule.media,

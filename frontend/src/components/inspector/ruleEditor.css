@@ -1,0 +1,38 @@
+.rule-editor {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:.5rem;
+  margin:.5rem;
+  padding:.75rem;
+  min-width:0;
+  border:1px solid var(--border-strong);
+  border-radius:.85rem;
+  background:var(--surface-2);
+  color:var(--fg);
+  font-size:.875rem;
+  overflow-wrap:anywhere;
+}
+.rule-editor code { color:var(--accent); }
+.rule-editor > input, .rule-editor-actions button, .rule-editor-options button {
+  min-height:2.75rem;
+  min-width:2.75rem;
+  padding:.5rem .65rem;
+  background:var(--surface);
+  color:inherit;
+  border:1px solid var(--border-strong);
+  border-radius:.6rem;
+}
+.rule-editor > input { font:1rem monospace; }
+.rule-editor > input:focus { outline:2px solid var(--accent); }
+.rule-editor-actions, .rule-editor-options, .rule-editor-actions label {
+  display:flex;
+  align-items:center;
+  gap:.4rem;
+  min-height:2.75rem;
+}
+.rule-editor-options { overflow-x:auto; }
+.rule-editor-options button { flex:none; max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rule-editor-actions { justify-content:space-between; flex-wrap:wrap; }
+.rule-editor-actions .rule-editor-save { flex:1; background:var(--accent); color:var(--accent-fg,#101827); font-weight:700; }
+.rule-editor button:disabled { opacity:.55; }
+.rule-editor [role=alert] { color:var(--danger); }

@@ -51,7 +51,7 @@ export function ValueHelpers({ prop, value, pageValues, onChange }) {
   const isNumber = !!numMatch;
   const numVal = isNumber ? parseFloat(numMatch[1]) : 0;
   const numUnit = isNumber ? (numMatch[2] || '') : '';
-  const units = isNumber ? unitOptions(propLower, numUnit) : [];
+  const units = isNumber ? unitOptions(propLower, trimmed).map((option) => option.unit) : [];
 
   function stepNum(dir) {
     if (!isNumber) return;
@@ -66,7 +66,7 @@ export function ValueHelpers({ prop, value, pageValues, onChange }) {
   }
 
   // 2. Colour picker when property or value is a colour
-  const isColor = verdict && verdict.kind === 'color';
+  const isColor = verdict.kind === 'color' || /(^|-)color$/.test(propLower);
   const parsedColor = isColor ? parseColor(trimmed) : null;
   const hexValue = parsedColor ? rgbToHex(parsedColor) : '#000000';
 

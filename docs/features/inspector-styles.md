@@ -6,7 +6,9 @@ The **Styles** panel adds tap-to-select element inspection and touch-friendly CS
 
 ## Usage
 
-Tap an enabled declaration or its right arrow to open the editor, including in full screen. Disabled and overridden declarations use a strike-through rather than faded text. Long declarations wrap within the panel.
+In **Values → Rules**, tap **＋ Add property** under `element.style`. Type a property name and tap a suggestion, or press `:` to move to its value. Type a value or choose a suggestion. **Controls** offers keyword buttons, numeric steps and units, or a color picker depending on the value. **Apply** or Enter saves; **Cancel** or Escape discards the draft.
+
+Tap an inline or matched author declaration to edit in place. Matched edits override only the selected element. Choose **More…** before editing for the full sheet, including copy and inline removal. Disabled and overridden declarations use a strike-through.
 
 The Styles card follows the app theme like the other Inspector panels: its sections and property rows are cards on the theme's surfaces, and the inline value editor uses the same colours with control borders that stay visible (this card needs a stronger boundary than the app's container edge, so it scopes its own). Each row reads `property: value` on one line with the value against the right edge, so a column of values can be compared at a glance; a long declaration wraps inside its own cell rather than pushing the property aside, and the four section buttons share the row equally.
 

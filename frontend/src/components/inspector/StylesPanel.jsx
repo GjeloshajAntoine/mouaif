@@ -1468,7 +1468,7 @@ onGroupChange: setTouchGroup
 // property is a question about the element the panel is showing — the pinned
 // preview, its identity and the controls already set are the context for every
 // card — so covering them with a scrim put the answer behind the question.
-mode === 'add' && addOpen
+addOpen
 ? h('div', { class: 'inspector__addprop-popwrap', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Add property',
   onClick: (e) => { if (e.target === e.currentTarget) setAddOpen(false); } },
 h('div', { class: 'inspector__addprop-pop' },
@@ -1499,6 +1499,14 @@ mode === 'values'
 h('h3', { class: 'inspector__styles-h' }, 'Declared styles'),
 h(RulesView, {
 selectionKey: model.objectId,
+editor: {
+  computedMap, inlineMap,
+  pageValues: (p) => valuesFor(valueIndex, p, 8).map((r) => r.value),
+  onApply: async (p, v, priority) => {
+    await applyEdit(p, v, priority);
+    flashHighlight(p);
+  }
+},
 inlineDecls: listedRows,
 rulesData: rules,
 rulesBusy,
