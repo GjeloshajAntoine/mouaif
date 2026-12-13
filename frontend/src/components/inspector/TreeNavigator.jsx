@@ -217,7 +217,7 @@ export function TreeNavigator(props) {
       onClick: () => { if (!g.current.moved) opts.go(); },
       onKeyDown: key
     },
-    h('span', { class: 'tnav__label' }, item.label),
+    h('span', { class: 'tnav__label' }, String(item.label || '').split('.')[0]),
     badge ? h('span', { class: 'tnav__badge', 'aria-hidden': 'true' }, badge) : null);
   }
 

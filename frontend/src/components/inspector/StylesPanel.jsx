@@ -1457,7 +1457,7 @@ onApply: applyControl,
 onEdit: (prop, value) => openEditor({ prop, value }),
 // A disclosure, not an action: the property browser is a block in this panel, so
 // the same tap that opens it closes it.
-onAddProperty: () => setAddOpen((open) => !open),
+onAddProperty: () => setAddOpen(true),
 addOpen,
 disabled: loading,
 // The panel scrolls the chip row back into view when the group changes; the
@@ -1473,9 +1473,11 @@ onGroupChange: setTouchGroup
 // property is a question about the element the panel is showing — the pinned
 // preview, its identity and the controls already set are the context for every
 // card — so covering them with a scrim put the answer behind the question.
-mode === 'add'
-? h(AddPropertyBrowser, {
-open: addOpen,
+mode === 'add' && addOpen
+? h('div', { class: 'inspector__addprop-popwrap', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Add property',
+  onClick: (e) => { if (e.target === e.currentTarget) setAddOpen(false); } },
+h('div', { class: 'inspector__addprop-pop' },
+h(AddPropertyBrowser, {
 ctx: { declared: inlineRows, computed: computedRows },
 suggestions: COMMON_CSS,
 onClose: () => setAddOpen(false),
@@ -1495,6 +1497,7 @@ setAddOpen(false);
 openEditor({ prop: row.prop, value: row.isSet ? row.value : '' });
 }
 })
+))
 : null,
 mode === 'values'
 ? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['declared'] = el; } },
@@ -1529,7 +1532,7 @@ originSelector: info.originSelector,
 originValue: info.originValue,
 isInline: inlineMap.has(info.prop)
 }),
-onAddProperty: () => { setMode('add'); setAddOpen(true); }
+onAddProperty: () => setAddOpen(true)
 })
 )
 : null,

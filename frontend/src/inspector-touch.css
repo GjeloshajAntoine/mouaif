@@ -560,6 +560,27 @@ background: var(--surface-3);
 border-color: var(--border-strong);
 }
 .inspector__touch-addglyph { font-size: 1rem; line-height: 1; }
+
+/* Add-property as a popup over the card, not a block in the scroll flow. */
+.inspector__addprop-popwrap {
+position: fixed;
+inset: 0;
+z-index: 90;
+display: flex;
+align-items: flex-end;
+justify-content: center;
+background: rgba(0, 0, 0, 0.45);
+}
+.inspector__addprop-pop {
+width: 100%;
+max-width: 430px;
+max-height: 80dvh;
+overflow-y: auto;
+background: var(--surface);
+border: 1px solid var(--border-strong);
+border-radius: var(--r-lg) var(--r-lg) 0 0;
+padding: 12px;
+}
 .inspector__touch-footnote {
 margin: 0;
 font-size: 0.66rem;
