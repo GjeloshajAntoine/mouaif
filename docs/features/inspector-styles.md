@@ -6,7 +6,7 @@ The **Styles** panel adds tap-to-select element inspection and touch-friendly CS
 
 ## Usage
 
-In **Values → Rules**, tap **＋ Add property** under `element.style`. Type a property name and tap a suggestion, or press `:` to move to its value. Type a value or choose a suggestion. **Controls** offers keyword buttons, numeric steps and units, or a color picker depending on the value. **Apply** or Enter saves; **Cancel** or Escape discards the draft.
+In **Values → Rules**, tap **＋ Add property** under `element.style`. Type a property name and tap a suggestion, or press `:` to move to its value. Type a value or choose a suggestion. Tap **⋯** beside `property: value` for visual controls and `!important`. **✓** or Enter saves; **×** or Escape discards the draft.
 
 Tap an inline or matched author declaration to edit in place. Matched edits override only the selected element. Choose **More…** before editing for the full sheet, including copy and inline removal. Disabled and overridden declarations use a strike-through.
 

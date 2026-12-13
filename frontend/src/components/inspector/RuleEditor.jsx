@@ -23,7 +23,7 @@ export function RuleEditor({ decl, override, computedMap, inlineMap, pageValues,
 
   const prop = name.trim();
   const used = prop ? pageValues(prop) : [];
-  const query = (property ? prop : value.trim()).toLowerCase();
+  const query = (property ? prop : value === decl?.value ? '' : value.trim()).toLowerCase();
   const candidates = property
     ? ['display', 'color', 'padding', 'margin', 'background', 'border', 'gap', 'width', 'height', 'font-size', ...inlineMap.keys(), ...computedMap.keys()]
     : [inlineMap.get(prop), ...used, computedMap.get(prop), ...keywordsFor(prop),
@@ -67,20 +67,21 @@ export function RuleEditor({ decl, override, computedMap, inlineMap, pageValues,
       apply();
     }
   } },
-  h('strong', null, override ? 'Override on this element' : decl ? 'Edit inline style' : 'New inline style'),
-  decl ? h('code', null, prop) : h('input', { ...attrs, ref: field, placeholder: 'Property', 'aria-label': 'CSS property', value: name,
+  h('div', { class: 'rule-editor-line' },
+  decl ? h('code', { title: prop }, prop) : h('input', { ...attrs, ref: field, placeholder: 'property', 'aria-label': 'CSS property', value: name,
     onFocus: () => setProperty(true), onInput: e => { setName(e.currentTarget.value); setError(''); } }),
-  h('input', { ...attrs, ref: input, placeholder: computedMap.get(prop) || 'Value', 'aria-label': 'CSS value', value,
+  ':',
+  h('input', { ...attrs, ref: input, placeholder: 'value', 'aria-label': 'CSS value', value,
     onFocus: () => setProperty(false), onInput: e => change(e.currentTarget.value) }),
+  prop && h('button', { type: 'button', 'aria-label': 'Value controls', 'aria-expanded': visual && !property,
+    onClick: () => { setProperty(false); setVisual(property || !visual); } }, important ? '!⋯' : '⋯'),
+  h('button', { type: 'button', 'aria-label': 'Cancel', onClick: onClose }, '×'),
+  h('button', { type: 'button', class: 'rule-editor-save', 'aria-label': override ? 'Apply inline override' : 'Apply', disabled: !prop || !value.trim(), onClick: apply }, busy ? '…' : '✓')),
   (property || (prop && !visual)) && choices.length > 0 && h('div', { class: 'rule-editor-options' },
     choices.map(v => h('button', { type: 'button', key: v, onClick: () => pick(v) }, v))),
-  prop && h('div', { class: 'rule-editor-actions' },
-    h('button', { type: 'button', 'aria-pressed': visual, onClick: () => { setProperty(false); setVisual(!visual); } }, visual ? 'Suggestions' : 'Controls'),
+  visual && prop && !property && h('div', { class: 'rule-editor-actions' },
+    decl && h('button', { type: 'button', onClick: onMore, disabled: value !== decl.value || important !== !!decl.important }, override ? 'Override…' : 'More…'),
     h('label', null, h('input', { type: 'checkbox', checked: important, onChange: () => setImportant(!important) }), ' !important')),
   visual && prop && !property && h(ValueHelpers, { prop, value, pageValues: used, onChange: change }),
-  error && h('span', { role: 'alert' }, error),
-  h('div', { class: 'rule-editor-actions' },
-    decl && h('button', { type: 'button', onClick: onMore, disabled: value !== decl.value || important !== !!decl.important }, 'More…'),
-    h('button', { type: 'button', onClick: onClose }, 'Cancel'),
-    h('button', { type: 'button', class: 'rule-editor-save', disabled: !prop || !value.trim(), onClick: apply }, busy ? 'Saving…' : 'Apply')));
+  error && h('span', { role: 'alert' }, error));
 }

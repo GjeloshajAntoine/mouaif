@@ -1,29 +1,41 @@
 .rule-editor {
   display:grid;
   grid-template-columns:minmax(0,1fr);
-  gap:.5rem;
-  margin:.5rem;
-  padding:.75rem;
+  margin:0;
+  padding:0;
   min-width:0;
-  border:1px solid var(--border-strong);
-  border-radius:.85rem;
-  background:var(--surface-2);
+  border:0;
+  background:color-mix(in srgb,var(--accent) 6%,transparent);
   color:var(--fg);
   font-size:.875rem;
   overflow-wrap:anywhere;
 }
-.rule-editor code { color:var(--accent); }
-.rule-editor > input, .rule-editor-actions button, .rule-editor-options button {
+.rule-editor-line { display:flex; align-items:center; padding-left:.4rem; }
+.rule-editor-line input, .rule-editor-line code {
+  flex:1 1 0;
+  width:0;
+  min-width:0;
+  padding:0 .2rem;
+  font:1rem monospace;
+  color:inherit;
+  background:none;
+  border:0;
+  border-radius:0;
+}
+.rule-editor-line code { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.875rem; }
+.rule-editor-line input { height:2.75rem; }
+.rule-editor-line :first-child { color:var(--accent); }
+.rule-editor-line input:focus { outline:none; box-shadow:inset 0 -2px var(--accent); flex-grow:1.55; }
+.rule-editor-line button, .rule-editor-actions button, .rule-editor-options button {
   min-height:2.75rem;
   min-width:2.75rem;
-  padding:.5rem .65rem;
-  background:var(--surface);
-  color:inherit;
-  border:1px solid var(--border-strong);
-  border-radius:.6rem;
+  padding:0 .35rem;
+  border:0;
+  background:none;
+  color:var(--muted);
 }
-.rule-editor > input { font:1rem monospace; }
-.rule-editor > input:focus { outline:2px solid var(--accent); }
+.rule-editor-line button { font-size:1.2rem; }
+.rule-editor-line .rule-editor-save, .rule-editor-line [aria-expanded=true], .rule-editor-options button { color:var(--accent); }
 .rule-editor-actions, .rule-editor-options, .rule-editor-actions label {
   display:flex;
   align-items:center;
@@ -33,6 +45,6 @@
 .rule-editor-options { overflow-x:auto; }
 .rule-editor-options button { flex:none; max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rule-editor-actions { justify-content:space-between; flex-wrap:wrap; }
-.rule-editor-actions .rule-editor-save { flex:1; background:var(--accent); color:var(--accent-fg,#101827); font-weight:700; }
+.rule-editor-options { scrollbar-width:none; font: .8125rem monospace; }
 .rule-editor button:disabled { opacity:.55; }
 .rule-editor [role=alert] { color:var(--danger); }

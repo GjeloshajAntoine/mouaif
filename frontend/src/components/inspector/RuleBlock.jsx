@@ -76,9 +76,7 @@ export function RuleBlock({
                   onSelect: () => editor ? setActive(decl.name) : onSelectDecl && onSelectDecl(decl)
                 }))
               )
-            : (editable
-                ? h('p', { class: 'inspector__rule-empty' }, 'No inline declarations yet.')
-                : null),
+            : null,
           more > 0
             ? h('p', { class: 'inspector__rule-more' }, '+' + more + ' more declaration' + (more === 1 ? '' : 's'))
             : null,
