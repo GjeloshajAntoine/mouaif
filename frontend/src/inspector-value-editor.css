@@ -578,6 +578,8 @@
 .inspector__helper-label {
   font-size: 0.75rem;
   font-weight: 600;
+  /* --muted is redefined to --fg-soft inside the edit sheet, so this already
+     steps up from the old #9aa0a6; the fallback stays legible on light themes. */
   color: var(--muted, #9aa0a6);
 }
 
@@ -592,7 +594,9 @@
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
   border-radius: 999px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  /* The sheet is --surface-2; step the chip up to --surface-3 so it reads as
+     a distinct element instead of vanishing into the sheet. */
+  background: var(--surface-3, rgba(255, 255, 255, 0.09));
   color: var(--text, #f1f3f5);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 0.8rem;
@@ -601,7 +605,9 @@
 
 .inspector__helper-chip.is-on {
   border-color: var(--accent, #7aa2f7);
-  background: rgba(122, 162, 247, 0.16);
+  background: var(--accent, #7aa2f7);
+  color: var(--on-accent, #091326);
+  font-weight: 600;
 }
 
 .inspector__edit-imp {

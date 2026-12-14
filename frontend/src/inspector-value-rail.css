@@ -258,16 +258,18 @@ gap: 4px;
 min-height: 44px;
 padding: 0 9px;
 border-radius: var(--r-md);
-border: 1px solid var(--border-strong);
-background: var(--surface);
-color: var(--fg-soft);
+border: 1px solid var(--border);
+background: var(--surface-3);
+color: var(--fg);
 font-family: var(--font-mono);
 font-size: 0.63rem;
 cursor: pointer;
 }
 .inspector__rail-unitchip.is-on {
 border-color: var(--accent);
-color: var(--accent);
+background: var(--accent);
+color: var(--on-accent);
+font-weight: 600;
 }
 .inspector__rail-unitchip:disabled { opacity: 0.4; cursor: default; }
 /* The conversion beside the unit chips (`= 0.875rem`). Monospace and tabular so
@@ -297,16 +299,18 @@ flex-wrap: wrap;
 min-height: 44px;
 padding: 0 10px;
 border-radius: var(--r-md);
-border: 1px solid var(--border-strong);
-background: var(--surface);
-color: var(--fg-soft);
+border: 1px solid var(--border);
+background: var(--surface-3);
+color: var(--fg);
 font-family: var(--font-mono);
 font-size: 0.63rem;
 cursor: pointer;
 }
 .inspector__rail-presetchip.is-on {
 border-color: var(--accent);
-color: var(--accent);
+background: var(--accent);
+color: var(--on-accent);
+font-weight: 600;
 }
 /* `leave scale` — the counter-offer to the sheet's `Snap to 16px`. Same row and
   same size as the other footer controls, because it is a decision about the
@@ -315,16 +319,18 @@ color: var(--accent);
 min-height: 44px;
 padding: 0 10px;
 border-radius: var(--r-md);
-border: 1px solid var(--border-strong);
-background: var(--surface);
-color: var(--fg-soft);
+border: 1px solid var(--border);
+background: var(--surface-3);
+color: var(--fg);
 font: inherit;
 font-size: 0.63rem;
 cursor: pointer;
 }
 .inspector__rail-leave.is-on {
 border-color: var(--warning, var(--accent));
+background: var(--warning-soft, transparent);
 color: var(--warning, var(--accent));
+font-weight: 600;
 }
 /* A held tick: the value is pinned to it, so it is drawn like the thumb's own
   mark rather than like one of several equal targets. */

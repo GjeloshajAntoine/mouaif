@@ -83,7 +83,7 @@ font-size: 0.6rem;
 font-weight: 700;
 letter-spacing: 0.06em;
 text-transform: uppercase;
-color: var(--muted-2);
+color: var(--muted);
 }
 .inspector__suggest .gh span {
 letter-spacing: 0;
@@ -102,8 +102,11 @@ gap: 6px;
 min-height: 44px;
 padding: 0 11px;
 border-radius: var(--r-md);
-border: 1px solid var(--border-strong);
-background: var(--surface-2);
+/* The sheet is --surface-2, so the chips step one surface up to --surface-3:
+  a clearly lighter fill that separates each chip from the sheet and from its
+  neighbours without a heavier border. */
+border: 1px solid var(--border);
+background: var(--surface-3);
 color: var(--fg);
 font: inherit;
 font-size: 0.72rem;
@@ -126,21 +129,31 @@ cursor: pointer;
 .inspector__suggest-ev {
   font: inherit;
   font-size: 0.62rem;
-  color: var(--muted-2);
+  /* --muted-2 (#60687c) on --surface-3 is ~2.6:1 — below even the large-text
+     floor. Step up to --muted so the evidence (`3×`, `= 16px`, the badge) stays
+     readable on the lifted chip fill. */
+  color: var(--muted);
   white-space: nowrap;
 }
 /* The value the element already resolves to: marked, not disabled — picking it
-   back is a legitimate way to undo a pending edit. */
+   back is a legitimate way to undo a pending edit. Solid accent fill with the
+   dark on-accent text, the same high-contrast selected state the panel's touch
+   chips use, so "this is the value in force" reads unambiguously against the
+   lighter inactive chips. */
 .inspector__suggest .opt.is-current {
   border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-hi);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
 }
 .inspector__suggest .opt.is-current .inspector__suggest-ev {
-  color: var(--accent-hi);
+  color: var(--on-accent);
+  opacity: 0.85;
 }
+/* Token chips keep their accent-tinted value text but on the same lifted fill
+  as every other chip, so the row stays one family of elements. */
 .inspector__suggest-token {
-border-color: var(--border-strong);
+background: var(--surface-3);
 }
 /* A string value's keyword chips (`inherit`, `unset`, `initial`, `revert`, and a
   property's own words). They are the only chips a value with no per-kind view
@@ -169,7 +182,7 @@ text-overflow: ellipsis;
 .inspector__suggest-note {
 margin: 0;
 font-size: 0.68rem;
-color: var(--muted-2);
+color: var(--muted);
 }
 /* ---- Inspector: scale + contrast guidance (Part V3) -----------------
 Two kinds of guidance on top of the suggestion chips, both of which have to
@@ -187,7 +200,7 @@ align-items: center;
 gap: 6px 8px;
 margin: 0;
 font-size: 0.68rem;
-color: var(--muted-2);
+color: var(--muted);
 }
 .inspector__suggest-snap.is-on { color: var(--success); }
 .inspector__suggest-snap.is-off { color: var(--warning); }
@@ -195,7 +208,7 @@ color: var(--muted-2);
 drag/step readout is the only way to know what changes. */
 .inspector__suggest-snap-ghost {
 font-family: var(--font-mono);
-color: var(--muted-2);
+color: var(--muted);
 text-decoration: line-through;
 }
 .inspector__suggest-snap-btn {

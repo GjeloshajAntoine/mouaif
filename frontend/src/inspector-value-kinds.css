@@ -188,8 +188,10 @@ gap: 6px;
 min-height: 44px;
 padding: 0 12px;
 border-radius: var(--r-md);
-border: 1px solid var(--border-strong);
-background: var(--surface-2);
+/* Lift the chip one surface above the sheet (--surface-2) so it reads as a
+  distinct element; hairline border, since the fill now carries the contrast. */
+border: 1px solid var(--border);
+background: var(--surface-3);
 color: var(--fg);
 font: inherit;
 font-size: 0.72rem;
@@ -200,8 +202,9 @@ cursor: pointer;
 .inspector__shape-chip:active { transform: scale(0.98); }
 .inspector__shape-chip.is-on {
 border-color: var(--accent);
-background: var(--accent-soft);
-color: var(--accent-hi);
+background: var(--accent);
+color: var(--on-accent);
+font-weight: 600;
 }
 /* A value the page actually uses: marked, because it is the likelier choice. */
 .inspector__shape-chip.is-page { border-color: var(--accent); }
