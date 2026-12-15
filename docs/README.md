@@ -77,6 +77,7 @@ One page per feature: what it does and how to use it.
 - [Custom prompts](features/custom-prompts.md) — reusable system prompts at app and project scope.
 - [Prompt-size profiles](features/prompt-profiles.md) — `very-small`, `average`, `extensive`, and `chat` system prompts.
 - [Agents](features/agents.md) — named personas the model can delegate work to.
+- [Agent tool permissions](features/agent-tool-permissions.md) — control approvals per tool for saved and default subagents.
 - [Agent file picker](features/agent-file-picker.md) — choose which instruction files (`AGENTS.md`, …) a project reads.
 - [Skills](features/skills.md) — reusable instruction sets discovered from `.agents/skills/`.
 - [Built-in skill: mouaif config](features/mouaif-config-skill.md) — the config skill that ships with the app, and how to override it.

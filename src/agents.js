@@ -7,7 +7,7 @@
 // message is the agent's instructions, optionally restricted to the
 // agent's tool allowlist.
 //
-// Each agent = { name, content, tools?, modelId?, providerId?, thinkingLevel?,
+// Each agent = { name, content, tools?, toolModes?, modelId?, providerId?, thinkingLevel?,
 //                maxNesting?, maxRuns?, createdAt, updatedAt }
 //   maxRuns: optional limit on the subagents this agent starts, at every
 //            level below it: runs in total (≥ 1). Absent = only its ancestors'.
@@ -100,6 +100,26 @@ function limitsPatch(current, patch) {
   return out;
 }
 
+// A sparse map, replaced as a unit. Unset entries follow the parent. Only
+// project agents can supply overrides, never an extension or a launch argument.
+function toolModesOf(value, strict = false) {
+  if (value == null) return undefined;
+  const modes = {};
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    if (strict) throw Object.assign(new Error('toolModes must be an object'), { code: 'EBADINPUT' });
+    return undefined;
+  }
+  for (const [tool, mode] of Object.entries(value)) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(tool) || !['off', 'ask', 'allow', 'inherit'].includes(mode)
+      || (tool === 'ask_user' && mode === 'allow')) {
+      if (strict) throw Object.assign(new Error('Invalid tool mode for ' + tool), { code: 'EBADINPUT' });
+      continue;
+    }
+    if (mode !== 'inherit') modes[tool] = mode;
+  }
+  return Object.keys(modes).length ? modes : undefined;
+}
+
 function normalizeAgent(raw) {
   if (!raw || typeof raw !== 'object') return null;
   // Accept legacy { id, title, content, tools } entries: id becomes
@@ -117,6 +137,7 @@ function normalizeAgent(raw) {
     name,
     content: capContent(raw.content),
     tools: tools && tools.length ? tools : undefined,
+    toolModes: toolModesOf(raw.toolModes),
     modelId,
     providerId,
     thinkingLevel,
@@ -215,7 +236,7 @@ function readRawList(project) {
   if (!project || typeof project !== 'object') return [];
   if (Array.isArray(project.agents)) return project.agents;
   // One-release fallback for the legacy key.
-  if (Array.isArray(project.agentPresets)) return project.agentPresets;
+  if (Array.isArray(project.agentPresets)) return project.agentPresets.map((a) => ({ ...a, toolModes: undefined }));
   return [];
 }
 
@@ -228,7 +249,7 @@ function listProjectAgents(projectDir) {
 registry.agents.registerSource('extensions', registry.PRIORITIES.extension, ({ projectDir } = {}) => {
   try {
     return require('./extensions.js').runtimeAgents(projectDir).map((a) => {
-      const normalized = normalizeAgent(a);
+      const normalized = normalizeAgent({ ...a, toolModes: undefined });
       return normalized ? Object.assign(normalized, { extension: a.extension, scope: 'extension' }) : null;
     }).filter(Boolean);
   } catch { return []; }
@@ -272,6 +293,7 @@ function create(projectDir, opts) {
     name,
     content,
     tools: Array.isArray(opts.tools) ? opts.tools : undefined,
+    toolModes: toolModesOf(opts.toolModes, true),
     modelId: typeof opts.modelId === 'string' ? opts.modelId : undefined,
     providerId: typeof opts.providerId === 'string' ? opts.providerId : undefined,
     thinkingLevel: typeof opts.thinkingLevel === 'string' ? opts.thinkingLevel : undefined,
@@ -322,6 +344,8 @@ function update(projectDir, name, patch) {
           ? patch.tools.map(String).map((s) => s.trim()).filter(Boolean)
           : undefined)
       : current.tools,
+    toolModes: Object.prototype.hasOwnProperty.call(patch || {}, 'toolModes')
+    ? toolModesOf(patch.toolModes, true) : current.toolModes,
     modelId: Object.prototype.hasOwnProperty.call(patch || {}, 'modelId')
       ? (typeof patch.modelId === 'string' && patch.modelId.trim() ? patch.modelId.trim() : undefined)
       : current.modelId,
@@ -355,6 +379,7 @@ function getDefault(projectDir) {
     effectiveContent: content || DEFAULT_CONTENT,
     builtinContent: DEFAULT_CONTENT,
     tools: normalized.tools,
+    toolModes: normalized.toolModes,
     modelId: normalized.modelId,
     providerId: normalized.providerId,
     thinkingLevel: normalized.thinkingLevel,
@@ -374,6 +399,7 @@ function updateDefault(projectDir, patch) {
     tools: has('tools')
       ? (Array.isArray(patch.tools) ? patch.tools.map(String).map((s) => s.trim()).filter(Boolean) : undefined)
       : current.tools,
+    toolModes: has('toolModes') ? toolModesOf(patch.toolModes, true) : current.toolModes,
     modelId: has('modelId') ? str(patch.modelId) : current.modelId,
     providerId: has('providerId') ? str(patch.providerId)
       : (has('modelId') && !patch.modelId ? undefined : current.providerId),
@@ -383,7 +409,7 @@ function updateDefault(projectDir, patch) {
   if (next.tools && !next.tools.length) next.tools = undefined;
   const stored = { updatedAt: new Date().toISOString() };
   if (next.content && next.content.trim()) stored.content = next.content;
-  for (const k of ['tools', 'modelId', 'providerId', 'thinkingLevel', ...LIMIT_KEYS]) {
+  for (const k of ['tools', 'toolModes', 'modelId', 'providerId', 'thinkingLevel', ...LIMIT_KEYS]) {
     if (next[k] !== undefined) stored[k] = next[k];
   }
   // Everything back to built-in: drop the key so .mouaif.json stays clean.

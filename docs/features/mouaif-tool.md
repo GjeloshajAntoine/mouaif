@@ -149,5 +149,5 @@ Both settings scopes redact provider/model credentials. Credential writes, inclu
 
 App-scope writes accept only the keys `get_settings` can read back (the client settings allowlist); anything else is rejected rather than stored out of sight.
 
-A write or `unset` that touches a permission key (`tools`, `mcp`, `authAccounts`, `authPending`) always shows the authorization card, even when `update_settings` is `allow` or granted for the session. The card summary lists the keys. This stops a model from raising its own tool permissions.
+A write or `unset` that touches a permission key (`tools`, `agents`, `defaultAgent`, `mcp`, `authAccounts`, `authPending`) always shows the authorization card, even when `update_settings` is `allow` or granted for the session. The card summary lists the keys. This stops a model from raising its own tool permissions.
 

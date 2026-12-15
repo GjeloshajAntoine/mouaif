@@ -74,7 +74,7 @@ update_settings({
 
 ## Agents
 
-An agent is a named persona (`{ name, content, tools?, modelId?, providerId?, thinkingLevel? }`) used only as a delegation target for the `subagent` tool. It is not a chat persona — a chat persona is a custom prompt. It becomes the nested call's system message, optionally restricted to a tool allowlist.
+An agent is a named persona (`{ name, content, tools?, toolModes?, modelId?, providerId?, thinkingLevel? }`) used only as a delegation target for the `subagent` tool. Its instructions become the nested call's system message. `tools` restricts the available tools. `toolModes` maps exact tool names to `off`, `ask` or `allow`; omitted names inherit the parent policy. Ask and Allow override ordinary prompts, not disabled tools or mandatory approvals. The same fields apply to `defaultAgent`.
 
 `subagentLimits` bounds one turn and every subagent below it: `maxDepth` is how many levels of subagents may stack (1 means subagents cannot start their own); the number of subagents is not limited. It must be a whole number of at least 1 (no maximum); anything else is refused. A write replaces the whole object in that scope, so include every field the scope should keep; fields a project leaves out come from the app value, then the default. It has no field in the app. Each agent can also set `maxNesting` (≥ 0) and `maxRuns` (≥ 1) for the subagents it starts, in its editor (Settings → Agents) or via the agents API; they only tighten these. A change applies from the next message.
 
@@ -94,7 +94,7 @@ Below the root chat, a subagent that launches another without naming an agent pa
 
 `ask_user` is binary: only `off` or `ask`. `shell` is the sole command execution tool and uses `tools.shell`, not the mouaif family gate. Use `async: true` for a background PID and log path; inspect or stop it with shell commands. `schedule_wake` runs a prompt in the chat later or on a repeat (`every`, or `time` with `days` and `timezone`); a chat has one recurring task.
 
-A write to `tools`, `mcp`, `authAccounts` or `authPending` always asks the user for approval before it lands, even when `update_settings` is on `allow`. That is deliberate — this tool must not be able to widen its own reach. Say what you are about to change and why, so the approval card reads clearly.
+A write to `tools`, `agents`, `defaultAgent`, `mcp`, `authAccounts` or `authPending` always asks the user for approval before it lands, even when `update_settings` is on `allow`. That is deliberate — this tool must not be able to widen its own reach. Say what you are about to change and why, so the approval card reads clearly.
 
 Prefer `allow` for a tool the user just asked you to use in this project, `ask` for anything with a cost or a side effect, and `off` for what they want out of reach.
 

@@ -346,7 +346,8 @@ async function runSingleToolCall(c, cx) {
     // update and read-only feature metadata. Their `off` visibility gate
     // still applies — `list_features` is a leaf of the `mouaif` family, so
     // its `off` resolves through the family gate or its own override.
-    if (NO_PROMPT_TOOLS.has(c.name)) {
+    const agentMode = opts?.nestedSubagent ? opts.agentToolModes?.[c.name] : undefined;
+    if (NO_PROMPT_TOOLS.has(c.name) && agentMode !== 'ask') {
       try {
         const authGate = require('./tools/authorization.js');
         const cfg = authGate.effectiveConfig(opts && opts.projectDir, c.name, opts && opts.chatId);
@@ -576,8 +577,9 @@ async function runSingleToolCall(c, cx) {
       const subagentGrant = subagentGrantScopes(opts);
       const authResult = await authGate.authorize({
       forcePrompt: forcePrompt || !!hookAsk,
-      // A subagent's calls inherit the chat's permission as a ceiling. The
-      // gate reads it live, so a change made during the run reaches it.
+      // Saved agent modes override ordinary prompts, not disabled tools or
+      // mandatory approvals. Inherit still follows live chat changes.
+      agentMode,
       inheritAsk: !!(opts && opts.nestedSubagent),
       grantScopes: subagentGrant.scopes,
       subagent: subagentGrant.subagent,
@@ -2600,6 +2602,7 @@ async function streamChatInScope(opts) {
       // a hard, typed error so the model can retry with a valid one
       // instead of silently delegating to a generic subagent.
       let agentTools = null;
+      let agentToolModes = opts.agentToolModes;
       // Default: inherit the chat's model. A copy, because the thinking
       // level below is written onto it and must not reach the parent run
       // or a sibling subagent.
@@ -2657,6 +2660,7 @@ async function streamChatInScope(opts) {
         // cache breakpoint themselves.
         nestedMessages.push({ role: 'system', content: onTheFly.instructions || (agent.isDefault ? agent.effectiveContent : agent.content) });
         agentTools = Array.isArray(agent.tools) && agent.tools.length ? agent.tools : null;
+        if (agent.toolModes) agentToolModes = { ...agentToolModes, ...agent.toolModes };
         // Per-agent thinking level (optional). Applies only when no
         // explicit per-run override was chosen on the approval card.
         if (typeof agent.thinkingLevel === 'string' && agent.thinkingLevel.trim()) {
@@ -2857,9 +2861,11 @@ async function streamChatInScope(opts) {
       const nestedEvents = [];
       // Inherit the actually advertised surface, including skill activation
       // controlled independently of the parent's ordinary tool selection.
+      // Off removes the tool from this run and therefore every descendant.
+      // A later Allow cannot restore a tool absent from the parent surface.
       let nestedEnabled = visibleToolSpecs
       .map((spec) => spec && spec.function && spec.function.name)
-      .filter(Boolean);
+      .filter((name) => name && agentToolModes?.[name] !== 'off');
       // An agent's tool allowlist restricts the nested call's surface.
       // Agent tool entries can be exact tool names (e.g. "shell") or MCP
       // server slugs (e.g. "mcp__fs") which should allow every tool from
@@ -2924,6 +2930,7 @@ promptSize: callOpts && callOpts.promptSize,
 
         toolOutput: callOpts && callOpts.toolOutput,
         enabledTools: nestedEnabled,
+        agentToolModes,
         // Per-round billing for the live delegated cost (see above).
         onRoundCommit: forwardNestedRound,
         onDelegatedUsage: (report) => {

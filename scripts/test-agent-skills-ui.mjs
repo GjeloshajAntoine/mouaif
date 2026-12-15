@@ -95,7 +95,8 @@ const defer = () => { let resolve; const promise = new Promise((r) => { resolve 
     h: (tag, props, ...children) => { const node = { tag, props: props || {}, children }; nodes.push(node); return node; },
     useState: (initial) => [typeof initial === 'boolean' ? true : initial, () => {}],
     useRef: () => ({ current: null }), useCallback: (fn) => fn, useEffect() {},
-    useClickOutside() {}, useVisualViewport() {}, buildToolGroups: () => [], ToolTree: 'tree'
+    useBackClose() {}, useClickOutside() {}, useVisualViewport() {}, isToolViewActive: () => false,
+    buildToolGroups: () => [], ToolTree: 'tree'
   });
   const popup = fs.readFileSync('frontend/src/components/chat/ToolPopup.jsx', 'utf8')
     .replace(/^import[\s\S]*?from\s+'[^']+';$/gm, '').replace(/^export /gm, '');
@@ -174,6 +175,16 @@ const defer = () => { let resolve; const promise = new Promise((r) => { resolve 
   let mcpGroup = groups.find((g) => g.id === 'mcp__srv');
   assert.equal(mcpGroup.checked, true);
   assert.equal(mcpGroup.tools.length, 2);
+  const patch = agentCtx.changeAgentMode({ tools: ['read_file'] }, filesGroup, readLeaf, 'ask', choices, groups);
+  assert.equal(patch.toolModes.read_file, 'ask');
+  assert.equal(patch.tools, undefined, 'approval change leaves the allowlist alone');
+  const serverAllow = agentCtx.changeAgentMode({}, mcpGroup, null, 'allow', choices, groups);
+  assert.deepEqual({ ...serverAllow.toolModes }, { mcp__srv__alpha: 'allow', mcp__srv__beta: 'allow' });
+  const reset = agentCtx.changeAgentMode(serverAllow, mcpGroup, mcpGroup.tools[0], 'inherit', choices, groups);
+  assert.deepEqual({ ...reset.toolModes }, { mcp__srv__beta: 'allow' });
+  const off = agentCtx.changeAgentMode(serverAllow, mcpGroup, mcpGroup.tools[0], 'off', choices, groups);
+  assert.equal(off.tools, undefined, 'a single Off does not freeze the catalog');
+  assert.deepEqual({ ...off.toolModes }, { mcp__srv__alpha: 'off', mcp__srv__beta: 'allow' });
   // Uncheck one MCP child from inherit-all state.
   let r = agentCtx.toggleToolInList(agentTools, 'mcp__srv__alpha', false, choices, groups);
   agentTools = r.tools;

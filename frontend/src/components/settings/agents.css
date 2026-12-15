@@ -1,11 +1,4 @@
-/* Agent editor form chrome.
-   The Tools list is the shared ToolTree and deliberately inherits its
-   metrics — the agent editor used to inflate the rows (2.75rem), the
-   chevrons (2.75rem) and the checkbox (a 44px box with a 12px
-   transparent border), which made the same component render as a roomy
-   form instead of the compact tree the chat view and Settings →
-   Project show. A tool now looks identical wherever it is listed, so
-   there is nothing to override here. */
+/* Agent editor form chrome and touch targets for permission pickers. */
 
 .view-head:has(+ .agent-editor) .view-back {
   min-width: 2.75rem;
@@ -28,3 +21,18 @@
 .agent-limits__field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .agent-limits__field .input { width: 100%; min-width: 0; }
 .agent-limits__label { color: var(--muted); font-size: 0.75rem; }
+
+.agent-editor .tool-tree__chev { min-width: 2.75rem; min-height: 2.75rem; }
+.agent-editor .tool-tree__name { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+.agent-editor .tool-tree__desc { flex-shrink: 10; }
+.agent-tool-mode {
+  min-height: 2.75rem;
+  min-width: 5.5rem;
+  padding-inline: 0.5rem;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.875rem;
+}

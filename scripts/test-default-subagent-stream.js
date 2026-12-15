@@ -85,12 +85,12 @@ async function main() {
   };
   const toolNames = (req) => (req.tools || []).map((s) => s.function.name);
   try {
-    async function run(projectPatch, args = delegate.args) {
+    async function run(projectPatch, args = delegate.args, childSteps = []) {
       const projectDir = path.join(tmp, 'project-' + count++);
       fs.mkdirSync(projectDir, { recursive: true });
       settings.setProject(projectDir, Object.assign({ models: [{ id: 'mock', provider: 'openai-compatible' }], tools: { subagent: { mode: 'allow' }, shell: { mode: 'allow' } } }, projectPatch));
       const chat = chats.createChat(projectDir, {});
-      seen = []; steps = [{ name: 'subagent', args }, null, null];
+      seen = []; steps = [{ name: 'subagent', args }, ...childSteps, null, null];
       initialFrame = null;
       const out = response();
       currentResponse = out;
@@ -106,6 +106,20 @@ async function main() {
       assert.equal(replayFrame, true, 'a returning tab receives the initial prompt');
       return seen.slice();
     }
+
+    // A real nested tool round: default agent grants the read under Ask,
+    // then a named child inherits it. Off survives the child's Allow.
+    const calls = await run({
+    tools: { subagent: { mode: 'allow' }, list_files: { mode: 'ask' }, shell: { mode: 'allow' } },
+    defaultAgent: { toolModes: { list_files: 'allow', shell: 'off' } },
+    agents: [{ name: 'Child', content: 'Inspect', toolModes: { shell: 'allow' } }]
+    }, delegate.args, [
+    { name: 'subagent', args: { task: 'Inspect', agent: 'Child' } },
+    { name: 'list_files', args: {} }, null
+    ]);
+    assert.ok(toolNames(calls[0]).includes('shell'));
+    assert.ok(!toolNames(calls[1]).includes('shell') && !toolNames(calls[2]).includes('shell'));
+    assert.match(calls[3].messages.find(m => m.name === 'list_files' && m.role === 'tool').content, /# Listing:/);
 
     const builtin = await run({});
     assert.match(system(builtin[1]), /You are a focused subagent/);

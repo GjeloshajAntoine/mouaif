@@ -122,7 +122,7 @@ async function request(method, endpoint, body) {
   });
   return { status: response.status, body: await response.json() };
 }
-const payload = { projectDir, name: 'new', content: 'Review carefully', modelId: 'fixture-model', providerId: 'ollama', thinkingLevel: 'high', tools: ['read_file'] };
+const payload = { projectDir, name: 'new', content: 'Review carefully', modelId: 'fixture-model', providerId: 'ollama', thinkingLevel: 'high', tools: ['read_file'], toolModes: { read_file: 'ask' } };
 try {
   const created = await request('POST', '/api/agents', payload);
   assert.equal(created.status, 201);
@@ -132,6 +132,10 @@ try {
   const loaded = await request('GET', '/api/agents/reviewer?projectDir=' + encodeURIComponent(projectDir));
   assert.equal(loaded.body.agent.content, 'updated');
   assert.deepEqual(loaded.body.agent.tools, ['read_file']);
+  assert.deepEqual(loaded.body.agent.toolModes, payload.toolModes);
+  const defaults = await request('PATCH', '/api/agents/_default', { projectDir, toolModes: { list_files: 'allow' } });
+  assert.equal(defaults.status, 200);
+  assert.deepEqual(defaults.body.agent.toolModes, { list_files: 'allow' });
   const index = await fetch(url + '/');
   assert.equal(index.status, 200);
   assert.match(await index.text(), /<html/i);

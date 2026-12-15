@@ -548,6 +548,7 @@ const TYPES = [
     fields: {
       content: { type: 'text', label: 'Instructions', large: true },
       tools: { type: 'list', label: 'Allowed tools' },
+      toolModes: { type: 'object', label: 'Tool permissions' },
       modelId: { type: 'string', label: 'Model' },
       providerId: { type: 'string', label: 'Provider' },
       thinkingLevel: { type: 'string', label: 'Thinking' },
@@ -556,7 +557,7 @@ const TYPES = [
     },
     label: 'Agents', itemNoun: 'Agent', description: 'Personas the subagent tool can delegate to.',
     keywords: ['subagent', 'persona', 'delegate'],
-    group: 'Project', page: 'settings/agents', itemPage: 'settings/agents/:id',
+    group: 'Project', page: 'settings/agents', itemPage: 'settings/agents/:id', approval: true,
     searchFields: ['name', 'content'],
     writers: ALL_WRITERS
   },
@@ -565,7 +566,7 @@ const TYPES = [
     field: { type: 'string' },
     label: 'Default agent', description: 'The agent the subagent tool uses when none is named.',
     keywords: ['subagent', 'persona'],
-    group: 'Project', page: 'settings/agents', writers: ALL_WRITERS
+    group: 'Project', page: 'settings/agents', approval: true, writers: ALL_WRITERS
   },
   {
     id: 'skills', shape: 'value', scopes: ['project'], doc: 'settings', path: 'skills',

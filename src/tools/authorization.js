@@ -961,6 +961,9 @@ function gateCheck(input) {
     // CURRENT permission, so switching the tool to Allow during a run reaches
     // the subagents already running.
     inheritAsk: input.inheritAsk === true,
+    // Supplied by the dispatcher from saved configuration, never tool args.
+    // Keep this on pending requests so a live mode change respects Ask.
+    agentMode: input.inheritAsk === true ? input.agentMode : undefined,
     args: input.args,
     cmd: input.cmd,
     summary: input.summary,
@@ -978,6 +981,8 @@ async function answeredWithoutPrompt(session, config, check) {
   const tool = check.tool;
   if (BINARY_MODE_TOOLS.has(tool) || check.forcePrompt) return false;
   if (check.grantScopes.some((s) => session.scopedGrants.get(s)?.has(tool))) return true;
+  if (check.agentMode === 'ask') return false;
+  if (check.agentMode === 'allow') return true;
   if (check.inheritAsk && config.mode !== 'allow') return false;
   if (session.grants.has(tool)) return true;
   if (config.mode === 'allow') return true;
@@ -1070,7 +1075,7 @@ async function authorize(input) {
   const shareDenied = require('../share-gate.js').toolDenied(tool, input.args);
   if (shareDenied) throw typedError('ETOOL_DISABLED', shareDenied);
   const config = effectiveConfig(projectDir, tool, chatId);
-  if (!config.enabled || config.mode === 'off') throw typedError('ETOOL_DISABLED', tool + ' is disabled');
+  if (!config.enabled || config.mode === 'off' || input.agentMode === 'off') throw typedError('ETOOL_DISABLED', tool + ' is disabled');
 
   const session = getSession(projectDir, chatId);
   if (!BINARY_MODE_TOOLS.has(tool)) {

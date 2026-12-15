@@ -14,8 +14,37 @@ const authz = require('../src/tools/authorization.js');
 
 async function main() {
   settings.setProject(projectDir, { tools: { shell: { mode: 'ask' } } });
+  const agents = require('../src/agents.js');
+  const modes = { shell: 'allow', read_file: 'ask', edit_file: 'off' };
+  agents.create(projectDir, { name: 'Worker', toolModes: modes });
+  assert.deepEqual(agents.update(projectDir, 'Worker', { content: 'worker' }).toolModes, modes);
+  assert.deepEqual(agents.updateDefault(projectDir, { toolModes: modes }).toolModes, modes);
+  assert.throws(() => agents.update(projectDir, 'Worker', { toolModes: { shell: 'always' } }), { code: 'EBADINPUT' });
+  assert.throws(() => agents.updateDefault(projectDir, { toolModes: { ask_user: 'allow' } }), { code: 'EBADINPUT' });
+  assert.equal(agents.update(projectDir, 'Worker', { toolModes: { shell: 'inherit' } }).toolModes, undefined);
+  assert.equal(agents.updateDefault(projectDir, { toolModes: {} }).toolModes, undefined);
+  const { permissionKeysTouched } = require('../src/tools/mouaif.js');
+  assert.deepEqual(permissionKeysTouched({ patch: { agents: [] }, unset: ['defaultAgent'] }), ['agents', 'defaultAgent']);
   const chatId = 'c1';
   const ask = (callId, extra) => authz.authorize({ projectDir, chatId, tool: 'shell', callId, cmd: 'ls', ...extra });
+
+  const override = { grantScopes: ['worker'], inheritAsk: true, agentMode: 'allow' };
+  assert.equal((await ask('allow', override)).decision, 'allow');
+  const forced = await ask('forced', { ...override, forcePrompt: true });
+  assert.equal(forced.decision, 'prompt');
+  authz.recordDecision(projectDir, chatId, 'forced', 'allow-once');
+  await forced.wait;
+  authz.setAuthorization(projectDir, { tools: { shell: { mode: 'allow' } } });
+  const explicitAsk = await ask('explicit', { ...override, agentMode: 'ask' });
+  assert.equal(explicitAsk.decision, 'prompt');
+  await authz.settleAnsweredPrompts({ projectDir, chatId });
+  assert.ok(authz.listPending(projectDir, chatId).some(p => p.callId === 'explicit'));
+  authz.recordDecision(projectDir, chatId, 'explicit', 'allow-session');
+  await explicitAsk.wait;
+  assert.equal((await ask('repeat', { ...override, agentMode: 'ask' })).decision, 'allow');
+  authz.setAuthorization(projectDir, { tools: { shell: { mode: 'off' } } });
+  await assert.rejects(ask('blocked', override), { code: 'ETOOL_DISABLED' });
+  authz.setAuthorization(projectDir, { tools: { shell: { mode: 'ask' } } });
 
   // Subagent A asks; the card names it; the user picks Always.
   const a = await ask('a1', { grantScopes: ['runA'], subagent: { callId: 'callA', agent: 'Reviewer', depth: 1 } });

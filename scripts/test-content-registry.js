@@ -60,7 +60,7 @@ const EXPECTED_RESETTABLE = [
   ...Object.keys(EXPECTED_DEFAULTS), 'modelPricing', 'githubCopilot', 'dictation', 'liveVoice', 'profileLaunchers'
 ];
 
-const EXPECTED_PERMISSION_KEYS = ['tools', 'mcp', 'authAccounts', 'authPending'];
+const EXPECTED_PERMISSION_KEYS = ['tools', 'mcp', 'authAccounts', 'authPending', 'agents', 'defaultAgent'];
 
 check('generated DEFAULTS deep-equal the former constant', () => {
   assert.deepStrictEqual(registry.buildDefaults(), EXPECTED_DEFAULTS);

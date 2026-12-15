@@ -124,6 +124,43 @@ function toggleGroupInList(currentTools, group, checked, allChoices) {
 
 export { toggleToolInList, toggleGroupInList };
 
+// Keep existing allowlists intact when changing approval policy. MCP group
+// Ask/Allow applies to known tools only, never silently to future tools.
+function changeAgentMode(agent, group, leaf, mode, choices, groups) {
+  const targets = leaf ? [leaf] : group.tools;
+  const toolModes = { ...agent.toolModes };
+  const enabled = mode !== 'off';
+  // Do not turn an unrestricted agent into a snapshot of the loaded
+  // catalog just because one tool is off (MCP discovery may be pending).
+  const serverGroup = !leaf && group.id.startsWith('mcp__');
+  if (serverGroup) {
+    // Also reset any stale overrides for currently undiscovered tools.
+    for (const id of Object.keys(toolModes)) {
+      if (id.startsWith(group.id + '__')) delete toolModes[id];
+    }
+  }
+  const changeSelection = (agent.tools !== undefined || serverGroup)
+    && targets.some(t => (t.selected ?? t.checked) !== enabled);
+  const selection = !changeSelection ? null : leaf
+    ? toggleToolInList(agent.tools, leaf.id, enabled, choices, groups)
+    : toggleGroupInList(agent.tools, group, enabled, choices);
+  for (const { id } of targets) {
+    if (mode === 'inherit' || (mode === 'off' && (agent.tools !== undefined || serverGroup))) delete toolModes[id];
+    else toolModes[id] = id === 'ask_user' && mode === 'allow' ? 'ask' : mode;
+  }
+  return selection ? { tools: selection.send, toolModes } : { toolModes };
+}
+
+function modePicker(label, mode, onPick, choices) {
+  return h('select', {
+    class: 'agent-tool-mode', value: mode, 'aria-label': label + ' permission',
+    onChange: e => onPick(e.currentTarget.value)
+  },
+    mode === 'mixed' && h('option', { value: 'mixed', disabled: true }, 'Mixed'),
+    choices.map(value => h('option', { key: value, value }, value[0].toUpperCase() + value.slice(1)))
+  );
+}
+
 // Reserved route/API id of the default subagent config (src/agents.js).
 const DEFAULT_AGENT_NAME = '_default';
 
@@ -182,9 +219,9 @@ export function SettingsAgentsView(props) {
       h('ul', { class: 'prompts__list', 'aria-label': 'Agents' },
         agents.length === 0 ? h('li', { class: 'prompts__empty' }, 'No agents yet. Tap "Add agent" to create your first one.') : agents.map(a => {
           const bits = [];
-          bits.push(Array.isArray(a.tools) && a.tools.length
-            ? a.tools.length + (a.tools.length === 1 ? ' tool' : ' tools')
-            : 'all tools');
+          if (a.toolModes) bits.push('custom permissions');
+          else if (a.tools?.includes(AGENT_NONE_SENTINEL)) bits.push('no tools');
+          else bits.push(a.tools?.length ? a.tools.length + (a.tools.length === 1 ? ' tool' : ' tools') : 'inherited tools');
           bits.push(a.modelId ? 'Runs on: ' + (providerLabel(a.providerId) || 'project model') + ' / ' + a.modelId
           : 'Uses the chat model');
           const snippet = (a.content || '').trim().replace(/\s+/g, ' ');
@@ -237,8 +274,7 @@ export function SettingsAgentEditView(props) {
   // Tool catalog from GET /api/tools/list — supplies each native tool's
   // description so the Tools tree matches the chat view.
   const [toolsCatalog, setToolsCatalog] = useState([]);
-  // The loaded agent in state so the tools checklist re-renders when a
-  // checkbox toggles between "inherit all" and an explicit allowlist.
+  // Tool selection and approval changes are saved in one patch.
   const [agent, setAgent] = useState(null);
   const [statusMsg, setStatusMsg] = useState({ text: '', kind: '' });
   const [isDeleting, setIsDeleting] = useState(false);
@@ -391,18 +427,10 @@ export function SettingsAgentEditView(props) {
     saveNow({ [f.key]: value === undefined ? null : value });
   }
 
-  function onToolToggle(tool, checked) {
-    const r = toggleToolInList(agent && agent.tools, tool, checked, toolChoices, agentToolGroups);
-    setAgent(a => Object.assign({}, a, { tools: r.tools }));
-    saveNow({ tools: r.send });
-  }
-
-  function onToolGroupToggle(groupId, checked) {
-    const group = agentToolGroups.find(g => g.id === groupId);
-    if (!group) return;
-    const r = toggleGroupInList(agent && agent.tools, group, checked, toolChoices);
-    setAgent(a => Object.assign({}, a, { tools: r.tools }));
-    saveNow({ tools: r.send });
+  function onMode(group, leaf, mode) {
+    const patch = changeAgentMode(agent, group, leaf, mode, toolChoices, agentToolGroups);
+    setAgent(a => ({ ...a, ...patch, tools: patch.tools?.length === 0 ? undefined : patch.tools || a.tools }));
+    saveNow(patch);
   }
 
   async function create() {
@@ -469,19 +497,26 @@ export function SettingsAgentEditView(props) {
   }
 
   const restricted = agent.tools !== undefined;
-const toolChoices = toolChoicesWithMcp(mcpServers);
-// Same group structure AND row content as the chat tools card and
-// the project Tools section: one group per native tool (each with
-// its catalog description), "File tools", one group per MCP server
-// — minus the authorization controls, which are a project-level
-// setting and have no meaning in an agent allowlist.
-const agentToolGroups = buildAgentToolGroups({
-choices: toolChoices,
-restricted,
-selected: (v) => agent.tools.includes(v),
-mcpServers,
-catalog: toolsCatalog
-});
+  const toolChoices = toolChoicesWithMcp(mcpServers);
+  const agentToolGroups = buildAgentToolGroups({
+    choices: toolChoices, restricted, selected: v => agent.tools.includes(v),
+    mcpServers, catalog: toolsCatalog
+  });
+  const modes = ['inherit', 'off', 'ask', 'allow'];
+  for (const group of agentToolGroups) {
+    const values = group.tools.map(tool => {
+      const mode = tool.checked ? agent.toolModes?.[tool.id] || 'inherit' : 'off';
+      tool.selected = tool.checked;
+      tool.checked = mode !== 'off';
+      const choices = tool.id === 'ask_user' ? modes.slice(0, 3) : modes;
+      tool.control = modePicker(tool.name, mode, value => onMode(group, tool, value), choices);
+      return mode;
+    });
+    const mixed = values.some(mode => mode !== values[0]);
+    const placeholder = group.id.startsWith('mcp__') && group.tools[0].id === group.id;
+    group.control = modePicker(group.name, mixed ? 'mixed' : values[0],
+      value => onMode(group, null, value), placeholder ? modes.slice(0, 2) : modes);
+  }
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
@@ -584,14 +619,13 @@ catalog: toolsCatalog
           limitsError ? h('p', { class: 'hint hint--compact status--error', role: 'alert' }, limitsError) : null
         ),
         h('div', { class: 'row' },
-          h('span', { class: 'label' }, 'Tools'),
+          h('span', { class: 'label' }, 'Tool permissions'),
+          h('p', { class: 'hint hint--compact' }, 'Inherit follows the parent. Ask and Allow override its approval setting for this agent. Disabled tools stay off and required prompts still appear.'),
           h(ToolTree, {
-            groups: agentToolGroups,
-            collapsedByDefault: true,
-            onToggleGroup: onToolGroupToggle,
-            onToggleTool: (groupId, toolId, checked) => onToolToggle(toolId, checked)
-          }),
-          h('p', { class: 'hint hint--compact' }, 'All checked = the agent inherits the chat\'s full tool surface. Uncheck to build an explicit allowlist.')
+          groups: agentToolGroups,
+          collapsedByDefault: true,
+          hideControlledCheckboxes: true
+          })
         ),
         h('div', { class: 'row row--actions' },
           isNew && h('button', { class: 'btn btn--primary', type: 'button', onClick: create, disabled: isCreating }, 'Create'),

@@ -28,7 +28,7 @@ Open **Settings → Project → Agents**. The project settings list shows each a
 - **Name** is editable inline with auto-save and validation; renaming updates the URL without remounting the form, losing focus, or adding history entries. An agent named `new` is supported.
 - **Instructions** is a multiline field; it saves on a short debounce. Rapid edits across fields are merged and saves run in order, including changes made during a rename. **Back** waits for pending saves; a failed save keeps the editor open with **Retry save**.
 - **Model** and **Thinking** sit on one line with the same compact controls as the chat bar: the model picker (provider chips, grouped rows, search, app-wide Pinned and Recent sections, pin stars, refresh) and the thinking select. The model list is the same project + live-catalog union as the chat top bar. "Same as the chat model" clears both the saved model and provider. The union reads every provider's live chat catalog (`/api/ai/models/live`) plus its live **image** catalog (`/api/ai/models/live?purpose=image`) — an image-only model such as an OpenRouter `/images/models` row or a Gemini Imagen model is never in the chat slice — plus the models already pinned in the project. A provider with no separate image slice returns its chat list, so asking every provider and de-duping on provider + id is safe.
-- **Tools** is a grouped tree of native tools and configured MCP servers. Every row (group and child leaf alike) carries the tool's one-line description, exactly as it reads in the chat tools card and in Settings → Project → Tools, so a tool looks the same wherever it is listed. Each MCP group shows its status and discovered tool names/descriptions (using live catalog entries when running, or cached discovery data while stopped). Selecting an MCP server stores its server slug, so current and future tools from that server are available to the agent; unchecking individual MCP child tools expands the server slug into the remaining concrete tool IDs (and collapses back to the server slug once every child is checked). All groups checked = inherit everything; unchecking builds an explicit allowlist (and unchecking every tool persists an explicitly empty allowlist rather than snapping back to inherit-all). The tree deliberately has no `Off / Ask / Allow` control: authorization is a project-level setting, so it lives in Settings → Project and the chat view rather than on an agent's allowlist.
+- **Tool permissions** lets you choose Inherit, Off, Ask or Allow for a native tool, a discovered MCP tool or a group. Expand a Mixed group to see individual choices. See [Agent tool permissions](./agent-tool-permissions.md) for examples and precedence.
 - **Thinking** is a dropdown of the presets for the agent's pinned model (from the model's provider-reported `thinking` descriptor) plus "Chat thinking". The first row keeps the chat's level; picking a preset stores `thinkingLevel` on the agent so delegated runs use it even when the chat later changes.
 - **Delete** removes the agent. Nothing references agents, so no cleanup is needed.
 
@@ -126,7 +126,7 @@ The call card is opened before the request is made, so the server's call id is n
 |---|---|---|---|
 | `POST` | `/api/tools/subagent` | `{ projectDir, chatId, task, agent?, context?, modelId?, providerId? }` | `{ ok, id, name, args, result, toolCall }`; 400 on missing task; 403 when the subagent tool is off/denied |
 | `GET` | `/api/agents/_default?projectDir=` | — | `{ agent }` — the default subagent (`isDefault`, `content`, `effectiveContent`, `builtinContent`, `tools?`, `modelId?`, `providerId?`, `thinkingLevel?`) |
-| `PATCH` | `/api/agents/_default` | `{ projectDir, content?, tools?, modelId?, providerId?, thinkingLevel? }` | `{ agent }`; `DELETE` returns 405 |
+| `PATCH` | `/api/agents/_default` | `{ projectDir, content?, tools?, toolModes?, modelId?, providerId?, thinkingLevel? }` | `{ agent }`; `DELETE` returns 405 |
 
 `_default` can never collide with a user agent: names must start with a letter or digit.
 
@@ -135,7 +135,7 @@ When a name is provided:
 - The nested call's system message is the agent's **instructions** (replacing the generic "focused subagent" persona).
 - If the agent has a **tools** allowlist, the nested call is restricted to it.
 - If the agent has a **model** pin, the nested call runs on that project or live-catalog model (through its saved provider connection) instead of the chat's model.
-- Everything else is inherited from the parent: MCP surface and the authorization gate.
+- `toolModes` overrides ordinary approvals on available tools. Unspecified tools inherit the parent's policy; an agent cannot restore disabled tools or skip mandatory prompts.
 
 When no name is provided, the [default subagent](#default-subagent) config applies the same way.
 

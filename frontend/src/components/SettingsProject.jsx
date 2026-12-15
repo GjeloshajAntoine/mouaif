@@ -1667,7 +1667,7 @@ class: 'view-back',
           h('details', { class: 'settings-project__info' },
             h('summary', { 'aria-label': 'About agents' }, '?'),
             h('div', { class: 'settings-project__info-body' },
-              h('p', null, 'Agents are reusable sub-personas the main chat can delegate to. Each has its own name, instructions, an optional model (empty = the chat model), and an optional tool allowlist (no allowlist = all tools). Tap an agent to edit it; edits save automatically. Default subagent configures the persona, model, thinking, and tools used when the subagent tool is called without naming an agent.')
+              h('p', null, 'Tap an agent to edit its instructions, model and tool permissions. Changes save automatically. Default subagent applies when no agent is named.')
             )
           )
         ),
