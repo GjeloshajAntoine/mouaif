@@ -122,10 +122,11 @@ inset: 0;
 .file-toolbar__folder > svg path {
   fill: var(--fg);
 }
-/* Give the flat folder an extra pixel around the numbers. Keep the orb's
-layered SVGs registered to their own plate and leave its rim alone. */
+/* Keep the sticker padding and rim proportional, with room between the
+   chevrons and the circle. Only the artwork shrinks, not the tap target. */
 .file-toolbar:not(.file-toolbar--orb) .file-toolbar__stack {
   gap: 2.5px;
+  transform: scale(0.88);
 }
 .file-toolbar__folder:not(.file-toolbar__folder--3d) > svg {
   inset: -1px;
