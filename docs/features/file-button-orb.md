@@ -20,7 +20,7 @@ Turn it back off to return to the flat circle. Nothing else about the composer m
 | Chevrons | One `currentColor` bar each | Frosted glass bars: a translucent near-white face over a pale-blue thickness, with a faint blue glow |
 | Folder | One flat silhouette | One broad extruded silhouette: a 1px dark side, a near-white face with a cool hairline outline, ambient occlusion, and a rim light along its top edges |
 | Tile | — | Transparent; retained only as the folder's 3D positioning layer so no second rectangular card shows |
-| Counts | Aligned green and red rows, sized to fit the longest count | Same rows, drawn above the highlights so reflections never cross the digits |
+| Counts | Small tilted sign stickers and upright numbers, sized to fit the longest count | Same stickers and numbers over the glass folder |
 | Motion | None | Pictogram stays pixel-aligned; only the rim streak (a slow ±11° glide) and the folder highlight move |
 | Tap target | `44 × 44` | `44 × 44` (unchanged) |
 | `aria-label` | Exact counts in words | Exact counts in words (unchanged) |

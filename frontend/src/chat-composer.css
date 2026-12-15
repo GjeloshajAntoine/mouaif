@@ -126,12 +126,11 @@ inset: 0;
       signs and figures keep the same contrast throughout the animation. */
 .file-toolbar__git-stats {
     position: absolute;
-    inset: 3px 1px 1px;
+    inset: 4px 1px 0;
     z-index: 7;
     display: grid;
     grid-auto-rows: 1fr;
-    border-radius: 3px;
-    overflow: hidden;
+    justify-content: center;
     pointer-events: none;
     direction: ltr;
     font-family: var(--font-mono);
@@ -145,18 +144,39 @@ inset: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-inline: 1px;
-}
-.file-toolbar__git-stats > :only-child {
-    justify-content: center;
+    column-gap: 0.26em;
+    padding-left: 0.06em;
 }
 .file-toolbar__git-additions {
-    color: #006344;
-    background: #d3f8e9;
+    color: #00563c;
+    --sticker: #00795c;
+    --stem: 0.14em;
+    --tilt: -10deg;
 }
 .file-toolbar__git-deletions {
-    color: #a51d41;
-    background: #ffe3e9;
+    color: #921536;
+    --sticker: #bd2150;
+    --tilt: 8deg;
+}
+/* Draw the strokes in the sticker's center, independent of the font's
+baseline. Keep the actual sign as a fallback in forced colors. */
+@media (forced-colors: none) {
+  .file-toolbar__git-stats > span > span {
+    position: relative;
+    top: -0.06em;
+    color: transparent;
+  }
+  .file-toolbar__git-stats > span > span::before {
+    content: '';
+    position: absolute;
+    inset: 0.08em -0.13em;
+    border-radius: 0.25em;
+    background:
+      linear-gradient(white 0 0) center / 0.54em 0.14em no-repeat,
+      linear-gradient(white 0 0) center / var(--stem, 0px) 0.54em no-repeat,
+      var(--sticker);
+    transform: rotate(var(--tilt));
+  }
 }
 .file-toolbar__stack svg {
 display: block;

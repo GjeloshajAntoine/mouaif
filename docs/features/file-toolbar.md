@@ -2,7 +2,7 @@
 
 ## Overview
 
-The folder button beside the message box opens the File tools menu. It shows added lines on a mint row and deleted lines on a rose row, with the signs on the left and the figures aligned on the right. When only one side changes, its count takes the full face of the folder.
+The folder button beside the message box opens the File tools menu. A green `+` sticker marks added lines and a berry `−` sticker marks deleted lines. The numbers sit directly on the folder. When only one side changes, its count is centered.
 
 - **Files** — opens the CodeMirror-based project file editor popup. The chat's artifacts are in a folder at the top of the project.
 - **Artifacts** — opens the sheet for the files kept with this chat ([Chat artifacts](./chat-artifacts.md)).

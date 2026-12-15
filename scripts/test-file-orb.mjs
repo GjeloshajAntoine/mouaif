@@ -364,7 +364,7 @@ check('the folder is the only painted centre object', () => {
   assert.ok(Math.max(...faceStops) > 0.9, 'the face is near-white at the top');
 });
 
-check('both counts keep strong contrast on their own row backgrounds', () => {
+check('the folder stays visible, with contrasting digits and sign stickers', () => {
   const chan = (v) => {
     const s = v / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -380,8 +380,14 @@ check('both counts keep strong contrast on their own row backgrounds', () => {
   for (const name of ['additions', 'deletions']) {
     const rule = css.split(`.file-toolbar__git-${name} {`).pop().split('}')[0];
     const ink = rule.match(/color:\s*(#[0-9a-f]{6})/i)[1];
-    const bed = rule.match(/background:\s*(#[0-9a-f]{6})/i)[1];
-    assert.ok(contrast(ink, bed) >= 6, `${name}: ${contrast(ink, bed)}:1`);
+    assert.doesNotMatch(rule, /background/);
+    const sticker = rule.match(/--sticker:\s*(#[0-9a-f]{6})/i)[1];
+    assert.ok(contrast('#ffffff', sticker) >= 4.5, `${name} sign`);
+    const folder = read('frontend/src/base.css').match(/--fg:\s*(#[0-9a-f]{6})/i)[1];
+    assert.ok(contrast(ink, folder) >= 6, `${name} on flat folder`);
+    for (const stop of gradientStops('fileToolbarFolderFace', 'fileToolbarFolderShade')) {
+    assert.ok(contrast(ink, stop) >= 4.5, `${name} on glass ${stop}`);
+    }
   }
 });
 
