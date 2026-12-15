@@ -107,11 +107,10 @@ check('the status line switch reads the same way, shown by default', () => {
   }
 });
 
+const registry = require('../src/content/registry.js');
 check('the status line key is a default and survives the allowlist', () => {
-  assert.match(read('src/settings.js'), /statusBar: true,/);
-  const shared = read('src/server-shared.js');
-  const start = shared.indexOf('const CLIENT_SETTINGS_KEYS = Object.freeze([');
-  assert.match(shared.slice(start, shared.indexOf(']);', start)), /'statusBar'/);
+  assert.equal(registry.buildDefaults()[STATUS_BAR_KEY], true);
+  assert.ok(registry.clientSettingsKeys().includes(STATUS_BAR_KEY));
 });
 
 check('a hidden status line keeps its span mounted and its errors visible', () => {
@@ -129,23 +128,16 @@ check('a hidden status line keeps its span mounted and its errors visible', () =
 
 // ---- 2. the server-side plumbing ----------------------------------------
 check('both keys are resettable app defaults', () => {
-  const settingsSrc = read('src/settings.js');
-  assert.match(settingsSrc, /dictationButton: true,/, 'Settings.DEFAULTS must carry the mic key, defaulting to shown');
-  assert.match(settingsSrc, /imageButton: true,/, 'Settings.DEFAULTS must carry the image key, defaulting to shown');
-  // RESETTABLE_APP_KEYS is derived from Object.keys(DEFAULTS), so being in
-  // DEFAULTS is what makes the keys reachable by Settings → reset.
-  const shared = read('src/server-shared.js');
-  assert.match(shared, /new Set\(\[\.\.\.Object\.keys\(settings\.DEFAULTS\)/, 'resettable keys come from DEFAULTS');
+  for (const key of [DICTATION_BUTTON_KEY, IMAGE_BUTTON_KEY]) {
+    assert.equal(registry.buildDefaults()[key], true);
+    assert.ok(registry.resettableAppKeys().includes(key));
+  }
 });
 
 check('both keys survive the client allowlist', () => {
-  const shared = read('src/server-shared.js');
-  const listStart = shared.indexOf('const CLIENT_SETTINGS_KEYS = Object.freeze([');
-  assert.ok(listStart > -1, 'CLIENT_SETTINGS_KEYS block found');
-  const listEnd = shared.indexOf(']);', listStart);
-  const block = shared.slice(listStart, listEnd);
-  assert.match(block, /'dictationButton'/, 'the mic key must be allowlisted or the server stores it and strips it');
-  assert.match(block, /'imageButton'/, 'the image key must be allowlisted or the server stores it and strips it');
+  const keys = registry.clientSettingsKeys();
+  assert.ok(keys.includes(DICTATION_BUTTON_KEY));
+  assert.ok(keys.includes(IMAGE_BUTTON_KEY));
 });
 
 check('the running server would round-trip both keys', () => {
