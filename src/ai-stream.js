@@ -1391,7 +1391,7 @@ async function streamChatInScope(opts) {
     let effectiveToolSpecs = visibleToolSpecs;
     try {
       effectiveToolSpecs = promptProfilesMod
-        ? promptProfilesMod.reduceToolSpecs(visibleToolSpecs, opts && opts.promptSize, { discoveredToolNames })
+        ? promptProfilesMod.reduceToolSpecs(visibleToolSpecs, opts && opts.promptSize, { discoveredToolNames, toolOverrides })
         : visibleToolSpecs;
     } catch { /* non-fatal; fall back to the per-chat filtered set */ }
     const release = opts.nestedSubagent ? await scope.acquire(signal) : () => {};

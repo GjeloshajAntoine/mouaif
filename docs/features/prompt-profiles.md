@@ -27,6 +27,10 @@ The expanded prompt wraps to the card's width — long lines fold rather than ru
 | `extensive` | Extensive | All Average guidance plus planning, root-cause tracing, regression tests, mobile-first UI checks, and three worked examples. Uses the same full tool schemas. |
 | `chat` | Chat | A plain conversation: an empty system prompt. Behaves like Average everywhere else — same tools, same agent files. |
 
+### Tool discovery in Very small
+
+Long native tool descriptions usually show just their opening sentence. The model calls `discover_tool` before using a tool to retrieve its full description and parameters. This keeps the advertised list stable across follow-up requests. MCP descriptions, project description overrides, working-folder rules, delegation limits and available skills stay visible. Other profiles send the complete declarations up front.
+
 ### The Chat profile
 
 `chat` sends no profile system message. It is purely a prompt-style value, like the other three: creating a chat with it (or switching a chat to it) does **not** change the chat's tool list or any other per-chat setting. Every tool stays exactly as it was — check or uncheck them in the chat's **Tools** card as usual.

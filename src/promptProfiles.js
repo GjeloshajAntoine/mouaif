@@ -202,6 +202,26 @@ function makeDiscoverToolSpec(specs) {
   };
 }
 
+// Native descriptions lead with the action. Keep the first complete sentence
+// for longer entries, not a character slice through a command or example.
+// Preserve external instructions, project wording and constraints that must
+// be visible even before the model asks for the schema.
+function compactDescription(fn, overrides) {
+  const text = typeof fn.description === 'string' ? fn.description : '';
+  if (text.length <= 160 || overrides?.[fn.name]?.description || fn.name.startsWith('mcp__')) return text;
+  switch (fn.name) {
+    case 'change_working_folder': // Existing-directory and workspace rules.
+    case 'subagent':             // Per-turn delegation depth and persistence.
+    case 'activate_skill':       // Available skills vary by project.
+    case 'skip_notification':    // When to suppress a recurring notification.
+    case 'report_progress':      // When to start and finish a progress bar.
+    case 'read_file':            // Paired line bounds and whole-file limits.
+    return text;
+    default:
+      return text.split(/(?<=[.!?])\s+(?=[A-Z])/, 1)[0];
+  }
+}
+
 // reduceToolSpecs(specs, profileValue, opts) — shrink the tool declaration
 // advertised to the model according to the active prompt-size profile.
 // This is the core of the "three prompt-size profiles" feature
@@ -246,7 +266,7 @@ function reduceToolSpecs(specs, profileValue, opts) {
       type: 'function',
       function: {
         name: fn.name,
-        description: typeof fn.description === 'string' ? fn.description : '',
+        description: compactDescription(fn, opts?.toolOverrides),
         // No `parameters` block: the model gets the tool's shape via
         // discover_tool if it needs it. Omitting it here is what keeps
         // very-small's footprint small AND the prefix stable.

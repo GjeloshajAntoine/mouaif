@@ -254,6 +254,51 @@ async function main() {
     JSON.stringify(tiny) === JSON.stringify(tinyDiscovered),
     'got before: ' + JSON.stringify(tiny.map(s => s.function.name)) +
     ' after: ' + JSON.stringify(tinyDiscovered.map(s => s.function.name)));
+  const batch = require('../src/tools/groupCli.js').SPEC;
+  const brief = pp.reduceToolSpecs([batch], 'very-small')[1].function;
+  check('very-small keeps the opening sentence of a long declaration',
+    brief.description.endsWith('.') && batch.function.description.startsWith(brief.description) &&
+    brief.description.length < batch.function.description.length);
+  for (const profile of ['average', 'extensive', 'chat']) {
+    check(profile + ' keeps the complete batch declaration',
+      JSON.stringify(pp.reduceToolSpecs([batch], profile)[0]) === JSON.stringify(batch));
+  }
+  const custom = 'Read the project instructions. ' + 'Keep this project-specific wording. '.repeat(5);
+  const toolOverrides = { group_cli: { description: custom } };
+  const reworded = require('../src/toolOverrides.js').applyToSpecs([batch], toolOverrides);
+  check('very-small preserves project wording',
+    pp.reduceToolSpecs(reworded, 'very-small', { toolOverrides })[1].function.description === custom);
+  const mcp = { type: 'function', function: { name: 'mcp__test__external', description: custom } };
+  check('very-small preserves MCP instructions', pp.reduceToolSpecs([mcp], 'very-small')[1].function.description === custom);
+  const shallow = require('../src/tools/subagent.js').buildSpec([], { maxDepth: 1 });
+  check('very-small retains delegation constraints',
+    pp.reduceToolSpecs([shallow], 'very-small')[1].function.description.includes('cannot delegate further'));
+
+  // Exercise the real follow-up request: discovery sends the complete spec in
+  // a tool message, without changing the compact declarations on the wire.
+  const originalFetch = global.fetch;
+  const requests = [];
+  try {
+    global.fetch = async (_url, init) => {
+      requests.push(JSON.parse(init.body));
+      const delta = requests.length === 1 ? { tool_calls: [{ index: 0, id: 'discover', type: 'function',
+        function: { name: 'discover_tool', arguments: JSON.stringify({ toolName: 'group_cli' }) } }] } : { content: 'Done' };
+      return new Response('data: ' + JSON.stringify({ choices: [{ delta }] }) + '\n\ndata: [DONE]\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    await require('../src/ai-stream.js').streamChat({
+      model: { id: 'fixture', provider: 'openai-compatible', baseUrl: 'http://fixture/v1' },
+      projectDir, promptSize: 'very-small', enabledTools: ['group_cli'],
+      messages: [{ role: 'user', content: 'Inspect the batch tool' }], onEvent: () => {}
+    });
+  } finally { global.fetch = originalFetch; }
+  const sent = requests[0]?.tools?.find(t => t.function.name === 'group_cli');
+  const message = requests[1]?.messages.find(m => m.role === 'tool');
+  check('stream sends the same compact declaration before and after discovery',
+    sent?.function.description === brief.description && JSON.stringify(requests[0].tools) === JSON.stringify(requests[1]?.tools));
+  check('discover_tool returns the full description and schema',
+    message && JSON.stringify(JSON.parse(message.content)) === JSON.stringify(batch.function));
+
   const workspaceSpec = require('../src/tools/mouaif.js').SPECS.change_working_folder;
   for (const profile of ['very-small', 'average', 'extensive', 'chat']) {
     const specs = pp.reduceToolSpecs([workspaceSpec], profile);

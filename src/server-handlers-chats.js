@@ -576,7 +576,7 @@ chatDisabled: skillState.chatDisabled.has(s.id)
         const p = promptProfiles.resolveProfile({ chat, projectDir: dir });
         if (p && p.id) profileId = p.id;
       } catch { /* fall through to default */ }
-      const { visibleToolSpecs } = ai.collectToolSpecs({
+      const { visibleToolSpecs, toolOverrides } = ai.collectToolSpecs({
         projectDir: dir,
         chatId: id,
         chat,
@@ -586,7 +586,7 @@ chatDisabled: skillState.chatDisabled.has(s.id)
       // description, schema-less) entry per tool — a FIXED list, identical
       // on every tool-loop request, so the cached prefix stays byte-stable.
       let effective = visibleToolSpecs;
-      try { effective = promptProfiles.reduceToolSpecs(visibleToolSpecs, profileId); } catch { /* full specs */ }
+      try { effective = promptProfiles.reduceToolSpecs(visibleToolSpecs, profileId, { toolOverrides }); } catch { /* full specs */ }
       const reduced = profileId === 'very-small';
       const tools = (effective || []).map((s) => {
         const fn = (s && s.function) || {};
