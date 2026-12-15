@@ -16,7 +16,7 @@
 // `computeVirtualRange`) so unit tests can verify them in plain Node without DOM.
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'preact/hooks';
-import { followsTranscriptLayout, pinTranscriptLayout } from './scroll.js';
+import { cancelTranscriptPin, followsTranscriptLayout, pinTranscriptLayout, updateJumpButton } from './scroll.js';
 
 /**
  * Build a prefix-sum array of length `count + 1` where `sums[i]` is the top
@@ -441,6 +441,33 @@ export function useVariableVirtualList({
     const top = listOffsetRef.current + shift + sums[index];
     scroller.scrollTo({ top, behavior });
   }, [scrollRef]);
+
+  // A DOM miss does not mean the row is on an older page. Resolve against
+  // the latest committed layout, including messages keyed by client id.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el._revealVirtualRow = ({ seq, callId }) => {
+      const { items } = layout.current;
+      if (!callId && !Number.isFinite(seq)) return false;
+      const target = callId ? String(callId) : Math.trunc(seq);
+      const index = items.findIndex(item => (callId ? item.toolCallId : item.seq) === target);
+      if (index < 0) return false;
+      // A dock tap isn't scroll input. Release bottom-follow before the
+      // coarse jump or the next layout will mount the tail again instead.
+      if (chatRefs) {
+        cancelTranscriptPin(chatRefs);
+        chatRefs.pinnedToBottom.current = false;
+        updateJumpButton(chatRefs);
+      }
+      scrollToIndex(index);
+      // Mount the new window even before the native scroll event arrives.
+      topRef.current = el.scrollTop - listOffsetRef.current;
+      refreshWindow(v => v + 1);
+      return true;
+    };
+    return () => { delete el._revealVirtualRow; };
+  }, [scrollRef, scrollToIndex, chatRefs]);
 
   const virtualRows = useMemo(() => {
     return range.indices.map((index) => ({

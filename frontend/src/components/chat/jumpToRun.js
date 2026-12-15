@@ -2,10 +2,12 @@
 //
 // The run list (RunDock.jsx) lists every prompt a recurring task started in the
 // chat. The transcript only holds the newest pages until older ones are loaded,
-// so a jump first pulls older pages until the row exists, then scrolls to it.
+// but even loaded rows outside the virtual window may have no DOM yet.
 
 const DEFAULT_TIMEOUT_MS = 20000;
 const BUSY_WAIT_MS = 120;
+const MOUNT_WAIT_MS = 16;
+const MOUNT_RETRIES = 12;
 
 // findRowBySeq(root, seq) -> Element | null
 export function findRowBySeq(root, seq) {
@@ -21,19 +23,21 @@ export function findToolCard(root, callId) {
   return root.querySelector('.tool-card[data-tool-id="' + esc + '"]');
 }
 
-// jumpToSeq({ root, seq, find, hasMore, loadOlder, scrollTo, flash, wait, now, timeoutMs }) -> Promise<boolean>
+// jumpToSeq({ root, seq, callId, find, hasMore, loadOlder, scrollTo, flash, wait, now, timeoutMs }) -> Promise<boolean>
 //
-//   find(root)  optional: the element to land on, in place of the row with
-//               `seq` (the agent dock looks for a tool card by call id)
+//   callId      top-level tool card to reveal instead of a message seq
+//   find(root)  optional: the element to land on (e.g. a nested agent card)
 //   hasMore()   whether an older page still exists
 //   loadOlder() fetches and prepends one older page; resolves false when nothing
 //               was inserted (also while the background drain holds the page latch)
 // Resolves true once the row was found and scrolled to, false if it never
 // appeared (deleted, or the wait ran out).
-export async function jumpToSeq({ root, seq, find, hasMore, loadOlder, scrollTo, flash, wait, now = Date.now, timeoutMs = DEFAULT_TIMEOUT_MS }) {
+export async function jumpToSeq({ root, seq, callId, find, hasMore, loadOlder, scrollTo, flash, wait, now = Date.now, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const sleep = wait || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const deadline = now() + timeoutMs;
-  const locate = find || ((r) => findRowBySeq(r, seq));
+  const locate = find || ((r) => callId ? findToolCard(r, callId) : findRowBySeq(r, seq));
+  let waitedForDrain = false;
+  let mountAttempts = 0;
   for (;;) {
     const row = locate(root);
     if (row) {
@@ -42,14 +46,26 @@ export async function jumpToSeq({ root, seq, find, hasMore, loadOlder, scrollTo,
       return true;
     }
     if (now() > deadline) return false;
-    if (!hasMore()) {
-      // Rows can still be arriving from the background drain.
-      await sleep(BUSY_WAIT_MS);
-      if (!locate(root) && !hasMore()) return false;
+    // Once the model contains the target, wait only for its mount. Re-run
+    // the original finder so nested card jumps still align and flash the
+    // requested element, not its virtual wrapper or top-level ancestor.
+    if (mountAttempts || root?._revealVirtualRow?.({ seq, callId })) {
+      if (++mountAttempts > MOUNT_RETRIES) return false;
+      await sleep(MOUNT_WAIT_MS);
       continue;
     }
+    if (!hasMore()) {
+      // A final background prepend may not have committed its layout yet.
+      if (waitedForDrain) return false;
+      waitedForDrain = true;
+      await sleep(BUSY_WAIT_MS);
+      continue;
+    }
+    waitedForDrain = false;
     const inserted = await loadOlder();
+    // Give the declarative list a chance to commit before paging again.
     if (!inserted) await sleep(BUSY_WAIT_MS);
+    else if (root?._revealVirtualRow) await sleep(0);
   }
 }
 

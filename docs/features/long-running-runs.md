@@ -27,6 +27,10 @@ While a run is active the bar sits above the composer: a status dot, the goal, t
 - **Stop** ends the run, cancels its wake-ups and aborts a turn that is streaming. It takes two taps ("Tap to stop") so a stray touch cannot end a long job.
 - A run that stalled or ran out of budget stays on the bar until you **Dismiss** it.
 
+### Find a previous run
+
+Open **Runs** and choose a run to jump to its prompt in the chat. The prompt flashes briefly. Even in a long chat, mouaif can jump to an offscreen prompt without fetching more history if it is already loaded. Otherwise, it loads older pages until it finds the prompt.
+
 ### Permissions
 
 Pause, Resume and Stop are yours alone; the assistant has no tool for them.
