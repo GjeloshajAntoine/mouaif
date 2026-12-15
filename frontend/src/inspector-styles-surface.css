@@ -339,9 +339,6 @@
 /* Use the active theme in both the cascade and its detached editor. */
 .inspector__cascade,
 .inspector__edit-sheet {
-  --text: var(--fg);
-  --css-prop: var(--accent);
-  --warn: var(--warning);
   --muted: var(--fg-soft);
   --muted-2: var(--fg-soft);
   overflow-wrap: anywhere;

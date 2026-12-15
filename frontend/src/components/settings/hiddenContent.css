@@ -115,7 +115,7 @@
 }
 .hidden-content__editor .cm-lineNumbers .cm-gutterElement:active { background: var(--surface-2); }
 .hidden-content__editor .cm-lineNumbers .cm-gutterElement.hc__gutter-hidden {
-  color: var(--bg); font-weight: 700;
+  color: var(--on-accent); font-weight: 700;
   background: linear-gradient(var(--accent), var(--accent)) no-repeat;
   background-size: calc(100% - 0.25rem) calc(100% - 2px); background-position: 0.25rem 1px;
   border-radius: var(--r-sm) 0 0 var(--r-sm);

@@ -16,7 +16,7 @@
   width:0;
   min-width:0;
   padding:0 .2rem;
-  font:1rem monospace;
+  font:1rem var(--font-mono);
   color:inherit;
   background:none;
   border:0;
@@ -45,6 +45,8 @@
 .rule-editor-options { overflow-x:auto; }
 .rule-editor-options button { flex:none; max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .rule-editor-actions { justify-content:space-between; flex-wrap:wrap; }
-.rule-editor-options { scrollbar-width:none; font: .8125rem monospace; }
+.rule-editor-options { scrollbar-width:none; font: .8125rem var(--font-mono); }
+.rule-editor-options button { font:inherit; }
+.rule-editor-actions input { accent-color:var(--accent); }
 .rule-editor button:disabled { opacity:.55; }
 .rule-editor [role=alert] { color:var(--danger); }

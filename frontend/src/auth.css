@@ -3,10 +3,14 @@ Imported by style.css. */
 /* ---- App access login / setup ----------------------------------- */
 
 .access-auth {
-  min-height: 100dvh;
+  /* The document is locked. Sign-in needs its own scroller like .app__main. */
+  height: 100%;
+  overflow-y: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  padding: max(1rem, var(--safe-top)) 0.75rem max(1rem, var(--safe-bottom));
+  padding: max(1rem, var(--safe-top)) max(0.75rem, var(--safe-right))
+           max(1rem, var(--safe-bottom)) max(0.75rem, var(--safe-left));
 }
 .access-auth__card {
   width: min(100%, 27rem);

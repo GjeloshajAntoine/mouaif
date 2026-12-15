@@ -87,7 +87,8 @@
 }
 .ext-sheet__icon { display: inline-flex; color: var(--accent); }
 .ext-sheet__titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ext-sheet__titles strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-sheet__titles strong,
+.ext-sheet__ext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ext-sheet__ext { color: var(--muted); font-size: 0.75rem; }
 .ext-sheet__close { min-height: var(--tap); }
 .ext-sheet__body { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
@@ -125,8 +126,11 @@
   top: 100%;
   right: 0;
   z-index: 70;
-  min-width: 12rem;
+  min-width: min(12rem, calc(100vw - 5rem));
   max-width: min(20rem, calc(100vw - 32px));
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-top: 4px;
   padding: 5px;
   display: flex;
@@ -141,6 +145,10 @@
 }
 .ext-menu__item {
   display: flex;
+  flex: none;
+  min-height: var(--tap);
+  justify-content: center;
+  overflow-wrap: anywhere;
   flex-direction: column;
   align-items: flex-start;
   padding: 6px 8px;
@@ -159,12 +167,28 @@
 .app__header .ext-menu__btn { padding: 0; min-height: 0; height: 16px; width: 16px; }
 
 /* composer.action buttons and message.action menu. */
-.ext-composer-actions { display: inline-flex; gap: 2px; }
-.chat-msg__ext { position: relative; display: inline-flex; }
+/* Keep room for typing even with several registered actions. */
+.ext-composer-actions {
+  display: inline-flex;
+  gap: 2px;
+  max-width: 40%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ext-composer-actions__btn { width: var(--tap-sm); height: var(--tap-sm); }
+.ext-composer-actions__btn:focus-visible { outline-offset: -2px; }
+.chat-msg__ext:not([hidden]) { position: relative; display: inline-flex; }
+/* Assistant actions sit at the left edge, unlike user and sheet actions. */
+.chat-msg--assistant .chat-msg__ext .ext-menu__list {
+  left: 0;
+  right: auto;
+  max-width: min(20rem, calc(100vw - 5rem));
+}
 
 /* mouaif/message.annotate: small badges in a saved message's head. */
-.chat-msg__notes { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 6px; }
+.chat-msg__notes:not([hidden]) { display: inline-flex; flex-wrap: wrap; min-width: 0; gap: 4px; margin-left: 6px; }
 .chat-msg__note {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
   font-size: 0.72rem; line-height: 1.5; padding: 0 6px; border-radius: var(--r-pill);
   background: var(--accent-soft, var(--surface-2)); color: var(--accent, var(--fg)); white-space: nowrap;
 }

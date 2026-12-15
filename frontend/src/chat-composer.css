@@ -133,10 +133,15 @@ inset: 0;
   width: 30px;
   height: 26px;
   overflow: visible;
-  stroke: #94acd9;
+  stroke: color-mix(in srgb, var(--accent) 65%, var(--fg-soft));
   stroke-width: 1.6;
   stroke-linejoin: round;
   paint-order: stroke;
+}
+/* The count ink is dark on both variants. In a light theme --fg is dark
+   too, so use a pale face for the flat folder, like the orb artwork. */
+[data-theme-base="light"] .file-toolbar:not(.file-toolbar--orb) .file-toolbar__folder > svg path {
+  fill: var(--surface);
 }
 /* Two 10px rows below the tab. Paint above the glass highlights so the
       signs and figures keep the same contrast throughout the animation. */
@@ -632,8 +637,11 @@ animation-play-state: paused;
   position: absolute;
   bottom: calc(100% + 6px);
   left: 0;
-  min-width: 200px;
+  min-width: min(200px, 85vw);
   max-width: min(280px, 85vw);
+  /* Custom actions and extension sheets can outgrow the space above Send. */
+  max-height: 60dvh;
+  overflow-y: auto;
   background: var(--surface-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
@@ -648,9 +656,11 @@ animation-play-state: paused;
 
 .file-toolbar__menu-item {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
+  min-height: var(--tap);
+  overflow-wrap: anywhere;
   padding: 6px 8px;
   font: inherit;
   font-size: 0.8rem;
@@ -679,6 +689,7 @@ text-align: center;
 padding-inline: 8px;
 }
 .file-toolbar__menu-sep {
+flex: none;
 height: 1px;
 margin: 1px 2px;
 background: var(--border);
@@ -712,14 +723,6 @@ border-radius: var(--r-md);
 cursor: pointer;
 -webkit-tap-highlight-color: transparent;
 overflow: hidden;
-}
-.webpreview-dock__open:focus-visible {
-  outline: 0;
-}
-@media (hover: hover) {
-  .webpreview-dock__open:hover {
-  outline: 0;
-}
 }
 .webpreview-dock__open:active { opacity: 0.86; }
 .webpreview-dock__image {
@@ -785,10 +788,8 @@ pointer-events: none;
   position: absolute;
   top: -0.45rem;
   right: -0.45rem;
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  min-height: 22px;
+  width: var(--tap-sm);
+  height: var(--tap-sm);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -805,17 +806,8 @@ pointer-events: none;
   width: 12px;
   height: 12px;
 }
-.webpreview-dock__dismiss:focus-visible {
-  background: var(--surface-3);
-  color: var(--fg);
-  outline: 0;
-}
 @media (hover: hover) {
-  .webpreview-dock__dismiss:hover {
-  background: var(--surface-3);
-  color: var(--fg);
-  outline: 0;
-}
+  .webpreview-dock__dismiss:hover { background: var(--surface-3); }
 }
 .webpreview-dock__dismiss:active {
   background: var(--surface);
@@ -1117,6 +1109,8 @@ pointer-events: none;
 .chat-view__status {
   display: block;
   flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 0.7rem;
   text-align: center;
   color: var(--muted);
@@ -1219,7 +1213,7 @@ pointer-events: none;
 }
 
 .tool-popup__close {
-  width: 24px; height: 24px;
+  width: var(--tap-sm); height: var(--tap-sm);
   color: var(--muted);
   font-size: 1rem;
   line-height: 1;
@@ -1243,6 +1237,9 @@ min-height: 0;
 }
 @media (max-width: 480px) {
   .tool-popup__popup {
+    /* The trigger can be moved to the left of the header. Its desktop
+    inline right offset would push this viewport-wide popup offscreen. */
+    right: 10px !important;
     width: calc(100vw - 20px);
     min-width: 0;
     max-width: none;
@@ -1639,7 +1636,9 @@ line-height: 1;
   font-size: 1rem;
   line-height: 1;
 }
-.cli__prompt {
+/* Outrank .input:hover and .input:focus: a light theme's surface would
+   otherwise leave the terminal's pale text on a pale field. */
+.input.cli__prompt {
   flex: 1 1 auto;
   min-width: 0;
   height: 34px;
@@ -1652,7 +1651,7 @@ line-height: 1;
   border-radius: var(--r-sm);
   outline: none;
 }
-.cli__prompt::placeholder { color: #5c6a82; }
+.cli__prompt::placeholder { color: #8b9bb4; }
 .cli__prompt:focus { border-color: #4fc1ff; }
 .cli__prompt:disabled { opacity: 0.6; }
 
@@ -1984,7 +1983,7 @@ min-height: var(--tap);
   font-weight: 700;
   line-height: 16px;
   text-align: center;
-  color: #fff;
+  color: var(--bg);
   background: var(--danger);
   border-radius: var(--r-md);
   font-variant-numeric: tabular-nums;
@@ -2739,6 +2738,7 @@ border-radius: var(--r-sm);
   color: var(--danger, #ef4444);
   font-size: 0.72rem;
 }
+.sr__close,
 .wp__close,
 .mcp-err__close {
   flex: 0 0 auto;
@@ -2756,17 +2756,12 @@ border-radius: var(--r-sm);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.wp__close:focus-visible, .mcp-err__close:focus-visible {
-  background: var(--surface-3);
-  color: var(--fg);
-  outline: 0;
-}
+.sr__close { font: 1.125rem/1 var(--font-sans); }
 @media (hover: hover) {
-  .wp__close:hover, .mcp-err__close:hover {
-  background: var(--surface-3);
-  color: var(--fg);
-  outline: 0;
-}
+  .sr__close:hover, .wp__close:hover, .mcp-err__close:hover {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
 }
 .wp__close svg {
   width: 14px;
@@ -3356,13 +3351,18 @@ background: var(--surface);
   border: 1px solid var(--border);
   border-left: 3px solid var(--border-strong);
   border-radius: var(--r-sm);
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+/* TranscriptRows uses modifier classes for live verdicts. */
+.tool-card__review--safe,
 .tool-card__review[data-tone="safe"] { border-left-color: var(--success); }
+.tool-card__review--caution,
 .tool-card__review[data-tone="caution"] { border-left-color: var(--warning); }
+.tool-card__review--danger,
 .tool-card__review[data-tone="danger"] { border-left-color: var(--danger); }
 
 .tool-card__review-head {
@@ -3423,8 +3423,8 @@ background: var(--surface);
 
 /* ---- Shell review sheet --------------------------------------------- */
 
-/* Overlay / sheet / head / close come from the shared sheet idiom in
-   frontend/src/sheets.css (.gm__*). This file only adds the body layout. */
+/* The overlay and sheet use the Git modal classes. ShellReviewSheet's
+  text close button does not carry .icon-btn; share the viewer target. */
 
 .sr__overlay { z-index: var(--sheet-z, 60); }
 
@@ -3458,8 +3458,8 @@ background: var(--surface);
 }
 
 .sr__sub {
-  font-size: 0.64rem;
-  color: var(--muted-2);
+  font-size: 0.72rem;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3509,8 +3509,29 @@ background: var(--surface);
   resize: vertical;
 }
 
+.sr__command,
+.sr__prompt,
+.wp__prompt-input { font-family: var(--font-mono); }
+
 .sr__command { min-height: 6rem; }
-.sr__prompt { min-height: 7rem; font-size: 0.74rem; }
+.sr__prompt { min-height: 7rem; }
+
+/* Match the composer and model picker on touch devices: smaller text
+   fields trigger Safari's focus zoom, even in a full-screen sheet. */
+@media (pointer: coarse), (max-width: 480px) {
+  .sr__command,
+  .sr__prompt,
+  .input.cli__prompt,
+  .gm__commit-input,
+  .wp__prompt-input,
+  .wp__custom-input { font-size: 1rem; }
+
+  .wp__custom-input,
+  .wp__custom-apply { height: var(--tap); }
+  .wp__custom-field { flex-direction: column; align-items: stretch; gap: 2px; }
+  .wp__custom-size { align-items: end; }
+  .wp__custom-times { min-height: var(--tap); }
+}
 
 .sr__command:focus-visible,
 .sr__prompt:focus-visible {
@@ -3528,8 +3549,8 @@ background: var(--surface);
 .sr__review { min-height: 44px; }
 
 .sr__row-hint {
-  font-size: 0.64rem;
-  color: var(--muted-2);
+  font-size: 0.72rem;
+  color: var(--muted);
   flex: 1 1 auto;
   min-width: 0;
 }

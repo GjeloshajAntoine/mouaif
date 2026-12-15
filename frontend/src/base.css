@@ -83,6 +83,7 @@
                     calc(). Set a length on any of them to cap it again. */
   --shell-max: none;
   --list-max:  none;
+  --page-inset: 0.625rem; /* align page bars, card lists and form rows */
   --read-max:  100%;
   /* Touch targets. --tap is the minimum row/button height — the
      mobile-first rule is ≥ 44px, and everything interactive that

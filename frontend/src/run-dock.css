@@ -57,8 +57,8 @@
 
 .run-dock__btn {
   flex: 0 0 auto;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--tap);
+  min-height: var(--tap);
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
@@ -76,7 +76,9 @@
 
 @media (max-width: 420px) {
   .run-dock__text { flex-basis: calc(100% - 20px); }
-  .run-dock__btn { flex: 1 1 0; }
+  /* Also shared by webhook and hook panels. A zero basis packed every
+     action into one row, leaving long confirmation labels outside it. */
+  .run-dock__btn { flex: 1 1 auto; padding-inline: 8px; }
 }
 
 /* The list of a recurring task's runs, opened from the bar's Runs button.

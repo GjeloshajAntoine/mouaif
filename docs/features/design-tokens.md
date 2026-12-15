@@ -8,6 +8,8 @@ Every screen in mouaif draws its colours, fonts, corner radii and motion from on
 
 Nothing to configure. What you can expect:
 
+- **Aligned lists.** Chats, Add project, Settings → Projects and Providers keep the same side insets when you change themes. Share and Join use matching sheet headers and close controls.
+- **Visible focus and status.** Tab through a list or use the arrow keys in a segmented control to see which option has focus. Loading, success and error messages use the active theme's accent, success and danger colours.
 - **One overflow menu.** The **⋯** menu on a project card, in **Settings → Projects**, on a Git commit row, and in the Inspector's tab actions and target rows share the same look: 44 px rows, rounded corners, and destructive items (**Unregister**, **Close tab**) in red with a red tint when you press them.
 - **One spinner motion.** Tool cards, the Git refresh button and dictation all spin the same way.
 - **One monospace font.** File paths, the file editor, hints, and the Inspector's rule and property names all use the same code font.
@@ -26,6 +28,7 @@ Nothing to configure. What you can expect:
 | Elevation | `--shadow-sm`, `--shadow-md`, `--shadow-lg` | Layered (contact shadow + ambient glow). |
 | Radius | `--r-sm`, `--r-md`, `--r-lg`, `--r-pill` | Chips and small buttons, cards and bubbles, sheets, and anything pill-shaped. |
 | Motion | `--dur-fast`, `--dur`, `--ease`, `--ease-out` | Zeroed by the reduced-motion media query. |
+| Page inset | `--page-inset` | Shared by page bars, form rows, groups and project and provider lists. Apply it once on the parent list, not again on empty rows. |
 | Sizing | `--tap`, `--tap-sm`, `--tap-xs`, `--tabbar-h` | `--tap` is the 44 px minimum; the smaller stops are for glyph-only accessories, not a licence to shrink a primary target. |
 
 ## Behavior

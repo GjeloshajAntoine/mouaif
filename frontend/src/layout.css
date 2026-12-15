@@ -140,7 +140,7 @@ padding-bottom: 0;
    hairline and subtle elevation give each group clear definition on
    both dark and light themes. */
 .group {
-  margin: 10px 10px 0;
+  margin: 10px var(--page-inset) 0;
   padding: 0;
   border: 0;
 }
@@ -173,7 +173,7 @@ padding-bottom: 0;
 /* Placeholder shown in a group when there is nothing to link to yet
    (e.g. no active project). Sits where the .group__list would be. */
 .settings-home__empty {
-  margin: 0 4px;
+  margin: 0;
   padding: 10px 12px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -199,7 +199,7 @@ padding-bottom: 0;
 .providers__list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 var(--page-inset);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -226,6 +226,8 @@ padding-bottom: 0;
   .group__row:hover { background: var(--surface-2); }
 }
 .group__row:active { background: var(--surface-3); }
+/* Rounded lists and the viewport clip an outside keyboard ring. */
+.group__row:focus-visible, .app__tab:focus-visible { outline-offset: -2px; }
 .group__row[disabled] { opacity: 0.5; cursor: not-allowed; }
 .group__row-label {
   flex: 1;
@@ -599,10 +601,12 @@ box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent), inset 
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px 4px;
+  padding: 2px var(--page-inset) 4px;
 }
 .page-bar__title,
 .view-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 1.05rem;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -619,6 +623,7 @@ box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent), inset 
   color: var(--muted);
 }
 .page-bar__add {
+  flex-shrink: 0;
   font: inherit;
   color: var(--on-accent);
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent-hi) 30%, var(--accent)) 0%, var(--accent) 100%);
@@ -705,7 +710,7 @@ box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent), inset 
   display: flex;
   min-width: 0;
 }
-.app__tabitem .app__tab { width: 100%; }
+.app__tabitem .app__tab { width: 100%; min-width: 0; }
 
 .app__tab {
   font: inherit;
@@ -748,6 +753,11 @@ box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent), inset 
 }
 
 .app__tab-label {
+  /* Extension route names share the same single-line slots as built-ins. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.65rem;
   font-weight: 500;
   letter-spacing: 0;
@@ -807,12 +817,12 @@ section + .group { margin-top: 10px; }
   color: var(--fg-soft);
   font-size: 0.82rem;
   line-height: 1.4;
-  margin: 0 10px 8px;
+  margin: 0 var(--page-inset) 8px;
 }
 .hint--compact {
   font-size: 0.74rem;
   line-height: 1.35;
-  margin: 0 10px 4px;
+  margin: 0 var(--page-inset) 4px;
   color: var(--muted);
 }
 .hint code {

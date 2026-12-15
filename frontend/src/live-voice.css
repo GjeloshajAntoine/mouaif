@@ -30,7 +30,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 6px 10px;
-  border-radius: 10px;
+  border-radius: var(--r-md);
   background: var(--surface-2);
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -57,7 +57,7 @@
   display: inline-block;
   margin-left: 6px;
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -65,8 +65,8 @@
 }
 
 .mp__badge--live {
-  background: color-mix(in srgb, var(--accent, #2563eb) 18%, transparent);
-  color: var(--accent, #2563eb);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 /* In-chat Live mode bar (ChatLiveBar.jsx) */
@@ -76,7 +76,7 @@
   gap: 8px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   background: var(--surface-2);
 }
 
@@ -131,7 +131,7 @@
 
 .chat-live-bar__meter-fill {
   height: 100%;
-  background: var(--accent, #2563eb);
+  background: var(--accent);
   transition: width 80ms linear;
 }
 
@@ -140,7 +140,7 @@
   line-height: 1.4;
   color: var(--fg);
   padding: 4px 6px;
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--surface-3);
   overflow-wrap: anywhere;
 }
@@ -165,6 +165,7 @@
 
 .chat-live-bar__err {
   font-size: 0.82rem;
-  color: var(--danger, #dc2626);
+  overflow-wrap: anywhere;
+  color: var(--danger);
 }
 

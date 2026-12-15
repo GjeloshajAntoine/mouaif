@@ -2,6 +2,8 @@
 
 .settings-themes,
 .settings-theme-edit {
+  width: 100%;
+  min-width: 0;
   max-width: var(--list-max);
   margin: 0 auto;
   padding-bottom: calc(24px + var(--safe-bottom));
@@ -17,6 +19,7 @@
   color: var(--fg-soft);
   font-size: 0.86rem;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .settings-themes__notice strong { color: var(--fg); }
 .settings-themes__notice a { color: var(--accent); }
@@ -82,6 +85,8 @@
   cursor: pointer;
 }
 .theme-card__pick:active .theme-card__preview { transform: scale(0.98); }
+.theme-card__pick:focus-visible,
+.theme-card__edit:focus-visible { outline-offset: -2px; }
 
 /* A miniature chat: two bubbles and a composer bar, in the card's theme. */
 .theme-card__preview {
@@ -133,7 +138,7 @@
 }
 
 .theme-card__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 0 2px; }
-.theme-card__name { font-weight: 600; font-size: 0.92rem; color: var(--fg); }
+.theme-card__name { font-weight: 600; font-size: 0.92rem; color: var(--fg); overflow-wrap: anywhere; }
 .theme-card__note {
   font-size: 0.74rem;
   color: var(--muted);
@@ -158,6 +163,7 @@
 }
 
 .theme-card__edit {
+  margin-top: auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -175,6 +181,7 @@
 .settings-theme-edit .seg { align-self: flex-start; max-width: 100%; overflow-x: auto; }
 
 .theme-colors {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   margin: 0 10px 10px;
@@ -186,7 +193,7 @@
 
 .theme-color {
   display: grid;
-  grid-template-columns: var(--tap) minmax(0, 1fr) minmax(0, 8.5rem) auto;
+  grid-template-columns: var(--tap) minmax(0, 1fr) minmax(0, 8.5rem) var(--tap-sm);
   align-items: center;
   gap: 8px;
   min-height: calc(var(--tap) + 8px);
@@ -197,7 +204,7 @@
 
 .theme-color__swatch {
   width: var(--tap);
-  height: calc(var(--tap) - 8px);
+  height: var(--tap);
   padding: 0;
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
@@ -209,8 +216,9 @@
 .theme-color__swatch::-moz-color-swatch { border: 0; border-radius: calc(var(--r-sm) - 1px); }
 
 .theme-color__label { display: flex; flex-direction: column; min-width: 0; }
-.theme-color__label span { font-size: 0.88rem; color: var(--fg); }
+.theme-color__label span { font-size: 0.88rem; color: var(--fg); overflow-wrap: anywhere; }
 .theme-color__label code {
+  font-family: var(--font-mono);
   font-size: 0.7rem;
   color: var(--muted);
   white-space: nowrap;
@@ -218,9 +226,7 @@
   text-overflow: ellipsis;
 }
 .theme-color__value { font-family: var(--font-mono); font-size: 0.8rem; min-width: 0; }
-.theme-color__reset { min-width: var(--tap-sm); min-height: var(--tap-sm); padding: 0; font-size: 1.1rem; }
-/* Without a set value the grid's last column is empty; keep alignment. */
-.theme-color:not(:has(.theme-color__reset)) { grid-template-columns: var(--tap) minmax(0, 1fr) minmax(0, 8.5rem) var(--tap-sm); }
+.theme-color__reset { grid-area: 1 / -2; padding: 0; font-size: 1.1rem; }
 
 .theme-code {
   font-family: var(--font-mono);
@@ -234,8 +240,8 @@
 
 .theme-warn { color: var(--warning); }
 
-@media (max-width: 380px) {
-  .theme-color { grid-template-columns: var(--tap) minmax(0, 1fr) auto; }
-  .theme-color:not(:has(.theme-color__reset)) { grid-template-columns: var(--tap) minmax(0, 1fr); }
+/* Keep reset beside the label, not on a third row when a value is entered. */
+@container (max-width: 21rem) {
+  .theme-color { grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap-sm); }
   .theme-color__value { grid-column: 2 / -1; }
 }

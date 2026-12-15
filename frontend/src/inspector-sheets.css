@@ -29,6 +29,8 @@
   padding: var(--safe-top, 0px) 0 var(--safe-bottom, 0px);
   overscroll-behavior: contain;
 }
+/* Console and Network details are body portals, like the full-screen card. */
+.inspector__fs ~ .inspector__overlay { z-index: 91; }
 .inspector__sheet {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -182,12 +184,14 @@ padding: 12px 14px calc(16px + var(--safe-bottom, 0px)) 14px;
 }
 .inspector__confirm-msg {
 margin: 4px 2px 12px;
+overflow-wrap: anywhere;
 color: var(--fg);
 font-size: 0.9rem;
 line-height: 1.45;
 }
 .inspector__confirm-actions {
 display: flex;
+flex-wrap: wrap;
 gap: 8px;
 justify-content: flex-end;
 }

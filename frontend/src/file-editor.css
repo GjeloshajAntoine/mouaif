@@ -97,6 +97,17 @@
   min-height: 28px;
 }
 
+/* The phone toolbar has up to six adjacent controls. Spend the desktop
+   gaps on their actual targets instead of overlapping hit areas. */
+@media (max-width: 719px) {
+  .fe__path-row, .fe__head-actions { gap: 2px; }
+  .fe__path-row .fe__iconbtn, .fe__path-row .fe__go-btn {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+  .fe__path-input { min-height: var(--tap); font-size: 1rem; }
+}
+
 /* Layout toggle (split ↔ full editor). */
 .fe__layout-icon--side { display: none; }
 @media (min-width: 720px) {

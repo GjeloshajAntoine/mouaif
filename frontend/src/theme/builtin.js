@@ -66,22 +66,22 @@ export const BUILTIN_THEMES = [
     },
     css: `
 ${FLAT_BACKGROUND}
-/* Match the inset and type scale of the settings lists across pages. */
-.projects__list, .sprojects__list, .providers__list { padding-inline: 0.625rem; }
-.settings-home__empty, .providers__empty { margin-inline: 0; }
-.page-bar__title, .view-title { font-size: 1rem; }
-.group__row, .project-card__chat-title, .project-card__new, .menu-pop > button,
+/* Match the type scale of the settings lists across pages. */
+.page-bar__title, .view-title, .join__title, .share-sheet__title { font-size: 1rem; }
+.group__row, .picker__name, .picker__shared-link, .shared-in__name,
+.project-card__chat-title, .project-card__new, .menu-pop > button,
 .sprojects__name, .provider-row__name, .prompt-row__title, .theme-grid .theme-card__name,
 .projects__empty-title, .chat-view__empty-title, .inspector__row-targets .inspector__row-target-title,
 .inspector__panel-head :is(.inspector__styles-title, .inspector__panel-title),
 .inspector__styles .inspector__styles-empty-title { font-size: 0.875rem; }
 .group__row-detail, .sprojects__meta, .provider-row__meta, .prompt-row__meta,
 .projects__empty-text, .chat-view__empty-text, .providers__empty, .sprojects__empty,
+.picker__empty, .shared-in__empty,
 .chat-view__tools-card-title, .chat-view__skills-title, .chat-view__agent-files-title,
 .inspector__styles .inspector__styles-empty .inspector__styles-intro { font-size: 0.75rem; }
 .group__title, .inspector__metric .inspector__metric-key { font-size: 0.6875rem; letter-spacing: 0.05em; }
 .group__title-note { color: var(--muted); }
-.projects__empty, .providers__empty, .sprojects__empty { border-style: solid; }
+.projects__empty, .providers__empty, .sprojects__empty, .shared-in__empty { border-style: solid; }
 .chat-view__empty-icon {
   display: grid;
   place-items: center;
@@ -125,7 +125,6 @@ ${FLAT_BACKGROUND}
 
 /* Inspector loads after the theme. Scope overrides to their owning surfaces,
    leaving full-screen geometry, sticky offsets and virtual row heights alone. */
-section > :is(.inspector__row-targets, .inspector__row-targets-empty) { margin-inline: 0.625rem; }
 .inspector__nav .inspector__nav-go { min-width: var(--tap); padding-inline: 0.625rem; }
 .inspector__nav .icon-btn:not(:hover, :active) { background: transparent; border-color: transparent; }
 section > .inspector__panelbar, .inspector__panels > .inspector__panel[data-panel],

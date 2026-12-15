@@ -116,6 +116,7 @@ which is tight on a phone). */
 .mouaif-console-autocomplete.cm-tooltip {
 border: 1px solid var(--border-strong) !important;
 background: var(--surface-3) !important;
+color: var(--fg) !important;
 border-radius: var(--r-md) !important;
 box-shadow: var(--shadow-lg) !important;
 }
@@ -135,18 +136,19 @@ min-height: 44px;
 display: flex !important;
 align-items: center;
 }
-.mouaif-console-autocomplete ul li[aria-selected] {
+.mouaif-console-autocomplete ul li[aria-selected="true"] {
 background: var(--surface-2) !important;
+color: var(--fg) !important;
 }
 .mouaif-console-autocomplete .cm-completionIcon {
 width: 1em;
 margin-right: 8px;
 }
-.mouaif-console-autocomplete .cm-completionIcon-function { color: #61afef; }
-.mouaif-console-autocomplete .cm-completionIcon-variable { color: #e5c07b; }
-.mouaif-console-autocomplete .cm-completionIcon-property { color: #98c379; }
-.mouaif-console-autocomplete .cm-completionIcon-class { color: #e5c07b; }
-.mouaif-console-autocomplete .cm-completionIcon-keyword { color: #c678dd; }
+.mouaif-console-autocomplete .cm-completionIcon-function { color: var(--accent); }
+.mouaif-console-autocomplete .cm-completionIcon-variable,
+.mouaif-console-autocomplete .cm-completionIcon-class { color: var(--warning); }
+.mouaif-console-autocomplete .cm-completionIcon-property { color: var(--success); }
+.mouaif-console-autocomplete .cm-completionIcon-keyword { color: var(--accent-hi); }
 
 .inspector__row-body { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .inspector__row-meta { font-size: 0.6rem; color: var(--muted-2); }
@@ -188,6 +190,8 @@ margin-right: 8px;
   gap: 8px;
 }
 .inspector__metric {
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);

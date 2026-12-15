@@ -150,8 +150,15 @@
    at the 44px --tap minimum — only the horizontal footprint shrank. */
 .inspector__size {
   position: relative;
+  min-width: var(--tap);
+}
+.inspector__size-btn-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .inspector__size-btn {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -253,11 +260,22 @@ color: var(--muted);
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
 }
+/* Keep the preset and header actions on one line at phone widths. */
+@media (max-width: 360px) {
+  .inspector__panel .inspector__panel-head,
+  .inspector__panel .inspector__panel-head-left,
+  .inspector__panel .inspector__panel-head-actions { gap: 2px; }
+}
 .inspector__panel-head-left {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+.inspector__styles-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .inspector__panel-title {
   font-size: 0.78rem;

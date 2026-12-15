@@ -275,13 +275,21 @@
   align-self: stretch;
   width: 100%;
 }
-.chat-msg__head .chat-msg__role { padding: 0 4px; }
+/* Model IDs and hook names can be longer than the row. Keep the time
+   visible without adding a second line to a measured message head. */
+.chat-msg__head .chat-msg__role { flex-shrink: 1; padding: 0 4px; }
+.chat-msg__head .chat-msg__role,
+.chat-msg__origin {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chat-msg__origin {
   font-size: 0.62rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--accent);
-  white-space: nowrap;
 }
 /* The row a run-list tap lands on. */
 .chat-msg--flash { animation: chat-msg-flash 1.6s ease-out; }
@@ -736,7 +744,8 @@
   overflow: auto;
   padding: 8px;
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, #000 18%, transparent);
+  background: var(--surface-2);
+  color: var(--fg);
   font-family: var(--font-mono);
   font-size: 0.75rem;
   white-space: pre-wrap;

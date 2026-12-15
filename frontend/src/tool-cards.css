@@ -73,6 +73,9 @@ button.tool-card__head {
 .tool-card__name {
   flex: 0 0 auto;
   max-width: min(40%, 14rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.25;
@@ -129,14 +132,13 @@ button.tool-card__head {
   text-overflow: clip;
 }
 
-.tool-card__summary {
+/* The virtual row and the rich card use different summary classes. Both
+   must yield to the status dot on a narrow head. */
+.tool-card__summary,
+.tool-card__result-summary {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.tool-card__result-summary { flex: 0 0 auto; }
-.tool-card__summary,
-.tool-card__result-summary {
   font-family: var(--font-mono);
   font-size: 0.62rem;
   font-variant-numeric: tabular-nums;
@@ -323,7 +325,7 @@ button.tool-card__head {
   transition: background 80ms ease, border-color 80ms ease;
 }
 .tool-card__ask-option:active { background: var(--surface-3); }
-.tool-card__ask-option:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tool-card__ask-option:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tool-card__ask-option.is-selected {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   border-color: var(--accent);
@@ -354,7 +356,7 @@ button.tool-card__head {
   position: absolute;
   left: 3.5px; top: 0;
   width: 4px; height: 9px;
-  border: solid var(--surface);
+  border: solid var(--on-accent);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -1364,7 +1366,7 @@ padding-right: 10px;
   /* Grow with the card body instead of trapping touch scroll in this block. */
   padding: 6px 8px;
   border-radius: var(--r-sm);
-  background: color-mix(in srgb, #000 18%, transparent);
+  background: var(--surface-2);
   font-family: var(--font-mono);
   font-size: 0.72rem;
   white-space: pre-wrap;

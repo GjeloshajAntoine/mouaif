@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  margin: 0 10px 6px;
+  margin: 0 var(--page-inset) 6px;
 }
 .row--inline  { flex-direction: row; align-items: center; gap: 6px; }
 .row--actions {
@@ -34,6 +34,7 @@
 }
 
 .input {
+  min-width: 0;
   font: inherit;
   color: var(--fg);
   background: var(--surface);
@@ -45,14 +46,14 @@
   transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
 }
 @media (hover: hover) {
-  .input:hover  { background: var(--surface-2); border-color: var(--border-strong); }
+  .input:hover  { background-color: var(--surface-2); border-color: var(--border-strong); }
 }
 .input:focus  {
-  background: var(--surface-2);
+  background-color: var(--surface-2);
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.input::placeholder { color: var(--muted-2); }
+.input::placeholder { color: var(--muted); opacity: 1; }
 
 select.input {
   -webkit-appearance: none;
@@ -248,6 +249,8 @@ select.input {
 }
 
 .status {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--muted);
   font-size: 0.74rem;
   min-height: 1em;
@@ -255,9 +258,10 @@ select.input {
      readable at a glance on a phone, even when they wrap. */
   letter-spacing: 0.01em;
 }
-.status[data-state="error"]   { color: var(--danger);  }
-.status[data-state="success"] { color: var(--success); }
-.status[data-state="busy"]    { color: var(--accent);  }
+/* Settings uses modifier classes, including on inline validation hints. */
+.status[data-state="error"], .status--error     { color: var(--danger); }
+.status[data-state="success"], .status--success { color: var(--success); }
+.status[data-state="busy"], .status--busy       { color: var(--accent); }
 
 /* ---- Segmented controls ------------------------------------------- */
 
@@ -296,6 +300,11 @@ select.input {
   color: var(--on-accent);
 }
 .seg__item:not(.seg__item--on):active .seg__pill { color: var(--fg); }
+/* The radio itself is invisible, so draw focus on its visible sibling. */
+.seg__item input:focus-visible + .seg__pill {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 
 /* On touch screens a standalone segmented control (MCP scope/transport,
    action type, prompt scope, MCP store) reaches the 44px tap minimum:

@@ -8,7 +8,7 @@
   align-items: flex-end;
   justify-content: center;
   background: rgb(0 0 0 / 65%);
-  padding-top: env(safe-area-inset-top, 0px);
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 }
 .capture__sheet {
   width: 100%;
@@ -33,7 +33,7 @@
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
-.capture__header h2 { font-size: 1.125rem; margin: 0; }
+.capture__header h2 { font-size: 1rem; margin: 0; text-transform: none; letter-spacing: -0.01em; color: var(--fg); }
 .capture__header p { margin: 0.25rem 0 0; color: var(--fg-soft); font-size: 0.8rem; }
 .capture__close { min-width: 2.75rem; min-height: 2.75rem; font-size: 1.5rem; }
 .capture__body { padding: 0.75rem; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }

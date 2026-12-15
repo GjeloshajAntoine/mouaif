@@ -60,6 +60,9 @@ color: var(--accent);
 
 .at-mention__arg-bar {
   display: flex;
+  max-height: min(8rem, 25dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   flex-wrap: wrap;
   gap: 3px;
   padding: 2px 0;
@@ -69,17 +72,22 @@ color: var(--accent);
 .at-mention__arg-bar[hidden] { display: none; }
 
 .at-mention__arg-chip {
-  font-size: 0.65rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.72rem;
   padding: 1px 6px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--fg);
   cursor: pointer;
-  min-height: 22px;
+  min-height: var(--tap-sm);
+  min-width: var(--tap-sm);
   -webkit-tap-highlight-color: transparent;
   transition: background 60ms ease;
 }
+.at-mention__arg-chip:focus-visible { outline-offset: -2px; }
 .at-mention__arg-chip:active { background: var(--accent-soft); }
 .at-mention__arg-chip.is-required {
   font-weight: 700;

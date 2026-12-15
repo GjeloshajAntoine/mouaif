@@ -10,6 +10,10 @@
 .mcp-app--fullscreen { position: fixed; top: var(--mcp-app-vv-top, 0px); left: 0; right: 0; bottom: auto; z-index: 1000; margin: 0; border: 0; border-radius: 0; width: 100%; max-width: none; height: var(--mcp-app-vv-height, 100dvh); max-height: none; display: flex; flex-direction: column; padding: var(--safe-top, env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px) var(--safe-bottom, env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px); background: var(--bg, #fff); box-sizing: border-box; }
 .mcp-app--fullscreen::backdrop { background: var(--bg, #0a0d12); }
 .mcp-app--fullscreen > .mcp-app__header { flex: 0 0 auto; }
+.mcp-app--fullscreen > .mcp-app__header .mcp-app__btn {
+  width: var(--tap);
+  height: var(--tap);
+}
 .mcp-app--fullscreen iframe { flex: 1 1 0; height: 100%; min-height: 0; }
 @media (display-mode: standalone) {
   .mcp-app--fullscreen { height: var(--mcp-app-vv-height, 100lvh); }

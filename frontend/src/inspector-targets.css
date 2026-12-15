@@ -17,7 +17,7 @@ hidden one tap away but never in the way. The list is grouped in a
 single rounded container, matching the rest of the mobile UI. */
 .inspector__row-targets {
 list-style: none;
-margin: 0;
+margin: 0 var(--page-inset);
 padding: 0;
 background: var(--surface);
 border: 1px solid var(--border);
@@ -198,7 +198,7 @@ color: var(--muted-2);
 word-break: break-all;
 }
 .inspector__row-targets-empty {
-margin: 0;
+margin: 0 var(--page-inset);
 padding: 18px 10px;
 background: var(--surface);
 border: 1px solid var(--border);

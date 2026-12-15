@@ -465,22 +465,21 @@ border-left: 1px solid var(--border);
   background: transparent;
   border: 0;
   padding: 7px 2px 7px 12px;
-  min-height: var(--tap-sm);
+  min-height: var(--tap);
   /* iOS gives a search input its own chrome (inner shadow, rounded ends);
      the card's own field should look like the rest of the app. */
   -webkit-appearance: none;
   appearance: none;
 }
 .project-card__search-input:focus { outline: none; }
-.project-card__search-input::placeholder { color: var(--muted-2); }
+.project-card__search-input::placeholder { color: var(--muted); opacity: 1; }
 .project-card__search-input::-webkit-search-cancel-button { display: none; }
 /* The clear × inside the field's trailing edge — a tap wipes the term and
-   keeps the field open, so a second search is one tap away. Its hit area is
-   the 32 px compact control (--tap-sm); the glyph stays small. */
+   keeps the field open, so a second search is one tap away. Match the
+   separate close button so neither target has to overlap its neighbour. */
 .project-card__search-clear {
   font: inherit; color: var(--muted); background: transparent; border: 0;
-  width: var(--tap-sm); height: var(--tap-sm);
-  min-width: var(--tap-sm); min-height: var(--tap-sm);
+  width: var(--tap); height: var(--tap);
   font-size: 1rem; line-height: 1; cursor: pointer; border-radius: var(--r-pill);
   display: grid; place-items: center; flex: none;
   transition: background 120ms ease, color 120ms ease;
@@ -511,12 +510,14 @@ border-left: 1px solid var(--border);
   padding: 6px 10px;
   word-break: break-all;
   color: var(--fg-soft);
-  margin: 0 10px 6px;
+  margin: 0 var(--page-inset) 6px;
 }
 .picker__list {
   list-style: none;
-  margin: 0 10px;
+  margin: 0 var(--page-inset);
   padding: 0;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
   background: var(--surface);
   border-radius: var(--r-md);
   overflow: hidden;
@@ -572,7 +573,7 @@ border-left: 1px solid var(--border);
   background: transparent;
   border: 0;
   border-radius: var(--r-md);
-  margin: 8px 10px 0;
+  margin: 8px var(--page-inset) 0;
   padding: 0;
 }
 .picker__create > summary {
@@ -611,7 +612,7 @@ border-left: 1px solid var(--border);
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 10px 4px;
+  margin: 0 var(--page-inset) 4px;
 }
 .picker__up {
   flex: none;
@@ -640,7 +641,7 @@ border-left: 1px solid var(--border);
   bottom: 0;
   z-index: 5;
   margin-top: 12px;
-  padding: 8px 10px 10px;
+  padding: 8px var(--page-inset) 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -768,13 +769,9 @@ border-left: 1px solid var(--border);
 
 /* ---- Shared projects (docs/features/share-project.md) ----------------
    Mobile-first share sheet, shared card state, and the add-project link. */
-.share-sheet__overlay { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; padding-top: var(--safe-top,0px); }
-.share-sheet { width: 100%; max-width: 34rem; max-height: 90dvh; overflow-y: auto; background: var(--surface); border-radius: var(--r-md) var(--r-md) 0 0; box-shadow: var(--shadow-md); padding: 0 1rem calc(1rem + var(--safe-bottom,0px)); box-sizing: border-box; }
 .share-sheet__handle { width: 2.5rem; height: .25rem; margin: .5rem auto .25rem; border-radius: var(--r-pill); background: var(--border-strong); }
 .share-sheet__head { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: .25rem 0 .75rem; }
-.share-sheet__title { margin: 0; font-size: 1.05rem; }
 .share-sheet__sub { margin: .15rem 0 0; color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; }
-.share-sheet__close { min-width: var(--tap); min-height: var(--tap); border: 0; border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg); font-size: 1.3rem; cursor: pointer; }
 .share-sheet__warn { margin: 0 0 .75rem; padding: .6rem .75rem; border-radius: var(--r-sm); background: var(--warning-soft); color: var(--fg); font-size: .85rem; }
 .share-sheet__list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
 .share-sheet__row { border: 1px solid var(--border); border-radius: var(--r-sm); padding: .75rem; display: flex; flex-direction: column; gap: .6rem; }
@@ -786,7 +783,7 @@ border-left: 1px solid var(--border);
 .share-sheet__dot[data-online="1"] { background: var(--success); }
 .share-sheet__code { border-radius: var(--r-sm); background: var(--accent-soft); padding: .75rem; text-align: center; }
 .share-sheet__code-lead,.share-sheet__code-meta { margin: 0; color: var(--muted); font-size: .78rem; }
-.share-sheet__code-value { margin: .35rem 0; font: 700 1.35rem/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing: .12em; }
+.share-sheet__code-value { margin: .35rem 0; font: 700 1.35rem/1.2 var(--font-mono); letter-spacing: .12em; }
 .share-sheet__form,.share-sheet__access { display: flex; flex-direction: column; gap: .55rem; }
 .share-sheet__label { font-size: .82rem; font-weight: 600; }
 .share-sheet__input { width: 100%; box-sizing: border-box; }
@@ -806,7 +803,25 @@ border-left: 1px solid var(--border);
 .project-card__shared-from { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .75rem; margin-top: .15rem; }
 .project-card__share-badge { margin-left: .4rem; padding: .12rem .35rem; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: .65rem; vertical-align: middle; }
 .project-card__offline-note { color: var(--muted); font-size: .82rem; padding: .75rem; }
-.picker__shared-link { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--tap); margin: 0 0 .75rem; padding: 0 .75rem; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); font-weight: 600; text-align: left; cursor: pointer; }
+.picker__shared-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 2 * var(--page-inset));
+  min-height: var(--tap);
+  margin: 0 var(--page-inset) 0.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.picker__shared-link:active { background: var(--surface-3); }
 .picker__shared-link.is-pending { border-color: var(--accent); background: var(--accent-soft); }
 .picker__shared-count { min-width: 1.5rem; padding: .15rem .4rem; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); text-align: center; font-size: .75rem; }
 .picker__shared-chev { color: var(--muted); font-size: 1.1rem; line-height: 1; }
@@ -817,12 +832,12 @@ border-left: 1px solid var(--border);
 .shared-in__path { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
 .shared-in__meta { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .8rem; flex-wrap: wrap; }
 .shared-in__form { display: flex; flex-direction: column; gap: .5rem; }
-.shared-in__code { width: 100%; box-sizing: border-box; font: 600 1rem/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing: .1em; text-transform: uppercase; }
+.shared-in__code { width: 100%; box-sizing: border-box; font: 600 1rem/1.2 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; }
 .shared-in__add, .shared-in__remove { width: 100%; min-height: var(--tap); }
 .shared-in__status { margin: 0; color: var(--muted); font-size: .8rem; }
 /* The page reuses the share sheet's warning box and has no padded
    container of its own, so give its blocks the 10px settings gutter. */
-.shared-in > :not(.view-head) { margin-inline: 10px; }
+.shared-in > :not(.view-head, .join__overlay) { margin-inline: var(--page-inset); }
 .shared-in__empty {
   color: var(--muted);
   font-size: 0.8rem;
@@ -904,7 +919,7 @@ border-left: 1px solid var(--border);
 .qrsh__qr-note { margin: 0; padding: 0.5rem; color: #3a3a3a; font-size: 0.75rem; line-height: 1.4; }
 .share-invite__number {
   margin: 0.1rem 0 0;
-  font: 700 1.5rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 700 1.5rem/1.2 var(--font-mono);
   letter-spacing: 0.14em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -940,6 +955,7 @@ border-left: 1px solid var(--border);
 .share-sheet__fallback .share-sheet__form { padding: 0.75rem; }
 
 /* ---- The scan sheet --------------------------------------------------- */
+.share-sheet__overlay,
 .join__overlay {
   position: fixed;
   inset: 0;
@@ -950,6 +966,7 @@ border-left: 1px solid var(--border);
   justify-content: center;
   padding: var(--safe-top, 0px) var(--safe-right, 0px) 0 var(--safe-left, 0px);
 }
+.share-sheet,
 .join__sheet {
   width: 100%;
   max-width: 34rem;
@@ -958,16 +975,24 @@ border-left: 1px solid var(--border);
   box-sizing: border-box;
   padding: 0 1rem calc(1rem + var(--safe-bottom, 0px));
   background: var(--surface);
-  border-radius: var(--r-md) var(--r-md) 0 0;
-  box-shadow: var(--shadow-md);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: var(--shadow-lg);
+}
+.join__sheet {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
 .join__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; padding-top: 0.9rem; }
-.join__title { margin: 0; font-size: 1.05rem; }
+.share-sheet__title, .join__title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--fg);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
 .join__sub { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.8rem; }
-.join__close {
+.share-sheet__close, .join__close {
   flex: none;
   min-width: var(--tap);
   min-height: var(--tap);
@@ -1042,7 +1067,7 @@ border-left: 1px solid var(--border);
 .join__input {
   width: 100%;
   box-sizing: border-box;
-  font: 600 1.1rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 600 1.1rem/1.3 var(--font-mono);
   letter-spacing: 0.12em;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -1086,7 +1111,7 @@ border-left: 1px solid var(--border);
 .shared-in__manual-actions { display: flex; flex-direction: column; gap: 0.5rem; }
 .shared-in__link {
   align-self: flex-start;
-  min-height: var(--tap-sm);
+  min-height: var(--tap);
   padding: 0 0.25rem;
   border: 0;
   background: none;

@@ -26,7 +26,7 @@ The active theme is an app-wide setting, so every device signed in to the same m
 
 Open **Settings → App defaults → Themes** (`#/settings/themes`).
 
-Choose **Midnight** for compact labels and matching card margins in Chats and Settings. The Add project button looks as small as Send but keeps its 44 × 44 px tap area. In the composer, the microphone is neutral until recording starts.
+All themes keep project and provider cards aligned with the page header. Choose **Midnight** for compact labels in Chats, the folder picker, sharing sheets and Settings. The Add project button looks as small as Send but keeps its 44 × 44 px tap area. In the composer, the microphone is neutral until recording starts.
 
 In Inspector, a blue tint marks visible panels and selected Styles tabs. Solid blue highlights primary actions and counts. Console and Network counts sit beside their icons, so the labels stay visible as the logs grow.
 

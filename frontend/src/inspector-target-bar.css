@@ -336,7 +336,7 @@
   padding: 0 4px;
   border-radius: var(--r-pill);
   background: var(--danger);
-  color: #fff;
+  color: var(--bg);
   font-size: 0.62rem;
   font-weight: 700;
   line-height: 16px;
@@ -345,11 +345,8 @@
   box-shadow: 0 0 0 2px var(--surface);
 }
 .inspector__panelchip.is-on .inspector__panelchip-badge {
-  /* On the accent background the badge stays danger-tinted so it
-     keeps its meaning even when everything else inverts; the small
-     2 px ring (matching the chip border background) keeps it from
-     blending in. */
-  background: #fff;
+  /* Invert the chip's own colour pair for the entry count. */
+  background: var(--on-accent);
   color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent);
 }

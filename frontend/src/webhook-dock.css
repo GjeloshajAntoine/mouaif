@@ -63,7 +63,7 @@
   gap: 6px;
   margin-top: 6px;
 }
-.webhook-panel__hint { margin-top: 6px; font-size: 0.72rem; color: var(--muted); }
+.webhook-panel__hint { margin-top: 6px; font-size: 0.72rem; color: var(--muted); overflow-wrap: anywhere; }
 .webhook-panel__hint--error { color: var(--danger); }
 
 /* POST / GET / Both: one segmented control, each segment a 44px target. */

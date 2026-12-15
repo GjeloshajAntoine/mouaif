@@ -37,7 +37,7 @@ Imported by style.css. */
   color: var(--fg);
 }
 .prompt-row__main:active { background: var(--surface-2); }
-.prompt-row__title { font-weight: 600; font-size: 0.86rem; }
+.prompt-row__title { font-weight: 600; font-size: 0.86rem; overflow-wrap: anywhere; }
 .prompt-row__meta {
   font-size: 0.74rem;
   color: var(--fg-soft);
@@ -80,9 +80,10 @@ box-shadow: var(--shadow-lg);
 display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap);
 padding: 8px 10px; border: 0; border-bottom: 1px solid var(--border);
 background: transparent; color: var(--fg); text-align: left; cursor: pointer;
+font: inherit; font-size: 0.84rem; overflow-wrap: anywhere;
 }
 .prompts__picker-option:last-child { border-bottom: 0; }
-.prompts__picker-option:active, .prompts__picker-option.is-selected { background: var(--surface-3); }
+.prompts__picker-option:active, .prompts__picker-option.is-selected { background: var(--accent-soft); }
 .prompts__picker-check { flex: 0 0 1rem; color: var(--accent); font-weight: 700; }
 .prompts__picker-option-label { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
 .prompts__picker-preset { color: var(--muted); font-size: 0.68rem; }
@@ -93,7 +94,7 @@ text-transform: uppercase; letter-spacing: 0.04em;
 }
 .prompts__picker-option--profile .prompts__picker-preset { color: var(--accent); }
 .prompts__picker-icon { flex: none; color: var(--accent); }
-.prompts__icons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.prompts__icons { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--tap), 1fr)); gap: 6px; }
 .prompts__icon-choice {
 position: relative; min-width: var(--tap); min-height: var(--tap); padding: 0; display: grid; place-items: center;
 border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2);
@@ -107,10 +108,6 @@ color: var(--fg-soft); cursor: pointer;
 .prompts__quick-launch-title, .prompts__quick-launch-desc { display: block; }
 .prompts__quick-launch-title { color: var(--fg); font-size: 0.84rem; font-weight: 600; }
 .prompts__quick-launch-desc { color: var(--fg-soft); font-size: 0.74rem; line-height: 1.35; }
-.prompts__copy {
-  min-height: var(--tap); min-width: 76px;
-  padding: 0 12px; font-size: 0.78rem;
-}
 .prompts__dirty {
   margin: 4px 0 0;
   color: var(--warning); /* amber: warn, not error */
@@ -122,14 +119,14 @@ color: var(--fg-soft); cursor: pointer;
 .prompts__scope-seg .seg__pill { width: 100%; min-height: 36px; }
 /* Copy button (sits in the picker row, next to the dropdown). */
 .prompts__copy {
-  min-height: var(--tap); /* ≥44px touch target */
+  min-height: var(--tap); min-width: 76px;
   padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r-sm);
   background: var(--surface-2); color: var(--fg); font-size: 0.78rem;
   cursor: pointer;
 }
 .prompts__copy:active { background: var(--surface-3); }
-.prompts__copy.is-copied { color: var(--success, #2e7d32); border-color: var(--success, #2e7d32); }
-.prompts__copy.is-error { color: var(--danger, #c62828); border-color: var(--danger, #c62828); }
+.prompts__copy.is-copied { color: var(--success); border-color: currentColor; }
+.prompts__copy.is-error { color: var(--danger); border-color: currentColor; }
 /* Prompt preset editor section (inline in SettingsPromptsView). */
 .prompts__preset { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; min-width: 0; }
 .prompts__preset-tree { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 4px 6px; min-width: 0; }
@@ -150,7 +147,8 @@ color: var(--fg-soft); cursor: pointer;
 .prompts__profile-option {
 display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
 min-height: var(--tap); padding: 6px 10px;
-text-align: left; border: 1px solid var(--border); border-radius: var(--r-sm);
+text-align: left; white-space: normal; overflow-wrap: anywhere;
+border: 1px solid var(--border); border-radius: var(--r-sm);
 background: var(--surface-2); color: var(--fg); cursor: pointer;
 }
 .prompts__profile-option:active { background: var(--surface-3); }
@@ -288,7 +286,6 @@ font-size: 0.78rem;
   color: var(--muted);
   font-size: 0.8rem;
   text-align: center;
-  margin: 0 10px;
 }
 .provider-row {
   background: var(--surface);
@@ -306,14 +303,12 @@ font-size: 0.78rem;
   text-decoration: none;
   color: var(--fg);
   transition: background 80ms ease;
-  border-top: 1px solid var(--border);
 }
-.provider-row:first-child .provider-row__main { border-top: 0; }
 @media (hover: hover) {
   .provider-row__main:hover  { background: var(--surface-2); }
 }
 .provider-row__main:active { background: var(--surface-3); }
-.provider-row__body { flex: 1; min-width: 0; }
+.provider-row__body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .provider-row__name {
   font-weight: 500;
   font-size: 0.9rem;
@@ -361,7 +356,6 @@ font-size: 0.78rem;
   color: var(--muted);
   font-size: 0.72rem;
   line-height: 1.35;
-  word-break: break-all;
   margin-top: 1px;
 }
 .provider-row__chev {
@@ -454,7 +448,7 @@ font-size: 0.78rem;
    in front instead of letting the RTL box move it to the end, while the box
    still clips (and puts the ellipsis on) the left side. */
 .settings-project__path bdi { unicode-bidi: isolate; direction: ltr; }
-.settings-project__intro .status { flex-shrink: 0; font-size: 0.72rem; }
+.settings-project__intro .status { max-width: 60%; font-size: 0.72rem; }
 .settings-project__lede {
   color: var(--muted);
   font-size: 0.76rem;
@@ -599,7 +593,7 @@ transform: rotate(45deg); }
   align-items: center;
   gap: 8px;
 }
-.settings-project__item-main { flex: 1; }
+.settings-project__item-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* The tool-tree control cluster on the change_working_folder leaf already
       gets its gap from .tool-tree__control (tool-tree.css). */
 .settings-project__tool-note {
@@ -619,7 +613,8 @@ transform: rotate(45deg); }
   margin-top: 2px;
 }
 .settings-project__item-status {
-  color: var(--success);
+  color: var(--muted);
+  overflow-wrap: anywhere;
   font-size: 0.7rem;
   line-height: 1.35;
   margin-top: 2px;
@@ -636,8 +631,8 @@ transform: rotate(45deg); }
   border-top: 1px solid var(--border);
 }
 .settings-project__item-actions .settings-project__item-status { margin: 0 auto 0 0; }
-/* A row that distinguishes in-flight saving from a settled save: the default
-   colour means "saved", the other two say what is happening. */
+/* Unmarked messages include save failures as well as confirmations. */
+.settings-project__item-status[data-state="success"] { color: var(--success); }
 .settings-project__item-status[data-state="busy"] { color: var(--accent); }
 .settings-project__item-status[data-state="error"] { color: var(--danger); }
 .settings-project__item-actions .btn--danger { margin-left: auto; }
@@ -679,13 +674,11 @@ transform: rotate(45deg); }
   max-height: 220px;
   object-fit: contain;
 }
-.settings-project__preview-capture { min-height: 40px; }
 
 .settings-project__mono {
   font-family: var(--font-mono);
   font-size: 0.8rem;
   padding: 5px 8px;
-  min-height: 30px;
 }
 
 /* Agent presets use the same compact, edge-to-edge rows as other settings. */
@@ -774,7 +767,7 @@ transform: rotate(45deg); }
   text-overflow: ellipsis;
 }
 @media (pointer: coarse) {
-  .mcps-chip, .mcps-sort__select { min-height: var(--tap); }
+  .mcps-chip, .mcps-sort__select, .mcps-card__cta { min-height: var(--tap); }
 }
 
 /* Card: header row (avatar, name + publisher, one CTA), then the
@@ -913,6 +906,7 @@ a.mcps-card__cta,
 .mcps-sheet__pub { font-size: 0.72rem; color: var(--muted); overflow-wrap: anywhere; }
 .mcps-sheet__close { width: var(--tap); height: var(--tap); min-width: var(--tap); }
 .mcps-sheet__body {
+  overflow-wrap: anywhere;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -1007,6 +1001,7 @@ a.mcps-card__cta,
 .mcps-sheet__foot {
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
@@ -1014,7 +1009,7 @@ a.mcps-card__cta,
   border-top: 1px solid var(--border);
   background: var(--surface-2);
 }
-.mcps-sheet__status { flex: 1 1 auto; min-width: 0; }
+.mcps-sheet__status { flex: 1 1 8rem; min-width: 0; }
 .mcps-sheet__install { min-width: 120px; }
 
 .mcps-done { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 24px 16px; }
@@ -1057,7 +1052,6 @@ textarea#projectEditor {
 .settings-project__afn-pick {
   flex: 0 0 auto;
   align-self: flex-end;
-  min-height: 34px;
   min-width: 96px;
 }
 
@@ -1078,7 +1072,7 @@ textarea#projectEditor {
   border-top: 1px solid var(--border);
 }
 .settings-project__afl-row:first-child { border-top: 0; }
-.settings-project__afl-row input[type="checkbox"] { flex: 0 0 auto; margin: 0; }
+.settings-project__afl-row input[type="checkbox"] { flex: 0 0 auto; margin: 0; accent-color: var(--accent); }
 .settings-project__afl-main {
   flex: 1 1 auto;
   min-width: 0;
@@ -1221,7 +1215,6 @@ textarea#projectEditor {
 /* Tool wording page (docs/features/tool-overrides.md): mobile-first Tool Wording
    Studio with working-set strip, horizontal set deck, inline diff editor, and
    side-by-side / unified compare mode. */
-.tool-ov-page { --tap: 40px; }
 .tool-ov-page .btn, .tool-ov-page .input { font-size: 0.82rem; }
 .tool-ov-page .btn { padding: 0 11px; }
 
@@ -1266,7 +1259,7 @@ textarea#projectEditor {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 0 12px;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -1522,7 +1515,7 @@ textarea#projectEditor {
 .tool-ov__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .tool-ov__choices { display: flex; flex-direction: column; gap: 4px; }
 .tool-ov__choice { display: flex; align-items: flex-start; gap: 8px; min-height: var(--tap); padding: 4px 0; cursor: pointer; }
-.tool-ov__choice input { margin-top: 3px; }
+.tool-ov__choice input { margin-top: 3px; accent-color: var(--accent); }
 .tool-ov__choice > span { display: flex; flex-direction: column; }
 .tool-ov__choice-label { font-size: 0.84rem; font-weight: 600; }
 .tool-ov__create { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1755,6 +1748,9 @@ textarea#projectEditor {
   color: var(--fg);
 }
 .tve-cat__tools { flex: 0 0 auto; display: flex; gap: 2px; }
+.tve-cat__icon,
+.tve-picker-bar__clear,
+.tve-chip__x { min-width: var(--tap-sm); min-height: var(--tap-sm); }
 .tve-cat__icon:disabled { opacity: 0.3; cursor: default; }
 .tve-cat__icon--danger:hover:not(:disabled) { color: var(--danger); }
 .tve-cat__empty { margin: 0; color: var(--muted); font-size: 0.72rem; line-height: 1.35; }
@@ -1766,6 +1762,9 @@ textarea#projectEditor {
   border-radius: var(--r-pill); font-size: 0.72rem; line-height: 1.5;
 }
 .tve-chip__group {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 0.62rem;
   color: var(--muted);
   padding-right: 4px;
@@ -1882,11 +1881,11 @@ textarea#projectEditor {
   border-radius: var(--r-md);
   background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
   border: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 14px -8px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
   transition: transform var(--dur-fast, 120ms) var(--ease, ease), box-shadow var(--dur-fast, 120ms) var(--ease, ease), border-color var(--dur-fast, 120ms);
 }
-.plinks__item:hover { border-color: var(--border-strong); transform: translateY(-1px); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08), 0 10px 22px -10px rgba(0, 0, 0, 0.35); }
+.plinks__item:hover { border-color: var(--border-strong); transform: translateY(-1px); box-shadow: var(--shadow-md); }
 .plinks__open {
   flex: 1;
   min-width: 0;

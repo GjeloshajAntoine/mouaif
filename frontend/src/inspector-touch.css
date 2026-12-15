@@ -556,6 +556,7 @@ cursor: pointer;
 /* Open state of the disclosure: the browser below is showing, so the button that
    opened it says so instead of looking like it has not been tapped yet. */
 .inspector__touch-add.is-open {
+color: var(--fg);
 background: var(--surface-3);
 border-color: var(--border-strong);
 }
@@ -574,12 +575,14 @@ background: rgba(0, 0, 0, 0.45);
 .inspector__addprop-pop {
 width: 100%;
 max-width: 430px;
+max-height: 80vh;
 max-height: 80dvh;
 overflow-y: auto;
+overscroll-behavior: contain;
 background: var(--surface);
 border: 1px solid var(--border-strong);
 border-radius: var(--r-lg) var(--r-lg) 0 0;
-padding: 12px;
+padding: 12px 12px calc(12px + var(--safe-bottom));
 }
 .inspector__touch-footnote {
 margin: 0;

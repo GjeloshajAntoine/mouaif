@@ -70,8 +70,11 @@
 .tool-tree__chew { flex: 0 0 auto; width: var(--tool-tree-chevron-size); height: var(--tool-tree-chevron-size); }
 
 /* Text runs: name then desc on the SAME line, space separated. */
+/* A wide leaf can still have a checkbox, a segment or a disabled reason.
+   Let its label shrink before the controls leave the popup. */
 .tool-tree__name {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -81,7 +84,7 @@
 .tool-tree__name--group { font-weight: 600; color: var(--fg); }
 
 .tool-tree__desc {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   color: var(--muted);
   font-weight: 400;
@@ -206,7 +209,12 @@ appearance: none;
   overflow-wrap: anywhere;
 }
 .tool-tree__leaf-reason {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  max-width: 35%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 0.6rem;
   color: var(--muted);
 }
