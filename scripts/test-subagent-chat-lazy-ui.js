@@ -188,7 +188,7 @@ function installDom() {
 let requests = [];
 let respond = () => ({ status: 200, body: { chat: [] } });
 
-function loadTranscript() {
+function loadTranscript(timers = {}) {
   const source = fs.readFileSync(path.join(__dirname, '../frontend/src/components/chat/transcript.js'), 'utf8');
   const body = source
     .replace(/^import[\s\S]*?from\s+'[^']+';$/gm, '')
@@ -196,7 +196,7 @@ function loadTranscript() {
   const base = Object.assign({
     console,
     JSON, Math, Date, Number, String, Boolean, Array, Object, Set, Map, WeakMap, Promise, Error,
-    isFinite, parseFloat, parseInt, encodeURIComponent, decodeURIComponent, setTimeout, clearTimeout,
+    isFinite, parseFloat, parseInt, encodeURIComponent, decodeURIComponent, AbortController, setTimeout, clearTimeout, ...timers,
     renderMarkdown: (s) => String(s || ''),
     coerceToolResult: (raw) => {
       if (typeof raw !== 'string') return raw;
@@ -219,9 +219,9 @@ function loadTranscript() {
     updateJumpButton() {},
     renderToolResultBody() {},
     // The only request the card makes.
-    fetchJson: (url) => {
-      requests.push(url);
-      return Promise.resolve(respond(url));
+    fetchJson: (url, init) => {
+    requests.push(url);
+    return Promise.resolve(respond(url, init));
     }
   }, installDom());
   const context = vm.createContext(new Proxy(base, {
@@ -304,14 +304,15 @@ async function main() {
     mod.renderSubagentChat(card, { name: 'subagent', result: storedResult() }, makeRefs());
     card.classList.add('is-expanded');
     card._lazySubagentChat();
-    check('the first expand shows a loading line',
-      !!noteOf(card) && /Loading/.test(noteOf(card).textContent), noteOf(card) && noteOf(card).textContent);
+    check('first expand shows the saved answer immediately',
+    card.querySelector('.tool-card__subagent-summary')?.textContent === 'done' && !noteOf(card));
+    card._lazySubagentChat();
     await flush();
     check('the first expand makes exactly one request', requests.length === 1, JSON.stringify(requests));
     check('the request names the row seq and the project',
       requests[0] === '/api/chats/chat1/messages/42/subagent-chat?projectDir=%2Ftmp%2Fproject',
       requests[0]);
-    check('the loading line is gone', !noteOf(card));
+    check('the full chat replaces the summary', !card.querySelector('.tool-card__subagent-summary') && !noteOf(card));
     const wrap = card.querySelector('.tool-card__subagent-chat');
     check('the nested chat is rendered', !!wrap);
     check('every turn is drawn', rowsOf(wrap).length === CHAT.length, String(rowsOf(wrap).length));
@@ -364,6 +365,39 @@ async function main() {
     check('the retry renders the transcript',
       rowsOf(card.querySelector('.tool-card__subagent-chat')).length === CHAT.length);
     check('the failed note is replaced', !noteOf(card));
+  }
+
+  // Simulate a fetch that never completes until the deadline aborts it.
+  requests = [];
+  {
+    let expire;
+    const timed = loadTranscript({ setTimeout: fn => { expire = fn; }, clearTimeout() {} });
+    respond = (_, { signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+    const card = makeCard({ expanded: true });
+    timed.renderSubagentChat(card, { name: 'subagent', result: storedResult() }, makeRefs());
+    expire();
+    await flush();
+    check('timeout keeps the saved answer', card.querySelector('.tool-card__subagent-summary')?.textContent === 'done');
+    respond = () => ({ status: 200, body: { chat: CHAT } });
+    card.querySelector('.tool-card__subagent-chat-retry').click();
+    await flush();
+    check('timeout releases the request for retry', requests.length === 2 && !!card.querySelector('.tool-card__subagent-chat'));
+  }
+
+  // A stale request must not replace the inline result that superseded it.
+  requests = [];
+  {
+    let finish;
+    respond = () => new Promise(resolve => { finish = resolve; });
+    const card = makeCard({ expanded: true });
+    mod.renderSubagentChat(card, { name: 'subagent', result: storedResult() }, makeRefs());
+    mod.renderSubagentChat(card, { name: 'subagent', result: { chat: CHAT } }, makeRefs());
+    const current = card.querySelector('.tool-card__subagent-chat');
+    finish({ status: 200, body: { chat: [] } });
+    await flush();
+    check('late response leaves newer rows intact', !!current && current === card.querySelector('.tool-card__subagent-chat'));
   }
 
   // ---- an inline (unmigrated) result never requests ----------------

@@ -2611,47 +2611,20 @@ function subagentRetryPrompt(error, args) {
   return lines.join('\n');
 }
 
-// loadStoredSubagentChat(card, refs) -> Promise<{ chat, ok, error }>
-//
-// Fetch a settled delegation's child transcript when its card is opened.
-//
-// The body of a migrated `subagent` result no longer carries `chat`: the whole
-// delegated conversation lives in `subagent_chat_store` (see
-// src/subagent-chat-store.js), so a transcript read, the agent network page and
-// `get_chat` never load megabytes of a child run they will not draw. The card
-// keeps an identical look — only the turns arrive on demand.
-//
-// Cached per card (`card._subagentChat`) and de-duplicated through
-// `card._subagentChatLoad`, because a card can be re-expanded and re-rendered
-// several times (settle, reconcile, rebuild) and each would otherwise re-fetch
-// the same conversation.
-function loadStoredSubagentChat(card, refs, seq) {
-  if (!card) return Promise.resolve({ chat: null, ok: false });
-  if (Array.isArray(card._subagentChat)) return Promise.resolve({ chat: card._subagentChat, ok: true });
-  if (card._subagentChatLoad) return card._subagentChatLoad;
-  const context = refs && refs.mcpAppContext;
-  const projectDir = context && context.projectDir;
-  const chatId = context && context.chatId;
-  if (!projectDir || !chatId || !Number.isInteger(seq) || seq < 0) {
-    return Promise.resolve({ chat: null, ok: false });
+// A stalled response (including a stalled body read) must release the retry
+// path. Keep the potentially large child transcript out of initial chat load.
+async function loadStoredSubagentChat(url) {
+  if (!url) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  try {
+    const { status, body } = await fetchJson(url, { signal: controller.signal });
+    return status === 200 && Array.isArray(body?.chat) ? body.chat : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
   }
-  const url = '/api/chats/' + encodeURIComponent(chatId) + '/messages/' + seq
-    + '/subagent-chat?projectDir=' + encodeURIComponent(projectDir);
-  const load = fetchJson(url).then((res) => {
-    // A failed load must be retryable: clearing the promise lets the next
-    // expand try again instead of caching "nothing" for the session.
-    if (res.status !== 200 || !res.body || !Array.isArray(res.body.chat)) {
-      card._subagentChatLoad = null;
-      return { chat: null, ok: false };
-    }
-    card._subagentChat = res.body.chat;
-    return { chat: res.body.chat, ok: true };
-  }).catch(() => {
-    card._subagentChatLoad = null;
-    return { chat: null, ok: false };
-  });
-  card._subagentChatLoad = load;
-  return load;
 }
 
 // The line a subagent card shows in place of a transcript it could not load.
@@ -2675,71 +2648,48 @@ function buildSubagentChatUnavailable(retry) {
   return el;
 }
 
-// renderStoredSubagentChat(card, r, toolResult, refs)
-//
-// Draw a card whose turns live in `subagent_chat_store` (see
-// loadStoredSubagentChat). Called instead of the normal body render for a
-// migrated row: it shows a one-line placeholder, fetches the turns when the
-// card is opened, and then hands them back to renderSubagentChat as an
-// ordinary inline `chat` — so the rows, folds, cost label and meta line are
-// identical to an unmigrated card and this function stays the only place that
-// knows about the store.
+// Show the saved result synchronously on open. The separate fetch adds the
+// full conversation, never a loading-only body. A reconciled card may have
+// a new result or body while the previous request is still in flight.
 function renderStoredSubagentChat(card, r, toolResult, refs) {
-  const seq = Number.isInteger(card._messageSeq) ? card._messageSeq : (toolResult && toolResult.seq);
+  const seq = toolResult.seq ?? card._messageSeq;
+  const { projectDir, chatId } = refs?.mcpAppContext || {};
+  const url = projectDir && chatId && Number.isSafeInteger(seq) && seq >= 0
+    ? '/api/chats/' + encodeURIComponent(chatId) + '/messages/' + seq
+      + '/subagent-chat?projectDir=' + encodeURIComponent(projectDir)
+    : null;
+  if (card._subagentChatUrl !== url) {
+    card._subagentChatUrl = url;
+    card._subagentChat = null;
+    card._subagentChatLoad = null;
+  }
   const body = card.querySelector('.tool-card__body') || card;
-  const draw = (turns) => {
-    // Every placeholder goes, not just the first: a retry can leave a failed
-    // note beside the loading line it replaced, and `querySelector` would
-    // remove only one of them.
-    for (const old of card.querySelectorAll('.tool-card__subagent-chat, .tool-card__subagent-chat-note')) old.remove();
-    // Re-enter with the turns inline: `chatStored` is dropped so this path is
-    // not taken again, and every later expand re-renders from the cached
-    // array without another request.
-    renderSubagentChat(card, Object.assign({}, toolResult, {
-      result: Object.assign({}, r, { chat: turns, chatStored: false })
-    }), refs);
-  };
-  const load = () => {
-    if (Array.isArray(card._subagentChat)) {
-      // Already fetched (a second expand of the same card): nothing to
-      // request, and re-drawing would reset the nested rows' fold state.
-      card._lazySubagentChat = null;
-      if (!card.querySelector('.tool-card__subagent-chat')) draw(card._subagentChat);
-      return;
-    }
-    const alreadyLoading = !!card._subagentChatLoad;
-    if (!alreadyLoading || !card.querySelector('.tool-card__subagent-chat-note')) {
-      for (const old of card.querySelectorAll('.tool-card__subagent-chat-note')) old.remove();
-      const note = document.createElement('div');
-      note.className = 'tool-card__subagent-chat-note';
-      note.textContent = 'Loading the delegated transcript…';
-      body.appendChild(note);
-    }
-    const pending = loadStoredSubagentChat(card, refs, seq);
-    if (alreadyLoading && card._subagentChatLoadAttached === pending) return;
-    card._subagentChatLoadAttached = pending;
-    pending.then((res) => {
-      if (card._subagentChatLoadAttached === pending) card._subagentChatLoadAttached = null;
-      if (res.ok) {
-        // One-shot: the rendered rows own themselves from here, exactly as
-        // they do for an inline delegation.
-        card._lazySubagentChat = null;
-        return draw(res.chat);
+  let pending = false;
+  const load = async () => {
+    if (pending || card._lazySubagentChat !== load) return;
+    let turns = card._subagentChat;
+    if (!turns) {
+      body.querySelector('.tool-card__subagent-chat-note')?.remove();
+      if (!body.querySelector('.tool-card__subagent-summary')) {
+        const summary = document.createElement('div');
+        summary.className = 'tool-card__subagent-summary';
+        summary.textContent = r.text || r.error?.message || card._toolArgs?.task || `${r.chatCount || 0} delegated messages`;
+        body.appendChild(summary);
       }
-      for (const old of card.querySelectorAll('.tool-card__subagent-chat-note')) old.remove();
-      // Muted, not an error: the run finished, only the fetch failed. The
-      // button stays so the transcript is one tap away rather than gone.
-      body.appendChild(buildSubagentChatUnavailable(() => {
-        card._subagentChatLoad = null;
-        card._subagentChatLoadAttached = null;
-        load();
-      }));
-    });
+      pending = true;
+      card._subagentChatLoad ??= loadStoredSubagentChat(url);
+      turns = await card._subagentChatLoad;
+      if (card._lazySubagentChat !== load) return;
+      pending = false;
+      card._subagentChatLoad = null;
+      if (!turns) {
+        body.appendChild(buildSubagentChatUnavailable(load));
+        return;
+      }
+      card._subagentChat = turns;
+    }
+    renderSubagentChat(card, { ...toolResult, result: { ...r, chat: turns, chatStored: false } }, refs);
   };
-  // The generic head toggle calls `_lazyBody` on expand and this alongside it,
-  // so a card opened by tap, by a rebuild's restore pass, or by a deep link all
-  // fetch the conversation at the same moment. While the card stays collapsed
-  // nothing is requested: that is the whole point of the store.
   card._lazySubagentChat = load;
   if (card.classList.contains('is-expanded')) load();
 }
@@ -2764,9 +2714,11 @@ export function renderSubagentChat(card, toolResult, refs) {
   // the running cost has to survive the settle and the rebuild, or the
   // number the user was watching disappears exactly when the run ends.
   const carriedCost = rememberSubagentCardCost(card);
-  // Drop any prior chat render so re-runs don't stack copies.
-  const old = card.querySelector('.tool-card__subagent-chat');
-  if (old) old.remove();
+  // A newer result owns the body, even if a previous request settles later.
+  card._lazySubagentChat = null;
+  card.querySelector('.tool-card__subagent-chat')?.remove();
+  card.querySelector('.tool-card__subagent-summary')?.remove();
+  card.querySelector('.tool-card__subagent-chat-note')?.remove();
   const r = coerceToolResult(toolResult && toolResult.result, normalizeToolName(toolResult && toolResult.name));
   // Draw the delegated cost on the (freshly rebuilt) head before anything
   // else, so the early return below — a run that produced no transcript at

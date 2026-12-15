@@ -14,8 +14,8 @@ Nothing is deleted. The delegated conversation is one row per `(project_dir, cha
 
 ## Usage
 
-- **Reading a delegation.** Tap the `Subagent` card head. The card shows the `Loading the delegated transcript…` line for a moment on a first open, then the same rows, folds, cost label and model/context line as any other subagent card. There is no visible difference afterwards, and a second open re-renders from the cached array without a request.
-- **A fetch that fails.** The card keeps a muted `The delegated transcript did not load.` line with a **Load again** button. The transcript still exists — only the request failed — so nothing is reported as lost and nothing is discarded.
+- **Reading a delegation.** Tap the `Subagent` card head. The saved answer appears immediately (or the error, task or message count if there is no answer). The full conversation replaces it when available. Reopening the same mounted card keeps its folds without a new request.
+- **A fetch that fails or takes over 30 seconds.** The saved answer stays visible with **Load again**. Retrying reads the transcript; it does not rerun the agent.
 - **The agent network.** Who delegated to whom, and what the agents said to each other, is unchanged for a chat's own delegations. A child run's own grandchildren come from that child's persisted rows, the same fallback the dock projection already used for oversized rows.
 - **Existing chats.** Rows written before this feature still hold their turns inline and render exactly as before. `migrateBatch` moves them over, largest first, without changing what the card shows.
 
