@@ -279,11 +279,13 @@ const switcherRefreshArmed = useRef(false);
   // are updated together.
   const imageAttachmentsRef = useRef([]);
   function setImageAttachments(v) {
+    refs._draftVersion++;
     imageAttachmentsRef.current = typeof v === 'function' ? v(imageAttachmentsRef.current) : v;
     setImageAttachmentsState(imageAttachmentsRef.current);
   }
   const composerTextRef = useRef('');
   function setComposerText(value) {
+    refs._draftVersion++;
     composerTextRef.current = typeof value === 'string' ? value : '';
     setComposerTextState(composerTextRef.current);
   }
@@ -524,6 +526,7 @@ setCustomActions(next);
     jumpBtn, scrollNav, toolsCard, agentFilesCard, skillsCard,
     pinnedToBottom, pendingCount,
     chatSwitcherTrigger, chatSwitcherPop,
+    _draftVersion: 0,
     _autoresize: () => autoresize({ promptInput })
   };
   const refs = refsRef.current;
@@ -1051,6 +1054,18 @@ loadApp({ force: true }).catch(() => null)
         }
         const c = rChat.body.chat;
         state.chat = c;
+        // Text and images are one draft. Never mix a new caption with old
+        // attachments, even if an early edit was subsequently cleared.
+        if (!refs._draftVersion && promptInput.current && !promptInput.current.value) {
+          if (typeof c.draft === 'string' && c.draft) {
+            promptInput.current.value = c.draft;
+            setComposerText(c.draft);
+            autoresize(refs);
+          }
+          if (Array.isArray(c.draftAttachments) && c.draftAttachments.length) {
+            setImageAttachments(c.draftAttachments);
+          }
+        }
 persistedModelPair.current = (c.providerId || '') + '|' + (c.modelId || '');
 // Seed THIS chat's session from the first page. `cancelled` was checked
 // above, so the session on the ref is the one this load belongs to.
@@ -1145,16 +1160,6 @@ state._setCustomActions(rActions.status === 200 && Array.isArray(rActions.body.a
 
         if (authRes && authRes.status === 200) applyChatAuthResponse(authRes.body);
 
-        if (promptInput.current && !promptInput.current.value && typeof c.draft === 'string' && c.draft) {
-
-          promptInput.current.value = c.draft;
-          autoresize(refs);
-        }
-        if (promptInput.current) setComposerText(promptInput.current.value);
-// Restore any pending image draft from the chat record.
-if (Array.isArray(c.draftAttachments) && c.draftAttachments.length) {
-  setImageAttachments(c.draftAttachments);
-}
         // A custom entry belongs to the chat it was typed in: clear it
         // before the sync below, or the dropdown would reopen the
         // free-form field for a chat whose value is a plain preset.

@@ -4,6 +4,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../frontend/src/components/chat/useChatState.js'), 'utf8');
+// Replay the initial restore after edits made while /messages was pending.
+{
+  const restore = source.slice(source.indexOf('        // Text and images are one draft.'), source.indexOf('persistedModelPair.current = (c.providerId'));
+  for (const [version, text, images] of [[0, '', []], [1, 'caption', ['new']], [2, '', []]]) {
+    const input = { value: text };
+    let attachments = images;
+    vm.runInNewContext(restore, {
+      refs: { _draftVersion: version }, c: { draft: 'saved', draftAttachments: ['old'] },
+      promptInput: { current: input }, setComposerText() {}, autoresize() {},
+      setImageAttachments(next) { attachments = next; }
+    });
+    assert.equal(input.value, version ? text : 'saved');
+    assert.deepEqual(attachments, version ? images : ['old']);
+  }
+  console.log('PASS initial restoration respects newer edits and deletions');
+}
 const start = source.indexOf('  const updateChatBound = useCallback(');
 const end = source.indexOf('\n  function updateModelTriggerLocal()', start);
 
