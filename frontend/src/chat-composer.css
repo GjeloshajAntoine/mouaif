@@ -120,7 +120,22 @@ position: absolute;
 inset: 0;
 }
 .file-toolbar__folder > svg path {
-    fill: var(--fg);
+  fill: var(--fg);
+}
+/* Give the flat folder an extra pixel around the numbers. Keep the orb's
+layered SVGs registered to their own plate and leave its rim alone. */
+.file-toolbar:not(.file-toolbar--orb) .file-toolbar__stack {
+  gap: 2.5px;
+}
+.file-toolbar__folder:not(.file-toolbar__folder--3d) > svg {
+  inset: -1px;
+  width: 30px;
+  height: 26px;
+  overflow: visible;
+  stroke: #94acd9;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  paint-order: stroke;
 }
 /* Two 10px rows below the tab. Paint above the glass highlights so the
       signs and figures keep the same contrast throughout the animation. */
@@ -138,8 +153,16 @@ inset: 0;
     letter-spacing: -0.02em;
     line-height: 1;
     white-space: nowrap;
-}
-.file-toolbar__git-additions,
+  }
+  .file-toolbar:not(.file-toolbar--orb) .file-toolbar__git-stats {
+    grid-template-columns: minmax(1.8em, max-content);
+    padding-left: 0.5px;
+    letter-spacing: -0.05em;
+  }
+  .file-toolbar__git-stats > :only-child {
+    justify-self: center;
+  }
+  .file-toolbar__git-additions,
 .file-toolbar__git-deletions {
     display: flex;
     align-items: center;

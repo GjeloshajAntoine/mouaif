@@ -18,7 +18,7 @@ Turn it back off to return to the flat circle. Nothing else about the composer m
 |---------|---------------|-----|
 | Painted circle | Flat `--surface-2` with a 1px border | Clear glass bubble: near-transparent dark body, a glowing meniscus rim, crescent reflections along the upper-left and right edges, a gliding window streak, a lower-right exit arc, a hard glint, a lower-left caustic and an outer blue bloom |
 | Chevrons | One `currentColor` bar each | Frosted glass bars: a translucent near-white face over a pale-blue thickness, with a faint blue glow |
-| Folder | One flat silhouette | One broad extruded silhouette: a 1px dark side, a near-white face with a cool hairline outline, ambient occlusion, and a rim light along its top edges |
+| Folder | Flat silhouette with a fine blue rim | One broad extruded silhouette: a 1px dark side, a near-white face with a cool hairline outline, ambient occlusion, and a rim light along its top edges |
 | Tile | — | Transparent; retained only as the folder's 3D positioning layer so no second rectangular card shows |
 | Counts | Small tilted sign stickers and upright numbers, sized to fit the longest count | Same stickers and numbers over the glass folder |
 | Motion | None | Pictogram stays pixel-aligned; only the rim streak (a slow ±11° glide) and the folder highlight move |
