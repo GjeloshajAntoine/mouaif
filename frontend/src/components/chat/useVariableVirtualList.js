@@ -3,12 +3,9 @@
 // Designed for the chat transcript:
 //   - Prefix-sum height table (`Float64Array`) with O(log n) binary search for
 //     viewport start/end indices.
-//   - `ResizeObserver` per mounted row updates measured heights lazily and
-//     rebuilds prefix sums only from the first changed index.
-//   - Scroll anchoring: when a row ABOVE the current scroll viewport changes
-//     height (e.g. an expanded tool card, loaded image, or first-time measure),
-//     `scrollTop` is adjusted by the exact height delta so the reading position
-//     never jumps.
+//   - A shared ResizeObserver batches row measurements once per frame.
+//   - Scroll anchoring: during a gesture the row coordinates absorb height
+//     changes above the viewport. Only rebase scrollTop once motion stops.
 //   - Pinned stateful rows: rows with `pinned: true` (MCP Apps with iframes,
 //     subagent cards, active tool calls, overlays) stay mounted even when
 //     outside the overscan window so their DOM/iframe state is never lost.
@@ -136,6 +133,24 @@ export function computeVirtualRange({
   return { startIndex, endIndex, totalHeight, indices };
 }
 
+// Shift the list opposite the change in the first visible row's offset.
+// This keeps both the row and the end of the spacer at the same screen
+// coordinates without touching the browser's scroll position mid-fling.
+export function projectAnchor(previous, sums, indexByKey, top, moving) {
+ let delta = 0;
+ if (previous && previous.items.length && top >= 0) {
+  const i = findIndexAtOffset(previous.sums, top - previous.shift);
+  const j = indexByKey.get(previous.items[i].key);
+  if (j !== undefined) delta = previous.shift + previous.sums[i] - sums[j];
+ }
+ // Don't leave a temporary gap above the first row when reaching the header.
+ const rangeTop = Math.max(0, top - delta);
+ const shift = moving && top >= 0 ? Math.min(top, delta) : 0;
+ return { rangeTop, shift, rebase: !moving && delta !== 0 };
+}
+
+const SCROLL_QUIET_MS = 160;
+
 /**
  * Variable-height virtual list hook.
  *
@@ -153,12 +168,15 @@ export function useVariableVirtualList({
   gap = 4,
   overscanPx = 800,
   keepTail = 4,
-  pinnedToBottom,
+  chatRefs,
   anchorScroll = true
 }) {
   const measuredRef = useRef(new Map());
   const [measureVersion, setMeasureVersion] = useState(0);
-  const [scrollState, setScrollState] = useState({ scrollTop: 0, viewportHeight: 800 });
+  const [, refreshWindow] = useState(0);
+  const topRef = useRef(0);
+  const lastMotion = useRef(-Infinity);
+  const visibleBand = useRef(null);
 
   // Cached list-relative geometry updated only on ResizeObserver / mount,
   // never read via getBoundingClientRect() during scroll events.
@@ -176,25 +194,35 @@ export function useVariableVirtualList({
     [items, measureVersion, gap]
   );
 
-  // Preserve the first visible key, not an array index. Apply the correction
-  // after the spacer grows so the browser cannot clamp it to the old height.
-  const sumsRef = useRef(sums);
-  const itemsRef = useRef(items);
+  const indexByKey = useMemo(() => new Map(items.map((item, index) => [item.key, index])), [items]);
+  const layout = useRef({ items, sums, shift: 0 });
+  const top = topRef.current;
+  const moving = useCallback(() => Date.now() - lastMotion.current < SCROLL_QUIET_MS ||
+   chatRefs?._scrollIntent?.isActiveInput(), [chatRefs]);
+  const previous = anchorScroll && !chatRefs?.pinnedToBottom?.current ? layout.current : null;
+  const { rangeTop, shift, rebase } = projectAnchor(previous, sums, indexByKey, top, moving());
+
   useLayoutEffect(() => {
+   layout.current = { items, sums, shift };
    const el = scrollRef.current;
-   const old = itemsRef.current;
-   const offsets = sumsRef.current;
-   sumsRef.current = sums;
-   itemsRef.current = items;
-   if (!el || !anchorScroll || !old.length || pinnedToBottom?.current) return;
-   const top = el.scrollTop - listOffsetRef.current;
-   if (top < 0) return;
-   const i = findIndexAtOffset(offsets, top);
-   const j = old === items ? i : items.findIndex(item => item.key === old[i].key);
-   if (j < 0 || sums[j] === offsets[i]) return;
-   el.scrollTop += sums[j] - offsets[i];
-   setScrollState({ scrollTop: Math.max(0, el.scrollTop - listOffsetRef.current), viewportHeight: viewportHeightRef.current });
-  }, [items, sums, anchorScroll, scrollRef, pinnedToBottom]);
+   if (!el || !rebase) return;
+   // Transfer the accumulated shift to the native position in the same
+   // commit that restores normal offsets, before the next paint. Use the
+   // pre-commit top: shrinking the spacer can already have clamped it.
+   const target = listOffsetRef.current + rangeTop;
+   if (Math.abs(el.scrollTop - target) >= 0.5) el.scrollTop = target;
+   topRef.current = el.scrollTop - listOffsetRef.current;
+  }, [items, sums, shift, rebase, rangeTop, scrollRef]);
+
+  useEffect(() => {
+   if (!shift) return undefined;
+   const check = () => {
+    if (moving()) timer = setTimeout(check, SCROLL_QUIET_MS);
+    else refreshWindow(v => v + 1);
+   };
+   let timer = setTimeout(check, SCROLL_QUIET_MS);
+   return () => clearTimeout(timer);
+  }, [shift, moving]);
 
   // Prune stale measured keys when items shrink or chat switches.
   useEffect(() => {
@@ -270,26 +298,36 @@ export function useVariableVirtualList({
         listOffsetRef.current = 0;
       }
       viewportHeightRef.current = scroller.clientHeight || 800;
-    };
+      topRef.current = scroller.scrollTop - listOffsetRef.current;
+      };
 
-    const sync = () => {
+      const sync = () => {
       rafId = 0;
-      const st = Math.max(0, scroller.scrollTop - listOffsetRef.current);
-      const vh = viewportHeightRef.current;
-      setScrollState((prev) =>
-        (Math.abs(prev.scrollTop - st) < 1 && Math.abs(prev.viewportHeight - vh) < 1)
-          ? prev
-          : { scrollTop: st, viewportHeight: vh }
-      );
-    };
-    const onScroll = () => {
+      const top = topRef.current;
+      const { sums, shift } = layout.current;
+      const band = visibleBand.current;
+      const y = Math.max(0, top - shift);
+      // A fling can deliver dozens of scroll events within one tall row.
+      // Keep tracking the exact reading line, but only diff a changed band.
+      if (!band || (shift && (top < shift || top < 0)) ||
+       band.startIndex !== findIndexAtOffset(sums, y - overscanPx) ||
+       band.endIndex !== findIndexAtOffset(sums, y + viewportHeightRef.current + overscanPx)) {
+       refreshWindow(v => v + 1);
+      }
+      };
+      const schedule = () => {
       if (!rafId) rafId = requestAnimationFrame(sync);
-    };
-    const onResize = () => {
+      };
+      const onScroll = () => {
+      lastMotion.current = Date.now();
+      topRef.current = scroller.scrollTop - listOffsetRef.current;
+      schedule();
+      };
+      const onResize = () => {
       measureGeometry();
-      onScroll();
-    };
-    measureGeometry();
+      schedule();
+      };
+      measureGeometry();
     sync();
     scroller.addEventListener('scroll', onScroll, { passive: true });
     let scrollerRo = null;
@@ -315,7 +353,7 @@ export function useVariableVirtualList({
       if (scrollerRo) scrollerRo.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [scrollRef]);
+  }, [scrollRef, overscanPx]);
 
   // Ref callback factory for each rendered row.
   const measureRow = useCallback((key, el) => {
@@ -331,54 +369,22 @@ export function useVariableVirtualList({
     }
   }, []);
 
-  // Re-measure the spacer offset whenever the rows change (header cards mount
-  // or unmount, chat switches) so listOffsetRef never stays stale.
-  useEffect(() => {
-    const scroller = scrollRef && scrollRef.current;
-    if (!scroller) return;
-    const spacer = scroller.querySelector('.chat-view__virtual-spacer');
-    const nextOffset = spacer
-      ? Math.max(0, spacer.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientTop)
-      : 0;
-    if (Math.abs(nextOffset - listOffsetRef.current) >= 1) {
-      listOffsetRef.current = nextOffset;
-      const st = Math.max(0, scroller.scrollTop - nextOffset);
-      const vh = scroller.clientHeight || viewportHeightRef.current || 800;
-      viewportHeightRef.current = vh;
-      setScrollState((prev) =>
-        (Math.abs(prev.scrollTop - st) < 1 && Math.abs(prev.viewportHeight - vh) < 1)
-          ? prev
-          : { scrollTop: st, viewportHeight: vh }
-      );
-    }
-  }, [items, scrollRef]);
-
-  // Precompute pinned indices once per items change.
-  // Select the new band around the same key before diffing a prepend, or
-  // Preact would discard and immediately recreate every visible row.
-  let rangeTop = scrollState.scrollTop;
-  const previous = itemsRef.current;
-  if (anchorScroll && previous.length && previous !== items && rangeTop > 0 && !pinnedToBottom?.current) {
-   const i = findIndexAtOffset(sumsRef.current, rangeTop);
-   const j = items.findIndex(item => item.key === previous[i].key);
-   if (j >= 0) rangeTop += sums[j] - sumsRef.current[i];
-  }
   useLayoutEffect(() => {
    const el = scrollRef.current;
    if (!el) return;
    el._messageTops = () => {
     const tops = [];
     items.forEach((item, i) => {
-     if (item.kind !== 'tool') tops.push(listOffsetRef.current + sums[i]);
+     if (item.kind !== 'tool') tops.push(listOffsetRef.current + shift + sums[i]);
     });
     return tops;
    };
    return () => { delete el._messageTops; };
-  }, [items, sums, scrollRef]);
+  }, [items, sums, shift, scrollRef]);
   const pinnedIndices = useMemo(() => collectPinnedIndices(items), [items]);
   // A server MCP resource is discovered only after expansion. Keep its host
   // alive without pinning every historical MCP tool invocation.
-  const indexByKey = useMemo(() => new Map(items.map((item, index) => [item.key, index])), [items]);
+  const viewportHeight = viewportHeightRef.current;
   const range = useMemo(() => {
    const retained = new Set(pinnedIndices);
    for (const [key, el] of rowElementsRef.current) {
@@ -390,20 +396,22 @@ export function useVariableVirtualList({
     items,
     sums,
     scrollTop: rangeTop,
-    viewportHeight: scrollState.viewportHeight,
+    viewportHeight,
     overscanPx,
     keepTail,
     pinnedIndices: Array.from(retained)
     });
-   }, [items, sums, rangeTop, scrollState.viewportHeight, overscanPx, keepTail, pinnedIndices, indexByKey]);
+   }, [items, sums, rangeTop, viewportHeight, overscanPx, keepTail, pinnedIndices, indexByKey]);
+  useLayoutEffect(() => { visibleBand.current = range; }, [range]);
 
   // Scroll to a specific item index (e.g. jumpToSeq / jumpToToolCard).
   const scrollToIndex = useCallback((index, behavior = 'auto') => {
     const scroller = scrollRef && scrollRef.current;
-    if (!scroller || index < 0 || index >= itemsRef.current.length) return;
+    const { items, sums, shift } = layout.current;
+    if (!scroller || index < 0 || index >= items.length) return;
     // Rows are positioned inside the spacer, which itself starts
     // listOffsetRef.current below the scroller's top edge.
-    const top = listOffsetRef.current + (sumsRef.current[index] || 0);
+    const top = listOffsetRef.current + shift + sums[index];
     scroller.scrollTo({ top, behavior });
   }, [scrollRef]);
 
@@ -411,13 +419,13 @@ export function useVariableVirtualList({
     return range.indices.map((index) => ({
       index,
       item: items[index],
-      offsetTop: sums[index]
-    }));
-  }, [range.indices, items, sums]);
+      offsetTop: shift + sums[index]
+     }));
+    }, [range.indices, items, sums, shift]);
 
   return {
     virtualRows,
-    totalHeight: range.totalHeight,
+    totalHeight: range.totalHeight + shift,
     startIndex: range.startIndex,
     endIndex: range.endIndex,
     measureRow,

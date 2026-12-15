@@ -21,7 +21,7 @@ const RowContent = memo(TranscriptRowView, (a, b) =>
   a.liveLevel === b.liveLevel && a.liveShellOutput === b.liveShellOutput &&
   a.liveReview === b.liveReview && a.onRetry === b.onRetry && a.chatRefs === b.chatRefs);
 
-function VirtualRow({ item, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry }) {
+const VirtualRow = memo(function VirtualRow({ item, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry }) {
   const measure = useCallback(el => measureRow(item.key, el), [measureRow, item.key]);
   const id = item.toolCallId;
   return h('div', {
@@ -38,7 +38,7 @@ function VirtualRow({ item, offsetTop, measureRow, liveSnap, liveTailStore, chat
     liveShellOutput: id && liveSnap?.shellOutput[id],
     liveReview: id && liveSnap?.shellReviews[id]
   }));
-}
+});
 
 const liveRow = { key: 'live-tail', kind: 'live', pinned: true, estimatedHeight: 64 };
 
@@ -91,7 +91,7 @@ export const TranscriptView = memo(function TranscriptView({
     [listRows, runningSubagents, liveSnap?.active]);
   const { virtualRows, totalHeight, measureRow } = useVariableVirtualList({
     items,
-    pinnedToBottom: chatRefs?.pinnedToBottom,
+    chatRefs,
     scrollRef,
     gap: 4,
     overscanPx,

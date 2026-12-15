@@ -14,6 +14,8 @@ No user-visible controls — the behavior is automatic. Open a chat, send a mess
 
 `ChatView` mounts `TranscriptView`, not the fixed-height list or the legacy DOM reconciler. The virtual spacer owns history, the live answer and running delegates as one keyed sibling list. Measurements and prepends preserve the first visible key and its intra-row offset; navigation uses the full offset table, including unmounted messages. Re-entering the window does not animate history. Retry uses the preceding user turn and its attachments, never the warning text.
 
+During a swipe or momentum scroll, the virtual list absorbs height changes above the reading line by shifting row offsets and the spacer together. Once scrolling stops, it transfers the accumulated correction to `scrollTop` before paint. This avoids interrupting a fling with a scroll write for every newly measured message. Scrolling within the same mounted range does not re-render the list.
+
 A background subagent stays at the end of the transcript after its launch receipt. When the final result arrives, its card returns to the original call position and can scroll out of the mounted window.
 
 - **Rows are reused, not rebuilt** — a row keeps its element while its identity is unchanged, so nothing replays the entry animation. The cheap tail-append path applies the same rule: a row already mounted under its key (a live bubble the follower stamped with the persisted row's `seq`) is skipped rather than drawn a second time.

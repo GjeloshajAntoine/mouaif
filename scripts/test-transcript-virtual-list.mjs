@@ -13,6 +13,7 @@ import {
 import {
   buildPrefixSums,
   findIndexAtOffset,
+  projectAnchor,
   computeVirtualRange
 } from '../frontend/src/components/chat/useVariableVirtualList.js';
 
@@ -192,4 +193,35 @@ import {
   assert.ok(range.startIndex > 30 && range.endIndex < 70, 'only viewport + overscan band is materialized');
   assert.ok(range.indices.length < 40, 'far fewer than all 100 rows rendered');
   console.log('PASS useVariableVirtualList prefix-sum, binary search, pinned rows, and tail');
+}
+
+// 4. Measurements above the viewport must not interrupt a fling. The row at
+// the reading line changes as the finger moves between measurement batches.
+{
+  const items = ['a', 'b', 'c', 'd'].map(key => ({ key, estimatedHeight: 100 }));
+  const indices = new Map(items.map(({ key }, i) => [key, i]));
+  let layout = { items, sums: buildPrefixSums(items, null, 0), shift: 0 };
+  const measured = new Map([['a', 160.5]]);
+  let sums = buildPrefixSums(items, measured, 0);
+  let anchor = projectAnchor(layout, sums, indices, 315, true);
+  assert.deepEqual(anchor, { rangeTop: 375.5, shift: -60.5, rebase: false });
+  assert.equal(sums[3] + anchor.shift - 315, -15);
+  layout = { items, sums, shift: anchor.shift };
+  measured.set('b', 60);
+  measured.set('c', 180); // now visible, not part of the correction
+  sums = buildPrefixSums(items, measured, 0);
+  anchor = projectAnchor(layout, sums, indices, 206, true);
+  assert.deepEqual(anchor, { rangeTop: 226.5, shift: -20.5, rebase: false });
+  assert.equal(sums[2] + anchor.shift - 206, -6);
+  layout = { items, sums, shift: anchor.shift };
+  const idle = projectAnchor(layout, sums, indices, 206, false);
+  assert.deepEqual(idle, { rangeTop: 226.5, shift: 0, rebase: true });
+  assert.equal(sums[2] - idle.rangeTop, -6, 'same reading position after the idle correction');
+  assert.equal(projectAnchor(null, sums, indices, 206, false).rebase, false, 'bottom follow owns scrolling');
+  assert.equal(projectAnchor(layout, sums, indices, -10, false).shift, 0, 'header resets deferred offsets');
+  const older = [{ key: 'older', estimatedHeight: 300 }, ...items];
+  const prepended = projectAnchor(layout, buildPrefixSums(older, measured, 0),
+    new Map(older.map(({ key }, i) => [key, i])), 206, false);
+  assert.equal(prepended.rangeTop, 526.5, 'prepend and outstanding measurements preserve the same key');
+  console.log('PASS virtual rows absorb measurements during motion and settle once at idle');
 }
