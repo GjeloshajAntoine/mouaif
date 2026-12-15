@@ -217,7 +217,7 @@ function loadTranscript(timers = {}) {
     updateUsageSummary() {},
     pinTranscriptAfterSettle() {},
     updateJumpButton() {},
-    renderToolResultBody() {},
+    renderToolResultBody(body) { body.textContent = ''; },
     // The only request the card makes.
     fetchJson: (url, init) => {
     requests.push(url);
@@ -229,7 +229,10 @@ function loadTranscript(timers = {}) {
     get: (target, key) => (key in target ? target[key] : () => undefined)
   }));
   vm.runInContext(body + ';'
-    + ' this.renderSubagentChat = renderSubagentChat;', context);
+    + ' this.renderSubagentChat = renderSubagentChat;'
+    + ' this.appendToolResultCard = appendToolResultCard;'
+    + ' this.snapshotExpandedState = snapshotExpandedState;'
+    + ' this.restoreExpandedState = restoreExpandedState;', context);
   return context;
 }
 
@@ -329,6 +332,58 @@ async function main() {
     check('a second expand does not re-request', requests.length === 1, JSON.stringify(requests));
     check('a second expand keeps a single nested chat',
       card.querySelectorAll('.tool-card__subagent-chat').length === 1);
+  }
+
+  // The result body clears the live rows before the stored turns arrive.
+  // Preserve deliberate opens AND folds, even across a failed first fetch.
+  {
+    const turns = [
+      { role: 'tool', name: 'shell', tool_call_id: 'ok', content: '{"ok":true}' },
+      { role: 'tool', name: 'shell', tool_call_id: 'err', content: '{"error":"failed"}' }
+    ];
+    const card = makeCard({ expanded: true });
+    card._userCollapsed = false;
+    const root = createElement('div');
+    root.appendChild(card);
+    mod.renderSubagentChat(card, { name: 'subagent', result: { chat: turns } }, makeRefs());
+    const toggles = node => node.querySelectorAll('.tool-card__subagent-toggle');
+    const choices = node => toggles(node).map(button => button.getAttribute('aria-expanded')).join(',');
+    for (const button of toggles(card)) button.click();
+    check('the user opened the success and folded the error', choices(card) === 'true,false');
+    respond = () => ({ status: 500, body: {} });
+    mod.appendToolResultCard({ name: 'subagent', id: 'call_1', seq: 42, ok: true, result: storedResult() },
+      { ...makeRefs(), transcript: { current: root } });
+    await flush();
+    respond = () => ({ status: 200, body: { chat: turns } });
+    card.querySelector('.tool-card__subagent-chat-retry').click();
+    await flush();
+    check('retried stored turns preserve both disclosure choices', choices(card) === 'true,false');
+    card.classList.remove('is-expanded');
+    mod.renderSubagentChat(card, { name: 'subagent', result: storedResult() }, makeRefs());
+    card.classList.add('is-expanded');
+    await card._lazySubagentChat();
+    check('a collapsed card restores choices when cached turns reopen', choices(card) === 'true,false');
+
+    // Rebuild with the same nested ids in another delegation. Choices must
+    // not cross cards, nor disappear if a second rebuild precedes the fetch.
+    const rebuild = source => {
+      const state = mod.snapshotExpandedState(source);
+      const target = createElement('div');
+      for (const id of ['call_1', 'call_2']) {
+        const fresh = makeCard();
+        fresh.dataset.toolId = id;
+        target.appendChild(fresh);
+        mod.renderSubagentChat(fresh, { name: 'subagent', result: storedResult() }, makeRefs());
+      }
+      mod.restoreExpandedState(state, target);
+      return target;
+    };
+    const rebuilt = rebuild(rebuild(root));
+    const [first, second] = rebuilt.children;
+    await second._lazySubagentChat();
+    await flush();
+    check('stored rows recover their choices after repeated rebuilds', choices(first) === 'true,false');
+    check('another delegation with the same nested ids keeps its defaults', choices(second) === 'false,true');
   }
 
   // ---- a card that is already expanded on first render -------------

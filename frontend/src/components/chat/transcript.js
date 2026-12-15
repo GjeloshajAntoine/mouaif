@@ -1193,7 +1193,8 @@ function setNestedRowOpen(row, open) {
 // transcript rebuild. Record only what the USER chose, keyed by the nested
 // call id, so the rebuilt rows can adopt it; automatic state is recomputed.
 function snapshotNestedRowState(root) {
-  const out = new Map();
+  // Another reconcile can run while the stored turns are still in flight.
+  const out = new Map(root?._pendingNestedRows);
   if (!root || !root.querySelectorAll) return out;
   for (const row of root.querySelectorAll('.tool-card__subagent-tool')) {
     const id = row.dataset && row.dataset.nestedToolId;
@@ -1205,6 +1206,12 @@ function snapshotNestedRowState(root) {
 // restoreNestedRowState(root, state)
 function restoreNestedRowState(root, state) {
   if (!root || !state || !state.size || !root.querySelectorAll) return;
+  if (root._lazySubagentChat) {
+    // The card holds only its summary. Keep the choices through retries and
+    // apply them when the loader re-enters renderSubagentChat with the turns.
+    root._pendingNestedRows = state;
+    return;
+  }
   for (const row of root.querySelectorAll('.tool-card__subagent-tool')) {
     const id = row.dataset && row.dataset.nestedToolId;
     if (!id || !state.has(id)) continue;
@@ -2251,8 +2258,7 @@ if (!card) {
     onAuthorize: (request, signal) => authorizationCard({ ...request, signal }, context.projectDir, context.chatId, refs) });
     }
     if (isSubagent) {
-    renderSubagentChat(card, toolResult, refs);
-    restoreNestedRowState(card, nestedRows);
+    renderSubagentChat(card, toolResult, refs, nestedRows);
     }
     afterTranscriptAppend(refs, false);
     };
@@ -2707,8 +2713,9 @@ function renderStoredSubagentChat(card, r, toolResult, refs) {
 // renderStoredSubagentChat, which fetches the turns when the card is opened
 // and then re-enters here with them inline — so every branch below keeps
 // working unchanged for both an inline and a stored delegation.
-export function renderSubagentChat(card, toolResult, refs) {
+export function renderSubagentChat(card, toolResult, refs, nestedRows = snapshotNestedRowState(card)) {
   if (!card) return;
+  card._pendingNestedRows = null;
   // Cost label the card is already showing. The head is REPLACED by this
   // render's caller (rebuildToolCardHead), and on a full transcript rebuild
   // the card is rebuilt from persisted data with no live figure at all — so
@@ -2746,6 +2753,7 @@ export function renderSubagentChat(card, toolResult, refs) {
     const hasTranscript = !storedFailure || hasText || (Number.isInteger(r.chatCount) && r.chatCount > 0);
     if (hasTranscript) {
       renderStoredSubagentChat(card, r, toolResult, refs);
+      restoreNestedRowState(card, nestedRows);
       return;
     }
   }
@@ -2910,6 +2918,7 @@ export function renderSubagentChat(card, toolResult, refs) {
   if (failure) wrap.appendChild(buildSubagentError(failure, card._toolArgs || (toolResult && toolResult.args)));
   if (body) body.appendChild(wrap);
   else card.appendChild(wrap);
+  restoreNestedRowState(card, nestedRows);
 }
 
 // getOrCreateProgressCard(refs, callId, title)
@@ -3102,7 +3111,7 @@ export function updateProgressCard(refs, data) {
 // every card the user expanded whenever a new element is added to
 // the transcript (e.g. the reconcile pass after a tool completes).
 function snapshotExpandedState(root) {
-  const state = { toolIds: new Set(), collapsedToolIds: new Set(), builtToolIds: new Set(), progressIds: new Set(), details: [], subagentCosts: new Map(), subagentStarts: new Map(), subagentMetas: new Map() };
+  const state = { toolIds: new Set(), collapsedToolIds: new Set(), builtToolIds: new Set(), progressIds: new Set(), details: [], nestedRows: new Map(), subagentCosts: new Map(), subagentStarts: new Map(), subagentMetas: new Map() };
   if (!root) return state;
   // Windowed rows (windowing.js) get their subtree back before it is read.
   for (const child of Array.from(root.children || [])) if (child._wake) child._wake();
@@ -3110,6 +3119,10 @@ function snapshotExpandedState(root) {
     if (!(card.dataset && card.dataset.toolId)) continue;
     if (card._subagentStart && !card.classList.contains('tool-card--result')) {
     state.subagentStarts.set(card.dataset.toolId, card._subagentStart);
+    }
+    if (card.classList.contains('tool-card--subagent')) {
+      const nested = snapshotNestedRowState(card);
+      if (nested.size) state.nestedRows.set(card.dataset.toolId, nested);
     }
     if (card.classList.contains('tool-card--subagent') && Number.isFinite(card._subagentCost)) {
     state.subagentCosts.set(card.dataset.toolId, card._subagentCost);
@@ -3131,7 +3144,6 @@ function snapshotExpandedState(root) {
     if (card.dataset && card.dataset.progressId) state.progressIds.add(card.dataset.progressId);
   }
   root.querySelectorAll('details[open]').forEach((d) => state.details.push(d.className || ''));
-  state.nestedRows = snapshotNestedRowState(root);
   return state;
 }
 
@@ -3658,6 +3670,7 @@ function restoreExpandedState(exp, root) {
     if (exp.builtToolIds && exp.builtToolIds.has(card.dataset.toolId) && typeof card._lazyBody === 'function') {
       card._lazyBody();
     }
+    restoreNestedRowState(card, exp.nestedRows?.get(card.dataset.toolId));
   }
   for (const card of root.querySelectorAll('.tool-card--progress')) {
     if (card.dataset && card.dataset.progressId && exp.progressIds.has(card.dataset.progressId)) {
@@ -3668,7 +3681,6 @@ function restoreExpandedState(exp, root) {
     const cls = d.className || '';
     if (exp.details.includes(cls)) d.open = true;
   });
-  restoreNestedRowState(root, exp.nestedRows);
 }
 
 // reanchorOverlayCards(refs) — move any running subagent cards, bottom-pinned
