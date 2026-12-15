@@ -257,6 +257,7 @@ export function ProgressCardRow({ row, liveLevel }) {
    // on "running" forever. The live frame is the source only while the row is
    // still mid-call, and the call arguments are the last fallback.
    if (row.result) {
+    if (row.ok === false) return null;
     const settled = progressLevelOf(name, parsedResult);
     if (settled) return settled;
     const live = progressLevelOf(null, liveLevel);
@@ -266,34 +267,11 @@ export function ProgressCardRow({ row, liveLevel }) {
    const live = progressLevelOf(null, liveLevel);
    if (live) return live;
    return progressLevelOf(name, parsedCall);
-  }, [liveLevel, row.result, name, parsedResult, parsedCall]);
+  }, [liveLevel, row.result, row.ok, name, parsedResult, parsedCall]);
 
-  // No level yet (a `task` call that only created or completed a task, or a
-  // report whose args were rejected): fall back to the compact tool-card face
-  // rather than dropping the call out of the transcript entirely.
-  if (!level) {
-   const ok = row.result ? row.ok !== false : null;
-   const pillText = !row.result ? 'running' : ok ? 'ok' : 'error';
-   const pillClass = !row.result ? 'tool-card__pill--busy' : ok ? 'tool-card__pill--ok' : 'tool-card__pill--err';
-   const fallbackSummary = row.result ? formatResultSummary(name, parsedResult) : null;
-   return h('div', {
-   class: 'tool-card' + (row.result ? ' tool-card--result' : ' tool-card--call'),
-    'data-tool-id': row.toolCallId || undefined,
-    'data-tool-name': name || undefined,
-    'data-seq': row.seq != null ? String(row.seq) : undefined
-   },
-    h('button', { type: 'button', class: 'tool-card__head', 'aria-expanded': 'false' },
-     h('span', { class: 'tool-card__chev', 'aria-hidden': 'true' },
-      h('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'currentColor' },
-       h('path', { d: 'M9 5.5 15.5 12 9 18.5l1.4 1.4L18.3 12l-7.9-7.9L9 5.5Z' })
-      )
-     ),
-     h('span', { class: 'tool-card__name' }, toolCardLabel(name)),
-     fallbackSummary ? h('span', { class: 'tool-card__summary' }, fallbackSummary) : null,
-     h('span', { class: 'tool-card__pill ' + pillClass }, pillText)
-    )
-   );
-  }
+  // Without a level there is no bar to show. Use the ordinary disclosure
+  // so a rejected report exposes the request and validation error.
+  if (!level) return h(ToolCardRow, { row });
 
   const title = (row.args && row.args.title)
    || (row.args && row.args.task && row.args.task.title)

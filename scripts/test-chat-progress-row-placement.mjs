@@ -219,6 +219,31 @@ try {
       fixture.rows().at(-2).contains(card), card.textContent.includes('finished')];
   })()`);
   assert.deepEqual(delegates, Array(6).fill(true), 'delegate and nested child retain identity and restore ordering');
+  // Rejection supersedes any buffered level. Without a level the ordinary
+  // card must actually show the error and have a working disclosure.
+  const rejected = await evaluate(`(async () => {
+    const tick = () => new Promise(resolve => setTimeout(resolve, 100));
+    const call = { role: 'tool', phase: 'call', name: 'report_progress', toolCallId: 'p4',
+      args: { title: 'Rejected report', current: 1, total: 0 }, seq: 12 };
+    setMessages(m => [...m, call, { ...call, phase: 'result', seq: 13, ok: false,
+      content: JSON.stringify({ ok: false, error: 'Invalid report total' }) }]);
+    await tick();
+    const card = document.querySelector('[data-tool-id="p4"]');
+    const head = card.querySelector('.tool-card__head');
+    const body = card.querySelector('.tool-card__body');
+    const state = () => [head.getAttribute('aria-expanded'), body.hidden];
+    const initial = state();
+    fixture.liveTailStore.updateProgress('p4', { current: 1, total: 2 });
+    await tick();
+    head.click();
+    await tick();
+    const folded = state();
+    head.click();
+    await tick();
+    return [initial, folded, state(), body.isConnected && body.textContent.includes('Invalid report total')];
+  })()`);
+  assert.deepEqual(rejected, [['true', false], ['false', true], ['true', false], true],
+    'rejected progress reports show the validation error and can be folded and reopened');
   console.log('PASS mounted progress and nested delegate transitions (390px)');
 } finally {
   if (cdp) cdp.close();
