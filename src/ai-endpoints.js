@@ -888,14 +888,14 @@ return dedup;
 // is meaningful for the openai-compatible family, where a local llama.cpp /
 // LM Studio server must be asked for its own models rather than the hosted
 // OpenAI default; adapters that hard-code a public URL ignore it.
-async function listModels(provider, cred, signal, baseUrl) {
+async function listModels(provider, cred, signal, baseUrl, fetchImpl) {
 const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listModels !== 'function') {
 const e = new Error('no listModels for provider: ' + provider);
 e.code = 'ENO_LIST';
 throw e;
 }
-return normalizeModelList(await def.listModels(cred, signal, baseUrl));
+return normalizeModelList(await def.listModels(cred, signal, baseUrl, fetchImpl));
 }
 // listTranscriptionModels(provider, cred, signal)
 //   -> Promise<[...] | null>
@@ -961,7 +961,7 @@ function providerFor(model) {
 // Async because the OAuth path may need to proactively refresh an
 // expiring access token (and persist the new blob) before the chat
 // hits the wire. The API-key path is sync-fast and does not await.
-async function requireApiKey(model, def) {
+async function requireApiKey(model, def, rejectedToken) {
   if (def && def.oauthOnly && model.auth !== 'oauth') {
     throw Object.assign(new Error('Codex requires ChatGPT sign-in. Use OpenAI compatible for API keys.'), { code: 'ENOAUTH' });
   }
@@ -1026,7 +1026,7 @@ async function requireApiKey(model, def) {
     const nearExpiry = typeof parsed.expiresAt === 'number'
       ? (parsed.expiresAt - now) <= OAUTH_REFRESH_LEAD_MS
       : false;
-    if (nearExpiry && parsed.refreshToken) {
+    if ((nearExpiry || parsed.accessToken === rejectedToken) && parsed.refreshToken) {
       const refresher = authMod.getRefresher(authProvider);
       if (refresher) {
         const baseUrl = (model.baseUrl
@@ -1048,18 +1048,23 @@ async function requireApiKey(model, def) {
               expiresAt: typeof next.expiresAt === 'number' ? next.expiresAt : parsed.expiresAt,
               scope: next.scope || parsed.scope
             });
-            // Persist the new blob. Best-effort: a keyring failure
-            // here does not poison the in-memory token we are about
-            // to use, and the next chat will re-refresh as needed.
-            try {
-              await authMod.setToken(authProvider, account || 'default', JSON.stringify(parsed));
-            } catch { /* swallow; in-memory token is still valid for this chat */ }
+            const blob = JSON.stringify(parsed);
+            const saved = await authMod.setToken(authProvider, account || 'default', blob, token);
+            // Two requests can share one rotation. A different replacement
+            // (including deletion) must invalidate this request instead.
+            if (saved === false && authMod.getToken(authProvider, account) !== blob) {
+            throw Object.assign(new Error('OAuth account changed during refresh.'), { code: 'EAUTH_CHANGED' });
+            }
           }
-        } catch { /* swallow; fall through to the stored token */ }
-      }
-    }
-    model.__accessToken = parsed.accessToken;
-    if (model.provider === 'codex') {
+          } catch (e) {
+          if (e.code === 'EAUTH_CHANGED') throw e;
+          // Best effort: use the in-memory token if persistence failed.
+          }
+          }
+        }
+        model.__accessToken = parsed.accessToken;
+        if (model.provider === 'codex') {
+          model.oauthAccount = resolvedAccount || model.oauthAccount;
       model.__chatgptAccountId = parsed.chatgptAccountId || require('./oauth-codex.js').accountIdFor(parsed.accessToken);
       if (!model.__chatgptAccountId) {
         throw Object.assign(new Error('ChatGPT account ID is missing. Sign in to Codex again.'), { code: 'ENOAUTH' });
@@ -1118,6 +1123,33 @@ async function requireApiKey(model, def) {
 // threshold and is short enough that a flaky refresh never holds a
 // chat hostage for long.
 const OAUTH_REFRESH_LEAD_MS = 60 * 1000;
+
+// Catalog and plan lookups must use the same token and workspace as chat,
+// including when a rotation succeeds but persisting it fails.
+async function codexSession(connection) {
+  const model = { ...connection, provider: 'codex' };
+  await requireApiKey(model, codex.endpoint);
+  return {
+    get token() { return model.__accessToken; },
+    fetch: (url, init) => fetchWithAuth(model, url, init)
+  };
+}
+
+// Only retry a rejected HTTP request, never a partial or failed stream.
+// A concurrent refresh may already have replaced the rejected credential.
+async function fetchWithAuth(model, url, init) {
+  if (model.provider !== 'codex') return fetch(url, init);
+  const send = () => fetch(url, { ...init, headers: { ...init.headers,
+    ...codex.endpoint.authHeader(model.__accessToken, model.__chatgptAccountId) } });
+  const token = model.__accessToken;
+  const response = await send();
+  if (response.status !== 401 || init.signal?.aborted) return response;
+  try { await requireApiKey(model, codex.endpoint, token); }
+  catch { return response; }
+  if (token === model.__accessToken || init.signal?.aborted) return response;
+  await response.body?.cancel?.().catch(() => {});
+  return send();
+}
 
 // Copilot token cache. The exchange is per-request but the result
 // is request-scoped — there's no value in caching it across chats
@@ -2370,6 +2402,8 @@ listLiveModels,
 providerFor,
 endpointFor: (model) => providerFor(model).endpoint,
   requireApiKey,
+  fetchWithAuth,
+  codexSession,
   BUILDERS,
   PARSERS,
   parseMiniMaxTextToolCalls,

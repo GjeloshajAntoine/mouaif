@@ -41,11 +41,11 @@ const endpoint = {
   chatPath: '/responses',
   oauthOnly: true,
   authHeader: headersFor,
-  async listModels(cred, signal, baseUrl) {
+  async listModels(cred, signal, baseUrl, fetchImpl = fetch) {
     if (!cred) throw Object.assign(new Error('Sign in with ChatGPT to list Codex models.'), { code: 'ENO_APIKEY' });
     let res;
     try {
-      res = await fetch(joinUrl(baseUrl || BASE_URL, '/models') + '?client_version=' + clientVersionFor(),
+      res = await fetchImpl(joinUrl(baseUrl || BASE_URL, '/models') + '?client_version=' + clientVersionFor(),
         { headers: headersFor(cred), signal });
     } catch (e) {
       if (signal?.aborted) throw e;

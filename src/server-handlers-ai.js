@@ -16,7 +16,7 @@ const {
 } = require('./server-shared.js');
 const modelList = require('./modelList.js');
 const providerCredit = require('./providerCredit.js');
-const { connectionType, listConnections, providerTypeOf } = require('./providerConnections.js');
+const { connectionType, findConnection, listConnections, providerTypeOf } = require('./providerConnections.js');
 
 async function handleAI(req, res, parsed) {
   const urlPath = parsed.pathname;
@@ -108,8 +108,13 @@ async function handleAI(req, res, parsed) {
     if (type !== 'openrouter' && !balances) {
       return sendJSON(res, 200, { provider, supported: false });
     }
-    let cred;
-    try { cred = credentialForProvider(provider); }
+    let cred, session;
+    const baseUrl = baseUrlForProvider(provider) || ai.ENDPOINTS[type].baseUrl;
+    if (type === 'codex') {
+    try { session = await require('./ai-endpoints.js').codexSession(findConnection(provider)); }
+    catch { return sendJSON(res, 200, { provider, supported: false }); }
+    }
+    try { cred = session ? session.token : credentialForProvider(provider); }
     catch (e) { return sendJSON(res, 400, { provider, supported: true, error: e.message, code: e.code || 'ENO_APIKEY' }); }
     if (!cred) {
       // A local OpenAI-shaped server needs no key at all, so it simply has no
@@ -118,10 +123,7 @@ async function handleAI(req, res, parsed) {
       return sendJSON(res, 400, { provider, supported: true, error: 'OpenRouter API key required', code: 'ENO_APIKEY' });
     }
     if (balances) {
-      // The configured base URL wins: a connection pointed at a self-hosted or
-      // gateway endpoint must be asked there, not at api.openai.com.
-      const baseUrl = baseUrlForProvider(provider) || ai.ENDPOINTS[type].baseUrl;
-      const result = await providerCredit.lookupBalance({ provider: type, baseUrl, cred });
+      const result = await providerCredit.lookupBalance({ provider: type, baseUrl, cred, fetchImpl: session?.fetch });
       if (!result.ok) {
         if (result.code === 'EUNREACHABLE') {
           return sendJSON(res, 503, { provider, supported: true, error: 'Provider unreachable', code: 'EUNREACHABLE' });

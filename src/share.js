@@ -824,7 +824,7 @@ async function serveBorrow(conn, stream, head) {
   stream.once('abort', () => { try { ctl.abort(new Error('aborted by the sharing machine')); } catch { /* settled */ } });
   let upstream;
   try {
-    upstream = await fetch(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: ctl.signal });
+    upstream = await ai.fetchWithAuth(model, req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: ctl.signal });
   } catch (e) {
     clearTimeout(idle);
     return fail('ENETWORK', 'Provider unreachable from the adding mouaif: ' + (e.message || e), 502);

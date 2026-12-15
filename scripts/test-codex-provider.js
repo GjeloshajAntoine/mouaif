@@ -126,11 +126,18 @@ async function waitFor(predicate) {
     await assert.rejects(oauth.startDeviceFlow({ fetchImpl: async () => json({}, 404) }), { code: 'EOAUTH' });
     await assert.rejects(oauth.startDeviceFlow({ fetchImpl: async () => json({}) }), { code: 'EPARSE' });
     const failed = await oauth.startDeviceFlow({ fetchImpl: async (url) => url.endsWith('/usercode')
-      ? json({ device_auth_id: 'private', user_code: 'XYZ' }) : json({}, 500), sleep: async () => {} });
+      ? json({ device_auth_id: 'private', user_code: 'XYZ' }) : json({}, 400), sleep: async () => {} });
     await waitFor(() => oauth.getDeviceFlow(failed.id).status === 'error');
     assert.equal(readDiagnostic().stage, 'poll_approval_response');
-    assert.equal(readDiagnostic().httpStatus, 500);
+    assert.equal(readDiagnostic().httpStatus, 400);
     assert.equal(readDiagnostic().status, 'error');
+    const transient = [408, 429, 500, 503];
+    const delays = [];
+    const retried = await oauth.startDeviceFlow({ fetchImpl: (url, init) =>
+    url.endsWith('/deviceauth/token') && transient.length ? json({}, transient.shift()) : deviceFetch(url, init),
+    sleep: async ms => delays.push(ms), setToken: async () => {} });
+    await waitFor(() => oauth.getDeviceFlow(retried.id).status === 'ok');
+    assert.deepEqual(delays, [1000, 2000, 4000, 8000, 16000]);
     let networkPolls = 0;
     let sawNetworkError = false;
     const networkRetry = await oauth.startDeviceFlow({ fetchImpl: (url, init) => {
@@ -194,6 +201,30 @@ async function waitFor(predicate) {
     assert.equal(live.models[0].id, 'gpt-codex');
     assert.equal(catalogRefreshes, 1, 'catalog refreshes expired Codex credentials before listing');
     assert.equal(JSON.parse(auth.getToken('codex', 'me@example.com (workspace-1)')).refreshToken, 'CATALOG_ROTATED');
+
+    const account = 'me@example.com (workspace-1)';
+    const expired = JSON.stringify({ accessToken: 'expired', refreshToken: 'old', chatgptAccountId: 'workspace-1', expiresAt: 0 });
+    for (const replace of [false, true]) {
+    await auth.setToken('codex', account, expired);
+    global.fetch = () => new Promise(resolve => { release = resolve; });
+    const pending = requireApiKey({ ...model }, ai.ENDPOINTS.codex);
+    auth.deleteToken('codex', account);
+    if (replace) await auth.setToken('codex', account, 'new sign-in');
+    release(json({ access_token: accessToken, refresh_token: 'late' }));
+    await assert.rejects(pending, { code: 'EAUTH_CHANGED' });
+    assert.equal(auth.getToken('codex', account), replace ? 'new sign-in' : null);
+    }
+    await auth.setToken('codex', account, JSON.stringify({ ...JSON.parse(expired), expiresAt: Date.now() + 3600000 }));
+    const attempts = [];
+    global.fetch = async (url, init) => {
+    if (url.endsWith('/oauth/token')) return json({ access_token: 'fresh' });
+    attempts.push(init.headers.Authorization);
+    assert.equal(init.headers['ChatGPT-Account-Id'], 'workspace-1');
+    return attempts.length === 1 ? json({}, 401) : new Response(event('response.output_text.delta', { delta: 'OK' }) + event('response.completed', {}));
+    };
+    const recovered = await ai.streamChat({ model: { ...model }, messages: [{ role: 'user', content: 'Hi' }], onEvent() {} });
+    assert.equal(recovered.ok, true);
+    assert.deepEqual(attempts, ['Bearer expired', 'Bearer fresh']);
 
     const specs = [require('../src/tools/progress.js').SPEC];
     const request = ai.BUILDERS.codex(model, [

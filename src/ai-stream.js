@@ -8,7 +8,7 @@
 // Provider definitions, request builders and event parsers live in
 // src/ai-endpoints.js; the public facade is src/ai.js.
 
-const { providerFor, requireApiKey, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
+const { providerFor, requireApiKey, fetchWithAuth, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
 const { supportsOpenAIToolLoop, isOpenAIShaped } = require('./providerShapes.js');
 const { projectModelRecord } = require('./util.js');
 const toolFeedback = require('./toolFeedback.js');
@@ -1628,7 +1628,7 @@ async function streamChatInScope(opts) {
       model, messages: convoMessages, specs, signal: upstreamCtl.signal,
       requestOpts: { promptCacheKey: promptCacheKeyFor(opts) }
     })
-    : fetch(req.url, {
+    : fetchWithAuth(model, req.url, {
       method: 'POST',
       headers: req.headers,
       body: JSON.stringify(req.body),

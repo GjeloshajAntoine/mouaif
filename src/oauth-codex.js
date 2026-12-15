@@ -137,9 +137,10 @@ async function startDeviceFlow({ fetchImpl = globalThis.fetch, setToken = auth.s
   recordDiagnostic(flow, 'awaiting_approval');
   const interval = Math.min(30, Math.max(1, Number(dc.interval) || 5)) * 1000;
   (async () => {
+    let delay = interval;
     try {
       while (flow.status === 'pending' && Date.now() < flow.expiresAt) {
-        await sleep(interval);
+        await sleep(Math.min(delay, flow.expiresAt - Date.now()));
         if (flow.status !== 'pending') return;
         if (Date.now() >= flow.expiresAt) break;
         let polled;
@@ -157,6 +158,13 @@ async function startDeviceFlow({ fetchImpl = globalThis.fetch, setToken = auth.s
           continue; // transient network failure; bounded by the flow expiry
         }
         recordDiagnostic(flow, 'poll_approval_response', { httpStatus: polled.status });
+        if (polled.status === 408 || polled.status === 429 || polled.status >= 500) {
+        const retry = polled.headers?.get('Retry-After');
+        const wait = Number(retry) * 1000 || Date.parse(retry) - Date.now();
+        delay = Math.max(interval, wait || Math.min(30000, delay * 2));
+        continue;
+        }
+        delay = interval;
         if (polled.status === 403 || polled.status === 404) continue;
         if (!polled.ok) throw oauthError('ChatGPT device sign-in failed (HTTP ' + polled.status + ').');
         const code = await polled.json();

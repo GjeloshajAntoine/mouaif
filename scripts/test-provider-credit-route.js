@@ -214,7 +214,7 @@ async function main() {
     // ChatGPT plan's used percentage in `value` (no `remaining`), so the chat
     // head can show "Plan plus 62%" without any currency formatting.
     await auth.setToken('codex', 'codex@example.com',
-    JSON.stringify({ accessToken: 'tok', refreshToken: null, expiresAt: Date.now() + 3600e3 }));
+    JSON.stringify({ accessToken: 'tok', chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: Date.now() + 3600e3 }));
     setProviders([{ id: 'codex', auth: 'oauth', oauthAccount: 'codex@example.com',
     baseUrl: 'https://chatgpt.com/backend-api/codex' }]);
     calls.length = 0;
@@ -233,6 +233,19 @@ async function main() {
     check('codex: asked /backend-api/wham/usage on the origin',
     calls.length === 1 && calls[0].url === 'https://chatgpt.com/backend-api/wham/usage',
     calls.map((c) => c.url).join(', '));
+
+    check('codex: sends selected workspace', calls[0].init.headers['ChatGPT-Account-Id'] === 'ws');
+    await auth.setToken('codex', 'codex@example.com', JSON.stringify({ accessToken: 'expired',
+    chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: 0 }));
+    stubRoutes['/oauth/token'] = { access_token: 'fresh', refresh_token: 'rotated', expires_in: 3600 };
+    r = await get('codex');
+    check('codex: refreshes before reading usage', r.body.supported && calls.length === 2
+    && calls[1].init.headers.Authorization === 'Bearer fresh');
+    stubRoutes['/oauth/token'].access_token = 'replacement';
+    stubStatus['/backend-api/wham/usage'] = 401;
+    r = await get('codex');
+    check('codex: retries 401 once with a new credential', !r.body.supported && calls.length === 3
+    && calls[2].init.headers.Authorization === 'Bearer replacement');
 
     // An account whose plan the backend will not describe (403) reads as "no
     // pill", not as an error the user cannot act on.

@@ -66,18 +66,21 @@ function validateAccount(provider, account) {
 
 // ---- Token CRUD --------------------------------------------------------
 
-async function setToken(provider, account, blob) {
+async function setToken(provider, account, blob, expected) {
   validateAccount(provider, account);
   if (typeof blob !== 'string') {
     const e = new Error('Token blob must be a string');
     e.code = 'EBADINPUT';
     throw e;
   }
-  settings.getDb().transaction(() => {
+  // A refresh may finish after sign-out or a new sign-in. Compare and
+  // replace in one transaction so it cannot undo either change.
+  return settings.getDb().transaction(() => {
+    if (expected !== undefined && getToken(provider, account) !== expected) return false;
     credentials.write(serviceName(provider), account, blob);
     indexAdd(provider, account);
+    return { provider, account };
   })();
-  return { provider, account };
 }
 
 function getToken(provider, account) {

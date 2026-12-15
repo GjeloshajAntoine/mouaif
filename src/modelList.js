@@ -68,17 +68,10 @@ async function liveModelsFor(provider, opts) {
   // read the stale stored access token directly and fail with HTTP 401 until
   // the user happened to send a chat (or signed in again). Hydrate the same
   // provider connection through the shared auth path before reading it.
-  if (type === 'codex') {
-    const connection = findConnection(provider);
-    if (connection) {
-      await require('./ai-endpoints.js').requireApiKey(
-        Object.assign({}, connection, { provider: type, id: '__catalog__' }), ai.ENDPOINTS[type]
-      );
-    }
-  }
-
+  const connection = type === 'codex' && findConnection(provider);
+  const session = connection ? await require('./ai-endpoints.js').codexSession(connection) : null;
   let cred = null;
-  try { cred = credentialForProvider(provider); }
+  try { cred = session ? session.token : credentialForProvider(provider); }
   catch { /* the adapter surfaces ENO_APIKEY when a credential is required */ }
 
   // The configured base URL matters for the openai-compatible family: a
@@ -115,7 +108,7 @@ async function liveModelsFor(provider, opts) {
     : null;
     // A provider with no realtime slice has no live models: falling back to
     // its chat list would offer models the Live API cannot open.
-    const models = sliced || (purpose === 'live' ? [] : await ai.listModels(type, cred || null, ac.signal, baseUrl));
+    const models = sliced || (purpose === 'live' ? [] : await ai.listModels(type, cred || null, ac.signal, baseUrl, session?.fetch));
     clearTimeout(timer);
     // Discard the late result: the caller already saw the timeout.
     if (timedOut) {
@@ -125,7 +118,8 @@ async function liveModelsFor(provider, opts) {
       throw e;
     }
     const fetchedAt = Date.now();
-    MODEL_LIST_CACHE.set(cacheKey, { models, fetchedAt });
+    const key = session ? modelListCacheKey(provider, hashShort(session.token), purpose, baseUrl) : cacheKey;
+    MODEL_LIST_CACHE.set(key, { models, fetchedAt });
     return { models, fetchedAt, cached: false };
   } catch (err) {
     clearTimeout(timer);
