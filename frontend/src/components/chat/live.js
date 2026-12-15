@@ -56,9 +56,13 @@ state.liveRun = Object.assign({}, prev, patch || {}, { key });
 // active for this chat (either just opened or already present).
 export function subscribeLive(state, refs) {
   const { projectDir, chatId } = state.props;
-  if (!projectDir || !chatId) return false;
+  if (!projectDir || !chatId || (refs.transcript && !refs.transcript.current)) return false;
   const key = projectDir + '::' + chatId;
-  if (liveByChat.has(key)) return true;
+  const previous = liveByChat.get(key);
+  if (previous?.state === state) return true;
+  // Reopening a chat remounts its view. Never reuse another view's reader:
+  // its callbacks still point to the old transcript and live tail store.
+  if (previous) closeLive(previous.state, projectDir, chatId);
 
   let active = true;
   const ctl = new AbortController();
@@ -113,8 +117,9 @@ export function subscribeLive(state, refs) {
     if (liveByChat.get(key) === entry) {
       liveByChat.delete(key);
       const current = state.liveRun;
-      if (current && current.key === key && !current.ended && !current.failed) {
-        setLiveRunState(state, key, { active: false, connected: false });
+      if (current && current.key === key && !current.ended) {
+        setLiveRunState(state, key, { active: false, connected: false, failed: true });
+        state._onLiveDrop?.();
       }
     }
   });
@@ -254,6 +259,7 @@ function dispatchLiveEvent(ev, refs, state, key) {
   if (ev.eventName === 'live_subscribed') {
     if (typeof data.runId === 'string' && data.runId !== state.liveRunId) {
       state.liveRunId = data.runId;
+      state.liveDropCount = 0;
       state.nextLiveSeq = 0;
       state.runSettled = false;
       clearLiveSegment(refs, state);
@@ -267,6 +273,8 @@ function dispatchLiveEvent(ev, refs, state, key) {
     }
     return;
   }
+  // Replayed snapshots and handshakes must not reset the retry budget.
+  if (ev.eventName === 'message' || ev.eventName === 'reasoning') state.liveDropCount = 0;
   const liveSeq = typeof data.liveSeq === 'number' ? data.liveSeq : null;
   if (liveSeq != null) {
     if (liveSeq < (state.nextLiveSeq || 0)) return;

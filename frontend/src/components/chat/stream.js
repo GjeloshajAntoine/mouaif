@@ -1794,12 +1794,14 @@ async function recoverFromDisk(state, refs) {
   st.attempts += 1;
 
   const run = await fetchRunState(projectDir, chatId).catch(() => null);
+  if (!st.active || st.stopped || state.reconnect !== st) return false;
   if (!run) {
     if (st.attempts < 6) return true;
     return finishRecovery(state, refs, 'could not reconnect — tap to retry', true);
   }
 
   const applied = await syncToNextSeq(state, refs, run.nextSeq).catch(() => null);
+  if (!st.active || st.stopped || state.reconnect !== st) return false;
   if (applied == null) {
     if (st.attempts < 6) return true;
     return finishRecovery(state, refs, 'could not reconnect — tap to retry', true);
@@ -1816,7 +1818,9 @@ async function recoverFromDisk(state, refs) {
     return result;
   }
   state.runSettled = false;
-  state.pendingAuthCount = await loadPendingAuthorization(state, refs);
+  const pending = await loadPendingAuthorization(state, refs);
+  if (!st.active || st.stopped || state.reconnect !== st) return false;
+  state.pendingAuthCount = pending;
   subscribeLive(state, refs);
   setChatStatus(refs, state.pendingAuthCount > 0 ? 'waiting for you…' : 'reconnected — following…', 'busy');
   return true;
@@ -1851,23 +1855,35 @@ export async function reconcileRunningChat(state, refs) {
   if (state.reconnect && state.reconnect.active) return recoverFromDisk(state, refs);
   if (state.streaming) return;
 
+  const root = refs.transcript?.current;
+  const stale = () => state.streaming || state.props.chatId !== chatId || state.props.projectDir !== projectDir ||
+    (refs.transcript && (!root || refs.transcript.current !== root));
   try {
     const rev = await fetchRunState(projectDir, chatId);
-    if (!rev) return;
-    const running = !!rev.running;
-    await syncToNextSeq(state, refs, rev.nextSeq);
+    if (stale()) return;
+    if (!rev) { state._onLiveDrop?.(); return; }
+    const runId = state.liveRunId;
+    const synced = await syncToNextSeq(state, refs, rev.nextSeq);
+    if (stale()) return;
 
-    if (running) {
-    // Persisted rows may remain unchanged throughout thinking, a slow tool,
-    // or an approval. The server's running flag, not stable ticks, owns busy.
-    state.runSettled = false;
-    state.watchingRun = true;
-    state.watchingStableTicks = 0;
-    if (typeof state._setRunningVisible === 'function') state._setRunningVisible(true);
-    state.pendingAuthCount = await loadPendingAuthorization(state, refs);
-    subscribeLive(state, refs);
-    setChatStatus(refs, state.pendingAuthCount > 0 ? 'waiting for you…' : 'streaming…', 'busy');
-      } else if (state.watchingRun) {
+    if (rev.running) {
+      state.runSettled = false;
+      state.watchingRun = true;
+      state.watchingStableTicks = 0;
+      state._setRunningVisible?.(true);
+      const pending = await loadPendingAuthorization(state, refs);
+      if (stale() || !state.watchingRun) return;
+      state.pendingAuthCount = pending;
+      subscribeLive(state, refs);
+      setChatStatus(refs, pending > 0 ? 'waiting for you…' : 'streaming…', 'busy');
+    } else if (state.watchingRun) {
+      // EOF without run_end: drop the partial only after its replacement
+      // is synchronized. Don't clear another run that arrived in the gap.
+      if (state.liveRunId !== runId) { state._kickSync?.(); return; }
+      if (synced == null) { state._onLiveDrop?.(); return; }
+      closeLive(state);
+      clearLiveSegment(refs, state);
+      state.liveDropCount = 0;
       state.pendingAuthCount = 0;
       state.watchingRun = false;
       state.watchingStableTicks = 0;
@@ -1877,10 +1893,12 @@ export async function reconcileRunningChat(state, refs) {
       // without a run_end): the older-history drain bailed while the run was
       // in flight, so restart it here or history waits for a manual scroll.
       if (typeof state._drainOlderMessages === 'function') state._drainOlderMessages();
-      } else if (typeof state._setRunningVisible === 'function') {
+    } else if (typeof state._setRunningVisible === 'function') {
       state.pendingAuthCount = 0;
       state._setRunningVisible(false);
       state.watchingStableTicks = 0;
     }
-  } catch { /* the next tick retries */ }
+  } catch {
+    if (!stale()) state._onLiveDrop?.();
+  }
 }

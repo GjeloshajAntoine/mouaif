@@ -35,6 +35,19 @@ function reader() {
 }
 
 (async () => {
+  {
+    const { context, requests } = harness();
+    const first = state(), next = state();
+    const refs = { transcript: { current: {} } };
+    context.subscribe(first, refs);
+    refs.transcript.current = null;
+    context.subscribe(next, { transcript: { current: {} } });
+    assert.equal(requests[0].options.signal.aborted, true);
+    assert.equal(context.subscribe(first, refs), false);
+    assert.equal(context.registry.get('/test::a').state, next);
+    context.close(next);
+    console.log('PASS detached owners cannot claim the reopened stream');
+  }
   for (const rejected of [false, true]) {
     const { context, requests } = harness();
     const oldState = state();

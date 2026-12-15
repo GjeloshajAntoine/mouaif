@@ -4,6 +4,8 @@
 
 An open page learns that something changed from one event stream per tab, `GET /events`, instead of asking the server on a timer. The server sends a small notice when a store changes: a chat's rows, a run starting or ending, an approval being parked or answered, a hook or extension being trusted, a share being accepted. The page then fetches what changed with the endpoints it already uses, so a page that sits open sends no requests.
 
+When following a running chat, the mounted transcript owns its live stream. Reopening the chat cannot inherit a detached reader. If that stream closes unexpectedly, the view retries via a revision check with up to five delayed attempts. Once the saved reply is synchronized and the run is over, the temporary text is removed even if the final stream event was lost.
+
 Changes made outside any stream reach the page this way:
 
 - a tool call or result written while another tab or device runs the chat;

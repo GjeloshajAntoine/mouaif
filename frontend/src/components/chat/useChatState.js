@@ -1652,6 +1652,19 @@ state.syncAfterHistory = false;
     }
     // Stream recovery and the chat load kick the catch-up directly.
     kickSync.current = kick;
+    // A follower's /live may drop while the app-wide event stream is fine.
+    // Re-check the revision before subscribing again, with bounded backoff.
+    let followTimer = null;
+    state._onLiveDrop = () => {
+    if (stopped || followTimer || (!state.watchingRun && !reconnect.current.active)) return;
+    const count = state.liveDropCount || 0;
+    if (count >= 5) return;
+    state.liveDropCount = count + 1;
+    followTimer = setTimeout(() => {
+      followTimer = null;
+      if (state.watchingRun || reconnect.current.active) kick();
+    }, 1000 * (2 ** count));
+    };
     function onLiveEvent(name, data) {
       if (stopped || !data || data.chatId !== chatId) return;
       if (name === 'chat_rows') {
@@ -1708,7 +1721,11 @@ state.syncAfterHistory = false;
     window.addEventListener('online', resumeNow);
     return () => {
       stopped = true;
-      if (kickSync.current === kick) kickSync.current = null;
+      if (followTimer) clearTimeout(followTimer);
+      if (kickSync.current === kick) {
+      kickSync.current = null;
+      state._onLiveDrop = null;
+      }
       if (timer) clearTimeout(timer);
       unsubscribe();
       document.removeEventListener('visibilitychange', onVisibility);

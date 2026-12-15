@@ -138,6 +138,19 @@ async function recovery() {
   assert.equal(state.watchingRun, true, 'stable transcript and old completion latch cannot settle a new run');
   assert.equal(state.visible, true);
   assert.equal(state.runSettled, false);
+  refs.transcript = { current: {} };
+  const previous = subscriptions;
+  const late = context.reconcile(state, refs);
+  refs.transcript.current = null;
+  await late;
+  assert.equal(subscriptions, previous, 'a late revision must not subscribe a detached view');
+  refs.transcript.current = {};
+  running = false;
+  let cleared = 0;
+  context.clearLiveSegment = () => { cleared++; };
+  await context.reconcile(state, refs);
+  assert.equal(cleared, 1, 'completion without run_end removes stale follower text');
+  assert.equal(state.watchingRun, false);
   state.reconnect.active = true;
   failures = true;
   for (let i = 0; i < 5; i++) assert.equal(await context.recover(state, refs), true);
@@ -235,6 +248,19 @@ async function foreground() {
   assert.equal([...timers.values()][0].delay, 15000, 'a slow poll only while the stream is down');
   live.onDown(false);
   assert.equal(timers.size, 0);
+  state.watchingRun = true;
+  for (const delay of [1000, 2000, 4000, 8000, 16000]) {
+    state._onLiveDrop();
+    state._onLiveDrop();
+    assert.equal(timers.size, 1, 'coalesced follower retry');
+    const [key, task] = [...timers][0];
+    assert.equal(task.delay, delay);
+    timers.delete(key);
+    task.fn();
+    await settle();
+  }
+  state._onLiveDrop();
+  assert.equal(timers.size, 0, 'follower retries are bounded');
   state.reconnect = { active: true, attempts: 1 };
   live.onResync();
   await settle();
