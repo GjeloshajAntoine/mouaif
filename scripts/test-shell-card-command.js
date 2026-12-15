@@ -215,6 +215,93 @@ function classesOf(body) {
   return body.children.map((c) => c.className);
 }
 
+// Mount the active Preact dispatcher, not only the legacy card builders.
+// Keep the app/router out of this node test; ordinary rows only need its label.
+async function testToolRow() {
+  const { h, render } = require('preact');
+  const { outputFiles } = require('esbuild').buildSync({
+    stdin: { resolveDir: CHAT_DIR, contents: `
+      export { TranscriptRowView } from './TranscriptRows.jsx';
+      export { normalizeTranscriptRows } from './transcriptModel.js';
+    ` },
+    platform: 'node', format: 'cjs', bundle: true, write: false,
+    external: ['preact', './transcript.js']
+  });
+  const module = {};
+  vm.runInNewContext(outputFiles[0].text, {
+    module, require: id => id === './transcript.js' ? { toolCardLabel: name => name } : require(id),
+    document: { createElement: makeNode }
+  });
+  const { TranscriptRowView, normalizeTranscriptRows } = module.exports;
+  const create = tag => {
+    const node = makeNode(tag);
+    node.hidden = false;
+    node.onclick = null;
+    node.addEventListener = (name, fn) => { node['on' + name] = fn; };
+    node.setAttribute = (k, v) => { if (k === 'class') node.className = v; node.attributes[k] = String(v); };
+    node.removeAttribute = k => { delete node.attributes[k]; };
+    node.replaceChildren = (...children) => { node.textContent = ''; children.forEach(c => node.appendChild(c)); };
+    return node;
+  };
+  const root = create('div');
+  const call = { role: 'tool', phase: 'call', toolCallId: 's1', name: 'shell', args: { cmd: 'npm test' } };
+  const show = (content, liveShellOutput) => {
+    const messages = [call];
+    if (content) messages.push({ ...call, phase: 'result', ok: true, content });
+    const [row] = normalizeTranscriptRows(messages);
+    render(h(TranscriptRowView, { row, liveShellOutput }), root);
+  };
+  const toggle = async () => {
+    root.querySelector('.tool-card__head').onclick({ type: 'click' });
+    await Promise.resolve(); // Preact commit, before passive effects
+  };
+  const previous = global.document;
+  global.document = {
+    createElementNS: (_, tag) => create(tag),
+    createTextNode: data => ({ nodeType: 3, data, children: [], classList: { contains: () => false } })
+  };
+  try {
+    show(null, 'first');
+    assert.equal(root.querySelector('.tool-card__pre--live').children[0].data, 'first');
+    show(null, 'first and second');
+    assert.equal(root.querySelector('.tool-card__pre--live').children[0].data, 'first and second');
+    await toggle();
+    show(JSON.stringify({ stdout: 'saved', exitCode: 0 }), 'stale');
+    assert.equal(root.querySelector('.tool-preview__terminal'), null, 'closed results stay lazy');
+    await toggle();
+    const output = root.querySelector('.tool-preview__terminal');
+    assert.equal(output.textContent, 'saved', 'first expanded commit has the saved result');
+    assert.equal(root.querySelector('.tool-card__pre--live'), null);
+    await toggle();
+    await toggle();
+    assert.equal(root.querySelector('.tool-preview__terminal'), output, 'reopen keeps the same preview');
+    await toggle();
+    show({ stdout: 'new result', exitCode: 0 });
+    await toggle();
+    assert.equal(root.querySelector('.tool-preview__terminal').textContent, 'new result');
+    render(null, root);
+    show(null, 'in progress');
+    await toggle();
+    await toggle();
+    show({ stdout: 'complete', exitCode: 0 }, 'stale');
+    assert.equal(root.querySelector('.tool-preview__terminal').textContent, 'complete');
+    assert.equal(root.querySelector('.tool-card__pre--live'), null);
+
+    render(null, root);
+    const [row] = normalizeTranscriptRows([{
+    role: 'tool', phase: 'result', toolCallId: 'r1', name: 'read_file', ok: true,
+    content: JSON.stringify({ relPath: 'example.txt', body: 'file contents' })
+    }]);
+    render(h(TranscriptRowView, { row }), root);
+    await toggle();
+    assert.equal(root.querySelector('.tool-preview__pre--content').textContent, 'file contents');
+    console.log('PASS mounted Preact rows: live output, first commit, reopen, replacement and file replay');
+  } finally {
+    render(null, root);
+    global.document = previous;
+  }
+}
+
 function main() {
   const mod = installContext();
 
@@ -274,6 +361,25 @@ function main() {
     check('the command precedes the failure text',
       order.indexOf('tool-preview__args') < order.lastIndexOf('tool-preview__terminal'),
       order.join(' | '));
+  }
+
+  for (const error of ['timed out', 'aborted']) {
+    const result = { error, stdout: 'partial output', stderr: 'warning' };
+    const body = makeNode('div');
+    mod.renderShellToolResult(body, result, { cmd: 'npm test' });
+    const output = body.querySelector('.tool-preview__terminal').textContent;
+    check(error + ': retain output and failure', output.includes(error) && /partial output[\s\S]*stderr[\s\S]*warning/.test(output));
+    const batch = makeNode('div');
+    mod.renderGroupCliToolResult(batch, { results: [{ index: 0, ok: false, result }] });
+    check(error + ': grouped command keeps the same output', textOf(batch).includes(output));
+  }
+  {
+    const body = makeNode('div');
+    mod.renderShellToolResult(body, { async: true, pid: 123, logPath: 'job.log' });
+    check('background command shows the log instead of a fake exit', /job.log/.test(textOf(body)) && !/exit 0/.test(textOf(body)));
+    const plain = makeNode('div');
+    mod.renderShellToolResult(plain, 'saved text');
+    check('plain shell output survives replay', textOf(plain).includes('saved text'));
   }
 
   // ---- 4. No call arguments available: nothing is invented ----------
@@ -445,3 +551,7 @@ function main() {
 }
 
 main();
+testToolRow().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

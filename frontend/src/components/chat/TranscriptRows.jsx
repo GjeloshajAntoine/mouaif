@@ -5,7 +5,7 @@
 // data-* attributes defined in chat-transcript.css and tool-cards.css.
 
 import { h } from 'preact';
-import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'preact/hooks';
+import { useState, useLayoutEffect, useRef, useMemo } from 'preact/hooks';
 import { renderMarkdown } from '../../markdown.js';
 import { formatCost, formatTokens } from '../../usage.js';
 import {
@@ -18,7 +18,7 @@ import {
  progressLevelOf,
  TOOL_ARGS_PREVIEW_CHARS
 } from './tools.js';
-import { buildToolArgs, renderToolResultBody } from './toolRender.js';
+import { ToolCardBody } from './ToolCardBody.jsx';
 import { toolCardLabel, syncRichToolCard } from './transcript.js';
 import { copyText, messageCopyText } from './utils.js';
 
@@ -360,14 +360,10 @@ function shortHeadText(text, max) {
 export function ToolCardRow({ row, liveShellOutput, liveReview }) {
   const [userOpen, setUserOpen] = useState(null);
   const expanded = userOpen ?? (row.ok === false || (!row.result && row.toolName === 'shell'));
-  const toggle = useCallback(() => setUserOpen(!expanded), [expanded]);
-  const bodyRef = useRef(null);
   const name = normalizeToolName(row.toolName);
   const hasResult = !!row.result;
-  const parsedResult = useMemo(
-    () => (hasResult ? coerceToolResult(row.result.content, name) : null),
-    [hasResult, row.result && row.result.content, name]
-  );
+  const content = row.result?.content;
+  const parsedResult = useMemo(() => coerceToolResult(content, name), [content, name]);
   const ok = hasResult ? (row.ok !== false) : null;
   const partial = !!(parsedResult && typeof parsedResult === 'object'
     && parsedResult.failedCount > 0 && parsedResult.succeededCount > 0);
@@ -394,44 +390,6 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
     ? 'running'
     : (partial ? 'Partial success' : ok ? 'ok' : 'error');
 
-  const agentChip = useMemo(() => {
-    if (!isSubagentTool(name) || !row.args || typeof row.args !== 'object') return null;
-    const savedAgent = typeof row.args.agent === 'string' ? row.args.agent.trim() : '';
-    const runName = typeof row.args.name === 'string' ? row.args.name.trim() : '';
-    if (!runName && !savedAgent) return null;
-    return { text: runName || savedAgent, title: savedAgent ? 'Saved agent: ' + savedAgent : 'Subagent' };
-  }, [name, row.args]);
-
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (!body || !expanded) return;
-    if (hasResult) {
-      renderToolResultBody(body, {
-        name,
-        result: row.result.content,
-        args: row.args,
-        ok: row.ok
-      }, isSubagentTool);
-    } else {
-      body.textContent = '';
-      body.className = 'tool-card__body';
-      const argsEl = buildToolArgs(row.args, name);
-      if (argsEl) body.appendChild(argsEl);
-     }
-    }, [expanded, hasResult, name, row.result && row.result.content, row.args, row.ok]);
-
-    useEffect(() => {
-     const body = bodyRef.current;
-     if (!body || !expanded || hasResult || !liveShellOutput) return;
-     let pre = body.querySelector('.tool-card__pre--live');
-     if (!pre) {
-      pre = document.createElement('pre');
-      pre.className = 'tool-preview__pre tool-card__pre--live';
-      body.appendChild(pre);
-     }
-     pre.textContent = liveShellOutput;
-    }, [expanded, hasResult, name, row.args, liveShellOutput]);
-
   const statusClass = !hasResult ? 'tool-card--call' : 'tool-card--result';
 
   return h('div', {
@@ -445,7 +403,7 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
       type: 'button',
       class: 'tool-card__head',
       'aria-expanded': expanded ? 'true' : 'false',
-      onClick: toggle
+      onClick: () => setUserOpen(!expanded)
     },
       h('span', { class: 'tool-card__chev', 'aria-hidden': 'true' },
         h('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'currentColor' },
@@ -453,7 +411,6 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
         )
       ),
       h('span', { class: 'tool-card__name' }, toolCardLabel(name)),
-      agentChip ? h('span', { class: 'tool-card__agent', title: agentChip.title }, agentChip.text) : null,
       argsPreview ? h('span', { class: 'tool-card__args', title: fullArgsText }, argsPreview) : null,
       resultSummary ? h('span', { class: 'tool-card__summary' }, resultSummary) : null,
       h('span', { class: 'tool-card__pill ' + pillClass, 'aria-label': pillText, title: pillText }, pillText)
@@ -463,11 +420,7 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
         String(liveReview.verdict || '') + (liveReview.summary ? ' — ' + liveReview.summary : '')
       )
       : null,
-    h('div', {
-      ref: bodyRef,
-      class: 'tool-card__body',
-      hidden: !expanded
-    })
+    h(ToolCardBody, { name, args: row.args, expanded, hasResult, result: parsedResult, liveShellOutput })
   );
 }
 

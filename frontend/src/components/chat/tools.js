@@ -382,7 +382,8 @@ export function formatResultSummary(name, r) {
   const n = normalizeToolName(name);
   if (n === 'shell') {
     if (r.async) return 'started · PID ' + (r.pid ?? '?') + (r.logPath ? ' · ' + r.logPath : '');
-    const parts = ['exit ' + (r.exitCode ?? 0)];
+    if (r.exitCode == null) return null;
+    const parts = ['exit ' + r.exitCode];
     if (r.durationMs != null) parts.push(r.durationMs + 'ms');
     return parts.join(' ');
   }

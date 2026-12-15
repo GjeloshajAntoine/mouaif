@@ -33,12 +33,19 @@ Tool headers use a borderless button. Long summaries stay on one line; expand th
 
 `ask_user` remains a question, and enabled `report_progress` / `list_features` still do not request approval.
 
+## Implementation notes
+
+`ToolCardBody` builds an ordinary tool preview on first expansion, before paint. It uses the result already paired with the call, without fetching or rerunning the tool. Reopening an unchanged, still-mounted card keeps its nested disclosures. If the result changes while closed, the next expansion uses the new content.
+
+Preact renders streaming Shell output separately from the completed preview. Timed-out and cancelled commands keep any captured output alongside the error, including in grouped commands. A background launch shows its log path rather than claiming an exit code.
+
 ## Review and verification
 
 Open the [chat view mockup](./chat-view-mockup.md) and choose **Approvals**. The compact sticky bar switches between results and approvals, filters by family or search term, and tests decisions, retry, and reset at 360/390/430px.
 
 ```bash
 npm run test:chat-mockup
+node scripts/test-shell-card-command.js
 node scripts/test-tool-approval-details.js
 npm run test:ask-user
 node scripts/test-auth-shortcut-scope.js

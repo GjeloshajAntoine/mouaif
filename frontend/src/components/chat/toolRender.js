@@ -463,43 +463,36 @@ function writeContentPreview(content) {
   return kept + '\n… preview truncated (' + lines.length + ' lines, ' + text.length + ' chars written)';
 }
 
-// renderShellToolResult(body, r, args)
-//
-// `args` is the call's own arguments when the caller has them; the full
-// command is shown above the output when the head's one-line form had to
-// ellipsize it (see buildToolArgs).
+// Timeouts and cancellations can carry both an error and captured output.
+function shellOutput(r) {
+  const lines = [];
+  if (r?.error) lines.push(formatReadableToolResult(r));
+  if (r?.stdout) lines.push(r.stdout);
+  if (r?.stdout && r.stderr) lines.push('── stderr ──');
+  if (r?.stderr) lines.push(r.stderr);
+  if (lines.length) return lines.join('\n\n');
+  if (r?.async) return 'Running in the background. Output: ' + (r.logPath || 'log unavailable');
+  if (r?.exitCode != null) return '(exit ' + r.exitCode + ', no output)';
+  return formatReadableToolResult(r) || '(no output)';
+}
+
 function renderShellToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--terminal');
   if (typeof r === 'string') r = coerceToolResult(r, 'shell');
-  // What the model ran, when the collapsed head had to ellipsize it. Built
-  // up front so both branches below can place it above the output.
   const cmdArgs = buildToolArgs(args, 'shell');
-  // The command block is only present when the head had to truncate, and
-  // its presence is what makes the body one continuous terminal: the
-  // output's own border is dropped so there is no divider line between the
-  // two sections (see .tool-preview--with-args). A card that shows output
-  // alone keeps its box.
   if (cmdArgs) body.classList.add('tool-preview--with-args');
-  if (!r || r.error) {
-    if (cmdArgs) body.appendChild(cmdArgs);
-    renderToolMeta(body, [r && r.identity, r && r.code, r && r.durationMs != null ? (r.durationMs + 'ms') : null]);
-    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__terminal');
-  }
-  const meta = [];
-  if (r.identity) meta.push(r.identity);
-  meta.push('exit ' + (r.exitCode ?? 0));
-  if (r.durationMs != null) meta.push(r.durationMs + 'ms');
-  if (r.stdout) meta.push(r.stdout.length + ' chars out');
-  if (r.stderr) meta.push(r.stderr.length + ' chars err');
-  renderToolMeta(body, meta);
-  const out = [];
-  if (r.stdout) out.push(r.stdout);
-  if (r.stderr) {
-    if (r.stdout) out.push('── stderr ──');
-    out.push(r.stderr);
-  }
+
+  renderToolMeta(body, [
+    r?.identity, r?.code,
+    r?.async ? 'PID ' + (r.pid ?? '?') : null,
+    r?.exitCode != null ? 'exit ' + r.exitCode : null,
+    r?.durationMs != null ? r.durationMs + 'ms' : null,
+    r?.stdout ? r.stdout.length + ' chars out' : null,
+    r?.stderr ? r.stderr.length + ' chars err' : null
+  ]);
   if (cmdArgs) body.appendChild(cmdArgs);
-  renderPreviewPre(body, out.length ? out.join('\n\n') : '(exit ' + (r.exitCode ?? 0) + ', no output)', 'tool-preview__terminal');
+
+  renderPreviewPre(body, shellOutput(r), 'tool-preview__terminal');
 }
 
 // renderWebpreviewToolResult(body, r)
@@ -813,18 +806,12 @@ export function renderGroupCliToolResult(body, r, args) {
     }
     if (!entry.ok) {
       renderToolMeta(section, [head, 'failed']);
-      renderPreviewPre(section, formatReadableToolResult(result.error ? { error: result.error } : result), 'tool-preview__pre');
+      renderPreviewPre(section, shellOutput(result), 'tool-preview__pre');
       if (result.logPath) renderToolMeta(section, ['log: ' + result.logPath]);
       continue;
     }
     renderToolMeta(section, [head, 'exit ' + (result.exitCode ?? 0), result.durationMs != null ? result.durationMs + 'ms' : null]);
-    const out = [];
-    if (result.stdout) out.push(result.stdout);
-    if (result.stderr) {
-      if (result.stdout) out.push('── stderr ──');
-      out.push(result.stderr);
-    }
-    renderPreviewPre(section, out.length ? out.join('\n\n') : '(exit ' + (result.exitCode ?? 0) + ', no output)', 'tool-preview__pre');
+    renderPreviewPre(section, shellOutput(result), 'tool-preview__pre');
   }
 }
 
