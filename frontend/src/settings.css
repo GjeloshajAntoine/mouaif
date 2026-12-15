@@ -654,34 +654,6 @@ transform: rotate(45deg); }
   border-radius: var(--r-sm);
   margin: 2px 6px 4px;
 }
-/* Keep both settings trees on the shared single-line layout. On touch
-   devices enlarge the targets, not the visible pills or chevron icons. */
-@media (pointer: coarse) {
-  .settings-project__tools-tree .tool-tree {
-    --tool-tree-row-gap: 0.1875rem;
-    --tool-tree-chevron-size: 1.75rem;
-  }
-  .settings-project__tools-tree .tool-tree__row { min-height: var(--tap); padding-block: 0; }
-  .settings-project__tools-tree .tool-tree__chev {
-    width: var(--tap);
-    height: var(--tap);
-    margin-inline-start: calc(var(--tool-tree-chevron-size) - var(--tap));
-  }
-  .settings-project__tools-tree .seg__item { min-width: var(--tap); text-align: center; }
-  .settings-project__tools-tree .seg__item input {
-    width: 100%;
-    height: var(--tap);
-    top: 50%;
-    transform: translateY(-50%);
-  }
-  .settings-project__section-title .settings-project__info > summary { position: relative; }
-  .settings-project__section-title .settings-project__info > summary::before {
-    content: '';
-    position: absolute;
-    width: var(--tap);
-    height: var(--tap);
-  }
-}
 /* Web preview page: the captured thumbnail that re-opens the viewer. */
 .settings-project__preview-shots {
   display: flex;

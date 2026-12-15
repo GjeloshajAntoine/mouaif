@@ -142,6 +142,12 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
   assert.deepEqual(picks, ['inherit', 'off', 'ask', 'allow']);
 }
 
+// Comparing the two screens alone would miss a shared settings override
+// that enlarged both lists and left the chat tool tree compact.
+const settingsCss = await readFile(new URL('../frontend/src/settings.css', import.meta.url), 'utf8');
+check('Settings uses the original tool tree sizing on phones',
+  !/\.settings-project__tools-tree\s+\.(?:tool-tree|seg)(?:\b|__)/.test(settingsCss));
+
 // Keep the shared control wired into the actual permission editors.
 for (const [file, component] of [
   ['SettingsAgents.jsx', 'ToolAuthSeg'], ['SettingsProject.jsx', 'ToolAuthSeg'],
