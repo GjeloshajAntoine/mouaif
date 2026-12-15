@@ -217,6 +217,8 @@ export function useChatState(props) {
   // Reactive transcript messages + isolated live streaming tail store for
   // the declarative virtualized TranscriptView component.
   const [transcriptMessages, setTranscriptMessages] = useState([]);
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const liveTailStoreRef = useRef(null);
   if (!liveTailStoreRef.current) liveTailStoreRef.current = createLiveTailStore();
   const liveTailStore = liveTailStoreRef.current;
@@ -997,6 +999,7 @@ await sendTurn(state, refs, {
   // ---- Initial load ----------------------------------------
   useEffect(() => {
     let cancelled = false;
+    state.awaitingHistory = true;
     state._skillSaveSession = null;
     state._skillSavePending = false;
     // Fold any pin lists an older build wrote per project onto the shared one
@@ -1039,7 +1042,7 @@ loadApp({ force: true }).catch(() => null)
         // An early return below (chat not found, chat switched) must not
         // leave this rejection unhandled.
         pRest.catch(() => {});
-        const [rChat, rMsgs] = await Promise.all([pChat, pMsgs]);
+        const [rChat, rMsgs] = await Promise.all([pChat, pMsgs.catch(() => null)]);
         // The tool catalog is the ONE chat-load request that is not fast
         // to resolve: GET /api/tools/list auto-starts every configured MCP
         // server that isn't already running (see docs/features/mcp.md), which
@@ -1052,6 +1055,10 @@ loadApp({ force: true }).catch(() => null)
           syncPickerState();
           return;
         }
+        // Only a valid page can establish an empty chat. A retry restarts
+        // this effect, not the view, so early composer edits stay intact.
+        if (rMsgs?.status !== 200 || !Array.isArray(rMsgs.body?.messages)) return setHistoryFailed(true);
+        state.awaitingHistory = false;
         const c = rChat.body.chat;
         state.chat = c;
         // Text and images are one draft. Never mix a new caption with old
@@ -1070,22 +1077,20 @@ persistedModelPair.current = (c.providerId || '') + '|' + (c.modelId || '');
 // Seed THIS chat's session from the first page. `cancelled` was checked
 // above, so the session on the ref is the one this load belongs to.
 const sess = session.current;
-sess.messages = freezeMessagesInDev(rMsgs.status === 200 ? (rMsgs.body.messages || []) : []);
-state.costSnapshot = rMsgs.status === 200 ? costSnapshot(rMsgs.body) : null;
+sess.messages = freezeMessagesInDev(rMsgs.body.messages);
+state.costSnapshot = costSnapshot(rMsgs.body);
 state.attributedCost = 0;
 // Seed the backward-pagination cursor from the windowed first page. The
 // newest page paints first; the background drain below then loads every
 // older page, so the whole transcript ends up in memory.
 sess.pager = createPager();
-recordInitialPage(sess.pager, rMsgs.status === 200
-? { messages: sess.messages, total: rMsgs.body.total, hasMore: rMsgs.body.hasMore, beforeSeq: rMsgs.body.beforeSeq }
-: { messages: [], total: 0, hasMore: false });
+recordInitialPage(sess.pager, rMsgs.body);
 // Seed the append cursor so the first 1 s tick is a no-op. The windowed
 // first page still carries nextSeq (the authoritative total), so tail
 // syncs continue to work unchanged. The seqs already held are derived
 // from `sess.messages` by the merge (msgMerge.js heldSeqs), so there is
 // no separate seen-set to seed.
-sess.transcriptNextSeq = rMsgs.status === 200 && rMsgs.body && typeof rMsgs.body.nextSeq === 'number'
+sess.transcriptNextSeq = typeof rMsgs.body.nextSeq === 'number'
 ? rMsgs.body.nextSeq
 : nextServerMessageIndex(state);
 sess.nextLiveSeq = 0;
@@ -1261,18 +1266,20 @@ subscribeLive(state, refs);
 // interval. The live subscription only replays the transient tool events; the
 // tool CALL rows come from the message store, so without this first sync a
 // returning page shows the run's shell output with no card to put it in.
-if (kickSync.current) kickSync.current();
 } else {
 state.pendingAuthCount = 0;
 setRunningVisible(false);
 }
+if ((c.running || state.syncAfterHistory) && kickSync.current) kickSync.current();
+state.syncAfterHistory = false;
         updateSetupVisibility(state, refs);
         updateSwitch(activeProfileId(state), refs);
       } catch (err) {
         if (cancelled) return;
         if (el) delete el.dataset.loadingHeader;
         finishCatalogLoad();
-        if (status.current) status.current.textContent = 'load failed';
+        if (!state.chat) setHistoryFailed(true);
+        else if (status.current) status.current.textContent = 'load failed';
       }
     }
     load();
@@ -1280,7 +1287,7 @@ setRunningVisible(false);
       cancelled = true;
       if (el) delete el.dataset.loadingHeader;
     };
-  }, [projectDir, chatId]);
+  }, [projectDir, chatId, loadAttempt]);
 
   // fetchLiveForProviderLocal — direct write into liveByProvider
   // without going through modelPicker.fetchLiveForProvider (which
@@ -1620,9 +1627,11 @@ setRunningVisible(false);
       if (delay) timer = setTimeout(tick, delay);
     }
     async function tick() {
-      if (stopped) return;
-      timer = null;
-      if (inFlight) { queued = true; return; }
+    if (stopped) return;
+    timer = null;
+    // Don't race the initial window or bypass a failed load on focus.
+    if (state.awaitingHistory) { state.syncAfterHistory = true; return; }
+    if (inFlight) { queued = true; return; }
       inFlight = true;
       queued = false;
       try {
@@ -1713,6 +1722,8 @@ setRunningVisible(false);
   return {
     state, refs,
     transcriptMessages,
+    historyFailed,
+    retryHistory: () => { setHistoryFailed(false); setLoadAttempt(n => n + 1); },
     liveTailStore,
     imageAttachments, composerText, fileEditorOpen, runningVisible, liveDown, authStamp, toolDataStamp, customActions,
     fileOrb,
@@ -1785,6 +1796,7 @@ customActions: state.customActions
     // `find` overrides the lookup (the dock lands on a nested agent card).
     jumpToToolCard: (callId, flash, find) => jumpToSeqRow({
       root: refs.transcript.current,
+      callId,
       find: find || ((root) => findToolCard(root, callId)),
       hasMore: () => { const pager = session.current.pager; return !!pager && pager.hasMore && pager.beforeSeq !== null; },
       loadOlder: () => loadOlderMessages(state, refs, session.current.pager),

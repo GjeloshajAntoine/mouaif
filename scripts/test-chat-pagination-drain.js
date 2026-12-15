@@ -88,7 +88,7 @@ function harness(pages, opts = {}) {
       const page = pages[beforeSeq];
       if (!page) throw new Error('no page for beforeSeq ' + beforeSeq);
       if (page.error) throw new Error('boom');
-      return { status: 200, body: page };
+      return { status: page.status || 200, body: page };
     },
     prependOlderTranscript: (st, rf, fresh) => {
       prepends.push(fresh.map((m) => m.seq));
@@ -99,6 +99,15 @@ function harness(pages, opts = {}) {
 }
 
 async function main() {
+  const hook = fs.readFileSync(path.join(__dirname, '../frontend/src/components/chat/useChatState.js'), 'utf8');
+  const seed = hook.slice(hook.indexOf('        // Only a valid page'), hook.indexOf('        const c = rChat.body.chat;'));
+  for (const rMsgs of [null, { status: 503 }, { status: 200, body: {} }, { status: 200, body: { messages: [] } }]) {
+    const state = { awaitingHistory: true };
+    let failed = false;
+    vm.runInNewContext(`(function () { ${seed} })()`, { state, rMsgs, setHistoryFailed(v) { failed = v; } });
+    const invalid = !Array.isArray(rMsgs?.body?.messages);
+    check('only a successful first window can seed an empty chat', failed === invalid && state.awaitingHistory === invalid);
+  }
   // ---- 1. a fully-deduped page does not end pagination ------------
   {
     // Page 1 (beforeSeq 30) is entirely already known; page 2 (beforeSeq
@@ -143,6 +152,18 @@ async function main() {
     check('a failed fetch leaves hasMore true for a retry', pager.hasMore === true, 'hasMore=' + pager.hasMore);
     check('a failed fetch leaves the cursor alone', pager.beforeSeq === 30, 'beforeSeq=' + pager.beforeSeq);
     check('a failed fetch releases the drain latch', pager.loading === false);
+  }
+
+  for (const bad of [{ status: 503 }, { messages: null }]) {
+    const pages = { 30: bad };
+    const h = harness(pages, { seen: [] });
+    const pager = { hasMore: true, beforeSeq: 30, loading: false, offset: 0 };
+    await h.mod.loadAllOlderMessages(h.state, h.refs, pager);
+    check('HTTP or malformed failure preserves cursor without spinning',
+      h.fetches.length === 1 && pager.beforeSeq === 30 && pager.hasMore && !pager.loading);
+    pages[30] = { messages: [{ seq: 29 }], hasMore: false, beforeSeq: 29 };
+    await h.mod.loadOlderMessages(h.state, h.refs, pager);
+    check('next scroll retries the failed page', h.fetches[1] === 30 && pager.beforeSeq === 29);
   }
 
   // ---- 4. the single-page scroll loader reports DOM change only ----

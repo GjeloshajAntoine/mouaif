@@ -618,6 +618,9 @@ h('div', { class: 'chat-view__transcript-box' },
 // live streaming deltas in `LiveTailView`.
 h(TranscriptView, {
   messages: transcriptMessages,
+  headerSlot: s.historyFailed && h('div', { role: 'alert' },
+    h('p', null, 'Could not load messages.'),
+    h('button', { type: 'button', class: 'btn', onClick: s.retryHistory }, 'Retry loading messages')),
   defaultModelId: (picker && picker.modelId) || 'assistant',
   scrollRef: refs.transcript,
   liveTailStore,

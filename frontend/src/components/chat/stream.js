@@ -527,7 +527,9 @@ const body = await fetchMessagesWindow(projectDir, chatId, {
 limit: PAGE_SIZE_DEFAULT,
 beforeSeq: pager.beforeSeq
 });
-if (!body || !Array.isArray(body.messages) || !body.messages.length) {
+// Failed HTTP responses and malformed pages are retryable, not EOF.
+if (!body) return false;
+if (!body.messages.length) {
 // No rows returned: we've reached the top. Signal "no more".
 pager.hasMore = false;
 pager.beforeSeq = null;

@@ -6,7 +6,7 @@ Opening a long, tool-heavy chat no longer blocks on a full transcript transfer. 
 
 ## Usage
 
-No user-visible control — the behavior is automatic.
+If the newest page fails, tap **Retry loading messages**. The chat keeps your composer edits and does not present a failed request as an empty conversation. If an older page fails, scrolling back to the top retries the same page.
 
 - On open, the client fetches `GET /api/chats/:id/messages?limit=100` and paints the newest page, pinned to the bottom.
 - Immediately after that first page paints, the client keeps fetching older pages (`beforeSeq` windows) in the background and prepends them above the loaded content, preserving the reading position, until the entire transcript is resident.
