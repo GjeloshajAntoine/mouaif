@@ -107,6 +107,12 @@ function writeFile(p, content) {
   assert(r1c.ok === false && r1c.result.error.code === 'ETOOL_CAP', 'read_file ETOOL_CAP on oversized whole-file read');
   const r1cs = await files.runFileTool('read_file', { projectDir: root, args: { path: 'big.js', startLine: 1, endLine: 1 } });
   assert(r1cs.ok === true, 'read_file slice bypasses ETOOL_CAP');
+  assert(files.SPECS.read_file.function.description.includes('both startLine and endLine'), 'read_file documents paired bounds');
+  for (const bound of [{ startLine: 2 }, { endLine: 2 }]) {
+    const one = await files.runFileTool('read_file', { projectDir: root, args: { path: 'big.js', ...bound } });
+    assert(!one.ok && one.result.error.code === 'ETOOL_CAP', 'one bound still uses the whole-file line cap');
+  }
+  assert(!/chars scanned/.test(files.SPECS.search_files.function.description), 'no scan budget promised for matched text');
 
   // Outside project.
   const r1o = await files.runFileTool('read_file', { projectDir: root, args: { path: '../outside.js' } });

@@ -121,14 +121,14 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'shell',
-    description: 'Run a shell command in the chat\u2019s working folder (the project by default) through mouaif, the local AI coding assistant that provides this chat. Commands execute on ' + osLabel() + ' via ' + shellDialectHint() + '. Returns stdout, stderr, and exit code; async:true returns PID/log paths and shell follow-up commands immediately. Non-interactive only: the child has no stdin, so REPLs, prompts, and commands that read from stdin fail or exit immediately — run the one-shot/flagged form instead (e.g. "node -e ...", "npm test", not bare "node" or "cmd").',
+    description: 'Run a non-interactive command in the chat’s working folder on ' + osLabel() + ' via ' + shellDialectHint() + '. Returns stdout, stderr and exit code unless run in the background.',
     parameters: {
       type: 'object',
       properties: {
-        cmd: { type: 'string', description: 'The command to run, as a single string. Must be non-interactive (no stdin input, no REPL, no prompts).' },
+        cmd: { type: 'string', description: 'One-shot command. No stdin, REPL or prompts; supply input via a pipe or heredoc.' },
         shell: { type: 'string', description: shellExeDescription() },
-        async: { type: 'boolean', description: 'Start in the background and return immediately with a PID, log paths and shell inspect/wait/stop commands. Output is appended to .mouaif/logs/; background commands have no timeout and are stopped on app shutdown.' },
-        timeoutMs: { type: 'integer', description: 'Optional per-call timeout, 1 ms - 10 min. Default 30000.' }
+        async: { type: 'boolean', description: 'Return PID, log paths and follow-up commands immediately. Background jobs log to .mouaif/logs/ without a timeout and stop on app shutdown.' },
+        timeoutMs: { type: 'integer', description: 'Foreground timeout in ms (1–' + MAX_TIMEOUT_MS + ', default ' + DEFAULT_TIMEOUT_MS + ').' }
       },
       required: ['cmd'],
       additionalProperties: false

@@ -106,10 +106,10 @@ const spec = (name, description, properties, required = []) => ({ type: 'functio
 const callId = { type: 'string', description: 'callId returned by a subagent call you made with background: true.' };
 const keyDesc = '1–80 letters, digits, dots, underscores, or hyphens ([A-Za-z0-9_.-]).';
 const SPECS = [
-  spec('subagent_status', 'For subagents started with background: true: their current state, returned at once (it never waits). In this chat the handles of earlier turns are still listed and controllable until they settle or are stopped. subagent_status, subagent_messages, subagent_group_status and subagent_read share a budget of 256 calls per turn, so do not poll in a tight loop.', {
+  spec('subagent_status', 'Check background subagents without waiting. Avoid tight polling: subagent_status, subagent_messages, subagent_group_status and subagent_read share 256 calls per turn.', {
     callId: { ...callId, description: 'Optional; omit to list all your subagents, the shared budgets, and any escalated conflicts.' }
   }),
-  spec('subagent_messages', 'For a subagent started with background: true: read the lines it has written so far, and whether your subagent_send messages reached it. Returns at once.', {
+  spec('subagent_messages', 'Read background output and subagent_send delivery receipts without waiting.', {
     callId,
     since: { type: 'integer', minimum: 0, description: 'Cursor from a previous nextCursor (default 0).' },
     limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum lines to return (1–50, default 20).' }
@@ -118,7 +118,7 @@ const SPECS = [
     callId: { type: 'string', description: 'callId of your background subagent, or of a teammate in the same group (from subagent_group_status).' },
     message: { type: 'string', minLength: 1, maxLength: 4096, description: 'Message text (1–4096 chars).' }
   }, ['callId', 'message']),
-  spec('subagent_group_create', 'Plan a team of background subagents before starting them: a shared objective and the members, each with a role, the files it owns and the members it depends on. Then start each member with subagent (groupId, memberId, background: true); a member starts only once its dependencies succeeded. Members can propose shared decisions (subagent_decision) for you to approve, and escalate conflicts (subagent_conflict) for you to settle, both with subagent_group_update. Workspace and file ownership are notes for the members: they grant no permissions and create no checkout.', {
+  spec('subagent_group_create', 'Plan a team without starting it or granting access. Launch each member with subagent (groupId, memberId, background: true); dependencies must succeed first. Workspace and ownership are advisory, not checkouts. Resolve proposals and conflicts with subagent_group_update.', {
     name: { type: 'string', maxLength: 80, description: 'Unique group name: ' + keyDesc },
     objective: { type: 'string', maxLength: 4096, description: 'Shared group objective (1–4096 chars).' },
     members: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'object', additionalProperties: false, required: ['memberId', 'role', 'workspace'], properties: {

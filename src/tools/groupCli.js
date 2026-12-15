@@ -517,8 +517,8 @@ const SPEC = {
   type: 'function',
   function: {
     name: TOOL_NAME,
-    description: 'Run a group of up to ' + MAX_BATCH_ENTRIES + ' shell commands in one call and get every result back. Commands run like the shell tool’s: in the chat’s working folder (the project by default), on '
-      + shell.osLabel() + ' via ' + shell.shellDialectHint() + '. Entries run in order; a non-zero exit does not stop the batch, and each entry reports its own stdout, stderr, exit code and duration. Set "async": true on an entry (or "async": true on the call) to start it in the background instead of waiting: the result immediately names a log file under .mouaif/logs/ that keeps receiving its output, so you can start a build or a server, run further entries, and inspect, wait or stop it using the returned shell commands (no job handles). Use one call for a read-check chain (git status, then git diff, then npm test) instead of several shell calls. Non-interactive only: children have no stdin, so REPLs, prompts and anything that reads from stdin fail or exit immediately — feed input with a heredoc or a pipe.',
+    description: 'Run up to ' + MAX_BATCH_ENTRIES + ' non-interactive commands in order, continuing after non-zero exits. Each starts in the chat’s working folder on '
+    + shell.osLabel() + ' via ' + shell.shellDialectHint() + '. Returns stdout, stderr, exit code and duration per command, or a PID, log path and follow-up commands for background entries.',
     parameters: {
       type: 'object',
       properties: {
@@ -526,23 +526,23 @@ const SPEC = {
           type: 'array',
           minItems: 1,
           maxItems: MAX_BATCH_ENTRIES,
-          description: 'Commands to run, in order. Each entry is { cmd, label?, shell?, timeoutMs?, async? }.',
+          description: 'Separate processes with no stdin. Use a pipe or heredoc for input.',
           items: {
             type: 'object',
             properties: {
-              cmd: { type: 'string', description: 'The command to run, as a single string. Must be non-interactive (no stdin input, no REPL, no prompts).' },
-              label: { type: 'string', description: 'Optional short name for this entry, echoed in the result so a long command is recognizable.' },
-              shell: { type: 'string', description: 'Optional interpreter for this entry, same values as the shell tool’s `shell` argument.' },
-              timeoutMs: { type: 'integer', minimum: 1, maximum: MAX_TIMEOUT_MS, description: 'Optional per-entry timeout, 1 ms - 10 min. Default ' + DEFAULT_ENTRY_TIMEOUT_MS + '.' },
-              async: { type: 'boolean', description: 'Start this entry in the background and return immediately; its output is appended to .mouaif/logs/ for later reading.' }
+              cmd: { type: 'string', description: 'Command to run.' },
+              label: { type: 'string', description: 'Short name echoed in the result.' },
+              shell: { type: 'string', description: 'Override the batch interpreter for this entry.' },
+              timeoutMs: { type: 'integer', minimum: 1, maximum: MAX_TIMEOUT_MS, description: 'Foreground timeout in ms (default ' + DEFAULT_ENTRY_TIMEOUT_MS + ').' },
+              async: { type: 'boolean', description: 'Start this entry in the background without waiting. Output goes to .mouaif/logs/.' }
             },
             required: ['cmd'],
             additionalProperties: false
           }
         },
-        timeoutMs: { type: 'integer', minimum: 1, maximum: MAX_TIMEOUT_MS, description: 'Optional whole-batch time budget for the synchronous entries, 1 ms - 10 min. A clamped default applies; background entries do not count against it.' },
-        shell: { type: 'string', description: 'Optional interpreter for every entry that does not name its own, same values as the shell tool’s `shell` argument.' },
-        async: { type: 'boolean', description: 'Start EVERY entry in the background and return immediately. A per-entry "async" overrides it.' }
+        timeoutMs: { type: 'integer', minimum: 1, maximum: MAX_TIMEOUT_MS, description: 'Batch budget in ms. Once exhausted, no more foreground commands start.' },
+        shell: { type: 'string', description: 'Default interpreter for entries, as in shell.' },
+        async: { type: 'boolean', description: 'True backgrounds every entry, even those with async: false. For a mixed batch, set async only on individual entries.' }
       },
       required: ['commands'],
       additionalProperties: false

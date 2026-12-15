@@ -1260,13 +1260,13 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'read_file',
-      description: 'Read a text file from the chat\'s working folder (the project by default), or open an image (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`, `.ico`) by attaching its pixels as an image part so a vision model can see it. A text read returns the file body with a header that shows the path, line range, and total line count. Use startLine/endLine (1-indexed, inclusive) to read a slice of a large file; text reads over 10000 lines or 4 MB are refused. Lines the user marked hidden come back replaced by a redaction marker, with line numbers unchanged. An image read returns a header (path, MIME type, size) plus the picture; images over 4 MB are refused — downscale first. `artifact:<name>` reads one of this chat\'s artifacts the same way.',
+      description: 'Read text or view an image from the working folder or chat artifacts. For a slice, supply both startLine and endLine; otherwise the whole file is read. Hidden lines stay numbered but redacted. Defaults: ' + DEFAULT_READ_MAX_LINES + ' lines for whole reads, ' + formatBytes(DEFAULT_READ_MAX_BYTES) + ' per text file even for slices, ' + formatBytes(DEFAULT_READ_MAX_IMAGE_BYTES) + ' per image.',
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'POSIX path relative to the chat\'s working folder (e.g. "src/index.js"), or artifact:<name> for one of this chat\'s artifacts.' },
-          startLine: { type: 'integer', description: 'Optional 1-indexed start line for a slice.' },
-          endLine: { type: 'integer', description: 'Optional 1-indexed inclusive end line for a slice.' }
+          path: { type: 'string', description: 'Relative POSIX path or artifact:<name>. PNG, JPEG, GIF, WebP, BMP and ICO return pixels, not text.' },
+          startLine: { type: 'integer', description: 'First text line (1-based, inclusive). Requires endLine.' },
+          endLine: { type: 'integer', description: 'Last text line (inclusive). Must be at least startLine.' }
         },
         required: ['path'],
         additionalProperties: false
@@ -1277,11 +1277,11 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'list_files',
-      description: 'List text and image files in the chat\'s working folder (the project by default). Honors a simple glob pattern ("src/**/*.js", "**/*.test.*", "README.md"). Image files are marked "(image)" — read them with read_file to see the picture. Skips ' + searchEngine.SKIP_DIRS.join(', ') + ' (a fixed list; .gitignore is not read) unless the pattern starts inside one ("dist", "node_modules/pkg/**/*.js"). Result is capped at ' + DEFAULT_LIST_MAX_ENTRIES + ' entries. A pattern starting with artifact: lists this chat\'s artifacts instead ("artifact:*", "artifact:*.json").',
+      description: 'List text and image files by glob in the working folder or chat artifacts. Ignores .gitignore; skips ' + searchEngine.SKIP_DIRS.join(', ') + ' unless the pattern starts inside one. Default limit: ' + DEFAULT_LIST_MAX_ENTRIES + ' entries.',
       parameters: {
         type: 'object',
         properties: {
-          pattern: { type: 'string', description: 'Optional glob relative to the working folder; a bare folder ("src") lists everything under it. Omit (or ".") to list every text and image file.' }
+          pattern: { type: 'string', description: 'Relative folder or glob (e.g. src/**/*.js), or artifact:*.json. Omit for the whole working folder.' }
         },
         additionalProperties: false
       }
@@ -1291,13 +1291,13 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'search_files',
-      description: 'Search file contents with a ripgrep-style regular expression. Honors the project\'s .gitignore, so generated and build output trees are skipped. Binary files are skipped. Matches are printed as an indented tree: each file\'s path segments once, then its "line: text" rows one level deeper. Optional `path` scopes the search to a directory or a single file, and a path that does not exist yet still searches its nearest existing ancestor ("src/util" searches "src/"). Optional `include` filters by glob, e.g. "*.js" or "*.{ts,tsx}". Backreferences (\\1), lookahead and lookbehind are rejected with an error. Capped at ' + DEFAULT_SEARCH_MAX_MATCHES + ' matches / 2M chars scanned.',
+      description: 'Search file or artifact text with a ripgrep-style regex. Skips binary files and honors the project’s .gitignore. Returns matching lines grouped by path (default limit: ' + DEFAULT_SEARCH_MAX_MATCHES + ' lines).',
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Ripgrep-style regular expression, matched one line at a time. `(?i)` for case-insensitive is honored. `(?s)` is not: matches are reported and redacted per line, so search for the two anchors separately. Lookaround and backreferences are rejected with an error.' },
-          path: { type: 'string', description: 'Optional directory or single file to scope the search. Use "." or omit for the whole working folder. artifact:<name> searches one of this chat\'s artifacts, and artifact: searches all of them.' },
-          include: { type: 'string', description: 'Optional glob to filter the files searched, e.g. "*.js", "*.{ts,tsx}", "src/**/*.test.js", "src/[ab].js".' }
+          query: { type: 'string', description: 'Single-line regex. Use (?i) for case-insensitive matching. No (?s), lookaround or backreferences.' },
+          path: { type: 'string', description: 'File or directory (default: working folder). Missing paths search the nearest existing ancestor. Use artifact:<name> for one artifact or artifact: for all.' },
+          include: { type: 'string', description: 'File glob, e.g. *.{ts,tsx} or src/**/*.test.js.' }
         },
         required: ['query'],
         additionalProperties: false
@@ -1308,7 +1308,7 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'write_file',
-      description: 'Create or overwrite a text file in the chat\'s working folder (the project by default). Creates parent directories as needed. Content is capped at 1 MB. Use with care — this overwrites without a merge.',
+      description: 'Create a text file or overwrite it without merging. Creates missing parent directories. Default limit: ' + formatBytes(DEFAULT_WRITE_MAX_BYTES) + '.',
       parameters: {
         type: 'object',
         properties: {
@@ -1324,7 +1324,7 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'edit_file',
-      description: 'Edit an existing text file by replacing one unique block. Read the relevant lines first, then send their text as oldText and the replacement as newText. LF and CRLF are treated as equivalent, and newText adopts the file line endings. Fails without changing the file if oldText is missing or appears more than once. Use write_file only to create a file or intentionally replace its complete contents.',
+      description: 'Replace one unique block in an existing text file. Read the relevant lines first. Missing or ambiguous matches leave the file unchanged. Preserves file line endings.',
       parameters: {
         type: 'object',
         properties: {
@@ -1346,7 +1346,7 @@ const SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'group_read',
-      description: 'Read a group of up to ' + MAX_BATCH_ENTRIES + ' files in one call. Each entry takes path and optional startLine/endLine, just like read_file (images and hidden-content redaction included). Returns ordered per-file results and errors. Combined output is capped at 2 MB; use slices or separate calls for larger reads.',
+      description: 'Read up to ' + MAX_BATCH_ENTRIES + ' files, slices or images with read_file redaction. Returns results or errors in order. Combined limit: ' + formatBytes(MAX_BATCH_READ_BYTES) + '.',
       parameters: {
         type: 'object',
         properties: {
@@ -1363,7 +1363,7 @@ const SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'group_edit',
-      description: 'Apply up to ' + MAX_BATCH_ENTRIES + ' unique-block replacements in one call. Read the relevant files first. Each entry takes path (or file), oldText and newText, just like edit_file. Entries run sequentially, including repeated paths. Returns per-entry diffs or errors; failed entries leave their file unchanged, but successful edits are NOT rolled back. Retry only failed entries.',
+      description: 'Apply up to ' + MAX_BATCH_ENTRIES + ' unique-block edits in order, without rollback. Read first. Repeated paths are allowed. Check per-entry diffs and errors; retry only failed edits.',
       parameters: {
         type: 'object',
         properties: {

@@ -230,7 +230,7 @@ You can ask in the chat ("from now on, block force pushes here", "keep going unt
 | Tool | Does |
 | --- | --- |
 | `hook_create` | Adds a command or script hook, to this chat by default, or to the project or every chat. |
-| `hook_list` | Lists the hooks that apply to this chat, with their last decision. |
+| `hook_list` | Lists app, project and chat hooks with their last decision. Use `scope` to select one group. |
 | `hook_delete` | Deletes one of this chat's hooks. Project and app hooks can only be deleted by you. |
 
 - `hook_create` **always shows the approval card**, even when the mouaif tools are set to Allow and after **Session**. The card says the hook keeps running on later turns and shows its event, its match and its command or script in full.

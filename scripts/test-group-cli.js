@@ -169,7 +169,8 @@ async function main() {
   assert.ok(bg.logs.some((log) => log.path === bgEntry.result.logPath && log.running === true));
 
   // Call-level `async: true` starts every entry in the background.
-  const all = await run({ async: true, commands: [{ cmd: 'sleep 0.3; echo all-a' }, { cmd: 'sleep 0.3; echo all-b' }] });
+  const all = await run({ async: true, commands: [{ cmd: 'sleep 0.3; echo all-a' }, { cmd: 'sleep 0.3; echo all-b', async: false }] });
+  assert.match(groupCli.SPEC.function.parameters.properties.async.description, /even those with async: false/);
   assert.equal(all.runningCount, 2);
   assert.equal(all.failedCount, 0);
 

@@ -68,7 +68,7 @@ Background commands are exempt from the batch time budget, and the synchronous e
 | `commands[].async` | Start this entry in the background. |
 | `timeoutMs` | Optional whole-batch time budget for the synchronous entries. A clamped default applies (5 min), and the project's shell timeout ceiling caps it. |
 | `shell` | Optional interpreter for every entry that does not name its own. |
-| `async` | Start **every** entry in the background. |
+| `async` | `true` starts **every** entry in the background, even entries with `async: false`. For a mixed batch, set `async: true` only on individual entries. |
 
 ## Behavior
 

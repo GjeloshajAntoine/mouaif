@@ -826,6 +826,7 @@ async function testProjectHooks() {
   assert.equal(made.result.scope, 'project');
   assert.equal(made.result.status, 'needs review');
   assert.ok(settings.getProject(proj).hooks.some((h) => h.id === 'proj-hook' && h.createdBy === 'model'));
+  assert.match(hookTools.SPECS.hook_list.function.description, /project/);
   const listed = await hookTools.runHookTool('hook_list', { scope: 'project' }, { projectDir: proj, chatId: 'x' });
   assert.ok(listed.result.project.some((h) => h.id === 'proj-hook' && h.trusted === false));
   assert.equal((await hookTools.runHookTool('hook_delete', { hookId: 'proj-hook' }, { projectDir: proj, chatId: 'x' })).result.code, 'EPROJECT_HOOK');

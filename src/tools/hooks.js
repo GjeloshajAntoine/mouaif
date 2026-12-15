@@ -64,13 +64,13 @@ const SPECS = Object.freeze({
     }, required: ['event'], additionalProperties: false } } },
   hook_list: { type: 'function', function: {
     name: 'hook_list',
-    description: 'List the hooks that apply to this chat: the app\'s hooks (every chat) and this chat\'s own, with their event, match, command, status, who added them and their last decision.',
+    description: 'List app, project and chat hooks with their event, filters, command, status, creator and last decision.',
     parameters: { type: 'object', properties: {
       scope: { type: 'string', enum: ['all', 'chat', 'project', 'app'], description: 'Which hooks (default all).' }
     }, required: [], additionalProperties: false } } },
   hook_delete: { type: 'function', function: {
     name: 'hook_delete',
-    description: 'Delete one of this chat\'s own hooks by id (from hook_list). App hooks can only be removed by the user in Settings → Extensions → Hooks.',
+    description: 'Delete a chat hook by id from hook_list. Only the user can remove project or app hooks in Settings → Extensions → Hooks.',
     parameters: { type: 'object', properties: {
       hookId: { type: 'string', description: 'The hook id.' }
     }, required: ['hookId'], additionalProperties: false } } }

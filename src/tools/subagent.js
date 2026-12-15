@@ -13,9 +13,9 @@
 // and with a budget of 1 it says that subagents cannot delegate.
 const { DEFAULT_LIMITS, LIMIT_RANGES } = require('./subagent-orchestration.js');
 
-const DESCRIPTION_HEAD = 'Delegate a focused analysis or planning task to a nested AI call (a subagent) that can use the project tools and MCP tools, with the normal permission prompts. Several subagent calls in one turn run in parallel. By default the call waits and returns the subagent\'s result. With background: true it returns a callId at once, so you can keep working and use subagent_status, subagent_messages, subagent_send and subagent_stop on it.';
-const DESCRIPTION_HEAD_PERSISTENT = ' In this chat the callId stays valid in later turns: a background subagent still running when your turn ends keeps running and can be polled, steered or stopped from any later turn of the same chat.';
-const DESCRIPTION_TAIL = ' For several subagents that depend on each other or split files between them, declare them first with subagent_group_create. Images are not passed on automatically: find them with list_chat_attachments and pass the chosen imageRef values in `images` (generated:<seq>:<i> refs select earlier subagent artwork to edit).';
+const DESCRIPTION_HEAD = 'Delegate a focused task with normal tool permissions. Calls in one turn run in parallel and wait for results by default.';
+const DESCRIPTION_HEAD_PERSISTENT = ' Background runs continue across turns in this chat with the same callId.';
+const DESCRIPTION_TAIL = ' For dependencies or shared files, use subagent_group_create first. Images are opt-in.';
 
 function depthSentence(maxDepth) {
   if (maxDepth === 1) return ' Subagents cannot delegate further in this project (subagentLimits.maxDepth is 1).';
@@ -36,11 +36,11 @@ function describe(maxDepth, { persistent = false } = {}) {
 
 const BASE_DESCRIPTION = describe(DEFAULT_LIMITS.maxDepth);
 
-const AGENT_DESCRIPTION = 'Optional: reuse a saved project agent (Settings → Project → Agents) with its own instructions, model and tool allowlist. Only for a listed saved agent: to make a subagent on the fly, omit `agent` and set `name` (and optionally `instructions`) instead. Omitting both runs the project\'s default subagent.';
-const NAME_DESCRIPTION = 'Optional display name for this subagent (for example be-manager or api-reviewer), shown on its card, in subagent_status and in the Agents graph. It only labels the run: it saves nothing and does not pick a saved agent. Up to 64 characters.';
-const PROVIDER_ID_DESCRIPTION = 'Optional: provider connection id of the model this subagent should run on (for example anthropic or openrouter). Set together with modelId; find both with search_models. Works with or without `agent` and wins over a saved agent\'s model. Omit both to use the saved/default model.';
-const MODEL_ID_DESCRIPTION = 'Optional: id of the model this subagent should run on, as search_models returns it. Set together with providerId.';
-const INSTRUCTIONS_DESCRIPTION = 'Optional instructions for a subagent made on the fly (its role or persona, e.g. "You are the backend managing agent…"). They replace the default subagent\'s instructions for this run only and are not saved. Not allowed with `agent`, which brings its own instructions.';
+const AGENT_DESCRIPTION = 'Select a listed project agent with its own instructions, model and tools. Omit for the default agent or a one-off role.';
+const NAME_DESCRIPTION = 'Display label only. Does not select or save an agent.';
+const PROVIDER_ID_DESCRIPTION = 'Set with modelId from search_models to override the saved or default model for this run.';
+const MODEL_ID_DESCRIPTION = 'Model id paired with providerId.';
+const INSTRUCTIONS_DESCRIPTION = 'Replace the default instructions for this run only. Cannot be combined with agent.';
 
 const SPEC = {
   type: 'function',
@@ -51,7 +51,7 @@ const SPEC = {
       type: 'object',
       properties: {
         task: { type: 'string', description: 'The focused task or question for the subagent.' },
-        background: { type: 'boolean', description: 'Return a callId at once instead of waiting (default false). Use subagent_status/messages/send/stop to manage it.' },
+        background: { type: 'boolean', description: 'Return a callId immediately for subagent_status, subagent_messages, subagent_send or subagent_stop.' },
         groupId: { type: 'string', description: 'groupId returned by subagent_group_create. Needs memberId and background: true.' },
         memberId: { type: 'string', description: 'Which declared member of the group this subagent is (needs groupId and background: true). It starts only after the members it dependsOn have succeeded.' },
         context: { type: 'string', description: 'Optional relevant context to include with the task.' },
@@ -62,7 +62,7 @@ const SPEC = {
         modelId: { type: 'string', description: MODEL_ID_DESCRIPTION },
         images: {
         type: 'array', maxItems: 8, items: { type: 'string' },
-        description: 'Only these current-chat imageRef values from list_chat_attachments are passed to the subagent. Omit or [] sends no images. No base64 or file paths; max 8 images, 24 MiB encoded total.'
+        description: 'Current-chat imageRef values from list_chat_attachments only (generated:<seq>:<i> for earlier artwork). No paths or base64. Up to 8 images, 24 MiB encoded total.'
         }
       },
       required: ['task'],
