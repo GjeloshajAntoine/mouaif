@@ -539,6 +539,28 @@ function main() {
       'chat rows=' + chatRows(settledWrap).length);
   }
 
+  // Shell exits normally carry no `error` field. Replaying a failed command
+  // must not change its status or fold the output the live row exposed.
+  {
+    const card = makeCard();
+    mod.renderSubagentChat(card, { name: 'subagent', result: subagentResult({ chat: [
+      { role: 'assistant', tool_calls: [{ id: 'exit7', function: { name: 'shell', arguments: '{"cmd":"exit 7"}' } }] },
+      { role: 'tool', tool_call_id: 'exit7', name: 'shell', content: '{"ok":false,"exitCode":7}' },
+      { role: 'tool', tool_call_id: 'legacy', name: 'shell', content: '{"exitCode":1}' },
+      { role: 'tool', tool_call_id: 'clean', name: 'shell', content: '{"exitCode":0}' },
+      { role: 'tool', tool_call_id: 'rejected', name: 'other', content: '{"ok":false}' }
+    ] }) });
+    const rows = nestedToolRows(card.querySelector('.tool-card__subagent-chat'));
+    for (const [index, id] of ['exit7', 'legacy', 'clean', 'rejected'].entries()) {
+      const row = rows[index];
+      const failed = id !== 'clean';
+      check(`replayed ${id} has the right status and disclosure`, row.dataset.nestedToolId === id
+        && row.querySelector('.tool-card__pill').textContent === (failed ? 'error' : 'ok')
+        && row.classList.contains('is-open') === failed
+        && row.querySelector('.tool-card__subagent-toggle').getAttribute('aria-expanded') === String(failed));
+    }
+  }
+
   // ---- 10. A tool result whose call is absent still renders ---------
   {
     const card = makeCard();

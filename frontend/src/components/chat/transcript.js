@@ -1087,13 +1087,14 @@ function buildSubagentToolRow(name, id, argsText, argsObj) {
 // per-tool preview. Call and result are two messages in the persisted
 // nested transcript but ONE row on screen — both the live stream and the
 // final render go through here, so the two views cannot disagree.
-// `okHint` is the live result frame's authoritative ok flag; the settled
-// transcript has no such flag and falls back to inspecting the body.
+// An explicit frame flag wins. Persisted turns usually only carry the
+// result body; a nonzero shell exit need not include an `error` message.
 function fillSubagentToolRow(row, name, raw, args, okHint) {
   if (!row) return null;
   const toolName = normalizeToolName(name);
   const r = coerceToolResult(raw, toolName);
-  const ok = typeof okHint === 'boolean' ? okHint : !(r && r.error);
+  const failedExit = toolName === 'shell' && Number.isInteger(r?.exitCode) && r.exitCode !== 0;
+  const ok = typeof okHint === 'boolean' ? okHint : !(r?.error || r?.ok === false || failedExit);
   const status = row.querySelector('.tool-card__pill');
   if (status) {
     const partial = r && r.failedCount > 0 && r.succeededCount > 0;
@@ -2351,13 +2352,13 @@ function appendSubagentNestedToolCall(parent, tc) {
 function appendSubagentToolResult(parent, m, args, row) {
   if (row) {
     row._settled = true;
-    fillSubagentToolRow(row, m.name, m.content, args);
+    fillSubagentToolRow(row, m.name, m.content, args, m.ok);
     return row;
   }
   const call = buildSubagentToolRow(m.name, m.tool_call_id, null, args);
   call._settled = true;
   parent.appendChild(call);
-  fillSubagentToolRow(call, m.name, m.content, args);
+  fillSubagentToolRow(call, m.name, m.content, args, m.ok);
   return call;
 }
 
