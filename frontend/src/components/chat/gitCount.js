@@ -1,6 +1,6 @@
 // mouaif web — compact formatting for the file toolbar's +N / −N counts.
 //
-// The counts render at ~7px inside the folder glyph, so they have a hard
+// The counts share two rows inside the folder glyph, so they have a hard
 // width budget (see .file-toolbar__git-stats in chat-composer.css). Four-digit
 // counts used to exceed the 1rem max-width and get cut off by `overflow:
 // hidden` — "+1234" rendered as a truncated number. Abbreviating keeps every
@@ -20,6 +20,14 @@
 // 1M) so rounding can never produce a five-character '1000k' or '10.0M'.
 // Only the *display* is abbreviated — the button's aria-label still announces
 // the exact counts, so screen readers lose nothing.
+
+// 24px of usable width, with monospace characters just under 0.6em each.
+// A single count can use both rows; pairs share a size and align by column.
+export function countFont(signedLength, single) {
+  if (signedLength >= 5) return '8px';
+  if (single && signedLength <= 3) return '13px';
+  return '10px';
+}
 
 const UNITS = ['', 'k', 'M', 'G', 'T', 'P'];
 

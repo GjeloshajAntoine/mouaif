@@ -2,7 +2,8 @@
 
 ## Overview
 
-A single trigger button (folder icon with an up-chevron above and a down-chevron below) next to the textarea opens a dropdown menu. Its visible circle is reduced to match the composer bar. The added-line count sits in the upper-left of the folder glyph and the deleted-line count in its lower-right, in green and red, and both are sized and colored to stay legible at that scale: the folder glyph is 28×22, the counts render at `0.46rem` (≈7.4px) at weight 800 with a hair of tracking, and the pair clears 6:1 (`#006600` / `#b30000`). Keeping those colors vivid depends on the **folder glyph's fill being pinned** to `--fg` rather than following the chevrons' `currentColor` — that holds the backing at its lightest in every trigger state, including the accent one. At most one count per row is drawn, and a count that would reach four digits is abbreviated (`+1.2k`), so nothing is ever clipped. The pinned tone is also the most legible the folder has been — 13.2:1 against the default button circle and 11.0:1 against the hover/open one.
+The folder button beside the message box opens the File tools menu. It shows added lines on a mint row and deleted lines on a rose row, with the signs on the left and the figures aligned on the right. When only one side changes, its count takes the full face of the folder.
+
 - **Files** — opens the CodeMirror-based project file editor popup. The chat's artifacts are in a folder at the top of the project.
 - **Artifacts** — opens the sheet for the files kept with this chat ([Chat artifacts](./chat-artifacts.md)).
 - **Screen capture** — always opens the local capture/review sheet for full or changed-area PNGs, ignored zones, screenshot import and video frame extraction. Only selected images are attached; see [Chat screen capture](screen-capture.md).

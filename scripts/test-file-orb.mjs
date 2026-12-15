@@ -48,7 +48,10 @@ function check(name, fn) {
 
 // ---- 1. the preference reader -------------------------------------------
 
-const { fileOrbFromApp, FILE_ORB_DEFAULT, FILE_ORB_KEY, orbCountFont, ORB_FONT_MAX } = await import(
+const { countFont } = await import(
+  'data:text/javascript;base64,' + Buffer.from(read('frontend/src/components/chat/gitCount.js')).toString('base64')
+);
+const { fileOrbFromApp, FILE_ORB_DEFAULT, FILE_ORB_KEY } = await import(
   'data:text/javascript;base64,' + Buffer.from(read('frontend/src/components/chat/fileOrb.js')).toString('base64')
 );
 
@@ -77,23 +80,6 @@ check('fileOrbFromApp reads the boolean and defends everything else', () => {
 
 // ---- 2. the server-side plumbing ----------------------------------------
 
-check('fileOrbButton is a resettable app default', () => {
-  const settingsSrc = read('src/settings.js');
-  assert.match(settingsSrc, /fileOrbButton: false,/, 'Settings.DEFAULTS must carry the key');
-  // RESETTABLE_APP_KEYS is derived from Object.keys(DEFAULTS), so being in
-  // DEFAULTS is what makes the key reachable by Settings → reset.
-  const shared = read('src/server-shared.js');
-  assert.match(shared, /new Set\(\[\.\.\.Object\.keys\(settings\.DEFAULTS\)/, 'resettable keys come from DEFAULTS');
-});
-
-check('fileOrbButton survives the client allowlist', () => {
-  const shared = read('src/server-shared.js');
-  const listStart = shared.indexOf('const CLIENT_SETTINGS_KEYS = Object.freeze([');
-  assert.ok(listStart > -1, 'CLIENT_SETTINGS_KEYS block found');
-  const listEnd = shared.indexOf(']);', listStart);
-  const block = shared.slice(listStart, listEnd);
-  assert.match(block, /'fileOrbButton'/, 'the key must be allowlisted or the server stores it and strips it');
-});
 
 check('the running server would round-trip the key', () => {
   // Exercise the real modules against a throwaway store, rather than pattern
@@ -105,7 +91,9 @@ check('the running server would round-trip the key', () => {
   try {
     // Fresh module registry so settings.js captures the temp home.
     const settings = require(path.join(ROOT, 'src/settings.js'));
-    const { settingsForClient } = require(path.join(ROOT, 'src/server-shared.js'));
+    const { settingsForClient, RESETTABLE_APP_KEYS, CLIENT_SETTINGS_KEYS } = require(path.join(ROOT, 'src/server-shared.js'));
+    assert.ok(RESETTABLE_APP_KEYS.has(FILE_ORB_KEY));
+    assert.ok(CLIENT_SETTINGS_KEYS.includes(FILE_ORB_KEY));
     settings.setApp({ [FILE_ORB_KEY]: true });
     assert.equal(settings.getApp()[FILE_ORB_KEY], true, 'settings.js persists the key');
     assert.equal(settingsForClient(settings.getApp())[FILE_ORB_KEY], true, 'the client sees the key');
@@ -123,8 +111,8 @@ check('the running server would round-trip the key', () => {
 // stub records every element flat, so node lookups are plain filters.
 // The git-stats effect is fired after the first render (and its promise
 // awaited) because the counts only exist once the fetch resolves — without
-// that, the emboss copies would never be in the tree to assert on.
-async function renderToolbar(orb) {
+// that, the counts would never be in the tree to assert on.
+async function renderToolbar(orb, added = 12, deleted = 3) {
   const nodes = [];
   let cursor = 0;
   let first = true;
@@ -132,7 +120,8 @@ async function renderToolbar(orb) {
   const effects = [];
   const context = vm.createContext({
     String, Object, JSON, Set,
-    fetchJson: async () => ({ status: 200, body: { ok: true, stdout: '12\t3\tsrc/a.js\n' } }),
+    fetchJson: async () => ({ status: 200, body: { ok: true, stdout: `${added}\t${deleted}\tsrc/a.js\n` } }),
+    useLazySheet: () => ({}),
     useRef: (v) => { const i = cursor++; if (first) states[i] = { current: v }; return states[i]; },
     useState: (v) => { const i = cursor++; if (first) states[i] = typeof v === 'function' ? v() : v; return [states[i], (next) => { states[i] = typeof next === 'function' ? next(states[i]) : next; }]; },
     useEffect: (fn) => { effects.push(fn); },
@@ -144,11 +133,7 @@ async function renderToolbar(orb) {
   });
   const strip = (src) => src.replace(/^import .*;$/gm, '').replace(/^export /gm, '');
   vm.runInContext(strip(read('frontend/src/components/chat/gitCount.js')), context);
-  // fileOrb.js exports the count sizer FileToolbar calls, so it has to be in
-  // the same context (the import lines are stripped, not resolved).
-  vm.runInContext(strip(read('frontend/src/components/chat/fileOrb.js')), context);
-  // `useClickOutside` is the only import FileToolbar reaches for that the stub
-  // context already provides, so nothing else needs loading.
+
   vm.runInContext(strip(read('frontend/src/components/chat/FileToolbar.jsx')), context);
   const render = () => {
     cursor = 0;
@@ -210,115 +195,54 @@ check('both styles announce the same label — the orb is a skin, not a behaviou
   assert.equal(orb.attrs.title, flat.attrs.title);
   assert.equal(orb.attrs.type, 'button');
   assert.equal(orb.attrs['aria-haspopup'], flat.attrs['aria-haspopup']);
-  // The counts are duplicated for the emboss, so the copies must be hidden
-  // from assistive tech or every figure would be read twice.
-  const echoes = cls(orbNodes, 'file-toolbar__count-echo');
-  assert.equal(echoes.length, 2, 'one echo per count');
-  for (const echo of echoes) assert.equal(echo.attrs['aria-hidden'], 'true', 'the emboss copy is decorative');
+  assert.equal(cls(orbNodes, 'file-toolbar__stack')[0].attrs['aria-hidden'], 'true');
+  assert.equal(cls(orbNodes, 'file-toolbar__count-echo').length, 0, 'no blurry shadow copies');
 });
 
 // ---- 3b. the count sizer -------------------------------------------------
 
-check('orbCountFont shrinks as the longest count grows', () => {
-  // Monotonically non-increasing: a longer count can never be drawn larger
-  // than a shorter one, or the widest string would overflow.
-  const sizes = [2, 3, 4, 5].map((n) => parseFloat(orbCountFont(n)));
-  for (let i = 1; i < sizes.length; i++) {
-    assert.ok(sizes[i] <= sizes[i - 1], 'step ' + (i + 2) + ' must not exceed step ' + (i + 1));
+check('both buttons show the right signed rows at a shared size', async () => {
+  // The harness returns the same numstat for staged and unstaged changes.
+  for (const orb of [false, true]) {
+    for (const [added, deleted, texts, font] of [
+      [0, 0, ['+0', '−0'], '10px'],
+      [12, 3, ['+24', '−6'], '10px'],
+      [12, 0, ['+24'], '13px'],
+      [0, 3, ['−6'], '13px'],
+      [625, 3, ['+1.3k', '−6'], '8px']
+    ]) {
+      const nodes = await renderToolbar(orb, added, deleted);
+      const stats = cls(nodes, 'file-toolbar__git-stats')[0];
+      const rows = stats.children.filter(Boolean);
+      assert.deepEqual(rows.map(({ children: [sign, value] }) => sign.children[0] + value), texts);
+      assert.equal(stats.attrs.style.fontSize, font);
+      assert.equal(trigger(nodes).attrs['aria-label'], `File tools. ${added * 2} lines added, ${deleted * 2} lines deleted`);
+    }
   }
-  // And the size actually drops at the point width starts to bind.
-  assert.ok(sizes[0] > sizes[sizes.length - 1], 'the 2-glyph step is the largest');
-  assert.ok(parseFloat(orbCountFont(2)) <= ORB_FONT_MAX, 'the ceiling is respected');
-});
-
-check('orbCountFont is clamped, never undefined', () => {
-  // Anything the formatter cannot emit still has to produce a usable length:
-  // an `undefined` here becomes `font-size: undefined`, which drops the whole
-  // declaration and leaves the count at the inherited size.
-  for (const input of [0, 1, 2, 3, 4, 5, 6, 99, -1, NaN, undefined, null, '3', 'junk']) {
-    const out = orbCountFont(input);
-    assert.match(String(out), /^\d+(\.\d+)?px$/, 'orbCountFont(' + JSON.stringify(input) + ') = ' + out);
-  }
-  assert.equal(orbCountFont(1), orbCountFont(2), 'below the floor clamps up');
-  assert.equal(orbCountFont(99), orbCountFont(5), 'above the ceiling clamps down');
-  assert.equal(orbCountFont('3'), orbCountFont(3), 'a numeric string is accepted');
 });
 
 check('every step clears the folder on BOTH axes', () => {
-  // The two budgets the sizer has to satisfy: the plate (ORB_FOLDER_W/H in
-  // FileToolbar.jsx, mirrored by `.file-toolbar__plate` in chat-composer.css)
-  // less the 2px inset `.file-toolbar--orb .file-toolbar__git-stats` applies
-  // on every side. They are read out of the two files rather than pinned
-  // here, so shrinking the plate cannot leave the sizer silently overshooting
-  // it. Width is per-string rather than per-glyph: `.` is far narrower than a
-  // digit, so `+9.9k` (2.63em) is wider than `+995k` at the size it is drawn.
-  // The em widths are measured in the running app at weight 800 with tabular
-  // figures.
-  const INSET = 2;
   const plate = {
-    w: Number(component.match(/const ORB_FOLDER_W = (\d+(?:\.\d+)?);/)[1]),
-    h: Number(component.match(/const ORB_FOLDER_H = (\d+(?:\.\d+)?);/)[1])
+    w: Number(component.match(/const FOLDER_W = (\d+);/)[1]),
+    h: Number(component.match(/const FOLDER_H = (\d+);/)[1])
   };
   const cssPlate = css.match(/\.file-toolbar--orb \.file-toolbar__plate \{([^}]*)\}/);
   assert.ok(cssPlate, 'found the plate rule');
   const CSS_PLATE_W = Number(cssPlate[1].match(/width:\s*(\d+(?:\.\d+)?)px/)[1]);
   const CSS_PLATE_H = Number(cssPlate[1].match(/height:\s*(\d+(?:\.\d+)?)px/)[1]);
-  assert.equal(CSS_PLATE_W, plate.w, 'the plate width matches ORB_FOLDER_W');
-  assert.equal(CSS_PLATE_H, plate.h, 'the plate height matches ORB_FOLDER_H');
-  const CONTENT_W = plate.w - INSET * 2;
-  const CONTENT_H = plate.h - INSET * 2;
-  const LINE_HEIGHT = 0.85;
-  const WIDTH_EM = { 2: 1.19, 3: 1.77, 4: 2.63, 5: 2.92 };
-  const label = { 2: '+0', 3: '+99', 4: '+9.9k', 5: '+995k' };
-  for (const [lenStr, em] of Object.entries(WIDTH_EM)) {
-    const size = parseFloat(orbCountFont(Number(lenStr)));
-    const width = em * size;
-    const height = 2 * LINE_HEIGHT * size;
-    assert.ok(width <= CONTENT_W, label[lenStr] + ' at ' + size + 'px is ' + width.toFixed(1) + 'px wide, budget ' + CONTENT_W);
-    assert.ok(height <= CONTENT_H, label[lenStr] + ' at ' + size + 'px needs ' + height.toFixed(1) + 'px of height, budget ' + CONTENT_H);
-  }
-  // The steps must not be needlessly conservative. Steps 4 and 5 are
-  // width-bound, so for each of them the next 0.5px up has to bust the width
-  // budget — otherwise the sizer is leaving chunkiness on the table for no
-  // reason. (Steps 2 and 3 are height-bound, where a 0.5px rise also busts,
-  // but that is the height row above, not this one.)
-  for (const lenStr of ['4', '5']) {
-    const size = parseFloat(orbCountFont(Number(lenStr)));
-    assert.ok(WIDTH_EM[lenStr] * (size + 0.5) > CONTENT_W,
-      label[lenStr] + ': ' + (size + 0.5) + 'px would be ' +
-      (WIDTH_EM[lenStr] * (size + 0.5)).toFixed(1) + 'px wide, so ' + size + 'px is maximal');
+  assert.equal(CSS_PLATE_W, plate.w);
+  assert.equal(CSS_PLATE_H, plate.h);
+  // Subtract the folder tab and rim vertically, rim and row padding horizontally.
+  for (const single of [true, false]) {
+    for (const length of [2, 3, 4, 5]) {
+      const size = parseFloat(countFont(length, single));
+      assert.ok(size >= 8);
+      assert.ok(length * 0.6 * size <= plate.w - 4);
+      assert.ok((single ? 1 : 2) * size <= plate.h - 4);
+    }
   }
 });
 
-check('the emboss scales with the font instead of being a fixed length', () => {
-  // A fixed 0.6px extrusion is a visible bevel on 11px digits and an
-  // invisible smear on 8px ones, so every emboss offset must be in `em` and
-  // the font size must come from `--orb-count`.
-  // The emboss block: from the echo rule to the defs rule (the folder rules
-  // sit above it, so these two are the right bounds).
-  const from = css.indexOf('.file-toolbar__count-echo');
-  const to = css.indexOf('.file-toolbar__defs');
-  const block = css.slice(from, to);
-  assert.ok(from > -1 && to > from, 'found the emboss block');
-  assert.match(block, /left:\s*0\.\d+em;/, 'the echo offset is in em');
-  assert.match(block, /top:\s*0\.\d+em;/, 'the echo offset is in em');
-  assert.match(block, /-0\.\d+em -0\.\d+em 0 rgba\(255, 255, 255/, 'the lit rim is in em');
-  // The depth: a stack of hard, progressively darker copies stepping
-  // down-right. At least three steps, or the side wall reads as an outline.
-  const steps = block.match(/0\.\d+em 0\.\d+em 0 rgba\((?!255, 255, 255)/g) || [];
-  assert.ok(steps.length >= 6, 'each count has an extruded side of at least three em steps');
-  // Transparency and texture: a translucent face, and a glyph-clipped
-  // texture copy that never paints the folder around the digits.
-  assert.match(block, /count-face \{[^}]*color:\s*rgba\([^)]*0\.\d+\)/, 'the face is translucent');
-  const tex = block.match(/\.file-toolbar__count-face::after \{([^}]*)\}/);
-  assert.ok(tex, 'found the texture layer');
-  assert.match(tex[1], /content:\s*attr\(data-text\)/, 'the texture copy is the glyph itself');
-  assert.match(tex[1], /background-clip:\s*text/, 'the texture is clipped to the letterforms');
-  assert.match(tex[1], /text-shadow:\s*none/, 'the copy does not repeat the extrusion');
-  const statsRule = css.match(/\.file-toolbar--orb \.file-toolbar__git-stats \{([^}]*)\}/);
-  assert.ok(statsRule, 'found the orb stats rule');
-  assert.match(statsRule[1], /font-size:\s*var\(--orb-count/, 'the size is driven by the inline variable');
-});
 
 // ---- 4. the CSS invariants ---------------------------------------------
 const css = read('frontend/src/chat-composer.css');
@@ -349,10 +273,10 @@ check('the pictogram fits inside the painted sphere, with glass left over', () =
 // sphere is 40px. The stack is chevron + folder + chevron; the folder is the
 // widest thing and the six stacked SVG copies all share its box.
 const CHEV = 2;   // the stack's 1px flex gap, twice
-const chevronW = Number(component.match(/const ORB_CHEVRON_W = (\d+(?:\.\d+)?);/)[1]);
-const chevronH = Number(component.match(/const ORB_CHEVRON_H = (\d+(?:\.\d+)?);/)[1]);
-const folderW = Number(component.match(/const ORB_FOLDER_W = (\d+(?:\.\d+)?);/)[1]);
-const folderH = Number(component.match(/const ORB_FOLDER_H = (\d+(?:\.\d+)?);/)[1]);
+const chevronW = Number(component.match(/const CHEVRON_W = (\d+);/)[1]);
+const chevronH = Number(component.match(/const CHEVRON_H = (\d+);/)[1]);
+const folderW = Number(component.match(/const FOLDER_W = (\d+);/)[1]);
+const folderH = Number(component.match(/const FOLDER_H = (\d+);/)[1]);
 const SPHERE = 44 - 2 * 2;
 const stackW = Math.max(chevronW, folderW);
 const stackH = chevronH * 2 + folderH + CHEV;
@@ -361,7 +285,7 @@ assert.ok(stackW <= SPHERE * 0.70,
 assert.ok(stackH <= SPHERE * 0.85,
 'stack height ' + stackH + 'px is ' + (100 * stackH / SPHERE).toFixed(0) + '% of the ' + SPHERE + 'px sphere; over 85% the chevrons reach the rim');
 // And the plate the counts are laid out on has to be the folder's box, or the
-// sizer's budgets (computed from ORB_FOLDER_W/H) describe the wrong rectangle.
+// sizer's budgets (computed from FOLDER_W/H) describe the wrong rectangle.
 // That equality is asserted in the sizer check above.
 assert.ok(folderW >= 16, 'the folder must stay wide enough for a legible count');
 });
@@ -433,31 +357,14 @@ check('the folder is the only painted centre object', () => {
   assert.ok(tileRule, 'found the plate-face rule');
   assert.match(tileRule[1], /background:\s*transparent;/, 'the plate does not paint a second card');
   assert.match(tileRule[1], /box-shadow:\s*none;/, 'the plate has no rectangular edge');
-  assert.match(component, /const ORB_FOLDER_PATH = /, 'orb mode has its own broad folder silhouette');
-  assert.match(component, /\['face', h\('path', \{ d: ORB_FOLDER_PATH \}\)\]/, 'the visible folder uses the orb silhouette');
-  const countRule = css.match(/\.file-toolbar--orb \.file-toolbar__git-additions,[\s\S]*?\.file-toolbar--orb \.file-toolbar__git-deletions \{([^}]*)\}/);
-  assert.ok(countRule, 'found the orb count positioning rule');
-  assert.match(countRule[1], /position:\s*relative;/, 'each count anchors its emboss copy');
+  assert.match(component, /\['face', h\('path', \{ d: FOLDER_PATH \}\)\]/, 'the visible folder uses the shared silhouette');
 
   const faceStops = gradientStops('fileToolbarFolderFace', 'fileToolbarFolderShade').map(LIGHTNESS).filter((n) => n !== null);
   assert.ok(faceStops.length >= 4, 'the face is a five-stop ramp');
   assert.ok(Math.max(...faceStops) > 0.9, 'the face is near-white at the top');
 });
 
-check('the orb counts are the brighter validated pair', () => {
-  // #006600 was chosen for a flat glyph on --fg. Embossed into a lit solid
-  // with a dark under-copy and a white lip it reads as near-black, so the orb
-  // carries its own, measurably *lighter* pair — and both must still clear the
-  // 4.5:1 small-text budget against the pale bed they actually sit on. The
-  // flat pair must NOT move: the orb is a skin, and the flat button's
-  // contrast notes are pinned to #006600 / #b30000.
-  const orbAdd = css.match(/\.file-toolbar--orb \.file-toolbar__git-additions \{[^}]*color:\s*(#[0-9a-f]{6})/i);
-  const orbDel = css.match(/\.file-toolbar--orb \.file-toolbar__git-deletions \{[^}]*color:\s*(#[0-9a-f]{6})/i);
-  const flatAdd = css.match(/\.file-toolbar__git-additions \{[^}]*color:\s*(#[0-9a-f]{6})/i);
-  const flatDel = css.match(/\.file-toolbar__git-deletions \{[^}]*color:\s*(#[0-9a-f]{6})/i);
-  assert.ok(orbAdd && orbDel, 'the orb overrides both inks');
-  assert.equal(flatAdd[1].toLowerCase(), '#006600', 'the flat green is unchanged');
-  assert.equal(flatDel[1].toLowerCase(), '#b30000', 'the flat red is unchanged');
+check('both counts keep strong contrast on their own row backgrounds', () => {
   const chan = (v) => {
     const s = v / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -470,13 +377,11 @@ check('the orb counts are the brighter validated pair', () => {
     const la = lum(a); const lb = lum(b);
     return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
   };
-  const bed = '#eceaf1';   // the face's pale bed, the same tone the flat pair uses
-  for (const [name, orb, flat] of [['green', orbAdd[1], flatAdd[1]], ['red', orbDel[1], flatDel[1]]]) {
-    assert.ok(lum(orb) > lum(flat),
-      'the orb ' + name + ' (' + orb + ') must be lighter than the flat ' + flat + ' it replaced');
-    assert.ok(contrast(orb, bed) >= 4.5,
-      'orb ' + name + ' ' + orb + ' is ' + contrast(orb, bed).toFixed(2) + ':1 on ' + bed + ', needs 4.5:1');
-    assert.ok(contrast(flat, bed) >= 4.5, 'the flat ' + name + ' must keep its own budget');
+  for (const name of ['additions', 'deletions']) {
+    const rule = css.split(`.file-toolbar__git-${name} {`).pop().split('}')[0];
+    const ink = rule.match(/color:\s*(#[0-9a-f]{6})/i)[1];
+    const bed = rule.match(/background:\s*(#[0-9a-f]{6})/i)[1];
+    assert.ok(contrast(ink, bed) >= 6, `${name}: ${contrast(ink, bed)}:1`);
   }
 });
 

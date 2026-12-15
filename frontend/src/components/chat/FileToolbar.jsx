@@ -18,44 +18,25 @@ import { fetchJson } from '../../api.js';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { useLazySheet } from '../../hooks/useLazySheet.js';
 import { LazySheetError } from './LazySheetError.jsx';
-import { formatCount } from './gitCount.js';
-import { orbCountFont } from './fileOrb.js';
+import { countFont, formatCount } from './gitCount.js';
 import { refreshAtMentionItems } from './atMention.js';
-// The folder silhouette, as one path. Orb mode draws it twice — the same
-// shape offset down as the extruded side, then the light top face — so both
-// copies come from this constant rather than two hand-kept strings.
-const FOLDER_PATH = 'M2 3.5a2 2 0 0 1 2-2h4.2l1.9 1.9H16a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9Z';
-// The reference orb has one large, unmistakable folder silhouette rather than
-// a small folder laid over a separate rounded tile. Orb mode therefore uses a
-// path that spends almost all of its 22 x 18 box; the flat icon keeps the
-// original, more inset path above. Its viewBox and rendered size are identical
-// so every edge lands on the pixel grid instead of being softened by scaling.
-const ORB_FOLDER_PATH = 'M1 5.5A3.5 3.5 0 0 1 4.5 2h5l2.5 2.5h6.5A2.5 2.5 0 0 1 21 7v7.5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 1 14.5v-9Z';
+// Both skins share a full-width face with a shallow tab above the two rows.
+const FOLDER_PATH = 'M0 4Q0 0 4 0H10Q11 0 12 1L14 3H24Q28 3 28 7V20Q28 24 24 24H4Q0 24 0 20Z';
 // Pictogram geometry, in CSS px. These are the numbers the reference is
 // proportioned to, and `frontend/src/chat-composer.css` repeats them —
 // changing one without the other detaches the paint from the boxes it
 // paints, so `scripts/test-file-orb.mjs` asserts the two agree.
 //
-// The sizes are *ratios of the painted sphere*, which is 40px (a 44px tap
-// target with the flat trigger's 2px inset):
-//
-//   chevron  12 x 6   = 30% of the diameter
-//   folder   22 x 18  = 55% of the diameter
-//   stack    32 tall  = 80% of the diameter
-//
-// The first pass drew 14x7 chevrons over a 28x22 folder — a 38px stack in a
-// 40px circle. The pictogram then ran to the sphere's rim on every side and
-// the ball stopped reading as a ball: there was no glass left around the
-// artwork, which is what the reference is mostly made of.
+// Shorter chevrons leave the folder 24px of the 34px stack.
 // The two chevron silhouettes: an up bar and a down bar, each a stroked
 // outline that fills as a flat bar with a notch. They are the same paths in
 // both variants — the orb only adds the extruded side copy below them.
 const CHEVRON_PATH_UP = 'M0.5 5.5 6 1 11.5 5.5 10 6 6 2.5 2 6Z';
 const CHEVRON_PATH_DOWN = 'M0.5 0.5 6 5 11.5 0.5 10 0 6 3.5 2 0Z';
-const ORB_CHEVRON_W = 12;
-const ORB_CHEVRON_H = 6;
-const ORB_FOLDER_W = 22;
-const ORB_FOLDER_H = 18;
+const CHEVRON_W = 10;
+const CHEVRON_H = 4;
+const FOLDER_W = 28;
+const FOLDER_H = 24;
 
 function parseNumstat(stdout) {
   let additions = 0;
@@ -231,7 +212,7 @@ const statsLabel = hasStats
 // gives every edge of the bar something to separate from, whatever part of
 // the sphere it happens to cross.
 //
-// The copy deliberately overflows the 6px SVG box rather than being laid out
+// The copy deliberately overflows the SVG box rather than being laid out
 // inside it: the bar's box is what the stack's height budget is computed from
 // (`scripts/test-file-orb.mjs`), and the folder's plate is drawn in front of
 // it anyway, so the 1px of thickness behind the plate is occluded exactly
@@ -239,15 +220,15 @@ const statsLabel = hasStats
 function chevron(dir) {
 const d = dir === 'up' ? CHEVRON_PATH_UP : CHEVRON_PATH_DOWN;
 if (!orb) {
-return h('svg', { viewBox: '0 0 12 6', width: 14, height: 7 },
+return h('svg', { viewBox: '0 0 12 6', width: CHEVRON_W, height: CHEVRON_H },
 h('path', { d, fill: 'currentColor' })
 );
 }
 return h('svg', {
 class: 'file-toolbar__chevron file-toolbar__chevron--' + dir,
 viewBox: '0 0 12 6',
-width: ORB_CHEVRON_W,
-height: ORB_CHEVRON_H,
+width: CHEVRON_W,
+height: CHEVRON_H,
 'aria-hidden': 'true'
 },
 h('path', { class: 'file-toolbar__chevron-side', d }),
@@ -264,54 +245,29 @@ h('path', { class: 'file-toolbar__chevron-face', d })
 //                      a lit top face and a shaded under-edge,
 //                    · `__sheen`  a specular streak across the top face,
 //                    · `__shine`  an additive rim light along the pocket fold,
-//                    · `__stats`  the counts, each duplicated as a dark
-//                      under-copy (`__echo`) offset down-right for an emboss.
-//
-// The counts are *siblings* of the SVG in both shapes, never children: they
-// are HTML text (so the browser can color and letter-space them) and the
-// stats box is positioned over the folder box by CSS.
-function counts(glow, fontSize) {
-if (!hasStats) return null;
-const suffix = glow ? ' file-toolbar__count--3d' : '';
-const addText = '+' + formatCount(added);
-const delText = '−' + formatCount(deleted);
-// The orb's emboss steps are set in `em`, so they scale with the font the
-// sizer picked: a 1px extrusion on 7.5px digits is a smear, and a 0.4px one on
-// 14px digits is invisible. `--orb-count` is read by every emboss rule.
-// `data-text` feeds the face's `::after`, which lays the glass texture and
-// specular over the glyph only (text-shadow would paint over a clipped
-// background on the face itself).
-const style = glow ? { '--orb-count': fontSize || orbCountFont(2) } : null;
-return h('span', { class: 'file-toolbar__git-stats', style },
-showAdditions ? h('span', { class: 'file-toolbar__git-additions' + suffix },
-glow ? h('span', { class: 'file-toolbar__count-echo', 'aria-hidden': 'true' }, addText) : null,
-h('span', { class: 'file-toolbar__count-face', 'data-text': glow ? addText : null }, addText)
-) : null,
-showDeletions ? h('span', { class: 'file-toolbar__git-deletions' + suffix },
-glow ? h('span', { class: 'file-toolbar__count-echo', 'aria-hidden': 'true' }, delText) : null,
-h('span', { class: 'file-toolbar__count-face', 'data-text': glow ? delText : null }, delText)
-) : null
+// Use one text layer above even the brightest part of the glass. The two
+// signs share a column; the digits line up against the opposite edge.
+const addText = showAdditions ? formatCount(added) : '';
+const delText = showDeletions ? formatCount(deleted) : '';
+const countLength = 1 + Math.max(addText.length, delText.length);
+const counts = hasStats && h('span', {
+  class: 'file-toolbar__git-stats',
+  style: { fontSize: countFont(countLength, !addText || !delText) }
+},
+  addText && h('span', { class: 'file-toolbar__git-additions' }, h('span', null, '+'), addText),
+  delText && h('span', { class: 'file-toolbar__git-deletions' }, h('span', null, '−'), delText)
 );
-}
-
-// The orb sets the count font from the longest count actually drawn, so the
-// digits stay as large as the folder allows (see orbCountFont); the flat
-// variant keeps its fixed `0.46rem` from CSS.
-const orbMaxLen = orb && hasStats
-? Math.max(showAdditions ? ('+' + formatCount(added)).length : 0, showDeletions ? ('−' + formatCount(deleted)).length : 0)
-: 0;
-const orbFont = orbMaxLen ? orbCountFont(orbMaxLen) : null;
 // The extruded folder: six stacked copies of one silhouette, in a fixed
 // z-order (side, body, shade, face, sheen, shine — see the CSS for what each
 // layer is). They share one viewBox and are scaled together, so the stack
 // stays registered at any size; the bevel steps live in CSS, in px, because
 // a 2px extrusion is a 2px extrusion whatever the glyph is scaled to.
 const orbFolderLayers = [
-['side', h('path', { d: ORB_FOLDER_PATH })],
-['body', h('path', { d: ORB_FOLDER_PATH })],
-['shade', h('path', { d: ORB_FOLDER_PATH })],
-['face', h('path', { d: ORB_FOLDER_PATH })],
-['sheen', h('path', { d: ORB_FOLDER_PATH })],
+['side', h('path', { d: FOLDER_PATH })],
+['body', h('path', { d: FOLDER_PATH })],
+['shade', h('path', { d: FOLDER_PATH })],
+['face', h('path', { d: FOLDER_PATH })],
+['sheen', h('path', { d: FOLDER_PATH })],
 ['shine', h('path', {
 /* The lit top edges and the pocket fold, as one stroked outline. The fold
 line that used to run across the middle of the silhouette is gone: the
@@ -319,7 +275,7 @@ counts are laid out top/bottom on this plate, so at 1x that line landed
 straight across the red count's cap and read as a stray rule rather than
 as a fold. The reference render has no such line — its card carries its
 edges only. */
-d: 'M1.8 5.8A2.9 2.9 0 0 1 4.7 2.9h4.4l2.3 2.3h7A1.7 1.7 0 0 1 20.1 6.9'
+d: 'M0.5 4Q0.5 0.5 4 0.5H10Q11 0.5 12 1.5L14 3.5H24Q27.5 3.5 27.5 7'
 })]
 ];
 const folderGlyph = orb
@@ -330,12 +286,12 @@ h('span', { class: 'file-toolbar__folder file-toolbar__folder--3d' },
 h('span', { class: 'file-toolbar__folder-ground', 'aria-hidden': 'true' }),
 ...orbFolderLayers.map(([name, ...kids]) => h('svg', {
 class: 'file-toolbar__folder-' + name,
-viewBox: '0 0 22 18',
-width: ORB_FOLDER_W,
-height: ORB_FOLDER_H,
+viewBox: '0 0 28 24',
+width: FOLDER_W,
+height: FOLDER_H,
 'aria-hidden': 'true'
 }, kids)),
-counts(true, orbFont)
+counts
 ),
 h('svg', { class: 'file-toolbar__defs', viewBox: '0 0 0 0', 'aria-hidden': 'true' },
 h('linearGradient', { id: 'fileToolbarFolderSide', x1: '0', y1: '0', x2: '0.3', y2: '1' },
@@ -383,10 +339,10 @@ h('stop', { offset: '0.55', 'stop-color': '#ffffff', 'stop-opacity': '0' })
 )
 )
 : h('span', { class: 'file-toolbar__folder' },
-h('svg', { viewBox: '0 0 20 16', width: 28, height: 22 },
+h('svg', { viewBox: '0 0 28 24', width: FOLDER_W, height: FOLDER_H },
 h('path', { d: FOLDER_PATH, fill: 'currentColor' })
 ),
-counts(false)
+counts
 );
 return h('div', { class: 'file-toolbar' + (orb ? ' file-toolbar--orb' : '') },
 h('button', {

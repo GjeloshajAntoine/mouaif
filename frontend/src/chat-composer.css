@@ -113,74 +113,50 @@ line-height: 0;
 position: relative;
 display: block;
 width: 28px;
-height: 22px;
+height: 24px;
 }
 .file-toolbar__folder > svg {
 position: absolute;
 inset: 0;
 }
-/* The folder glyph is the backing the +N / -N counts sit on, so its fill
-  is pinned to --fg instead of following the chevrons' currentColor. That
-  keeps it light in every trigger state (including the accent one, where
-  currentColor would turn it mid-tone blue) and buys the counts enough
-  contrast budget to be genuinely colored rather than near-black. The
-  pinned tone is also the *brightest* thing in the button: 13.2:1 against
-  the default circle and 11.0:1 against the hover/open circle, so the
-  folder reads more clearly than before. It sits 1.6:1 off the chevrons
-  (--fg-soft) in the resting state - a deliberate trade, and the two are
-  separate shapes.
-  If this fill is ever darkened, the two count colors below must be
-  re-checked: they are validated only against #eceaf1. */
 .file-toolbar__folder > svg path {
-  fill: var(--fg);
+    fill: var(--fg);
 }
+/* Two 10px rows below the tab. Paint above the glass highlights so the
+      signs and figures keep the same contrast throughout the animation. */
 .file-toolbar__git-stats {
-position: absolute;
-inset: 4px 3px 3px;
-z-index: 2;
-overflow: hidden;
-/* 0.46rem = 7.36px, up from 6.08px. The folder box grew from 24x18 to
-28x22 to make room, which still leaves the chevron+folder stack at 38px
-inside the 40px painted circle. Weight 800 and 0.01em tracking thicken and
-separate the glyphs so a 7px two- or three-digit count stays crisp. */
-font-size: 0.46rem;
-font-weight: 800;
-letter-spacing: 0.01em;
-line-height: 1;
-font-variant-numeric: tabular-nums;
-/* The counts are plain colored glyphs on the light folder silhouette, one
-to a corner, so they stay legible without growing past the folder's
-edges. */
-pointer-events: none;
+    position: absolute;
+    inset: 3px 1px 1px;
+    z-index: 7;
+    display: grid;
+    grid-auto-rows: 1fr;
+    border-radius: 3px;
+    overflow: hidden;
+    pointer-events: none;
+    direction: ltr;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    white-space: nowrap;
 }
 .file-toolbar__git-additions,
 .file-toolbar__git-deletions {
-position: absolute;
-max-width: 100%;
-overflow: hidden;
-white-space: nowrap;
-/* Each count owns a row of its own (top-left / bottom-right), so the box may
-be as wide as the stats container - the two can never collide. Capping it
-narrower than the container is what clips long counts: '+9.9k' needs 18.4px
-at 7.36px and a 1.15rem cap holds only 18px, cutting the last glyph. The
-widest form the formatter emits is 5 characters ('+' plus 4) at ~18.4px,
-which fits the 22px container with room to spare. */
-/* No stroke, no shadow — the digits are plain colored glyphs over the
-folder icon. Geometry and size stay identical to the original layout. */
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: 1px;
+}
+.file-toolbar__git-stats > :only-child {
+    justify-content: center;
 }
 .file-toolbar__git-additions {
-top: 0;
-left: 0;
-/* Mid green at 6.1:1 on the pinned --fg fill (chroma 0.150). Sized and
-colored so the count reads at 7px; because the folder fill is pinned this
-one color covers every trigger state - there is no per-state override. */
-color: #006600;
+    color: #006344;
+    background: #d3f8e9;
 }
 .file-toolbar__git-deletions {
-right: 0;
-bottom: 0;
-/* Pure red at 6.0:1 on the same pinned fill (chroma 0.198). */
-color: #b30000;
+    color: #a51d41;
+    background: #ffe3e9;
 }
 .file-toolbar__stack svg {
 display: block;
@@ -208,10 +184,7 @@ flex: 0 0 auto;
       top-left crease, mid at the body, cool shade at the bottom-right), an
       unlit inner pocket, a crisp rim light along every top edge, and a
       diagonal specular streak across the flap.
-    · the COUNTS. Embossed: a dark under-copy 0.6px down-right, the colored
-      face above it, a white lip directly under the face for a lit top edge,
-      and a two-stop colored bloom. That is what makes them look pressed into
-      a solid rather than typed over a picture.
+    · the COUNTS. The same two-tone readout as the flat button, above the sheen.
 
   Four rules keep this honest:
 
@@ -415,12 +388,9 @@ transition: transform 90ms ease-out;
 .file-toolbar--orb .file-toolbar__plate {
 position: relative;
 display: block;
-/* Matches ORB_FOLDER_W/H in FileToolbar.jsx. The plate is the folder
-silhouette's box, so the glass tile and the solid behind it register
-exactly; the counts are positioned against this box in CSS px, which is why
-the two files have to agree on the number. */
-width: 22px;
-height: 18px;
+/* Matches FOLDER_W/H in FileToolbar.jsx. */
+width: 28px;
+height: 24px;
 transform: translateZ(0);
 will-change: transform;
 }
@@ -462,12 +432,8 @@ pointer-events: none;
 .file-toolbar__folder--3d {
 position: relative;
 display: block;
-/* Matches ORB_FOLDER_W/H in FileToolbar.jsx: the six stacked SVG copies are
-each this box, so the extrusion offsets in CSS px below land on the same
-silhouette. The orb-only path nearly fills this box, matching the reference's
-single broad folder instead of leaving a tile visible around it. */
-width: 22px;
-height: 18px;
+width: 100%;
+height: 100%;
 }
 .file-toolbar__folder-side,
 .file-toolbar__folder-face,
@@ -572,186 +538,6 @@ opacity: 0.72;
 mix-blend-mode: screen;
 }
 
-/* ---- The counts: embossed into the face ----------------------------- */
-/* Four layers, in this order, per count:
-     1. `__count-echo` — the same glyph, 0.6px down-right, near-black. This is
-        the shadow that makes the letterpress read.
-     2. the colored face itself.
-     3. a white lip directly *under* the face (0 1px), so light catches the
-        bottom of the glyph as if it were cut into the solid.
-     4. a two-stop bloom in the glyph's own hue, which widens the shape at 8px
-        without changing its color — the 6:1 contrast documented above is
-        untouched because the bloom is a glow, not a different ink. */
-.file-toolbar--orb .file-toolbar__git-stats {
-z-index: 4;
-inset: 0;
-/* Inset off the tile's own edges. At `inset: 0` + `space-between` the two
-counts were pinned to the *outer* corners of the plate, where the "+N" ran
-into the folder's flap and both ran to the rim of the glass — the reference
-sets them well inside the tile's body, which is what leaves the pale slab
-visible around them. 2px horizontally and 3/2 vertically is also the box the
-count sizer's two budgets are computed from (see fileOrb.js), so the number
-and the padding have to move together. */
-padding: 5px 3px 1px;
-display: flex;
-flex-direction: column;
-justify-content: space-between;
-/* Two stacked counts share the tile's content box, so the line box is the
-binding constraint, not just the glyph width: at line-height 1 a 12px pair
-needs 24px and `overflow: hidden` silently cuts the bottom of every glyph
-(measured 4.3px off the descender side), which is what stripped the texture
-off the digits. 0.85 is tight enough to fit two lines while still clearing
-the cap height — the counts are `+`/`-` and digits, so there is no descender
-to collide with. */
-line-height: 0.78;
-/* `--orb-count` is set inline by FileToolbar from the longest count actually
-drawn. The fallback is the widest step, so a render without the inline style
-(or a future caller that forgets it) is small rather than overflowing. */
-font-size: var(--orb-count, 5.5px);
-font-weight: 900;
-letter-spacing: -0.03em;
-text-align: left;
-}
-/* The orb's counts are one step brighter than the flat button's: they are
-embossed into a lit solid with a dark under-copy and a white lip around
-them, and #006600 reads as near-black inside that treatment. Both tones
-are validated against the same pale bed the flat pair is (`#eceaf1`, here
-the folder face) — measured 5.1:1 for the green and 5.5:1 for the red on
-the rendered button, against the 4.5:1 the small-text budget asks for. */
-.file-toolbar--orb .file-toolbar__git-additions {
-color: #087a1c;
-}
-.file-toolbar--orb .file-toolbar__git-deletions {
-color: #cf1818;
-}
-.file-toolbar--orb .file-toolbar__git-additions,
-.file-toolbar--orb .file-toolbar__git-deletions {
-/* Anchor the absolute emboss copy to its own count. `position: static` let the
-black echo escape to the top of the folder and appear as a duplicate number. */
-position: relative;
-max-width: none;
-/* The flat rule clips each count to its own box; here that sliced the
-extruded side wall off the right edge of every last digit. The stats box
-still clips at the tile, so nothing can escape the folder. */
-overflow: visible;
-display: block;
-width: max-content;
-}
-.file-toolbar--orb .file-toolbar__git-deletions {
-align-self: flex-end;
-}
-.file-toolbar__count--3d {
-isolation: isolate;
-}
-.file-toolbar__count--3d .file-toolbar__count-echo {
-z-index: -1;
-}
-/* The emboss. Every offset is in `em`, so it scales with `--orb-count`: at
-   14px the digits get a 1.5px extrusion and a 1.4px lip, at 7.5px they get
-   0.8px and 0.75px. A fixed 0.6px step — the previous rule — is a visible
-   bevel on 14px digits and an invisible smear on 7.5px ones, which is why the
-   chunky case could not be reached by tuning this rule alone.
-
-   Three parts, and the order matters: the echo under the glyph (the shadow the
-   letterpress casts), the white lip on the *far* side of the light (the
-   highlight the solid's edge catches), then the bloom in the glyph's own hue.
-   The bloom is a glow rather than a different ink, so the 6:1 contrast the
-   colors are tuned for is unchanged. */
-/* The echo is now the *cast* shadow: the raised digits float a hair off the
-face, so their shadow lands further down-right than the extrusion and is
-soft-edged. Blur is in `em` too so it tracks the font. */
-.file-toolbar__count-echo {
-position: absolute;
-left: 0.11em;
-top: 0.15em;
-color: rgba(8, 22, 48, 0.34);
-filter: blur(0.06em);
-}
-.file-toolbar__count-face {
-position: relative;
-}
-/* Block, so the absolutely positioned texture copy (`::after`, block by
-definition) lays out in the same line box as the glyph. Left inline, the
-copy's line box sat on a different baseline and floated up-right of the
-digits as a white ghost. */
-.file-toolbar--orb .file-toolbar__count-face {
-display: block;
-}
-/* Four stacked shadows per glyph, and the ORDER is the material. Read top to
-bottom as the light travels over a raised letter:
-1. the bevel: a dark bite along the glyph's top-inner edge, where a
-raised solid turns away from an overhead light. This is the shadow
-that makes the digits look milled rather than printed, and it is the
-one the flat version had none of.
-2. the lip: a bright edge on the far side, where the solid's base meets
-the plate.
-3. the bloom, in the glyph's own hue. Deliberately modest — at a higher
-opacity it lifts the fill toward pastel and the saturated green/red
-the colors are chosen for is lost (measured: the glyph core read
-rgb(39,134,45) instead of #006600's rgb(0,102,0)).
-4. a soft halo, one radius out, so the glow reaches the plate instead of
-stopping at the glyph's edge.
-The bloom and halo radii are in `em`, so they scale with the digits — but
-they are capped well below a full glyph width. The previous 0.8em halo was
-19px across on a 24px tile: the two counts' glows met in the middle and the
-whole tile turned into a coloured cloud with unreadable digits inside it,
-which is the "smear" the button was showing. */
-/* Depth: the digits are raised solids, not ink. After the lit top-left rim,
-four hard copies step down-right in ever darker shades of the glyph's own
-hue — that stack is the extruded side wall the reference shows. The steps
-are 0.03em apart so they merge into one continuous side at 6–8px instead of
-reading as separate outlines. The bloom sits last, under everything. */
-/* Transparency: the face and every wall step are translucent, so the pale
-folder shows through the digit and the side wall reads through the face —
-coloured glass rather than enamel. The face alpha stays high enough that
-the glyph core still lands on the validated ink (the wall behind it darkens
-what little of the folder shows through). */
-.file-toolbar--orb .file-toolbar__git-additions .file-toolbar__count-face {
-color: rgba(8, 128, 30, 0.78);
-text-shadow:
--0.02em -0.03em 0 rgba(255, 255, 255, 0.6),
-0.02em 0.03em 0 rgba(6, 99, 26, 0.72),
-0.04em 0.06em 0 rgba(5, 84, 22, 0.62),
-0.06em 0.09em 0 rgba(4, 69, 18, 0.52),
-0.08em 0.12em 0 rgba(3, 55, 14, 0.42),
-0 0 0.18em rgba(0, 165, 50, 0.22);
-}
-.file-toolbar--orb .file-toolbar__git-deletions .file-toolbar__count-face {
-color: rgba(214, 24, 24, 0.78);
-text-shadow:
--0.02em -0.03em 0 rgba(255, 255, 255, 0.55),
-0.02em 0.03em 0 rgba(168, 18, 18, 0.72),
-0.04em 0.06em 0 rgba(143, 14, 14, 0.62),
-0.06em 0.09em 0 rgba(118, 10, 10, 0.52),
-0.08em 0.12em 0 rgba(94, 7, 7, 0.42),
-0 0 0.18em rgba(200, 22, 22, 0.22);
-}
-/* Texture: a copy of the glyph (from `data-text`) laid exactly over the face
-with its background clipped to the letterforms, so the texture never
-touches the folder around them. Three layers, top first:
-1. a specular sweep — bright at the top of the glyph, gone by mid-height,
-the way light pools on the upper face of a glass solid;
-2. fine diagonal striations, the brushed/moulded grain;
-3. fractal noise (an inline SVG, allowed by `img-src data:`) for grain.
-Every size is in `em`, so the texture scales with `--orb-count`. The copy
-has its own `text-shadow: none`, or it would inherit the wall and paint a
-second extrusion over the first. */
-.file-toolbar--orb .file-toolbar__count-face::after {
-content: attr(data-text);
-position: absolute;
-inset: 0;
-color: transparent;
-text-shadow: none;
-pointer-events: none;
-background:
-linear-gradient(172deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.12) 38%, rgba(255, 255, 255, 0) 52%, rgba(0, 0, 0, 0.14) 100%),
-repeating-linear-gradient(118deg, rgba(255, 255, 255, 0.15) 0 0.035em, rgba(255, 255, 255, 0) 0.035em 0.09em),
-url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.42 0'/></filter><rect width='32' height='32' filter='url(%23n)'/></svg>");
-background-size: 100% 100%, auto, 0.9em 0.9em;
--webkit-background-clip: text;
-background-clip: text;
-mix-blend-mode: screen;
-}
 
 /* The SVG gradients the folder faces reference. Zero-sized and unreferenced
    unless the orb markup renders, so the flat variant pays nothing for them. */
