@@ -847,6 +847,12 @@ export async function cancelRunningChat(state, refs) {
   // The server ends a stopped turn's stream without a `done` frame; this
   // tells send() the close was asked for, not an interruption.
   state.cancelRequested = true;
+  // No server turn yet. Keep the send latch until the outstanding PATCH
+  // settles: send() must repair a cleared draft before another send starts.
+  if (state.preparingSend) {
+    setChatStatus(refs, 'stopping preparation…', 'busy');
+    return;
+  }
   setChatStatus(refs, 'cancelling…', 'busy');
   let r;
   try {
@@ -927,7 +933,6 @@ const { content, attachments, clearComposerDraft, setImageAttachments, retry, ma
 // instead of the merge guessing which unsaved row it belongs to.
 const userClientId = (options && typeof options.clientId === 'string' && options.clientId) || newClientId('u');
 const { projectDir, chatId } = state.props;
-state.cancelRequested = false;
   if (!projectDir || !chatId) return;
   const c = state.chat || {};
   const modelId = c.modelId || '';
@@ -945,7 +950,7 @@ return;
   // from another tab/device. Bail out before the composer is cleared so
   // the typed text is never lost. (The server would 409 anyway; this also
   // covers the Enter-key path, which bypasses the disabled send button.)
-  if (state.streaming || state.watchingRun) {
+  if (state.preparingSend || state.streaming || state.watchingRun) {
     setChatStatus(refs, 'wait for the current response to finish', 'busy');
     return;
   }
@@ -1018,6 +1023,8 @@ if (customAction) return runCustomAction(customAction, state, refs);
   // landing in the await window could replace state.messages and
   // re-render, after which the optimistic user bubble appended below
   // would be duplicated by the next sync.
+  state.cancelRequested = false;
+  state.preparingSend = true;
   state.streaming = true;
   state.nextLiveSeq = 0;
 
@@ -1030,44 +1037,42 @@ if (customAction) return runCustomAction(customAction, state, refs);
   if (refs.sendBtn.current) refs.sendBtn.current.disabled = true;
   if (typeof state._setRunningVisible === 'function') state._setRunningVisible(true);
   setChatStatus(refs, 'preparing message…', 'busy');
+  let clearingDraft = false;
+  let preparationFailed = false;
   try {
     if (state._persistedModelPair !== providerId + '|' + modelId) {
       if (await updateChat({ providerId, modelId }, state, refs) === false) {
         throw new Error('model settings could not be saved');
       }
     }
-    // Keep the exact draft (including whitespace and attachments) in the
-    // composer until persistence succeeds. Preparation failures must not
-    // leave a cleared composer or a streaming latch with no request behind it.
-    if (!retry && clearComposerDraft && await clearComposerDraft() === false) {
-      throw new Error('draft could not be saved');
+    if (!state.cancelRequested && !retry && clearComposerDraft) {
+      clearingDraft = true;
+      if (await clearComposerDraft() === false) throw new Error('draft could not be saved');
     }
   } catch {
+    preparationFailed = true;
+  }
+  state.preparingSend = false;
+  const currentAttachments = Array.isArray(state.imageAttachments) ? state.imageAttachments : [];
+  const currentText = refs.promptInput.current ? refs.promptInput.current.value : '';
+  const draftChanged = !retry && (currentText !== composerAtSend
+    || currentAttachments.length !== composerAttachmentsAtSend.length
+    || currentAttachments.some((item, index) => item !== composerAttachmentsAtSend[index]));
+  if (state.cancelRequested || preparationFailed || draftChanged) {
+    // The clear may have reached disk even if its response failed. Queue the
+    // live draft behind it, not the snapshot taken before the user hit Stop.
+    if (clearingDraft && (state.cancelRequested || draftChanged) && state._updateChat) {
+      saveComposerDraftNow(currentText, refs, state._updateChat, {
+        draftAttachments: toPublicImageAttachments(currentAttachments)
+      }).catch(() => {});
+    }
     state.streaming = false;
     if (typeof state._setRunningVisible === 'function') state._setRunningVisible(false);
     if (refs.sendBtn.current) refs.sendBtn.current.disabled = false;
-    setChatStatus(refs, 'Could not prepare message — your draft is unchanged. Try sending again.', 'error');
+    if (state.cancelRequested) setChatStatus(refs, 'Stopped — nothing sent.', 'success');
+    else if (preparationFailed) setChatStatus(refs, 'Could not prepare message — your draft is unchanged. Try sending again.', 'error');
+    else setChatStatus(refs, 'Draft changed while preparing — nothing sent. Send again when ready.', 'busy');
     return;
-  }
-  if (!retry) {
-    const currentAttachments = Array.isArray(state.imageAttachments) ? state.imageAttachments : [];
-    const draftChanged = (refs.promptInput.current && refs.promptInput.current.value !== composerAtSend)
-      || currentAttachments.length !== composerAttachmentsAtSend.length
-      || currentAttachments.some((item, index) => item !== composerAttachmentsAtSend[index]);
-    if (draftChanged) {
-      // Preparation cleared the persisted draft, not the editable composer.
-      // Do not submit an outdated snapshot or erase edits made during the await.
-      if (state._updateChat) {
-        saveComposerDraftNow(refs.promptInput.current ? refs.promptInput.current.value : '', refs, state._updateChat, {
-          draftAttachments: toPublicImageAttachments(currentAttachments)
-        }).catch(() => {});
-      }
-      state.streaming = false;
-      if (typeof state._setRunningVisible === 'function') state._setRunningVisible(false);
-      if (refs.sendBtn.current) refs.sendBtn.current.disabled = false;
-      setChatStatus(refs, 'Draft changed while preparing — nothing sent. Send again when ready.', 'busy');
-      return;
-    }
   }
   setChatStatus(refs, 'streaming…', 'busy');
 if (!retry) {
@@ -1079,6 +1084,7 @@ if (setImageAttachments) setImageAttachments([]);
 if (refs.imageInput.current) refs.imageInput.current.value = '';
 refs._autoresize();
 }
+const clearedDraftVersion = refs._draftVersion;
 const userMsg = retry ? null : { role: 'user', content: text, attachments: atts, ts: new Date().toISOString(), clientId: userClientId };
 if (!retry) {
 state.messages = state.messages.concat([userMsg]);
@@ -1141,40 +1147,39 @@ const failMsg = 'Network error — could not reach the server. Your message was 
     let errMsg = 'HTTP ' + resp.status;
     let errCode = '';
     try { const j = JSON.parse(errText); if (j && j.error) errMsg = j.error; if (j && j.code) errCode = j.code; } catch { /* not JSON */ }
-    // A `prompt.submit` hook refused the prompt (docs/features/hooks.md): it
-    // was not saved, so it goes back in the composer like a busy-chat 409.
-    const hookBlocked = errCode === 'EHOOK_BLOCKED';
     if (resp.status === 409) {
-if (retry && !hookBlocked) {
-setChatStatus(refs, 'a response is already streaming — retry later', 'busy');
-state.streaming = false;
-if (typeof state._setRunningVisible === 'function') state._setRunningVisible(false);
-if (refs.sendBtn.current) refs.sendBtn.current.disabled = false;
-return;
-}
-// Another client (tab/device) is already streaming this chat and
-// the server rejected BEFORE persisting the user message. Undo the
-// optimistic append and put the text + attachments back in the
-// composer so the message is never lost — without this the next
-// reconcileRunningChat tick rebuilds the transcript from disk and
-// the bubble silently disappears.
-state.messages = state.messages.filter((m) => m !== userMsg);
-      // Rolling back the first message leaves state.messages empty, so
-      // this rebuild also restores the creation-time setup card that
-      // send() removed above (renderTranscript mounts it on empty).
-      if (state._renderTranscript) state._renderTranscript();
-      if (refs.promptInput.current) {
-        refs.promptInput.current.value = text;
-        refs._autoresize();
+      if (state.streamAbort !== streamAbort || state.props.projectDir !== projectDir || state.props.chatId !== chatId) return;
+      state.streamAbort = null;
+      const hookBlocked = errCode === 'EHOOK_BLOCKED';
+      const reason = hookBlocked ? 'Blocked by a hook: ' + errMsg : 'a response is already streaming';
+      const kind = hookBlocked ? 'error' : 'busy';
+      // Retry never owned the composer. For a fresh turn, even an edit
+      // followed by deletion means the cleared composer is no longer ours.
+      if (retry) {
+        setChatStatus(refs, reason + ' — retry later', kind);
+      } else if (refs._draftVersion !== clearedDraftVersion || refs.promptInput.current?.value || state.imageAttachments?.length) {
+        // Keep the refused user row: the virtual transcript reconstructs
+        // Retry from the user message preceding the local error card.
+        const payload = { content: text, attachments: atts, clientId: userClientId };
+        appendErrorCard(reason + ' — message not sent. Retry when ready.', refs, state, {
+          onRetry: () => retryFailedTurn(state, refs, payload)
+        });
+        setChatStatus(refs, reason + ' — draft kept; retry from the transcript', kind);
+      } else {
+        // Roll back the optimistic row and restore the exact editable draft.
+        state.messages = state.messages.filter((m) => m !== userMsg);
+        if (state._renderTranscript) state._renderTranscript();
+        if (refs.promptInput.current) {
+          refs.promptInput.current.value = composerAtSend;
+          refs._autoresize();
+        }
+        if (state._setComposerText) state._setComposerText(composerAtSend);
+        if (setImageAttachments) setImageAttachments(localAtts);
+        if (state._updateChat) {
+          saveComposerDraftNow(composerAtSend, refs, state._updateChat, { draftAttachments: atts }).catch(() => {});
+        }
+        setChatStatus(refs, reason + ' — your message is back in the composer', kind);
       }
-      // Retry payloads rebuilt from a saved error row carry no setter.
-      if (setImageAttachments) setImageAttachments(localAtts);
-      if (state._updateChat) {
-        saveComposerDraftNow(text, refs, state._updateChat, { draftAttachments: atts }).catch(() => {});
-      }
-      setChatStatus(refs, hookBlocked
-        ? 'Blocked by a hook: ' + errMsg + ' — your message is back in the composer'
-        : 'a response is already streaming — your message is back in the composer', hookBlocked ? 'error' : 'busy');
       state.streaming = false;
       if (typeof state._setRunningVisible === 'function') state._setRunningVisible(false);
       if (refs.sendBtn.current) refs.sendBtn.current.disabled = false;

@@ -13,7 +13,9 @@ Stopping a running turn is different from a failure. The **Stop** button coopera
 - The bubble carries the error code and message (e.g. `EUPSTREAM: Upstream 429 Too Many Requests — rate limit exceeded`).
 - If the model produced partial output before failing, that partial output is persisted first as an assistant message, then the error bubble follows it — the transcript shows exactly what was produced before the failure.
 - Reloading the chat re-renders the error bubble from the persisted transcript; the post-stream reconciliation never erases it.
-- Client-side send failures (network down before the request reached the server, HTTP 4xx rejections such as `409 EALREADY_RUNNING`) render the same bubble locally.
+- Network failures before the request reaches the server and most HTTP rejections render the same bubble locally.
+- If you press **Stop** while the message is still being prepared, no turn is posted. Once any pending draft clear finishes, the app saves the current text and images again, including edits made while waiting.
+- If another response is already running or a hook blocks the message (HTTP 409), the app restores the original draft, including whitespace and images, only if you haven't edited the composer since sending. Otherwise it leaves your new draft alone, even if you emptied it, and keeps the refused message and images in the local transcript with **Retry**. Retrying never replaces your draft.
 - If saving the model selection or clearing the saved draft fails before sending, the composer keeps its exact text and image attachments. The status line explains that the message was not sent, and Send becomes available for another attempt.
 - An error bubble carries its own **Retry** action. Normal user and assistant bubbles instead carry a **Copy** action — see [Message copy](./message-copy.md).
 - Local failures use the same `⚠` marker as saved failures. Chat reconciliation keeps the error and Retry button in conversation order; rebuilding from the current messages restores the error styling and Retry action instead of treating the failure as an ordinary system message.
