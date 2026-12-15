@@ -103,6 +103,8 @@
 /* Rows prepended above the viewport (older pages, chunked backfill) are not
   seen arriving, so they skip the entry animation. */
 .chat-view__transcript > .is-backfilled { animation: none; }
+/* The asynchronously restored prompt is a header, not a new message. */
+.chat-view__transcript > [data-sys-prompt] { animation: none; }
 .chat-view__virtual-row .chat-msg:not(.chat-msg--flash) { animation: none; }
 /* The list compensates for its own changing offsets. */
 .chat-view__virtual-spacer { overflow-anchor: none; }
@@ -134,7 +136,7 @@
    history jumped by up to a row's height. Those engines lay out every row
    instead: a steady scroll is worth more than the skipped paint. */
 @supports (overflow-anchor: auto) {
-  .chat-view__transcript > .chat-msg:not([data-live="1"]),
+  .chat-view__transcript > .chat-msg:not([data-live="1"]):not([data-sys-prompt]),
   .chat-view__transcript > .tool-card:not([data-auth-call-id]):not([data-mcp-app-card]):not(.tool-card--mcp-app):not(.tool-card--subagent.tool-card--call) {
     content-visibility: auto;
     contain-intrinsic-size: auto 120px;

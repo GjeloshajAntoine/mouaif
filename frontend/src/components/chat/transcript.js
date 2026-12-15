@@ -4444,6 +4444,7 @@ function headerSignatures(state, empty) {
     setup: empty ? String((state.chat && state.chat.promptSize) || 'average') : 'hidden',
     sys: String((state.systemPrompt && state.systemPrompt.text) || ''),
     tools: stableJson([
+      !!t.loading,
       (t.catalog || []).map((tool) => (tool && tool.name) || ''),
       t.filter == null ? null : t.filter,
       state.toolAuth || null,

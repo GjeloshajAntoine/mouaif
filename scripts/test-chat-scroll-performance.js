@@ -74,6 +74,32 @@ const vm = require('node:vm');
   assert.equal(queue.size, 0);
   console.log('PASS unpin, jump, pagination suspension, cancellation and detached views');
 
+  // The virtual list must land at the bottom before the first animation
+  // frame, including when a header arrives after the messages.
+  const { pinTranscriptLayout } = await import('../frontend/src/components/chat/scroll.js');
+  const page = { scrollHeight: 2200, clientHeight: 500, scrollTop: 0 };
+  const opening = { transcript: { current: page }, pinnedToBottom: { current: true } };
+  pinTranscriptLayout(opening);
+  assert.equal(page.scrollTop, 1700);
+  assert.equal(syncTranscriptFollow(opening, page.scrollTop), false, 'initial pin is not a request for older history');
+  page.scrollHeight += 160;
+  pinTranscriptLayout(opening);
+  assert.equal(page.scrollTop, 1860);
+  // Any further scroll write is a regression, even at the same position.
+  Object.defineProperty(page, 'scrollTop', { writable: false });
+  pinTranscriptLayout(opening);
+  page.scrollHeight += 100;
+  opening._scrollIntent = { isActiveInput: () => true };
+  pinTranscriptLayout(opening);
+  opening._scrollIntent = { isActiveInput: () => false, inDragMomentum: () => true };
+  pinTranscriptLayout(opening);
+  opening._scrollIntent = null;
+  opening.pinnedToBottom.current = false;
+  pinTranscriptLayout(opening);
+  assert.equal(page.scrollTop, 1860);
+  assert.equal(queue.size, 0);
+  console.log('PASS virtual layout lands before paint without overriding user input');
+
   // Execute the production observer effect and check row tracking without
   // a browser dependency. Nested mutations must never enumerate all rows.
   const source = fs.readFileSync(path.join(__dirname, '../frontend/src/components/chat/useChatState.js'), 'utf8');

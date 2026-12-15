@@ -94,9 +94,10 @@ function buildToolsCard(state) {
   card.appendChild(head);
 
   if (!t.catalog.length) {
+    if (t.loading) card.setAttribute('aria-busy', 'true');
     const empty = document.createElement('div');
     empty.className = 'chat-view__tools-empty';
-    empty.textContent = 'No tools available. Add an MCP server in Settings → MCP to expose its tools here.';
+    empty.textContent = t.loading ? 'Loading tools…' : 'No tools available. Add an MCP server in Settings → MCP to expose its tools here.';
     card.appendChild(empty);
     return card;
   }

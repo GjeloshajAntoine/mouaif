@@ -232,6 +232,28 @@ export function cancelTranscriptPin(refs) {
   pendingPins.delete(refs.transcript);
 }
 
+function setPinnedTop(refs, el, bottom) {
+  el.scrollTop = bottom;
+  const landed = el.scrollTop;
+  programmedTops.set(refs.transcript, landed);
+  refs._lastScrollTop = landed;
+  return landed;
+}
+
+// A virtual page or its header can change the entire scroll range in one
+// layout. Align it before paint, but never override a gesture in progress.
+export function followsTranscriptLayout(refs) {
+  return !!refs?.pinnedToBottom?.current && !refs._suspendScrollPin && !refs._insertAnchor &&
+    !refs._scrollIntent?.isActiveInput() && !refs._scrollIntent?.inDragMomentum();
+}
+
+export function pinTranscriptLayout(refs) {
+  const el = refs?.transcript?.current;
+  if (!el || !followsTranscriptLayout(refs)) return;
+  const bottom = el.scrollHeight - el.clientHeight;
+  if (bottom - el.scrollTop >= BOTTOM_EPSILON) setPinnedTop(refs, el, bottom);
+}
+
 export function pinTranscriptAfterSettle(refs) {
   const el = refs.transcript.current;
   const intent = refs._scrollIntent;
@@ -271,13 +293,8 @@ export function pinTranscriptAfterSettle(refs) {
     } else {
     pending.stableFrames = 0;
     const bottom = Math.max(0, height - viewport);
-    el.scrollTop = bottom;
-    // Read back the actual clamped scrollTop so fractional DPR/zoom clamping
-    // never tricks the next frame into thinking the user scrolled up or
-    // spinning all 240 settle frames.
-    const landed = el.scrollTop;
-    programmedTops.set(refs.transcript, landed);
-    refs._lastScrollTop = landed;
+    // Use the clamped position so fractional zoom can't spin the settle loop.
+    const landed = setPinnedTop(refs, el, bottom);
     if (Math.abs(landed - top) < 0.5 && height - landed - viewport < 4) {
       pending.stableFrames++;
     }

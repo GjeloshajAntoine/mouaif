@@ -16,6 +16,7 @@
 // `computeVirtualRange`) so unit tests can verify them in plain Node without DOM.
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'preact/hooks';
+import { followsTranscriptLayout, pinTranscriptLayout } from './scroll.js';
 
 /**
  * Build a prefix-sum array of length `count + 1` where `sums[i]` is the top
@@ -195,24 +196,48 @@ export function useVariableVirtualList({
   );
 
   const indexByKey = useMemo(() => new Map(items.map((item, index) => [item.key, index])), [items]);
-  const layout = useRef({ items, sums, shift: 0 });
+  const layout = useRef({ items: [], sums: new Float64Array(1), shift: 0 });
   const top = topRef.current;
   const moving = useCallback(() => Date.now() - lastMotion.current < SCROLL_QUIET_MS ||
    chatRefs?._scrollIntent?.isActiveInput(), [chatRefs]);
-  const previous = anchorScroll && !chatRefs?.pinnedToBottom?.current ? layout.current : null;
-  const { rangeTop, shift, rebase } = projectAnchor(previous, sums, indexByKey, top, moving());
+  const pinned = chatRefs?.pinnedToBottom?.current;
+  const previous = anchorScroll && !pinned ? layout.current : null;
+  // When history arrives the old scrollTop points at an unrelated page.
+  // Mount the bottom viewport, not just keepTail, before moving the scroller.
+  const follow = followsTranscriptLayout(chatRefs);
+  const firstPage = follow && items.length > 0 && !layout.current.items.length;
+  const { rangeTop, shift, rebase } = projectAnchor(previous, sums, indexByKey,
+   follow ? sums[items.length] - viewportHeightRef.current : top, moving());
 
   useLayoutEffect(() => {
    layout.current = { items, sums, shift };
    const el = scrollRef.current;
-   if (!el || !rebase) return;
+   if (!el) return;
+   if (firstPage) {
+    // ResizeObserver batches normal changes a frame later. On open that
+    // would expose overlapping estimated positions. Read only the mounted
+    // window in one layout pass, then let Preact commit before first paint.
+    const heights = measuredRef.current;
+    for (const [key, row] of rowElementsRef.current) {
+     const height = row.getBoundingClientRect().height;
+     if (height > 0) heights.set(key, height);
+    }
+    setMeasureVersion(v => v + 1);
+    return;
+   }
+   if (follow && items.length) {
+    pinTranscriptLayout(chatRefs);
+    topRef.current = el.scrollTop - listOffsetRef.current;
+    return;
+   }
+   if (!rebase) return;
    // Transfer the accumulated shift to the native position in the same
    // commit that restores normal offsets, before the next paint. Use the
    // pre-commit top: shrinking the spacer can already have clamped it.
    const target = listOffsetRef.current + rangeTop;
    if (Math.abs(el.scrollTop - target) >= 0.5) el.scrollTop = target;
    topRef.current = el.scrollTop - listOffsetRef.current;
-  }, [items, sums, shift, rebase, rangeTop, scrollRef]);
+  }, [items, sums, shift, rebase, rangeTop, scrollRef, chatRefs, firstPage, follow]);
 
   useEffect(() => {
    if (!shift) return undefined;
@@ -324,6 +349,8 @@ export function useVariableVirtualList({
       schedule();
       };
       const onResize = () => {
+      // A late header can move the entire list without changing row heights.
+      pinTranscriptLayout(chatRefs);
       measureGeometry();
       schedule();
       };
@@ -353,7 +380,7 @@ export function useVariableVirtualList({
       if (scrollerRo) scrollerRo.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [scrollRef, overscanPx]);
+  }, [scrollRef, overscanPx, chatRefs]);
 
   // Ref callback factory for each rendered row.
   const measureRow = useCallback((key, el) => {

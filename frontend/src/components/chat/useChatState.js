@@ -999,8 +999,14 @@ await sendTurn(state, refs, {
     // Fold any pin lists an older build wrote per project onto the shared one
     // before the picker reads them (it renders from `loadPinned()`).
     migrateProjectScopedBookmarks();
+    const el = transcript.current;
+    const finishCatalogLoad = () => {
+    if (cancelled || !tools.current.loading) return;
+    tools.current.loading = false;
+    state._updateToolsCard();
+    };
     async function load() {
-      if (!projectDir || !chatId) return;
+    if (!projectDir || !chatId) return;
       try {
         // Only the chat record and its first page of messages are needed to
         // draw rows, so the transcript paints as soon as those two arrive.
@@ -1072,11 +1078,13 @@ sess.nextLiveSeq = 0;
         // in so the initial transcript render is never blocked on MCP
         // cold-start. filter comes straight off the chat.
         tools.current = {
-          catalog: [],
-          filter: Array.isArray(c.tools) ? c.tools.slice() : null
+        catalog: [], loading: true,
+        filter: Array.isArray(c.tools) ? c.tools.slice() : null
         };
         if (chatName.current) chatName.current.textContent = c.title || chatId;
-        // First paint: the rows, with whatever header data is known so far.
+        // Don't expose the previous chat's controls or temporary empty
+        // states while the header and the slower tool catalog are in flight.
+        if (el) el.dataset.loadingHeader = c.promptSize === 'chat' ? 'plain' : 'prompt';
         renderTranscriptBound();
 
         const [rModels, rProviders, rPrompts, rSys, rMcp, rAgents, rActions, app] = await pRest;
@@ -1167,6 +1175,7 @@ if (Array.isArray(c.draftAttachments) && c.draftAttachments.length) {
         // and refresh the header cards in place (the rows are already up).
         setToolDataStamp((value) => value + 1);
         refreshHeaderCards(state, refs);
+        if (el) delete el.dataset.loadingHeader;
         updateSwitch(activeProfileId(state), refs);
         // Eager backward pagination: after the first (newest) page paints,
         // keep fetching older pages in the background until the WHOLE
@@ -1205,7 +1214,7 @@ if (Array.isArray(c.draftAttachments) && c.draftAttachments.length) {
             };
             setToolDataStamp((value) => value + 1);
             if (state._updateToolsCard) state._updateToolsCard();
-          }).catch(() => { /* keep empty catalog */ });
+          }).catch(finishCatalogLoad);
         })();
         // Fire live model fetches in the background (no await).
         (function fireLiveFetches() {
@@ -1255,11 +1264,17 @@ setRunningVisible(false);
         updateSetupVisibility(state, refs);
         updateSwitch(activeProfileId(state), refs);
       } catch (err) {
+        if (cancelled) return;
+        if (el) delete el.dataset.loadingHeader;
+        finishCatalogLoad();
         if (status.current) status.current.textContent = 'load failed';
       }
     }
     load();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (el) delete el.dataset.loadingHeader;
+    };
   }, [projectDir, chatId]);
 
   // fetchLiveForProviderLocal — direct write into liveByProvider

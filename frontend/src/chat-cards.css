@@ -1,6 +1,17 @@
 /* Chat tools card and agent files card.
    Imported after chat-transcript.css. */
 
+/* Reserve the collapsed prompt and a typical native tool tree without
+   showing stale controls or false empty states while data is in flight. */
+.chat-view__transcript[data-loading-header] > :is([data-sys-prompt], [data-agent-files-card], [data-skills-card]) {
+  visibility: hidden;
+}
+.chat-view__transcript[data-loading-header="prompt"]:not(:has(> [data-sys-prompt])) > [data-tools-card] {
+  margin-top: 3.75rem;
+}
+.chat-view__transcript[data-loading-header] > [data-skills-card] { min-height: 4rem; }
+.chat-view__transcript > [data-tools-card][aria-busy="true"] { min-height: 10rem; }
+
 /* ---- Tools card -------------------------------------------------- */
 
 .chat-view__tools-card {
