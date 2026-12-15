@@ -1073,6 +1073,36 @@ pointer-events: none;
   align-self: flex-end;
 }
 .chat-view__send svg { display: block; margin-left: -1px; }
+@media (max-width: 480px) {
+  /* Keep the 32px Send/Stop circle on its old baseline. The transparent
+     border fills a real 44px slot, not the neighbouring textarea or mic. */
+  .chat-view__composer-actions {
+    --send-inset: calc((var(--tap) - var(--tap-sm)) / 2);
+    margin-right: calc(-1 * var(--send-inset));
+    margin-bottom: calc(4px - var(--send-inset));
+  }
+  .chat-view__composer-actions .chat-view__mic-btn {
+    right: var(--send-inset);
+    bottom: 100%;
+  }
+  /* Outrank Midnight's .btn--primary background shorthand, including on
+     press, so it cannot repaint the transparent ring. */
+  .chat-view__composer-actions .btn.chat-view__send {
+    position: relative;
+    width: var(--tap);
+    height: var(--tap);
+    border: var(--send-inset) solid transparent;
+    background-clip: padding-box;
+    overflow: visible;
+    transform: none;
+  }
+  /* Include the corners outside the button's circular border radius. */
+  .chat-view__send::after {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--send-inset));
+  }
+}
 .chat-view__status-row {
   display: flex;
   align-items: center;

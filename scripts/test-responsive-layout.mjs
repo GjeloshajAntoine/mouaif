@@ -31,6 +31,14 @@ const bundle = await build({
       return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     };
     window.EventSource = class { close() {} addEventListener() {} };
+    // Probe the centre, edges and corners: subtracting pseudo-element
+    // insets from a border box used to overstate the actual hit width.
+    window.hitsSquare = (el, size) => {
+      const r = el.getBoundingClientRect();
+      const offsets = [1 - size / 2, 0, size / 2 - 1];
+      return offsets.every(dx => offsets.every(dy => el.contains(document.elementFromPoint(
+        r.left + r.width / 2 + dx, r.top + r.height / 2 + dy))));
+    };
     window.mountRoute = name => { route.value = { name, chatId: 'c1', projectDir: project.path }; };
     window.showPreview = () => publish({ thumbnail: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="375" height="667"/>'), url: 'https://example.test' });
     render(h(App), document.getElementById('app'));
@@ -102,7 +110,7 @@ try {
       const layout = { shell: rect('.app__shell'), main: rect('.app__main'),
       content: rect('.app__main > section'), head: rect('.chat-view__head'),
       composer: rect('.chat-view__composer-row'), transcript: rect('.chat-view__transcript'),
-      row: rect('.chat-view__transcript > .chat-msg'), nav: rect('.chat-view__scroll-nav'),
+      row: rect('.chat-view__virtual-row > .chat-msg'), nav: rect('.chat-view__scroll-nav'),
       // The lane the transcript's scrollbar paints in. The rail hangs off
       // the transcript box, which shares the transcript's bounds, so this
       // is where the bar sits relative to the rail.
@@ -130,7 +138,8 @@ try {
       // buttons' hit areas fold down with them.
       navStrip: navEl ? (() => {
       const before = getComputedStyle(navEl, '::before');
-      return { width: parseFloat(before.width), height: parseFloat(before.height), pointerEvents: before.pointerEvents };
+      return { width: parseFloat(before.width), height: parseFloat(before.height), pointerEvents: before.pointerEvents,
+        hit: window.hitsSquare(navEl, innerWidth <= 480 ? 44 : 28) };
       })() : null,
       // The rail rests folded, so measure that state as the resting one; the
       // unfolded slots are the repeat-tap targets, measured second.
@@ -140,14 +149,8 @@ try {
       if (navEl) {
       const measure = () => [...document.querySelectorAll('.chat-view__nav-btn')].filter(button => button.getClientRects().length).map(button => {
       const r = button.getBoundingClientRect();
-      // The ::before grows the hit area past the painted 26px control.
-      const before = getComputedStyle(button, '::before');
-      const insetX = parseFloat(before.left) + parseFloat(before.right);
-      const insetY = parseFloat(before.top) + parseFloat(before.bottom);
       return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height,
-      tabIndex: button.tabIndex, disabled: button.disabled, text: button.textContent,
-      glyph: Number(getComputedStyle(button.querySelector('svg')).opacity),
-      hit: { width: r.width - insetX, height: r.height - insetY } };
+      disabled: button.disabled, text: button.textContent, glyph: Number(getComputedStyle(button.querySelector('svg')).opacity) };
       });
       // Transitions are 240ms; wait them out rather than reading a sliver of
       // the fold mid-flight.
@@ -207,23 +210,39 @@ try {
       const css = getComputedStyle(button);
       const mic = document.querySelector('.chat-view__mic-btn');
       const micCss = getComputedStyle(mic);
-      const send = getComputedStyle(document.querySelector('.chat-view__send'));
+      const sendBtn = document.querySelector('.chat-view__send');
+      const send = getComputedStyle(sendBtn);
+      const sendBox = sendBtn.getBoundingClientRect();
+      const micBox = mic.getBoundingClientRect();
       const r = button.getBoundingClientRect();
       return { background: css.backgroundColor, border: css.borderTopWidth,
       radius: css.borderTopLeftRadius, color: css.color,
-      micColor: micCss.color, micBackground: micCss.backgroundImage, micOpacity: micCss.opacity,
-      sendColor: send.color, sendBackground: send.backgroundImage,
+      theme: document.documentElement.dataset.theme, micOpacity: micCss.opacity,
+      micColor: micCss.color, micBackground: micCss.backgroundColor,
+      sendColor: send.color, sendBackground: send.backgroundColor, sendClip: send.backgroundClip,
+      sendWidth: sendBox.width, sendHeight: sendBox.height, sendPaint: sendBtn.clientWidth,
+      sendIcon: sendBtn.querySelector('svg').getBoundingClientRect().width,
+      sendHit: window.hitsSquare(sendBtn, 44), micClear: micBox.bottom <= sendBox.top,
+      pillClear: document.querySelector('.chat-view__composer').getBoundingClientRect().right <= sendBox.left,
       width: r.width, height: r.height };
       })()`);
       assert.ok(imageButton, 'image import button is present');
       assert.equal(imageButton.background, 'rgba(0, 0, 0, 0)', 'image button keeps its transparent background');
       assert.equal(imageButton.border, '0px', 'image button has no browser-default border');
       assert.equal(imageButton.radius, '50%', 'image button keeps its round shape');
-      // The microphone is styled like Send (primary), not like the chromeless
-      // image glyph, and it is drawn at rest: a composer control revealed only
-      // on hover or focus does not exist on a touch screen.
-      assert.equal(imageButton.micColor, imageButton.sendColor, 'the microphone takes Send\'s primary label colour');
-      assert.equal(imageButton.micBackground, imageButton.sendBackground, 'and Send\'s primary surface');
+      // Midnight keeps the mic secondary, unlike the unthemed primary buttons.
+      assert.equal(imageButton.theme, 'midnight', 'the compact default theme is active');
+      assert.notEqual(imageButton.micColor, imageButton.sendColor, 'the microphone keeps its secondary label');
+      assert.notEqual(imageButton.micBackground, imageButton.sendBackground, 'only Send gets the accent surface');
+      const slot = width <= 480 ? 44 : 28;
+      if (width <= 480) {
+        assert.ok(imageButton.sendWidth >= 44 && imageButton.sendHeight >= 44 && imageButton.sendHit,
+          `Send accepts the entire 44px square at ${width}px`);
+        assert.ok(imageButton.micClear && imageButton.pillClear, 'Send does not overlap the mic or composer');
+        assert.equal(imageButton.sendClip, 'padding-box', 'Midnight does not paint the transparent Send border');
+        assert.equal(imageButton.sendPaint, 32, 'Send paints a 32px circle');
+        assert.equal(imageButton.sendIcon, 18, 'Send keeps its small glyph');
+      }
       assert.equal(imageButton.micOpacity, '1', 'the microphone is drawn with nothing focused or hovered');
       assert.ok(Math.abs(imageButton.width - imageButton.height) < 1, 'image button stays square');
       assert.ok(layout.transcript.height > 200, 'transcript fills available height');
@@ -232,7 +251,7 @@ try {
         // The rail is an overlay, not a row: it must not take reading
         // height from the transcript or sit in its own barred strip.
         assert.equal(layout.navFloat, 'absolute', 'the rail floats over the transcript instead of taking its own bar');
-        assert.ok(layout.transcript.top <= layout.nav.top - 1 && layout.transcript.bottom >= layout.nav.bottom - 1,
+        assert.ok(layout.transcript.top <= layout.nav.top + 1 && layout.transcript.bottom >= layout.nav.bottom - 1,
         'the rail hangs inside the transcript, not above or below it');
         // The real proof that the rail is no longer a bar: the transcript
         // still reaches the surface below it, and any gap is the surface's
@@ -247,14 +266,10 @@ try {
         // around them. A stray `bottom` (the old bottom-anchored rail) fails
         // here, as does a rail that drifts with the folded/expanded state.
         const { topPx, anchor } = layout.navMetrics;
-        assert.ok(Math.abs(topPx - layout.transcript.height * (anchor / 100)) < 1,
-        `the rail hangs off ${anchor}% of the transcript's height at ${width}px / ${fontSize}px `
-        + `(top ${topPx}px, ${anchor}% of ${layout.transcript.height.toFixed(1)}px)`);
-        assert.ok(Math.abs(layout.nav.top + layout.nav.height / 2
-        - (layout.transcript.top + layout.transcript.height * (anchor / 100))) < 1.5,
-        `the rail's centre sits at its anchor at ${width}px / ${fontSize}px `
-        + `(centre ${(layout.nav.top + layout.nav.height / 2).toFixed(1)}px, `
-        + `anchor ${(layout.transcript.top + layout.transcript.height * (anchor / 100)).toFixed(1)}px)`);
+        const anchorY = Math.max(layout.transcript.height * (anchor / 100), layout.nav.height / 2);
+        assert.ok(Math.abs(topPx - anchorY) < 1, `the rail hangs at ${anchor}% or clears the header at ${width}px`);
+        assert.ok(Math.abs(layout.nav.top + layout.nav.height / 2 - (layout.transcript.top + anchorY)) < 1.5,
+        `the rail's centre sits at its anchor at ${width}px / ${fontSize}px`);
         // Four slots, top to bottom: Top, Prev, Next, Latest. Prev and Next
         // keep fixed grid slots, so an appearing Latest or a growing badge
         // never moves either message target.
@@ -267,12 +282,13 @@ try {
         // them, which is why the folded rail carries a strip of its own.
         assert.equal(layout.navExpanded, 'false', 'the rail starts folded at mid-height');
         assert.ok(layout.foldedNavButtons.length > 0
-        && layout.foldedNavButtons.every(button => button.width < 8 && button.height < 8),
+        && layout.foldedNavButtons.every(button => button.width <= slot * 0.21 && button.height <= slot * 0.21),
         'the folded controls shrink to dots');
         assert.ok(layout.foldedNavButtons.every(button => button.glyph === 0),
         'the folded controls paint no glyph');
-        assert.equal(layout.navStrip.width, 28, 'the folded rail keeps a 28px-wide strip to tap');
-        assert.ok(layout.navStrip.height >= 40 && layout.navStrip.height <= 48,
+        assert.equal(layout.navStrip.width, slot, 'the folded rail is a full slot wide');
+        assert.ok(layout.navStrip.hit, 'the folded strip takes taps across the whole square');
+        assert.ok(layout.navStrip.height >= Math.max(40, slot) && layout.navStrip.height <= 48,
         `the folded strip stays a small target (${layout.navStrip.height}px tall)`);
         assert.equal(layout.navStrip.pointerEvents, 'auto', 'the folded strip itself takes the tap');
         // Keyboard users can reach message navigation; Space scrolls when
@@ -336,9 +352,9 @@ try {
         const glyph = getComputedStyle(button.querySelector('svg')).opacity;
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height,
         disabled: button.disabled, text: button.textContent, glyph: Number(glyph),
-        hitW: r.width - parseFloat(before.left) - parseFloat(before.right),
-        hitH: r.height - parseFloat(before.top) - parseFloat(before.bottom),
-        hit: button.contains(document.elementFromPoint(r.left + 2, r.top + r.height / 2)) };
+        paint: r.width - parseFloat(before.left) - parseFloat(before.right),
+        icon: button.querySelector('svg').getBoundingClientRect().width,
+        hit: window.hitsSquare(button, ${slot}) };
         });
         nav.dataset.expanded = 'false';
         await wait(320);
@@ -359,7 +375,7 @@ try {
         // to leave the lane the bar is actually drawn in.
         const scrollbarLane = transcript.offsetWidth - transcript.clientWidth - transcript.clientLeft;
         const scrollbarLeft = transcript.getBoundingClientRect().right - scrollbarLane;
-        return { mode: nav.dataset.mode, bottom: nr.bottom, top: nr.top, badgeLeft: badge.width ? badge.left : -1, rowsRight,
+        return { mode: nav.dataset.mode, bottom: nr.bottom, top: nr.top, badgeLeft: badge.width ? badge.left : -1, badgeRight: badge.right, rowsRight,
         scrollbarLane, scrollbarLeft, navRight: nr.right, foldedTop: foldedRect.top, foldedHeight: foldedRect.height,
         inside: nr.top >= transcript.getBoundingClientRect().top - 1 && nr.bottom <= transcript.getBoundingClientRect().bottom + 1,
         folded, expanded };
@@ -382,8 +398,10 @@ try {
         assert.ok(historyNav.inside, 'the rail stays inside the transcript box');
         for (let i = 0; i < historyNav.expanded.length; i++) {
         const button = historyNav.expanded[i];
-        assert.ok(button.hitW >= 28 && button.hitH >= 28, 'every expanded navigation control fills its 28px slot');
-        assert.ok(button.hit, 'the painted control is itself clickable');
+        assert.ok(button.width === slot && button.height === slot && button.hit,
+          `navigation control ${i} accepts its entire ${slot}px slot at ${width}px`);
+        assert.equal(button.paint, 20, 'the pill stays 20px');
+        assert.equal(button.icon, 12, 'the glyph stays 12px');
         assert.ok(button.left >= 0 && button.right <= width, 'unread count fits inside the viewport');
         for (const other of historyNav.expanded.slice(0, i)) {
         assert.ok(button.top >= other.bottom || button.bottom <= other.top
@@ -394,12 +412,13 @@ try {
         // place, and every dot stays inside the rail's own column.
         for (let i = 0; i < historyNav.folded.length; i++) {
         const dot = historyNav.folded[i];
-        assert.ok(dot.width < 8 && dot.height < 8, 'the folded control is a dot');
+        assert.ok(dot.width <= slot * 0.21 && dot.height <= slot * 0.21, 'the folded control is a dot');
         assert.equal(dot.glyph, 0, 'the folded control paints no glyph');
-        assert.ok(dot.left >= historyNav.navRight - 28 - 0.5 && dot.right <= historyNav.navRight + 0.5,
+        assert.ok(dot.left >= historyNav.navRight - slot - 0.5 && dot.right <= historyNav.navRight + 0.5,
         `the folded dots stay in the rail's column (dot ${dot.left}-${dot.right}, rail ends ${historyNav.navRight})`);
         for (const other of historyNav.folded.slice(0, i)) {
-        assert.ok(dot.top >= other.bottom - 0.5 || dot.bottom <= other.top + 0.5, 'the folded dots never overlap');
+        // The transparent targets fold away; only the scaled 20px pills (4px dots) are visible.
+        assert.ok(Math.abs(dot.top - other.top) >= 4, 'the folded dots never overlap');
         }
         }
         // A second tap at the exact original coordinates must still hit
@@ -478,7 +497,7 @@ try {
         assert.ok(historyNav.badgeLeft >= railClosed - 0.5,
         `the rail's badge stays inside its column at ${width}px / ${fontSize}px (badge at ${historyNav.badgeLeft}px, `
         + `column starts at ${railClosed}px), so the covered corner never widens`);
-        assert.ok(Math.abs(historyNav.badgeLeft - railClosed) < 6,
+        assert.ok(Math.abs(historyNav.badgeRight - (railClosed + slot / 2 + 14)) < 1,
         `the badge sits on the pill's corner, not beside the rail (badge at ${historyNav.badgeLeft}px, column at ${railClosed}px)`);
         // The rows must still reach the reading column exactly. As an upper
         // bound this assertion could never fail — the whole point is that the

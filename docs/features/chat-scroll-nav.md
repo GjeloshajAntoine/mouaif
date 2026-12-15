@@ -14,7 +14,7 @@ A small navigation rail rests against the transcript's right edge, a third of th
 | **⤓ Latest** | Goes back to the newest message and follows the reply again. A small badge on its corner counts the rows that arrived while you were scrolled up. | After you scroll up. |
 
 - **The rail starts folded.** It rests as four small dots joined into a short strip; a tap on the strip unfolds it into its controls. That tap never runs a control. A tap anywhere outside the rail folds it again, and focusing a control with the keyboard unfolds it too, so nothing is ever activated unseen.
-- The rail's **centre is anchored a third of the way down** the transcript, on its right edge. Unfolded, the four slots grow evenly around that point, so the rail never drifts between its folded and unfolded states.
+- The rail's **centre is anchored a third of the way down** the transcript, on its right edge. On short transcripts the centre moves down just enough to keep Top below the header. The four slots grow evenly around the same point when the rail unfolds.
 - The controls step between **messages** (yours, the assistant's, and system notes). Tool cards are skipped, so one tap does not stop at every command in an agentic turn.
 - Tapping Top, Previous or Next stops auto-follow, as scrolling up does. A streaming reply keeps arriving below, and Latest's counter goes up. Previous and Next jump between messages, not pages: swipe or use Space/PageDown to read through a long answer without skipping its remainder.
 - Top, Previous, Next and Latest occupy **fixed grid slots**. Folding, unfolding, showing Latest or growing its unread badge does not move any of the others horizontally or vertically.
@@ -22,9 +22,8 @@ A small navigation rail rests against the transcript's right edge, a third of th
 - **The rail is flush with the chat's right edge,** over the lane the transcript's scrollbar occupies. It covers only a short stretch of a 10 px bar, and the bar stays draggable above and below it.
 - **The transcript's scrollbar is a visible 10 px bar.** Its thumb is a light surface on a quiet track, brightening under the pointer and while you drag it, so you can both see how much of a long chat is above and below you and grab the bar. It is the platform's own scrollbar — never a drawn rail — and nothing about it is hover-only: the resting state is already legible. Wide windows reserve the bar's gutter on both sides, so rows stay centred on the same measure as the chat head and composer at every width.
 - **Phones keep their native overlay indicator.** It paints over the content instead of taking a lane, so a phone's reading column loses no width and no classic bar is forced on it. On desktop browsers and Android Chrome, where a classic bar is painted, the 10 px version above is what you see.
-- Each control stays **glyph-only and small**: a 20 × 20 px pill whose transparent hit area fills its 28 × 28 px slot. No label is drawn: the accessible name lives in `aria-label` / `title`, which screen readers and long-press tooltips still show. Latest's unread badge sits on the pill's corner, so `99+` stays inside the control's own 28 px column.
-- The column's slots are 28 px tall with a 2 px gap, so each hit area fills its own slot and never overlaps a neighbour's.
-- The folded rail carries its own tap target — a 28 × 40 px strip around the dots — because the controls' hit areas fold down with them.
+- On phones (up to 480 px wide), each navigation button has a **44 × 44 px tap target**. The folded dots share one 44 × 44 px target. Wider windows keep 28 × 28 px buttons and a 28 × 40 px folded strip. A 2 px gap separates the expanded buttons so a tap cannot belong to two commands.
+- The buttons still look small: a 12 px glyph in a 20 px circle. Accessible names live in `aria-label` and `title`. Latest's unread badge stays on the circle's corner, inside the rail even at `99+`.
 - The rail hides when there is no scrollable history.
 
 ## Space, Tab, and the arrow keys
@@ -34,6 +33,8 @@ The transcript and the navigation buttons are in the **Tab order**, with visible
 Even a small upward scroll stops auto-follow. New output won't pull you back down while you read. Scroll all the way to the bottom or activate **Latest** to resume following. **Latest** returns focus to the transcript before hiding the button, without changing scroll position as a side effect of focus.
 
 ## Implementation notes
+
+The button itself fills its grid slot. Its `::before` paints the small circle inside, so the border never subtracts from the tap target. While folded, only the strip over the dots takes pointer input. On phones the composer’s **Send** and **Stop** buttons likewise keep a 32 px circle and an 18 px glyph inside a 44 × 44 px target, clear of the microphone and text input.
 
 A queued auto-follow frame yields if upward input has already moved the transcript, even if the `scroll` event has not arrived yet. Auto-follow writes pause while a finger or scrollbar pointer is held, as well as during the momentum window after a touch drag/flick, and resume on release only after a stationary tap/hold. Sub-pixel clamping on HiDPI displays settles cleanly without re-triggering follow writes or false unpins, and a non-user clamp back to the bottom re-pins so **Latest** never sticks visible. A jump to a message may briefly correct for layout changes; new scroll input or another jump cancels those corrections.
 
@@ -46,4 +47,4 @@ npm run test:chat-view
 node scripts/test-responsive-layout.mjs
 ```
 
-The layout regression checks phone widths from 360–430 px, larger viewports and enlarged fonts. It asserts the rail floats over the transcript, anchored at a fixed share of its height, folded at rest and unfolded on tap; that folded controls paint no glyph and stay inside the rail's column; that the folded strip is itself tappable; that the four slots keep 28 px hit areas around 20 px painted controls, the absence of visible labels, stable button coordinates across pin changes and a `99+` badge, repeat taps at the same coordinates, keyboard reachability and focus unfolding the rail, Space scrolling a focused transcript, keyboard activation of Latest with focus restored, and Top reaching the start of the transcript. It also confirms the rail reserves no reading height and no reading *width*: every row still reaches the reading column, the `99+` badge stays inside the rail's own column, and where a classic scrollbar has a lane it stays draggable above and below the rail.
+The layout regression checks phone widths from 360–430 px, larger viewports and enlarged fonts. It probes the centre, edges and corners of the folded strip, expanded buttons and Send in the default Midnight theme. It verifies the 20 px circles, hidden labels, stable coordinates across pin changes and a `99+` badge, repeat taps, keyboard access and focus restoration. It also checks that the floating rail reserves no reading height or width and that a classic scrollbar stays draggable above and below it.

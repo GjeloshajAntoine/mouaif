@@ -585,42 +585,10 @@
 }
 .chat-view__empty-text { margin: 0; max-width: 36ch; line-height: 1.35; font-size: 0.72rem; }
 
-/* ---- Scroll-nav rail: previous / next message, bottom -------------
-   A small cluster of glyph controls floating over the transcript's
-   bottom-right corner — deliberately NOT a row of its own. A reserved
-   bar costs reading height on every phone and reads as a second
-   toolbar wedged between the messages and the composer.
-
-  Three fixed slots, top to bottom: Prev, Next, Latest. Latest's slot
-  stays allocated while that button is hidden, and Next stays rendered
-  but disabled while the transcript follows the reply, so showing Latest
-  or growing its unread badge never moves a message-navigation target
-  under the user's finger.
-
-  Each glyph paints at 20px, and a transparent ::before grows its *hit*
-  area to fill its 28px slot. The 2px gap keeps those expanded areas
-  inside their own slot: the one arrangement `.tap-target` documents as
-  safe for stacked controls.
-
-  The controls carry no visible text — a glyph plus aria-label/title —
-  and stay in the tab order (see Chat.jsx). */
-
-/* Positioned box around the transcript: takes the transcript's old flex
-   slot so the rail below can anchor to the transcript's own edges. */
+/* ---- Scroll-nav rail: Top, Previous, Next, Latest -------------------
+   Fixed slots float over the transcript. Latest keeps its slot when hidden,
+   so appearing or growing a badge never moves a repeat-tap target. */
 .chat-view__transcript-box {
-  /* Keep a narrow reading inset alongside the floating navigation rail,
-     so its touch targets do not cover message text or timestamps. */
-  --nav-col: 28px;
-  /* Width of the lane the transcript's own scrollbar occupies, measured
-     from the live scroller (syncNavScrollbarLane in
-     components/chat/scroll.js) instead of assumed from the breakpoint:
-     overlay scrollbars — every phone — reserve nothing at all, and a
-     classic one is as wide as the platform makes it. Declared here so
-     `max()` below stays valid before the first measurement lands. */
-  --nav-scrollbar: 0px;
-  /* Gap between the rail's stacked slots. Named rather than written twice
-     so the rail's lift (one slot + this gap) follows it if it changes. */
-  --nav-gap: 2px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -630,61 +598,33 @@
 
 .chat-view__scroll-nav {
   position: absolute;
-  /* Follow the reading column on wide windows and clear the scrollbar.
-     The transcript reserves a matching reading inset on narrow screens. */
-  /* Flush with the chat's right edge, over the scrollbar lane: the rail
-     covers only a short stretch of a thin bar, and leaving the lane free
-     kept it visibly off the side. */
+  --nav-col: 28px;
+  --nav-gap: 2px;
+  --nav-step: calc(var(--nav-col) + var(--nav-gap));
   right: env(safe-area-inset-right, 0px);
-  /* Explicit slots keep Prev/Next fixed when Latest appears or its
-     unread count grows. The overlay always clears the composer/dock.
-     The resting clearance above the transcript's bottom edge is a
-     comfortable 24px plus one full grid level — Latest's own 28px slot
-     and the gap above it — so the rail reads as floating clear of the
-     surface below instead of as an edge-attached strip. Written against
-     the slot and gap variables so the level follows them. */
-  /* The folded dots sit a third of the way down the transcript and the
-     unfolded rail grows evenly around them. */
-  top: 35%;
+  /* Keep Top below the header even in a short transcript. */
+  top: max(35%, 2 * var(--nav-col) + 1.5 * var(--nav-gap));
   transform: translateY(-50%);
   z-index: 6;
   display: grid;
-  /* Three fixed square slots, top to bottom: Prev, Next, Latest. The
-     Latest slot stays allocated while that button is hidden, so Prev and
-     Next never move when it appears. Each 20px pill is centred in its
-     slot, and its hit area fills the slot without reaching a neighbour. */
   grid-template-columns: var(--nav-col);
   grid-template-rows: repeat(4, var(--nav-col));
   gap: var(--nav-gap);
-  /* Pills are centred in their slot, not hugged to its right edge: the
-     hit area grows 4px past the pill on every side, and a pill flush with
-     the slot's right edge — which is the chat's right edge — pushed 1-2px
-     of that hit area past the frame and made the chat scroll sideways. */
-  justify-items: center;
-  align-items: center;
   pointer-events: none;
 }
-.chat-view__scroll-nav[hidden] { display: none; }
-/* Slots: Top, Prev, Next, Latest. Collapsed, each button folds into a
-   small dot and the dots gather at the rail's middle; a tap on them
-   (handled in Chat.jsx) unfolds them back into their slots. --fold is
-   the distance from a slot's centre to its dot's place: the folded dots
-   span one button's height. */
-.chat-view__nav-btn--top { grid-area: 1 / 1; --fold: 37px; }
-.chat-view__nav-btn--prev { grid-area: 2 / 1; --fold: 12px; }
-.chat-view__nav-btn--next { grid-area: 3 / 1; --fold: -12px; }
-.chat-view__nav-btn.chat-view__jump { --fold: -37px; }
-.chat-view__scroll-nav > .chat-view__nav-btn {
-  /* Fold toward the right edge so the dots sit on the side. */
-  transform-origin: 100% 50%;
-  transition: transform 240ms var(--ease), background-color 240ms var(--ease),
-    border-color 240ms var(--ease), box-shadow 240ms var(--ease), opacity 240ms var(--ease);
+@media (max-width: 480px) {
+  .chat-view__scroll-nav { --nav-col: var(--tap); }
 }
+.chat-view__scroll-nav[hidden] { display: none; }
+/* Fold the slot centres to dots 8px and 3px either side of the anchor,
+   regardless of the expanded hit size. */
+.chat-view__nav-btn--top { grid-area: 1 / 1; --fold: calc(1.5 * var(--nav-step) - 8px); }
+.chat-view__nav-btn--prev { grid-area: 2 / 1; --fold: calc(0.5 * var(--nav-step) - 3px); }
+.chat-view__nav-btn--next { grid-area: 3 / 1; --fold: calc(3px - 0.5 * var(--nav-step)); }
+.chat-view__nav-btn.chat-view__jump { --fold: calc(8px - 1.5 * var(--nav-step)); }
 .chat-view__scroll-nav > .chat-view__nav-btn svg,
 .chat-view__scroll-nav > .chat-view__nav-btn .chat-view__jump-count { transition: opacity 160ms var(--ease); }
-/* Folding scales each button's hit area down with it, so the folded rail
-   carries its own: a 28 x 40px strip around the dots at mid-height. A tap
-   on it lands on the nav itself, which unfolds the rail. */
+/* Only this strip takes taps while folded. */
 .chat-view__scroll-nav[data-expanded="false"] { cursor: pointer; }
 .chat-view__scroll-nav[data-expanded="false"]::before {
   content: "";
@@ -692,18 +632,20 @@
   right: 0;
   top: 50%;
   width: var(--nav-col);
-  height: 40px;
+  height: max(40px, var(--nav-col));
   transform: translateY(-50%);
   pointer-events: auto;
   z-index: 1;
 }
-.chat-view__scroll-nav[data-expanded="false"] > .chat-view__nav-btn,
-.chat-view__scroll-nav[data-expanded="false"] > .chat-view__nav-btn:disabled {
+.chat-view__scroll-nav[data-expanded="false"] > .chat-view__nav-btn {
   transform: translateY(var(--fold)) scale(0.2);
+  pointer-events: none;
+  opacity: 0.6;
+}
+.chat-view__scroll-nav[data-expanded="false"] > .chat-view__nav-btn::before {
   background: var(--fg-soft);
   border-color: transparent;
   box-shadow: none;
-  opacity: 0.6;
 }
 .chat-view__scroll-nav[data-expanded="false"] > .chat-view__nav-btn svg,
 .chat-view__scroll-nav[data-expanded="false"] > .chat-view__nav-btn .chat-view__jump-count { opacity: 0; }
@@ -715,17 +657,14 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  /* Painted size. `width`/`height` are needed, not just `min-*`: this is a
-     flex item inside the button's own box, and a bare min-size is ignored
-     without a definite size. The hit area comes from ::before below. */
-  width: 20px;
-  height: 20px;
+  width: var(--nav-col);
+  height: var(--nav-col);
   padding: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-pill);
-  background: var(--surface-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--accent);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 0.2));
+  transform-origin: 100% 50%;
   cursor: pointer;
   font: inherit;
   font-size: 0.7rem;
@@ -733,21 +672,26 @@
   opacity: 0.8;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
+  transition: transform 240ms var(--ease), opacity 240ms var(--ease);
 }
 .chat-view__nav-btn[hidden] { display: none; }
-/* The hit area fills the 28px slot around the 20px pill (4px on every
-   side) and stops short of the neighbour's — never an invisible tap stolen
-   by Latest, and never reaching over a message. */
+/* Paint inside the target, rather than estimating a negative hit inset
+   from the pill's padding box (which excludes both 1px borders). */
 .chat-view__nav-btn::before {
   content: "";
   position: absolute;
-  inset: -4px;
+  inset: calc((var(--nav-col) - 20px) / 2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgb(0 0 0 / 0.2));
+  transition: background-color 240ms var(--ease), border-color 240ms var(--ease), box-shadow 240ms var(--ease);
 }
 .chat-view__nav-btn:disabled { cursor: default; opacity: 0.45; }
-.chat-view__nav-btn:active:not(:disabled) { transform: scale(0.92); opacity: 1; }
+.chat-view__nav-btn:active:not(:disabled) { opacity: 1; }
+.chat-view__nav-btn:active:not(:disabled)::before { transform: scale(0.92); }
 .chat-view__nav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; opacity: 1; }
-.chat-view__nav-btn svg { display: block; flex: 0 0 auto; width: 12px; height: 12px; }
+.chat-view__nav-btn svg { position: relative; display: block; flex: 0 0 auto; width: 12px; height: 12px; }
 /* Latest takes the bottom slot, nearest the composer. Its unread badge is
    pinned to the pill's corner instead of widening it, so a `99+` stays
    inside the narrow column and off the messages. */
@@ -757,8 +701,8 @@
 }
 .chat-view__jump .chat-view__jump-count {
   position: absolute;
-  top: -6px;
-  right: -5px;
+  top: calc(50% - 15px);
+  right: calc(50% - 14px);
   min-width: 12px;
   padding: 0 2px;
   border-radius: var(--r-pill);

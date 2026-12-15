@@ -534,6 +534,7 @@ async function main() {
     return { micLeft: mic.left, micRight: mic.right, micBottom: mic.bottom,
     micTop: mic.top, micHeight: mic.height,
     sendLeft: send.left, sendRight: send.right, sendBottom: send.bottom, sendTop: send.top,
+    paintInset: parseFloat(getComputedStyle(document.querySelector('.chat-view__send')).borderBottomWidth),
     actionsTop: actions ? actions.top : null, actionsHeight: actions ? actions.height : null,
     textareaRight: textarea.right, imageRight: image ? image.right : null,
     composerRight: composer.right, composerBottom: composer.bottom, hasImage: !!image };
@@ -546,11 +547,11 @@ async function main() {
     check('the image button keeps the leading end of the row',
     box.imageRight <= box.textareaRight + 1,
     'image right ' + Math.round(box.imageRight) + ' vs textarea right ' + Math.round(box.textareaRight));
-    check('Send is never lower than the composer pill',
-    box.sendBottom <= box.composerBottom + 1,
+    check('the painted Send circle is never lower than the composer pill',
+    box.sendBottom - box.paintInset <= box.composerBottom + 1,
     'send bottom ' + Math.round(box.sendBottom) + ' vs composer bottom ' + Math.round(box.composerBottom));
-    check('the mic is overlaid directly above Send, sharing its right edge',
-    box.micBottom <= box.sendTop + 1 && Math.abs(box.micRight - box.sendRight) < 2,
+    check('the mic is centred directly above Send without overlapping its target',
+    box.micBottom <= box.sendTop + 1 && Math.abs((box.micRight + box.micLeft - box.sendRight - box.sendLeft) / 2) < 2,
     'mic bottom ' + Math.round(box.micBottom) + ' vs send top ' + Math.round(box.sendTop) +
     ', mic right ' + Math.round(box.micRight) + ' vs send right ' + Math.round(box.sendRight));
     check('the overlay costs the composer row no height',
