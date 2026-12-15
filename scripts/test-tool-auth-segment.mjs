@@ -31,7 +31,7 @@ const transformSource = async (relPath) => {
   return transformed.code;
 };
 
-const { ToolAuthSeg, McpAuthSeg } = await import('data:text/javascript;base64,' + Buffer.from(await transformSource('frontend/src/components/settings/toolAuth.js')).toString('base64'));
+const { ToolAuthSeg, McpAuthSeg, AGENT_TOOL_MODES, AGENT_ASK_USER_MODES, AGENT_UNDISCOVERED_MODES } = await import('data:text/javascript;base64,' + Buffer.from(await transformSource('frontend/src/components/settings/toolAuth.js')).toString('base64'));
 
 let passed = 0;
 let failed = 0;
@@ -42,7 +42,8 @@ function check(name, cond, detail) {
 
 // Collect every vnode in a tree, including nested children.
 const nodes = (node) => (typeof node !== 'object' || !node ? [] : [node, ...(node.children || []).flat(Infinity).flatMap(nodes)]);
-const radios = (tree) => nodes(tree).filter((n) => n.type === 'input' && n.props && n.props.type === 'radio');
+const radios = (tree) => nodes(tree.type === ToolAuthSeg ? ToolAuthSeg(tree.props) : tree)
+  .filter((n) => n.type === 'input' && n.props && n.props.type === 'radio');
 const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === label);
 
 // ---- 1. ToolAuthSeg: one pick, no separate clear -----------------------
@@ -87,6 +88,7 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
     name: 'git', slug: 'git', servers: {}, shared: { mode: 'ask' },
     namePrefix: 'm', onSave: (patch) => saved.push(patch)
   });
+  check('McpAuthSeg delegates rendering to ToolAuthSeg', perServer.type === ToolAuthSeg);
   check('McpAuthSeg renders one radio per mode', radios(perServer).length === 3);
   saved.length = 0;
   radioFor(perServer, 'allow').props.onChange();
@@ -119,6 +121,40 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
   radioFor(listed, 'ask').props.onChange();
   check('Ask over an allowlist persists allowlist mode',
     withList.length === 1 && withList[0].servers.git.mode === 'allowlist', JSON.stringify(withList));
+}
+
+// Agent-specific choices must use the same radio and single-write behavior.
+{
+  const picks = [];
+  const agent = (mode, modes = AGENT_TOOL_MODES, namePrefix = 'agent-leaf') => ToolAuthSeg({
+    tool: 'subagent', mode, modes, namePrefix, onPick: value => picks.push(value)
+  });
+  const values = tree => radios(tree).map(r => r.props.value);
+  const leaf = agent('inherit');
+  assert.deepEqual(values(leaf), ['inherit', 'off', 'ask', 'allow']);
+  assert.deepEqual(values(agent('off', AGENT_ASK_USER_MODES)), ['inherit', 'off', 'ask']);
+  assert.deepEqual(values(agent('off', AGENT_UNDISCOVERED_MODES)), ['inherit', 'off']);
+  const group = agent('mixed', AGENT_TOOL_MODES, 'agent-group');
+  check('Mixed is a status, not a fifth option', !radios(group).some(r => r.props.checked) && values(group).length === 4);
+  check('Subagent group and launch tool are independent', radios(group)[0].props.name !== radios(leaf)[0].props.name);
+  check('Inherit is initially selected', radioFor(leaf, 'inherit').props.checked);
+  for (const r of radios(leaf)) r.props.onChange();
+  assert.deepEqual(picks, ['inherit', 'off', 'ask', 'allow']);
+}
+
+// Keep the shared control wired into the actual permission editors.
+for (const [file, component] of [
+  ['SettingsAgents.jsx', 'ToolAuthSeg'], ['SettingsProject.jsx', 'ToolAuthSeg'],
+  ['chat/cards.js', 'ToolAuthSeg'], ['chat/ToolPopup.jsx', 'ToolAuthSeg'],
+  ['SettingsMcp.jsx', 'McpAuthSeg'], ['SettingsMcpEdit.jsx', 'McpAuthSeg']
+]) {
+  const source = await readFile(new URL('../frontend/src/components/' + file, import.meta.url), 'utf8');
+  check(file + ' renders ' + component, source.includes('h(' + component + ','));
+  if (file === 'SettingsAgents.jsx') {
+    for (const row of ['group', 'tool']) {
+      check(row + ' permission uses the shared segment', source.includes(row + '.control = h(ToolAuthSeg,'));
+    }
+  }
 }
 
 // ---- 3. Chat call sites are single-writer -----------------------------

@@ -15,6 +15,12 @@ Use these rules when writing or reviewing UI components in this repository. The 
 - Name handlers `on<Event>` and expose a matching `onX` prop when a child needs to notify a parent.
 - Keep components presentational when possible; lift state up and pass values/events down explicitly.
 
+## Shared UI and visual verification
+
+- Search `frontend/src` for an equivalent interaction and trace its active caller before choosing markup. Reuse its component, style tokens and event semantics. Extend via props for extra choices; keep screen-specific persistence in the caller.
+- Tool permissions use `ToolAuthSeg` from `components/settings/toolAuth.js`; pass `modes` for subsets or Inherit. Do not fork the markup into a dropdown or duplicate the segmented control. Run `node scripts/test-tool-auth-segment.mjs` when changing these surfaces.
+- Compare the changed and reference views at the same mobile width and theme. Check spacing, typography, colors, active/disabled states, keyboard focus, tap behavior and saved state. Follow `docs/features/ui-review-docker.md#visual-comparison-checklist` and note any unverified checks.
+
 ## Hooks
 
 - Follow the **Rules of Hooks**: call hooks at the top level, never inside loops, conditions, or nested functions.

@@ -21,6 +21,13 @@ Stop the stack and drop its isolated data volume when finished:
 docker compose -f compose.ui-review.yaml down --volumes
 ```
 
+## Visual comparison checklist
+
+- Identify the existing screen with the closest interaction. Open it and the changed view in the rebuilt test app, using the same theme and viewport.
+- Compare at 360 and 430 px: control type, option order, spacing, typography, colors, alignment and long labels. Check actual tap areas, not just visible button size. Look for overflow and clipping.
+- Exercise selection, keyboard focus and applicable disabled or mixed states. Confirm a single action makes one change and survives reload.
+- Record the reference screen, widths, intentional differences and any unverified states. A successful build or an overflow check alone does not establish visual consistency.
+
 ## What the stack gives you
 
 - **The production image, not a dev server.** Both services run `mouaif-app:latest`, so what you review is the built UI the way a release ships it.

@@ -17,12 +17,11 @@ import { fetchJson } from '../../api.js';
 //                 Used for the radio group name so each row is its own
 //                 group.
 //   name        — aria-label / readable label; defaults to `tool`.
-//   mode        — the current raw mode ('off' | 'ask' | 'allowlist' | 'allow').
-//                 `allowlist` displays as Ask (the segment never shows a
-//                 fourth option).
+//   mode        — allowlist displays as Ask. Agent rows can also inherit;
+//                 a mixed group has no selected radio until the user picks.
 //   allowlist   — current patterns, preserved across mode changes so an
 //                 ask → off → ask round-trip never loses them.
-//   modes       — TOOL_MODE_CHOICES (default) or ASK_USER_MODE_CHOICES.
+//   modes       — permitted choices, including Inherit on agent rows.
 //   namePrefix  — surface-specific radio-name prefix, so two cards on one
 //                 page never share a radio group.
 //   onPick      — (mode, allowlist) => void. Exactly ONE write per tap.
@@ -43,7 +42,7 @@ export function ToolAuthSeg({
   const active = segMode(mode || 'ask');
   const list = Array.isArray(allowlist) ? allowlist : [];
   const label = name || tool || 'tool';
-  return h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label + ' authorization' },
+  return h('div', { class: 'seg', role: 'radiogroup', 'aria-label': label + ' authorization' + (active === 'mixed' ? ', mixed' : '') },
     modes.map((m) =>
       h('label', { key: m.value, class: 'seg__item' + (active === m.value ? ' seg__item--on' : '') },
         h('input', {
@@ -88,7 +87,13 @@ export const ASK_USER_MODE_CHOICES = [
   { value: 'ask', label: 'Ask' }
 ];
 
-// Seg mode: map "allowlist" to "ask" for display (the segment never shows a fourth option).
+// Agent permissions extend the same choices, not a separate picker.
+const INHERIT = { value: 'inherit', label: 'Inherit' };
+export const AGENT_TOOL_MODES = [INHERIT, ...TOOL_MODE_CHOICES];
+export const AGENT_ASK_USER_MODES = [INHERIT, ...ASK_USER_MODE_CHOICES];
+export const AGENT_UNDISCOVERED_MODES = [INHERIT, ...TOOL_MODE_CHOICES.filter(m => m.value === 'off')];
+
+// Seg mode: map "allowlist" to "ask" for display.
 export function segMode(mode) {
   return mode === 'allowlist' ? 'ask' : mode;
 }
@@ -175,30 +180,12 @@ export function mcpEffective(servers, slug, shared) {
 // pass 'off' for a server whose every tool is left out of the chat.
 export function McpAuthSeg({ name, slug, servers, shared, namePrefix = 'mcp', onSave, shownMode = null }) {
   const eff = slug ? mcpEffective(servers, slug, shared) : { overridden: false, mode: (shared && shared.mode) || 'ask', allowlist: (shared && shared.allowlist) || [] };
-  const active = segMode(shownMode || eff.mode);
-  const seg = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': name + ' authorization' },
-    TOOL_MODE_CHOICES.map((m) =>
-      h('label', { key: m.value, class: 'seg__item' + (active === m.value ? ' seg__item--on' : '') },
-        h('input', {
-          type: 'radio',
-          name: namePrefix + '-' + name.replace(/\s+/g, '-').toLowerCase(),
-          value: m.value,
-          checked: active === m.value,
-          onChange: () => {
-          if (!onSave) return;
-          let mode = m.value;
-          const list = Array.isArray(eff.allowlist) ? eff.allowlist : [];
-          if (mode === 'ask' && list.length) mode = 'allowlist';
-          onSave(slug
-          ? { servers: { [slug]: { mode, allowlist: list } } }
-          : { mode, allowlist: list });
-          }
-        }),
-        h('span', { class: 'seg__pill' }, m.label)
-      )
-    )
-  );
-  return seg;
+  return h(ToolAuthSeg, {
+    name, namePrefix, mode: shownMode || eff.mode, allowlist: eff.allowlist,
+    onPick: (mode, allowlist) => {
+      if (onSave) onSave(slug ? { servers: { [slug]: { mode, allowlist } } } : { mode, allowlist });
+    }
+  });
 }
 
 // Build a debounced allowlist saver for a tool's auto-approve patterns textarea.

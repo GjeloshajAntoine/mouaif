@@ -173,7 +173,7 @@ export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedBy
           h('span', { class: 'tool-tree__name tool-tree__name--group' }, group.name),
 
           group.description ? h('span', { class: 'tool-tree__desc' }, group.description) : null,
-          kids.length > 1 ? h('span', { class: 'tool-tree__count' }, onCount + '/' + kids.length) : null,
+          kids.length > 1 ? h('span', { class: 'tool-tree__count' }, group.mixed ? 'Mixed' : onCount + '/' + kids.length) : null,
           group.control ? h('span', { class: 'tool-tree__control' }, group.control) : null,
           // Reload control for a stopped-but-enabled MCP server: the
           // first tool-call starts it on demand, but the user can also
@@ -256,10 +256,8 @@ export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedBy
 
 // buildAgentToolGroups({ choices, restricted, selected, mcpServers }) -> groups
 //
-// Agent-editor flavour: one group per native tool, a "File tools"
-// group, and one group per configured MCP server — the same shape
-// as the chat tools card and the project Tools section, minus the
-// authorization controls (an agent allowlist has no auth meaning).
+// Agent-editor flavour: build the same groups as chat and project settings.
+// SettingsAgents combines selection with approval modes and adds ToolAuthSeg.
 //
 //   choices   — [{ value, label }] (native tools + 'mcp__<slug>' entries)
 //   restricted — agent has an explicit allowlist (tools !== undefined)

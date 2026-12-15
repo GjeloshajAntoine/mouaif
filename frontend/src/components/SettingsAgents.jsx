@@ -16,7 +16,8 @@ import { backHref, backTarget } from './settings/projectNavigation.js';
 import { fetchJson, activeProject, providerLabel } from '../api.js';
 import { back as goBack, replace, replaceUrl } from '../router.js';
 import { ToolTree, buildAgentToolGroups } from './ToolTree.jsx';
-import { TOOL_GROUPS } from '../toolGroups.js';
+import { TOOL_GROUPS, isBinaryTool } from '../toolGroups.js';
+import { ToolAuthSeg, AGENT_TOOL_MODES, AGENT_ASK_USER_MODES, AGENT_UNDISCOVERED_MODES } from './settings/toolAuth.js';
 import { ModelPickerField } from './ModelPickerField.jsx';
 import { ThinkingSelectField } from './ThinkingSelectField.jsx';
 import { loadPinned, loadRecent, loadRecentFromServer, touchRecent, togglePin, liveModelUnion } from './chat/modelPicker.js';
@@ -146,19 +147,9 @@ function changeAgentMode(agent, group, leaf, mode, choices, groups) {
     : toggleGroupInList(agent.tools, group, enabled, choices);
   for (const { id } of targets) {
     if (mode === 'inherit' || (mode === 'off' && (agent.tools !== undefined || serverGroup))) delete toolModes[id];
-    else toolModes[id] = id === 'ask_user' && mode === 'allow' ? 'ask' : mode;
+    else toolModes[id] = isBinaryTool(id) && mode === 'allow' ? 'ask' : mode;
   }
   return selection ? { tools: selection.send, toolModes } : { toolModes };
-}
-
-function modePicker(label, mode, onPick, choices) {
-  return h('select', {
-    class: 'agent-tool-mode', value: mode, 'aria-label': label + ' permission',
-    onChange: e => onPick(e.currentTarget.value)
-  },
-    mode === 'mixed' && h('option', { value: 'mixed', disabled: true }, 'Mixed'),
-    choices.map(value => h('option', { key: value, value }, value[0].toUpperCase() + value.slice(1)))
-  );
 }
 
 // Reserved route/API id of the default subagent config (src/agents.js).
@@ -502,20 +493,26 @@ export function SettingsAgentEditView(props) {
     choices: toolChoices, restricted, selected: v => agent.tools.includes(v),
     mcpServers, catalog: toolsCatalog
   });
-  const modes = ['inherit', 'off', 'ask', 'allow'];
   for (const group of agentToolGroups) {
     const values = group.tools.map(tool => {
       const mode = tool.checked ? agent.toolModes?.[tool.id] || 'inherit' : 'off';
       tool.selected = tool.checked;
       tool.checked = mode !== 'off';
-      const choices = tool.id === 'ask_user' ? modes.slice(0, 3) : modes;
-      tool.control = modePicker(tool.name, mode, value => onMode(group, tool, value), choices);
+      tool.control = h(ToolAuthSeg, {
+      tool: tool.id, name: tool.name, namePrefix: 'agent-leaf', mode,
+      modes: isBinaryTool(tool.id) ? AGENT_ASK_USER_MODES : AGENT_TOOL_MODES,
+      onPick: value => onMode(group, tool, value)
+      });
       return mode;
     });
-    const mixed = values.some(mode => mode !== values[0]);
+    group.mixed = values.some(mode => mode !== values[0]);
     const placeholder = group.id.startsWith('mcp__') && group.tools[0].id === group.id;
-    group.control = modePicker(group.name, mixed ? 'mixed' : values[0],
-      value => onMode(group, null, value), placeholder ? modes.slice(0, 2) : modes);
+    group.control = h(ToolAuthSeg, {
+    tool: group.id, name: group.name, namePrefix: 'agent-group',
+    mode: group.mixed ? 'mixed' : values[0],
+    modes: placeholder ? AGENT_UNDISCOVERED_MODES : AGENT_TOOL_MODES,
+    onPick: value => onMode(group, null, value)
+    });
   }
 
   return h(Fragment, null,

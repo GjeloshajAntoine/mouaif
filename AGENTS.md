@@ -25,6 +25,8 @@ Rules:
 ## Implementation & verification discipline
 
 - **Trace the active rendering path first.** Before implementing or refactoring a UI surface, verify which component/module is actually mounted in the running app.
+- **Reuse the existing interaction.** Find an equivalent screen and its shared control before adding UI. Extend the component with options rather than inventing a second picker or copying CSS. For tool permissions use `ToolAuthSeg` in `frontend/src/components/settings/toolAuth.js` (MCP uses its `McpAuthSeg` adapter).
+- **Check consistency, not just fit.** Follow the [visual comparison checklist](docs/features/ui-review-docker.md#visual-comparison-checklist). Report the reference screen and widths checked. For shared controls, cover each consuming surface in regression tests.
 - **No parallel, disconnected replacement components.** Do not leave a new component unmounted alongside a legacy renderer and declare the work done. Wire it into the active view and remove or bypass the superseded path.
 - **Verify runtime integration, not only isolated unit helpers.** Unit tests on pure helpers are necessary but not sufficient; verify the live runtime behavior (e.g. bounded mounted DOM rows for large chats, scroll anchoring, streaming, expanded tool cards) before completing the task.
 
