@@ -8,7 +8,7 @@ mouaif ships nine built-in themes:
 
 | Theme | Base | Look |
 | --- | --- | --- |
-| Midnight | dark | the default cool blue |
+| Midnight | dark | the default: compact controls, slate cards, soft blue messages and solid blue primary actions |
 | OLED | dark | true black surfaces |
 | Aurora | dark | teal and violet, with a slow drifting glow behind the app |
 | Clear | light | crisp white cards on a cool-gray page with slate text and a blue accent |
@@ -25,6 +25,8 @@ The active theme is an app-wide setting, so every device signed in to the same m
 ## Usage
 
 Open **Settings → App defaults → Themes** (`#/settings/themes`).
+
+Choose **Midnight** for compact labels and matching card margins in Chats and Settings. The Add project button looks as small as Send but keeps its 44 × 44 px tap area. In the composer, the microphone is neutral until recording starts.
 
 - Tap a card to use that theme. The change applies and saves immediately.
 - **Customize** on a built-in theme opens the editor on a copy of it.

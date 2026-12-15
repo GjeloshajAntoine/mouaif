@@ -268,10 +268,13 @@ export function allThemes(themes = themeState.value.themes) {
 
 export function bootTheme() {
   if (safeMode) return;
+  let cached;
   try {
-    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-    if (cached && cached.id) paintStyles(cached);
+    cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
   } catch { /* storage unavailable or corrupt */ }
+  // Use the bundled styles on first paint, even if an older build cached
+  // Midnight with no overrides. Only custom themes need cached styles.
+  paintStyles(cached?.id ? findBuiltin(cached.id) || cached : findBuiltin(DEFAULT_THEME_ID));
 }
 
 // refreshTheme() — fetch the themes and apply the active one, script included.

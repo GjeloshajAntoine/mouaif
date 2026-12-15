@@ -47,10 +47,76 @@ export const BUILTIN_THEMES = [
   {
     id: 'midnight',
     name: 'Midnight',
-    note: 'the default · cool blue',
+    note: 'default · compact blue',
     base: 'dark',
-    vars: {},
-    css: ''
+    vars: {
+      '--bg': '#0b0e14',
+      '--surface': '#141922',
+      '--surface-2': '#1c2330',
+      '--surface-3': '#252e3d',
+      '--border': 'rgba(190, 210, 242, 0.11)',
+      '--border-strong': '#39475c',
+      '--muted': '#9aa8be',
+      '--accent': '#80b4ff',
+      '--accent-soft': 'rgba(128, 180, 255, 0.13)',
+      '--r-md': '0.5rem',
+      '--r-lg': '0.75rem',
+      '--shadow-sm': '0 1px 2px rgb(0 0 0 / 0.18)',
+      '--shadow-md': '0 4px 14px rgb(0 0 0 / 0.32)'
+    },
+    css: `
+${FLAT_BACKGROUND}
+/* Match the inset and type scale of the settings lists across pages. */
+.projects__list, .sprojects__list, .providers__list { padding-inline: 0.625rem; }
+.settings-home__empty { margin-inline: 0; }
+.page-bar__title, .view-title { font-size: 1rem; }
+.group__row, .project-card__chat-title, .project-card__new,
+.projects__empty-title, .chat-view__empty-title { font-size: 0.875rem; }
+.group__row-detail, .projects__empty-text, .chat-view__empty-text { font-size: 0.75rem; }
+.group__title { font-size: 0.6875rem; letter-spacing: 0.05em; }
+.group__title-note { color: var(--muted); }
+.projects__empty { border-style: solid; }
+.chat-view__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.projects__empty-icon svg, .app__tab-icon svg { width: 1.125rem; height: 1.125rem; }
+.app__tabbar { background: var(--surface); box-shadow: 0 -1px 0 var(--border); }
+.app__tab:not(:active) { transform: none; }
+.app__tab { padding-block: 0; gap: 1px; }
+.app__tab-icon { width: 2rem; height: 1.375rem; }
+.app__tab.is-active .app__tab-label { font-weight: 600; }
+
+/* Paint the plus at the same size as Send inside its full tap target. */
+.page-bar__add, .btn--primary { background: var(--accent); box-shadow: none; }
+.page-bar__add:not(.page-bar__add--label) {
+  border: calc((var(--tap) - var(--tap-sm)) / 2) solid transparent;
+  background-clip: padding-box;
+  border-radius: var(--r-pill);
+}
+@media (hover: hover) {
+  .page-bar__add:hover, .btn--primary:hover { box-shadow: none; }
+  .chat-view__mic-btn:not(.is-recording):hover { color: var(--accent); }
+}
+.chat-view__mic-btn:not(.is-recording) {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--fg-soft);
+}
+.chat-view__mic-btn:not(.is-recording):active { background: var(--surface-3); }
+.chat-view__composer:not(:focus-within), .chat-view__usage-summary > span { box-shadow: none; }
+.chat-msg--user .chat-msg__body {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+`
   },
   {
     id: 'oled',
