@@ -234,9 +234,39 @@ function windowLabel(entry, fallback) {
   return fallback;
 }
 
+// Some accounts get a weekly primary window and no secondary from /usage.
+// Chat responses can independently supply a five-hour quota. Keep only a
+// short-lived sample, isolated by credential, workspace and server origin.
+const recentSessions = new Map();
+function quotaKey(token, workspace, url) {
+  return require('node:crypto').createHash('sha256')
+    .update(JSON.stringify([token, workspace, originOf(url)])).digest('hex');
+}
+
+function rememberCodexSession(headers, token, workspace, url, now = Date.now()) {
+  if (!headers?.get || !workspace || !token) return;
+  for (const slot of ['primary', 'secondary']) {
+    const read = field => numberOrNull(headers.get(`x-codex-${slot}-${field}`));
+    if (read('window-minutes') !== 300) continue;
+    const used = read('used-percent');
+    if (used == null || used > 100) continue;
+    const after = read('reset-after-seconds');
+    const reset = read('reset-at');
+    const resetAt = reset ? reset * 1000 : after == null ? null : now + after * 1000;
+    const key = quotaKey(token, workspace, url);
+    recentSessions.delete(key);
+    if (recentSessions.size >= 64) recentSessions.delete(recentSessions.keys().next().value);
+    recentSessions.set(key, {
+      expires: Math.min(now + 300000, resetAt ?? Infinity),
+      window: { window_minutes: 300, used_percent: used, reset_at: resetAt }
+    });
+    return;
+  }
+}
+
 // Keep independent quotas separate. Only send display data to the client,
 // never the account identifiers or the raw /wham/usage payload.
-function balanceFromCodexUsage(body, now = Date.now()) {
+function balanceFromCodexUsage(body, now = Date.now(), chatWindow = null) {
   if (!body || typeof body !== 'object') return null;
   const root = body.rate_limit || body;
   const primary = root.primary_window ?? root.primary;
@@ -252,8 +282,12 @@ function balanceFromCodexUsage(body, now = Date.now()) {
     const label = windowLabel(entry, fallback);
     windows.push({ label, group, used, resetAt: resetAt > 0 && resetAt <= 8640000000000000 ? resetAt : null });
   }
+  const secondary = root.secondary_window ?? root.secondary;
+  if (chatWindow && windowLabel(primary, '') === '7d' && codexWindowPercent(secondary) == null) {
+    add(chatWindow, '5h');
+  }
   add(primary, '5h');
-  add(root.secondary_window ?? root.secondary, '7d');
+  add(secondary, '7d');
   const name = typeof body.plan_type === 'string' ? body.plan_type.trim().slice(0, 64) : '';
   const plan = name.charAt(0).toUpperCase() + name.slice(1);
   const summary = windows.map(w => w.label + ' ' + (w.used === 100 ? 100 : Math.min(99, Math.round(w.used))) + '%');
@@ -286,7 +320,7 @@ function balanceFromCodexUsage(body, now = Date.now()) {
 // request handler has one error shape to translate. A non-2xx answer on *both*
 // billing routes is EUPSTREAM with the status of the first one, which is what
 // the UI would want to show if it ever surfaced the failure.
-async function lookupBalance({ provider, baseUrl, cred, fetchImpl } = {}) {
+async function lookupBalance({ provider, baseUrl, cred, session, fetchImpl = session?.fetch } = {}) {
   const doFetch = typeof fetchImpl === 'function' ? fetchImpl : fetch;
   const origin = originOf(baseUrl);
   const headers = { Authorization: 'Bearer ' + cred, Accept: 'application/json' };
@@ -379,7 +413,9 @@ async function lookupBalance({ provider, baseUrl, cred, fetchImpl } = {}) {
       return { ok: false, code: 'EUNREACHABLE', error: 'provider unreachable' };
     }
     if (res.ok) {
-      const fromCodex = balanceFromCodexUsage(res.body);
+      const sample = session && recentSessions.get(quotaKey(session.token, session.workspace, baseUrl));
+      const now = Date.now();
+      const fromCodex = balanceFromCodexUsage(res.body, now, sample?.expires > now ? sample.window : null);
       if (fromCodex) return Object.assign({ ok: true }, fromCodex);
     }
     return {
@@ -435,5 +471,6 @@ module.exports = {
   balanceFromDeepSeek,
   balanceFromMistral,
   balanceFromCodexUsage,
+  rememberCodexSession,
   lookupBalance
 };

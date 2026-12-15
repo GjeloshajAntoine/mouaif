@@ -1131,6 +1131,7 @@ async function codexSession(connection) {
   await requireApiKey(model, codex.endpoint);
   return {
     get token() { return model.__accessToken; },
+    get workspace() { return model.__chatgptAccountId; },
     fetch: (url, init) => fetchWithAuth(model, url, init)
   };
 }
@@ -1139,8 +1140,16 @@ async function codexSession(connection) {
 // A concurrent refresh may already have replaced the rejected credential.
 async function fetchWithAuth(model, url, init) {
   if (model.provider !== 'codex') return fetch(url, init);
-  const send = () => fetch(url, { ...init, headers: { ...init.headers,
-    ...codex.endpoint.authHeader(model.__accessToken, model.__chatgptAccountId) } });
+  const send = async () => {
+    const token = model.__accessToken;
+    const workspace = model.__chatgptAccountId;
+    const res = await fetch(url, { ...init, headers: { ...init.headers,
+      ...codex.endpoint.authHeader(token, workspace) } });
+    if (init.method === 'POST' && (res.ok || res.status === 429)) {
+      require('./providerCredit.js').rememberCodexSession(res.headers, token, workspace, url);
+    }
+    return res;
+  };
   const token = model.__accessToken;
   const response = await send();
   if (response.status !== 401 || init.signal?.aborted) return response;

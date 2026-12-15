@@ -236,6 +236,31 @@ async function main() {
 
     check('codex: sends selected workspace', calls[0].init.headers['ChatGPT-Account-Id'] === 'ws');
     check('codex: exposes subscription details', r.body.subscription?.windows[1].used === 12);
+    const usage = stubRoutes['/backend-api/wham/usage'];
+    const both = usage.rate_limit;
+    usage.rate_limit = { primary_window: { used_percent: 28, limit_window_seconds: 604800 }, secondary_window: null };
+    r = await get('codex');
+    check('codex: weekly-only account never implies five-hour usage', r.body.value === 'Plus 7d 28%');
+    const headers = new Headers({ 'x-codex-primary-window-minutes': '300', 'x-codex-primary-used-percent': '0',
+    'x-codex-primary-reset-after-seconds': '120' });
+    const credit = require('../src/providerCredit.js');
+    const base = 'https://chatgpt.com/backend-api/codex/responses';
+    credit.rememberCodexSession(headers, 'tok', 'other', base);
+    credit.rememberCodexSession(headers, 'other', 'ws', base);
+    credit.rememberCodexSession(headers, 'tok', 'ws', base, Date.now() - 121000);
+    r = await get('codex');
+    check('codex: no quota from another workspace, credential or expired session', r.body.value === 'Plus 7d 28%');
+    globalThis.fetch = async () => new Response('', { headers });
+    try {
+    await require('../src/ai-endpoints.js').fetchWithAuth({ provider: 'codex', __accessToken: 'tok',
+      __chatgptAccountId: 'ws' }, base, { method: 'POST' });
+    } finally { globalThis.fetch = realFetch; }
+    r = await get('codex');
+    check('codex: supplement weekly usage with a five-hour chat header', r.body.value === 'Plus 5h 0% · 7d 28%'
+    && r.body.subscription.windows[0].resetAt > Date.now());
+    usage.rate_limit = both;
+    r = await get('codex');
+    check('codex: explicit plan windows take precedence over chat headers', r.body.value === 'Plus 5h 62% · 7d 12%');
     await auth.setToken('codex', 'codex@example.com', JSON.stringify({ accessToken: 'expired',
     chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: 0 }));
     stubRoutes['/oauth/token'] = { access_token: 'fresh', refresh_token: 'rotated', expires_in: 3600 };

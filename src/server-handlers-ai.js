@@ -123,7 +123,7 @@ async function handleAI(req, res, parsed) {
       return sendJSON(res, 400, { provider, supported: true, error: 'OpenRouter API key required', code: 'ENO_APIKEY' });
     }
     if (balances) {
-      const result = await providerCredit.lookupBalance({ provider: type, baseUrl, cred, fetchImpl: session?.fetch });
+      const result = await providerCredit.lookupBalance({ provider: type, baseUrl, cred, session });
       if (!result.ok) {
         if (result.code === 'EUNREACHABLE') {
           return sendJSON(res, 503, { provider, supported: true, error: 'Provider unreachable', code: 'EUNREACHABLE' });

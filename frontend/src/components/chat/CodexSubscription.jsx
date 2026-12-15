@@ -28,7 +28,9 @@ export function CodexSubscription({ subscription, onRefresh }) {
     const timer = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, [open]);
-  const alert = limited ? 'Limit reached' : warning(Math.max(...windows.filter(w => !w.group).map(w => w.used)));
+  const main = windows.filter(w => !w.group);
+  const weeklyOnly = main.length === 1 && main[0].label === '7d';
+  const alert = limited ? 'Limit reached' : warning(Math.max(...main.map(w => w.used)));
   const refresh = async () => {
     setBusy(true);
     try { await onRefresh(); }
@@ -40,11 +42,12 @@ export function CodexSubscription({ subscription, onRefresh }) {
         dialog.current.showModal();
         setNow(Date.now());
         setOpen(true);
-      } }, text, alert && ' · ' + alert, ' ›'),
+      } }, text, weeklyOnly && ' · 5h —', alert && ' · ' + alert, ' ›'),
     h('dialog', { ref: dialog, class: 'codex-details', 'aria-label': 'Codex subscription',
       onClose: () => setOpen(false), onPointerDown: e => e.stopPropagation() },
       h('h2', null, 'Codex', plan && ' · ' + plan),
       limited && h('strong', null, 'Plan limit reached'),
+      weeklyOnly && h('p', null, 'Codex reports weekly usage only. No 5-hour percentage is available.'),
       windows.map(({ group, label, used, resetAt }, index) => {
         const title = [group, label].filter(Boolean).join(' · ');
         const status = warning(used);

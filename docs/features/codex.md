@@ -8,6 +8,8 @@ Use Codex through your ChatGPT plan, without an OpenAI API key or a local Codex 
 
 Tap the **Codex** button in the chat header to see your plan, usage, remaining percentages, reset countdowns and local reset times. The header shows the share **used** in each main window, for example `Codex Plus 5h 62% · 7d 28%`. Durations come from ChatGPT when available; the older format defaults to 5 hours and 7 days. Additional quotas, code review and credits appear separately when reported. Credits are not a dollar balance.
 
+If the account reports only a weekly quota, **5h —** means that Codex did not supply a five-hour percentage. The app can fill it in from an explicit 300-minute usage header on a recent chat response. This sample is scoped to the current credential, workspace and server and expires after five minutes or at reset, whichever comes first. Weekly usage is never converted into a five-hour estimate.
+
 Usage refreshes after a turn finishes in the open chat. Tap **Refresh** to check again, including after a reset. **Near limit** starts at 90% used, and **Limit reached** indicates 100% usage or a restriction reported by ChatGPT. These warnings do not block requests.
 
 1. Enable **Device code authorization** in ChatGPT **Settings → Security**, if your account requires it. A ChatGPT account with Codex access is required; workspace policy may restrict device sign-in.
