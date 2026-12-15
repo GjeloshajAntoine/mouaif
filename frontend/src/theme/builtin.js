@@ -68,14 +68,20 @@ export const BUILTIN_THEMES = [
 ${FLAT_BACKGROUND}
 /* Match the inset and type scale of the settings lists across pages. */
 .projects__list, .sprojects__list, .providers__list { padding-inline: 0.625rem; }
-.settings-home__empty { margin-inline: 0; }
+.settings-home__empty, .providers__empty { margin-inline: 0; }
 .page-bar__title, .view-title { font-size: 1rem; }
-.group__row, .project-card__chat-title, .project-card__new,
-.projects__empty-title, .chat-view__empty-title { font-size: 0.875rem; }
-.group__row-detail, .projects__empty-text, .chat-view__empty-text { font-size: 0.75rem; }
-.group__title { font-size: 0.6875rem; letter-spacing: 0.05em; }
+.group__row, .project-card__chat-title, .project-card__new, .menu-pop > button,
+.sprojects__name, .provider-row__name, .prompt-row__title, .theme-grid .theme-card__name,
+.projects__empty-title, .chat-view__empty-title, .inspector__row-targets .inspector__row-target-title,
+.inspector__panel-head :is(.inspector__styles-title, .inspector__panel-title),
+.inspector__styles .inspector__styles-empty-title { font-size: 0.875rem; }
+.group__row-detail, .sprojects__meta, .provider-row__meta, .prompt-row__meta,
+.projects__empty-text, .chat-view__empty-text, .providers__empty, .sprojects__empty,
+.chat-view__tools-card-title, .chat-view__skills-title, .chat-view__agent-files-title,
+.inspector__styles .inspector__styles-empty .inspector__styles-intro { font-size: 0.75rem; }
+.group__title, .inspector__metric .inspector__metric-key { font-size: 0.6875rem; letter-spacing: 0.05em; }
 .group__title-note { color: var(--muted); }
-.projects__empty { border-style: solid; }
+.projects__empty, .providers__empty, .sprojects__empty { border-style: solid; }
 .chat-view__empty-icon {
   display: grid;
   place-items: center;
@@ -116,6 +122,58 @@ ${FLAT_BACKGROUND}
   border-color: color-mix(in srgb, var(--accent) 24%, transparent);
   box-shadow: var(--shadow-sm);
 }
+
+/* Inspector loads after the theme. Scope overrides to their owning surfaces,
+   leaving full-screen geometry, sticky offsets and virtual row heights alone. */
+section > :is(.inspector__row-targets, .inspector__row-targets-empty) { margin-inline: 0.625rem; }
+.inspector__nav .inspector__nav-go { min-width: var(--tap); padding-inline: 0.625rem; }
+.inspector__nav .icon-btn:not(:hover, :active) { background: transparent; border-color: transparent; }
+section > .inspector__panelbar, .inspector__panels > .inspector__panel[data-panel],
+.inspector__cascade .inspector__seg { border-radius: var(--r-md); }
+section > .inspector__panels { gap: 0.5rem; padding-top: 0; }
+.inspector__panel-head :is(.inspector__styles-title, .inspector__panel-title) {
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--fg);
+}
+.inspector__panel .inspector__panel-head { padding-block: 0; }
+.inspector__panel-head .inspector__size-btn { border-radius: var(--r-sm); border-color: transparent; }
+.inspector__panelbar .inspector__panelchip {
+  padding: 0.125rem;
+  border-radius: var(--r-sm);
+}
+.inspector__panelchip .inspector__panelchip-icon { width: 1.125rem; height: 1.125rem; }
+/* Keep counts in flow so even 999+ cannot obscure the glyph. */
+.inspector__panelbar .inspector__panelchip.has-badge {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
+  justify-items: center;
+}
+.inspector__panelchip.has-badge .inspector__panelchip-label { grid-area: 2 / 1 / 3 / 3; }
+.inspector__panelbar .inspector__panelchip.is-on .inspector__panelchip-badge {
+  position: static;
+  padding-inline: 0.1875rem;
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+.inspector__panelbar .inspector__panelchip.is-on,
+.inspector__styles .inspector__styles-jump .inspector__styles-jump-chip.is-on,
+.inspector__cascade .inspector__seg-btn.is-on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.inspector__cascade .inspector__seg-btn { font-size: 0.75rem; border-radius: var(--r-sm); }
+.inspector__panel .inspector__panel-body .inspector__styles { border: 0; border-radius: 0; }
+.inspector__panel-body .inspector__styles .inspector__styles-empty { gap: 0.5rem; padding-block: 1rem; }
+.inspector__styles .inspector__styles-empty .inspector__styles-tap { border-radius: var(--r-sm); font-size: 0.875rem; }
+.inspector__row :is(.inspector__net-meta, .inspector__row-meta, .inspector__row-time) { color: var(--muted); }
+.inspector__metrics .inspector__metric { padding-block: 0.375rem; box-shadow: none; }
+.inspector__metric .inspector__metric-value { font-size: 0.875rem; }
 `
   },
   {
