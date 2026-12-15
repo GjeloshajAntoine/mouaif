@@ -148,8 +148,7 @@ globalThis.document = { createElement: makeElement };
     for (const fail of [false, true]) {
     const state = newState('codex');
     const refs = fakeRefs();
-    let release, details;
-    state._setSubscription = value => { details = value; };
+    let release;
     globalThis.fetch = () => new Promise((resolve, reject) => {
       release = () => fail ? reject(new Error('offline')) : resolve(Response.json({
       supported: true, label: 'Codex', value: 'old', subscription: { plan: 'Old' }
@@ -161,9 +160,9 @@ globalThis.document = { createElement: makeElement };
     await refreshProviderCredit(state, refs);
     release();
     await late;
-    assert.equal(details.provider, 'codex-2');
-    assert.equal(details.plan, 'Pro');
-    assert.equal(state.providerCredit, null, 'no duplicate badge');
+    assert.equal(state.creditProvider, 'codex-2');
+    assert.equal(state.providerCredit, 'Codex Pro 7d 10%');
+    assert.deepEqual(pillTexts(refs.usageSummary.current), ['Context --', 'Total --', 'Codex Pro 7d 10%']);
     }
     console.log('PASS late responses and errors cannot replace a different subscription');
 

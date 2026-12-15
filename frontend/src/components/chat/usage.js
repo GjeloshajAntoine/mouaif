@@ -53,12 +53,9 @@ export function activeContextWindow(state) {
 // Stash the credit text on state and rebuild the head summary. The
 // text format is "<label> <amount>", e.g. "Balance $3.42". Pass
 // null to clear.
-export function updateProviderCredit(state, text, refs, subscription = null) {
-  // Subscription controls are rendered by ChatHeader, not replaced on each
-  // streaming usage tick (which would discard focus and the open dialog).
-  state.providerCredit = subscription && state._setSubscription ? null : text || null;
+export function updateProviderCredit(state, text, refs) {
+  state.providerCredit = text || null;
   state.creditProvider = state.chat?.providerId;
-  state._setSubscription?.(subscription ? { ...subscription, provider: state.creditProvider, text } : null);
   updateUsageSummary(state, null, refs);
 }
 
@@ -86,7 +83,7 @@ export async function refreshProviderCredit(state, refs) {
       return updateProviderCredit(state, label + ' ' + formatCost(r.body.remaining), refs);
     }
     if (typeof r.body.value === 'string' && r.body.value) {
-      return updateProviderCredit(state, label + ' ' + r.body.value, refs, r.body.subscription);
+      return updateProviderCredit(state, label + ' ' + r.body.value, refs);
     }
     return updateProviderCredit(state, null, refs);
   } catch {

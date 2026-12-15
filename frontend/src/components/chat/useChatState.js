@@ -214,7 +214,6 @@ export function useChatState(props) {
   const [composerText, setComposerTextState] = useState('');
   const [fileEditorOpen, setFileEditorOpen] = useState(false);
   const [runningVisible, setRunningVisible] = useState(false);
-  const [subscription, setSubscription] = useState(null);
   // Reactive transcript messages + isolated live streaming tail store for
   // the declarative virtualized TranscriptView component.
   const [transcriptMessages, setTranscriptMessages] = useState([]);
@@ -408,7 +407,6 @@ const kickSync = useRef(null);
     stateRef.current = {
       props: { projectDir, chatId },
       _setRunningVisible: setRunningVisible,
-      _setSubscription: setSubscription,
       _kickSync: () => { if (kickSync.current) kickSync.current(); },
       // Resume the eager older-history drain. It deliberately bails while a
       // run is in flight (the tail is being written right now), and nothing
@@ -1755,7 +1753,7 @@ state.syncAfterHistory = false;
   }, [chatId, projectDir]);
 
   return {
-    state, refs, subscription,
+    state, refs,
     transcriptMessages,
     historyFailed,
     retryHistory: () => { setHistoryFailed(false); setLoadAttempt(n => n + 1); },
