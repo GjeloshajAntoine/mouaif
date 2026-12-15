@@ -235,6 +235,7 @@ async function main() {
     calls.map((c) => c.url).join(', '));
 
     check('codex: sends selected workspace', calls[0].init.headers['ChatGPT-Account-Id'] === 'ws');
+    check('codex: exposes subscription details', r.body.subscription?.windows[1].used === 12);
     await auth.setToken('codex', 'codex@example.com', JSON.stringify({ accessToken: 'expired',
     chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: 0 }));
     stubRoutes['/oauth/token'] = { access_token: 'fresh', refresh_token: 'rotated', expires_in: 3600 };

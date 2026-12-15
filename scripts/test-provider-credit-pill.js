@@ -144,6 +144,29 @@ globalThis.document = { createElement: makeElement };
       console.log('PASS a stale pill is cleared rather than left on screen');
     }
 
+    // A previous connection may finish last, even after switching back.
+    for (const fail of [false, true]) {
+    const state = newState('codex');
+    const refs = fakeRefs();
+    let release, details;
+    state._setSubscription = value => { details = value; };
+    globalThis.fetch = () => new Promise((resolve, reject) => {
+      release = () => fail ? reject(new Error('offline')) : resolve(Response.json({
+      supported: true, label: 'Codex', value: 'old', subscription: { plan: 'Old' }
+      }));
+    });
+    const late = refreshProviderCredit(state, refs);
+    state.chat.providerId = 'codex-2';
+    stubFetch({ supported: true, label: 'Codex', value: 'Pro 7d 10%', subscription: { plan: 'Pro' } });
+    await refreshProviderCredit(state, refs);
+    release();
+    await late;
+    assert.equal(details.provider, 'codex-2');
+    assert.equal(details.plan, 'Pro');
+    assert.equal(state.providerCredit, null, 'no duplicate badge');
+    }
+    console.log('PASS late responses and errors cannot replace a different subscription');
+
     // updateUsageSummary is safe to call with no element at all.
     updateUsageSummary(newState(), null, { usageSummary: { current: null } });
     console.log('PASS a missing summary element is tolerated');

@@ -214,6 +214,7 @@ export function useChatState(props) {
   const [composerText, setComposerTextState] = useState('');
   const [fileEditorOpen, setFileEditorOpen] = useState(false);
   const [runningVisible, setRunningVisible] = useState(false);
+  const [subscription, setSubscription] = useState(null);
   // Reactive transcript messages + isolated live streaming tail store for
   // the declarative virtualized TranscriptView component.
   const [transcriptMessages, setTranscriptMessages] = useState([]);
@@ -407,6 +408,7 @@ const kickSync = useRef(null);
     stateRef.current = {
       props: { projectDir, chatId },
       _setRunningVisible: setRunningVisible,
+      _setSubscription: setSubscription,
       _kickSync: () => { if (kickSync.current) kickSync.current(); },
       // Resume the eager older-history drain. It deliberately bails while a
       // run is in flight (the tail is being written right now), and nothing
@@ -1564,6 +1566,22 @@ state.syncAfterHistory = false;
     return () => { cancelled = true; };
   }, [projectDir, chatId]);
 
+  const runningChat = useRef(null);
+  useEffect(() => {
+    const previous = runningChat.current;
+    runningChat.current = runningVisible ? { projectDir, chatId } : null;
+    if (runningVisible || previous?.chatId !== chatId || previous?.projectDir !== projectDir) return;
+    const id = state.chat?.providerId;
+    if (id === 'codex' || state.providers.some(p => p.id === id && p.type === 'codex')) {
+      refreshProviderCredit(state, refs);
+    }
+  }, [runningVisible, projectDir, chatId, state, refs]);
+
+  useEffect(() => () => {
+    state.creditRequest = null;
+    updateProviderCredit(state, null, refs);
+  }, [state, refs, projectDir, chatId]);
+
   // Keep titles and running flags current across a turn. `runningVisible`
   // flips at the start AND end of every turn; refreshing must not reset
   // the pager or replace the list, or every flip would throw away the
@@ -1737,7 +1755,7 @@ state.syncAfterHistory = false;
   }, [chatId, projectDir]);
 
   return {
-    state, refs,
+    state, refs, subscription,
     transcriptMessages,
     historyFailed,
     retryHistory: () => { setHistoryFailed(false); setLoadAttempt(n => n + 1); },

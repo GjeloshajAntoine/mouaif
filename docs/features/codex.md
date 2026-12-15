@@ -6,7 +6,9 @@ Use Codex through your ChatGPT plan, without an OpenAI API key or a local Codex 
 
 ## Usage
 
-The chat head's **Balance** chip shows the plan and rate-limit usage (`Codex Plus 5h 62% · 7d 28%`), read from `GET https://chatgpt.com/backend-api/wham/usage` with the stored ChatGPT token. The first percentage is the primary session window; the optional `7d` percentage is the weekly window. ChatGPT plans are subscriptions with no dollar balance, so no currency figure is shown; see [Usage metrics](./usage-metrics.md#account-balance).
+Tap the **Codex** button in the chat header to see your plan, usage, remaining percentages, reset countdowns and local reset times. The header shows the share **used** in each main window, for example `Codex Plus 5h 62% · 7d 28%`. Durations come from ChatGPT when available; the older format defaults to 5 hours and 7 days. Additional quotas, code review and credits appear separately when reported. Credits are not a dollar balance.
+
+Usage refreshes after a turn finishes in the open chat. Tap **Refresh** to check again, including after a reset. **Near limit** starts at 90% used, and **Limit reached** indicates 100% usage or a restriction reported by ChatGPT. These warnings do not block requests.
 
 1. Enable **Device code authorization** in ChatGPT **Settings → Security**, if your account requires it. A ChatGPT account with Codex access is required; workspace policy may restrict device sign-in.
 2. Open mouaif **Settings → Providers → + Add provider** and choose **ChatGPT (Codex)**.
@@ -44,6 +46,8 @@ The snapshot contains only the timestamp, local flow ID, status, stage, poll cou
 Use it during a fresh attempt to distinguish waiting for approval (`poll_approval_response`, HTTP 403/404), token exchange, account validation, database storage (`store_credentials`), and completion. In-progress requests show their stage before the response arrives. A snapshot survives restart, but the pending sign-in session itself does not; another attempt overwrites the snapshot.
 
 ## REST endpoints
+
+`GET /api/ai/provider-credit?provider=<connection-id>` reads `GET https://chatgpt.com/backend-api/wham/usage` for the selected workspace. A successful Codex result includes `label`, `value` and `subscription` (`plan`, `windows`, `limited`, `credits`). Each window includes `group`, `label`, `used` (percent) and `resetAt` (Unix milliseconds or null). A missing primary window hides the indicator.
 
 These endpoints expose only the public flow status, never access/refresh tokens or the private device authorization ID:
 

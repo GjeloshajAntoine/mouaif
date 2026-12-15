@@ -585,7 +585,8 @@ setPreviewPromptOpen(false);
 
   return h('section', { class: 'chat-view' },
     h(ChatHeader, {
-      projectDir,
+    subscription: s.subscription,
+    projectDir,
       chatId,
       refs,
       state: s.state,

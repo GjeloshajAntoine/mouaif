@@ -20,10 +20,12 @@ import {
   syncThinkingSelect,
   saveRunSettings,
 } from './thinking.js';
-import { updateUsageSummary } from './usage.js';
+import { updateUsageSummary, refreshProviderCredit } from './usage.js';
+import { CodexSubscription } from './CodexSubscription.jsx';
 import { updateMetaLine } from './meta.js';
 
 export function ChatHeader({
+  subscription,
   projectDir,
   chatId,
   refs,
@@ -157,12 +159,13 @@ export function ChatHeader({
         }, 'Loading more…')
       )
     ),
-    usage: h('div', {
-      key: 'usage',
-      ref: refs.usageSummaryRef,
-      class: 'chat-view__usage-summary',
-      'aria-label': 'Chat usage and provider credit',
-    }),
+    usage: h('div', { key: 'usage', class: 'chat-usage' },
+    h('div', { ref: refs.usageSummaryRef, class: 'chat-view__usage-summary',
+      'aria-label': 'Chat usage and provider credit' }),
+    subscription && subscription.provider === chatRecord.providerId && h(CodexSubscription, {
+      key: subscription.provider, subscription, onRefresh: () => refreshProviderCredit(state, refs)
+    })
+    ),
     model: h('div', { key: 'model', class: 'chat-view__model-slot' },
       h(ModelPickerField, {
         models: picker.models,

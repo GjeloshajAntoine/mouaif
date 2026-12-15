@@ -73,12 +73,8 @@ const MISTRAL_SPEND_LIMIT_PATH = '/v1/admin/spend-limit';
 // so the route exists). The payload carries the plan type and a primary
 // (session, 5 h) plus a secondary (weekly) window, each with `used_percent`.
 //
-// The pill is defined as "the number of dollars the account has left", and this
-// provider has no such number. Reporting the *used* percentage in that slot
-// would be a lie in the same shape as the other providers' figures, so the
-// label says what the value really is ("Plan 62%") and no dollar sign is
-// involved. The two windows are not summed or picked apart: the shorter one is
-// the one that actually stops work, so it is the one reported.
+// A subscription is not a dollar balance. Display used percentages in the
+// summary and keep any extra credits in the subscription details.
 const CODEX_USAGE_PATH = '/backend-api/wham/usage';
 
 // supportsBalance(provider) -> does this connection have a balance route we
@@ -228,32 +224,52 @@ function codexWindowPercent(entry) {
   return Math.min(100, pct);
 }
 
-// balanceFromCodexUsage(body) -> { label, value } | null
-//
-// Codex answers with the plan and its rate-limit windows, e.g.
-// `{ plan_type: 'plus', rate_limit: { primary_window: { used_percent: 62 }, … } }`
-// — the primary window is the 5-hour session and the secondary is the weekly
-// one. The pill shows the primary window's used percentage first (`5h`),
-// because that is the limit the user actually hits first, followed by the
-// weekly one (`7d`) when the payload has it. The two are reported side by side
-// and never summed or substituted for each other: "62% of the session" and
-// "62% of the week" are different facts. A weekly window alone does not make a
-// pill — the primary window is required.
-//
-// The label is the provider name and the capitalised plan type leads the value
-// ("Codex" + "Plus 5h 62% · 7d 28%"), so it reads as a rate-limit usage rather
-// than a dollar balance. A payload with no primary window returns null — no
-// number is guessed, exactly as for every other provider.
-function balanceFromCodexUsage(body) {
+function windowLabel(entry, fallback) {
+  const seconds = numberOrNull(entry.limit_window_seconds ?? entry.window_seconds)
+    || numberOrNull(entry.window_minutes) * 60;
+  if (!seconds) return fallback;
+  for (const [size, unit] of [[86400, 'd'], [3600, 'h'], [60, 'm'], [1, 's']]) {
+    if (seconds % size === 0) return (seconds / size) + unit;
+  }
+  return fallback;
+}
+
+// Keep independent quotas separate. Only send display data to the client,
+// never the account identifiers or the raw /wham/usage payload.
+function balanceFromCodexUsage(body, now = Date.now()) {
   if (!body || typeof body !== 'object') return null;
-  const root = body.rate_limit && typeof body.rate_limit === 'object' ? body.rate_limit : body;
-  const used = codexWindowPercent(root.primary_window ?? root.primary);
-  if (used == null) return null;
-  const weekly = codexWindowPercent(root.secondary_window ?? root.secondary);
-  const plan = typeof body.plan_type === 'string' ? body.plan_type.trim() : '';
-  const value = (plan ? plan.charAt(0).toUpperCase() + plan.slice(1) + ' ' : '')
-    + '5h ' + Math.round(used) + '%' + (weekly == null ? '' : ' · 7d ' + Math.round(weekly) + '%');
-  return { label: 'Codex', value };
+  const root = body.rate_limit || body;
+  const primary = root.primary_window ?? root.primary;
+  if (codexWindowPercent(primary) == null) return null;
+  const windows = [];
+  function add(entry, fallback, group = '') {
+    const used = codexWindowPercent(entry);
+    if (used == null) return;
+    const absolute = numberOrNull(entry.reset_at);
+    const relative = numberOrNull(entry.reset_after_seconds);
+    const resetAt = absolute ? (absolute < 1e12 ? absolute * 1000 : absolute)
+      : relative == null ? null : now + relative * 1000;
+    const label = windowLabel(entry, fallback);
+    windows.push({ label, group, used, resetAt: resetAt > 0 && resetAt <= 8640000000000000 ? resetAt : null });
+  }
+  add(primary, '5h');
+  add(root.secondary_window ?? root.secondary, '7d');
+  const name = typeof body.plan_type === 'string' ? body.plan_type.trim().slice(0, 64) : '';
+  const plan = name.charAt(0).toUpperCase() + name.slice(1);
+  const summary = windows.map(w => w.label + ' ' + (w.used === 100 ? 100 : Math.min(99, Math.round(w.used))) + '%');
+  const value = (plan ? plan + ' ' : '') + summary.join(' · ');
+  const extra = Array.isArray(body.additional_rate_limits) ? body.additional_rate_limits.slice(0, 32) : [];
+  if (body.code_review_rate_limit) extra.push({ limit_name: 'Code review', rate_limit: body.code_review_rate_limit });
+  for (const item of extra) {
+    const limit = item?.rate_limit ?? item;
+    const title = item?.limit_name || item?.metered_feature;
+    const group = typeof title === 'string' && title.trim() ? title.trim().slice(0, 80) : 'Additional quota';
+    add(limit?.primary_window ?? limit?.primary, 'Primary', group);
+    add(limit?.secondary_window ?? limit?.secondary, 'Secondary', group);
+  }
+  const credits = body.credits?.unlimited === true ? 'Unlimited' : numberOrNull(body.credits?.balance);
+  const limited = root.limit_reached === true || root.allowed === false;
+  return { label: 'Codex', value, subscription: { plan, windows, credits, limited } };
 }
 
 // lookupBalance({ provider, baseUrl, cred, fetchImpl }) ->

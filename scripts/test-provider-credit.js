@@ -325,6 +325,20 @@ async function main() {
     check('codex: carries no dollar amount',
       r.ok && r.remaining === undefined && r.totalCredits === undefined, JSON.stringify(r));
 
+    const quota = credit.balanceFromCodexUsage({
+    plan_type: 'pro', email: 'account-private', credits: { balance: '3.50' },
+    rate_limit: { limit_reached: true,
+      primary_window: { used_percent: 100, limit_window_seconds: 604800, reset_at: 1700000123 },
+      secondary_window: { used_percent: 90, window_minutes: 90, reset_after_seconds: 60 } },
+    additional_rate_limits: [{ limit_name: 'Extra', rate_limit: { primary_window: { used_percent: 10 } } }],
+    code_review_rate_limit: { primary_window: { used_percent: 0 } }
+    }, 1700000000000);
+    check('codex: duration comes from the window, not its position', quota.value === 'Pro 7d 100% · 90m 90%');
+    const { windows, credits, limited } = quota.subscription;
+    check('codex: reset times in milliseconds', windows[0].resetAt === 1700000123000 && windows[1].resetAt === 1700000060000);
+    check('codex: separate supplemental quotas and credits', limited && credits === 3.5 && windows[2].group === 'Extra' && windows[3].used === 0);
+    check('codex: omits private metadata', !JSON.stringify(quota).includes('account-private'));
+
     // The weekly window does not substitute for the session window.
     const weeklyOnly = credit.balanceFromCodexUsage({
       plan_type: 'pro', rate_limit: { secondary_window: { used_percent: 12 } }

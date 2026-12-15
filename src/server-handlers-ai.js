@@ -140,6 +140,7 @@ async function handleAI(req, res, parsed) {
       // number of dollars: `remaining` stays absent and the already-formatted
       // `value` carries the figure, so the client can never render a percentage
       // through the currency formatter.
+      if (type === 'codex' && result.subscription) okBody.subscription = result.subscription;
       if (typeof result.remaining === 'number') okBody.remaining = result.remaining;
       else if (typeof result.value === 'string' && result.value) okBody.value = result.value;
       return sendJSON(res, 200, okBody);

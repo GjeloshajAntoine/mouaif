@@ -53,8 +53,12 @@ export function activeContextWindow(state) {
 // Stash the credit text on state and rebuild the head summary. The
 // text format is "<label> <amount>", e.g. "Balance $3.42". Pass
 // null to clear.
-export function updateProviderCredit(state, text, refs) {
-  state.providerCredit = text || null;
+export function updateProviderCredit(state, text, refs, subscription = null) {
+  // Subscription controls are rendered by ChatHeader, not replaced on each
+  // streaming usage tick (which would discard focus and the open dialog).
+  state.providerCredit = subscription && state._setSubscription ? null : text || null;
+  state.creditProvider = state.chat?.providerId;
+  state._setSubscription?.(subscription ? { ...subscription, provider: state.creditProvider, text } : null);
   updateUsageSummary(state, null, refs);
 }
 
@@ -63,10 +67,15 @@ export function updateProviderCredit(state, text, refs) {
 // Fetch the current provider's remaining credit, if the provider
 // exposes one. Errors are silent (the pill is purely informational).
 export async function refreshProviderCredit(state, refs) {
-  const provider = state.chat && state.chat.providerId ? state.chat.providerId : '';
+  const provider = state.chat?.providerId;
+  const request = {};
+  state.creditRequest = request;
+  const current = () => state.creditRequest === request && state.chat?.providerId === provider;
   if (!provider) return updateProviderCredit(state, null, refs);
+  if (state.creditProvider !== provider) updateProviderCredit(state, null, refs);
   try {
     const r = await fetchJson('/api/ai/provider-credit?provider=' + encodeURIComponent(provider));
+    if (!current()) return;
     if (r.status !== 200 || !r.body || !r.body.supported) return updateProviderCredit(state, null, refs);
     const label = r.body.label || 'Balance';
     // Two shapes: a money balance (`remaining`, formatted here) and a figure the
@@ -77,11 +86,11 @@ export async function refreshProviderCredit(state, refs) {
       return updateProviderCredit(state, label + ' ' + formatCost(r.body.remaining), refs);
     }
     if (typeof r.body.value === 'string' && r.body.value) {
-      return updateProviderCredit(state, label + ' ' + r.body.value, refs);
+      return updateProviderCredit(state, label + ' ' + r.body.value, refs, r.body.subscription);
     }
     return updateProviderCredit(state, null, refs);
   } catch {
-    updateProviderCredit(state, null, refs);
+    if (current()) updateProviderCredit(state, null, refs);
   }
 }
 
