@@ -1200,65 +1200,77 @@ return () => detachOut(outRef.current);
   const activeJob = activeTarget === 'shell' ? null : (bgJobs.find((j) => j.jobId === activeTarget) || null);
   const viewingJob = activeTarget !== 'shell';
   const activeJobState = jobState || (activeJob && activeJob.state) || '';
+  // The server labels shells as “Shell (/bin/sh)” or “Command Prompt (cmd.exe)”.
+  const shellBin = shellLabel.replace(/^(?:Shell|Command Prompt) \((.*)\)$/, '$1');
+  const canSwitch = bgJobs.length > 0 || viewingJob;
+  const headerPath = activeJob?.logPath || dirLabel;
 
   return h('div', { class: 'cli__overlay', ref: overlayRef, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Command prompt' },
     h('div', { class: 'cli__sheet', ref: sheetRef },
       h('div', { class: 'cli__head' },
+        h('div', { class: 'cli__target', title: viewingJob ? jobDisplayName(activeJob) : shellBin },
+        h('svg', { viewBox: '0 0 24 24', width: 23, height: 23, 'aria-hidden': 'true' },
+        h('rect', { x: 1.7, y: 3.5, width: 20.6, height: 17, rx: 4 }),
+        h('path', { d: 'M6 9l3.2 3L6 15m6 0h5' })
+        ),
         h('div', { class: 'cli__title-stack' },
-          h('select', {
-            class: 'cli__title-select',
-            'aria-label': 'Select terminal or background CLI',
-            value: activeTarget,
-            onChange: (e) => setActiveTarget(e.target.value)
-          },
-            h('option', { value: 'shell' }, shellLabel ? ('CLI — ' + shellLabel) : 'CLI'),
-            bgJobs.map((j) => h('option', { key: j.jobId, value: j.jobId },
-              (j.state === 'running' ? '\u25CF ' : '') + jobDisplayName(j) + ' (' + jobStateLabel(j.state, j.exitCode) + ')'
-            ))
-          ),
-          h('span', { class: 'cli__dir', title: viewingJob && activeJob && activeJob.logPath ? activeJob.logPath : dirLabel },
-            viewingJob && activeJob && activeJob.logPath ? activeJob.logPath : dirLabel
-          )
+        h('div', { class: 'cli__title', 'aria-hidden': canSwitch ? 'true' : undefined },
+        viewingJob ? h('span', { class: 'truncate' }, jobDisplayName(activeJob)) : 'Terminal',
+        !viewingJob && shellBin ? h('span', { class: 'cli__bin' }, shellBin) : null,
+        canSwitch ? h('svg', { viewBox: '0 0 16 16', width: 14, height: 14 },
+          h('path', { d: 'M4 6l4 4 4-4' })
+        ) : null
+        ),
+        h('span', { class: 'cli__dir truncate', title: headerPath }, headerPath)
+        ),
+        // Keep the native mobile picker over the whole two-line target.
+        canSwitch ? h('select', {
+        class: 'cli__title-select',
+        'aria-label': 'Select terminal or background CLI',
+        value: activeTarget,
+        onChange: (e) => setActiveTarget(e.target.value)
+        },
+        h('option', { value: 'shell' }, shellBin ? 'Terminal ' + shellBin : 'Terminal'),
+        bgJobs.map((j) => h('option', { key: j.jobId, value: j.jobId },
+        (j.state === 'running' ? '\u25CF ' : '') + jobDisplayName(j) + ' (' + jobStateLabel(j.state, j.exitCode) + ')'
+        ))
+        ) : null
         ),
         // Type into the terminal itself, or into a line field under it.
         // Hidden on a piped session, which only has the field, and when viewing a background job.
         !viewingJob && !loading && !error && interactive ? h('button', {
-          class: 'icon-btn cli__iconbtn cli__iconbtn--sm cli__mode' + (textbox ? ' is-on' : ''),
+          class: 'icon-btn cli__iconbtn cli__mode',
           type: 'button',
           onClick: toggleTextbox,
           'aria-pressed': textbox ? 'true' : 'false',
           'aria-label': 'Type in a textbox',
           title: textbox ? 'Textbox on — tap to type straight into the terminal' : 'Type in a textbox instead of straight into the terminal'
         },
-          h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
-            h('path', { d: 'M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm1 2v8h16V8H4Zm2 2h2v4H6v-4Z', fill: 'currentColor' })
+          h('span', null,
+          h('svg', { viewBox: '0 0 24 24', width: 21, height: 21, 'aria-hidden': 'true' },
+          h('rect', { x: 1.5, y: 5, width: 21, height: 14, rx: 3 }),
+          h('path', { 'stroke-width': 2, d: 'M5.5 9h.01M10 9h.01M14 9h.01M18.5 9h.01M5.5 12h.01M10 12h.01M14 12h.01M18.5 12h.01M8 15.3h8' })
+          )
           )
         ) : null,
         // Stop kills the shell or the selected running background command;
         // the close button only hides the sheet.
-        !viewingJob && !loading && !error ? h('button', {
-          class: 'btn btn--danger cli__stop',
-          type: 'button',
-          onClick: stop,
-          'aria-label': 'Stop shell',
-          title: 'Stop shell (kills running commands)'
-        }, 'Stop') : null,
-        viewingJob && activeJobState === 'running' ? h('button', {
-          class: 'btn btn--danger cli__stop',
-          type: 'button',
-          onClick: stopBgJob,
-          'aria-label': 'Stop background command',
-          title: 'Stop background command'
-        }, 'Stop') : null,
+        (viewingJob ? activeJobState === 'running' : !loading && !error) ? h('button', {
+        class: 'icon-btn cli__iconbtn cli__stop',
+        type: 'button',
+        onClick: viewingJob ? stopBgJob : stop,
+        'aria-label': viewingJob ? 'Stop background command' : 'Stop shell',
+        title: viewingJob ? 'Stop background command' : 'Stop shell (kills running commands)'
+        }, h('span', null, 'Stop')) : null,
         h('button', {
           class: 'icon-btn icon-btn--close cli__iconbtn',
           type: 'button',
           onClick: onClose,
           'aria-label': 'Close',
-          title: 'Close'
-        },
-          h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
-            h('path', { d: 'M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.71 2.88 18.3 9.17 12 2.88 5.71 4.3 4.3l6.29 6.29 6.3-6.29 1.41 1.41Z', fill: 'currentColor' })
+          title: 'Close without stopping the shell'
+          },
+          h('svg', { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': 'true' },
+          h('path', { d: 'M5 5l14 14M19 5 5 19' })
           )
         )
       ),

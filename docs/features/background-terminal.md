@@ -10,7 +10,7 @@ The CLI modal's shell keeps running after you close the sheet. An `npm install`,
 2. Close the sheet (close button or **Escape**). The shell keeps running.
 3. While the shell or any background CLI command (`shell` / `group_cli` with `async: true`) runs, the **Cli** row in the File menu shows a green badge with the running count.
 4. Reopen **Cli**. The screen replays the buffered output, then continues live.
-5. Use the title dropdown in the sheet header to switch between the interactive shell (`CLI — <shell>`) and any background CLI command for this project. Selecting a background command tails its log file live and lets you tap **Stop** to cancel it while running.
+5. When background commands are available, tap the **Terminal** title beside the shell executable (for example, `/bin/sh`) to switch between the shell and those commands. Selecting a background command tails its log file live and lets you tap **Stop** to cancel it while running.
 6. To let the chat's agent use this terminal, type `@`, pick **Terminal** and ask your question, then approve its request (see [Agent access](#agent-access)).
 7. Tap **Stop** in the sheet header (and confirm) to kill the shell or the selected running background command.
 
