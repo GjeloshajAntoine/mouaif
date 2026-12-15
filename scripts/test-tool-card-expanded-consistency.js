@@ -378,7 +378,7 @@ function main() {
     }
   }
 
-  // ---- 6. Subagent coordination tools and complex runs render SVG schema diagrams ----
+  // ---- 6. The agent network owns the graph; cards show the actual result ----
   {
     const refs = makeRefs();
     mod.appendToolResultCard({
@@ -405,9 +405,11 @@ function main() {
     }, refs);
     const groupCard = refs.transcript.current.children[0];
     if (groupCard && typeof groupCard._lazyBody === 'function') groupCard._lazyBody();
-    const schemaImg = groupCard && groupCard.querySelector('.md-diagram__img');
-    check('subagent_group_create renders a visual SVG schema diagram in the expanded card',
-      !!schemaImg && String(schemaImg.src || '').startsWith('data:image/svg+xml;utf8,'));
+    const groupBody = groupCard.querySelector('.tool-card__body');
+    const groupText = textOf(groupBody);
+    check('expanded group shows the result and members without a duplicate graph',
+    groupText.includes('group-1') && groupText.includes('architect') && groupText.includes('verifier')
+    && !groupBody.querySelector('.md-diagram__img'));
 
     const subRefs = makeRefs();
     mod.appendToolResultCard({
@@ -434,9 +436,10 @@ function main() {
     }, subRefs);
     const subCard = subRefs.transcript.current.children[0];
     const subChat = subCard && subCard.querySelector('.tool-card__subagent-chat');
-    const subSchema = subChat && subChat.querySelector('.md-diagram__img');
-    check('complex subagent run with child delegations/messages renders an orchestration schema diagram',
-    !!subSchema && String(subSchema.src || '').startsWith('data:image/svg+xml;utf8,'));
+    const nested = subChat.querySelectorAll('.tool-card__subagent-tool');
+    check('expanded delegation keeps both tool calls in order without a duplicate graph',
+    nested.length === 2 && nested[0].dataset.nestedToolId === 'nc1' && nested[1].dataset.nestedToolId === 'nc2'
+    && !subChat.querySelector('.md-diagram__img'));
   }
 
   console.log('--- ' + passed + ' passed, ' + failed + ' failed ---');
