@@ -6,7 +6,7 @@ A saved agent can ask before using a tool that the chat normally allows, or use 
 
 ## Usage
 
-Open **Settings → Project → Agents**, then choose a named agent or **Default subagent**. Under **Tool permissions**, tap a segment to change a group or expand it to set individual tools. The same control as project settings adds **Inherit** before **Off / Ask / Allow**. **Mixed** means the tools have different settings; no group segment is selected. Edits save automatically and apply to new runs.
+Open **Settings → Project → Agents**, then choose a named agent or **Default subagent**. Under **Tools**, tap a segment to change a group or expand it to set individual tools. Tap **?** for a reminder of what the modes do. The same control as project settings adds **Inherit** before **Off / Ask / Allow**. **Mixed** means the tools have different settings; no group segment is selected. Edits save automatically and apply to new runs.
 
 | Mode | Effect |
 | --- | --- |

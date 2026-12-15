@@ -16,6 +16,7 @@ import { backHref, backTarget } from './settings/projectNavigation.js';
 import { fetchJson, activeProject, providerLabel } from '../api.js';
 import { back as goBack, replace, replaceUrl } from '../router.js';
 import { ToolTree, buildAgentToolGroups } from './ToolTree.jsx';
+import { sectionIcon } from './settingsProjectUi.js';
 import { TOOL_GROUPS, isBinaryTool } from '../toolGroups.js';
 import { ToolAuthSeg, AGENT_TOOL_MODES, AGENT_ASK_USER_MODES, AGENT_UNDISCOVERED_MODES } from './settings/toolAuth.js';
 import { ModelPickerField } from './ModelPickerField.jsx';
@@ -615,14 +616,20 @@ export function SettingsAgentEditView(props) {
           ),
           limitsError ? h('p', { class: 'hint hint--compact status--error', role: 'alert' }, limitsError) : null
         ),
-        h('div', { class: 'row' },
-          h('span', { class: 'label' }, 'Tool permissions'),
-          h('p', { class: 'hint hint--compact' }, 'Inherit follows the parent. Ask and Allow override its approval setting for this agent. Disabled tools stay off and required prompts still appear.'),
-          h(ToolTree, {
-          groups: agentToolGroups,
-          collapsedByDefault: true,
-          hideControlledCheckboxes: true
-          })
+        h('div', { class: 'group settings-project__section' },
+        h('div', { class: 'group__title settings-project__section-title' },
+        sectionIcon('tools'), h('span', null, 'Tools'),
+        h('details', { class: 'settings-project__info' },
+        h('summary', { 'aria-label': 'About tool permissions' }, '?'),
+        h('div', { class: 'settings-project__info-body' },
+          h('p', null, 'Inherit follows the parent. Off removes a tool. Ask and Allow override ordinary approvals for this agent.'),
+          h('p', null, 'Expand a Mixed group to see individual settings. Disabled tools stay off and required prompts still appear.')
+        )
+        )
+        ),
+        h('div', { class: 'settings-project__tools-tree' },
+        h(ToolTree, { groups: agentToolGroups, collapsedByDefault: true, hideControlledCheckboxes: true })
+        )
         ),
         h('div', { class: 'row row--actions' },
           isNew && h('button', { class: 'btn btn--primary', type: 'button', onClick: create, disabled: isCreating }, 'Create'),

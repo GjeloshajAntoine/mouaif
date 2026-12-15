@@ -150,7 +150,12 @@ for (const [file, component] of [
 ]) {
   const source = await readFile(new URL('../frontend/src/components/' + file, import.meta.url), 'utf8');
   check(file + ' renders ' + component, source.includes('h(' + component + ','));
+  if (file === 'SettingsAgents.jsx' || file === 'SettingsProject.jsx') {
+    check(file + ' uses the shared settings tree container', source.includes("class: 'settings-project__tools-tree'"));
+  }
   if (file === 'SettingsAgents.jsx') {
+    const css = await readFile(new URL('../frontend/src/components/settings/agents.css', import.meta.url), 'utf8');
+    check('Agent CSS does not override shared tool rows or segments', !/\.(?:tool-tree|seg)(?:\b|__)/.test(css));
     for (const row of ['group', 'tool']) {
       check(row + ' permission uses the shared segment', source.includes(row + '.control = h(ToolAuthSeg,'));
     }

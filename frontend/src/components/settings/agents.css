@@ -1,4 +1,4 @@
-/* Agent editor form chrome and touch targets for permission pickers. */
+/* Agent form only. The Tools section shares its layout with project settings. */
 
 .view-head:has(+ .agent-editor) .view-back {
   min-width: 2.75rem;
@@ -21,33 +21,3 @@
 .agent-limits__field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .agent-limits__field .input { width: 100%; min-width: 0; }
 .agent-limits__label { color: var(--muted); font-size: 0.75rem; }
-
-.agent-editor .tool-tree__chev { min-width: 2.75rem; min-height: 2.75rem; }
-.agent-editor .tool-tree__name { max-width: none; white-space: normal; overflow-wrap: anywhere; }
-/* Keep the shared compact pills. The radio hit areas extend into the
-   row's free vertical space, without overlapping neighbouring rows. */
-.agent-editor .tool-tree__row { min-height: 2.875rem; }
-.agent-editor .tool-tree__control .seg__pill { min-width: 2.75rem; }
-.agent-editor .tool-tree__control .seg__item input {
-  width: 100%;
-  height: 2.75rem;
-  top: 50%;
-  transform: translateY(-50%);
-}
-@media (max-width: 28rem) {
-  .agent-editor .tool-tree__row:not(.tool-tree__row--leaf) {
-    display: grid;
-    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
-    row-gap: 0;
-  }
-  .agent-editor .tool-tree__chev, .agent-editor .tool-tree__chew { grid-row: 1 / 3; }
-  .agent-editor .tool-tree__name--group { align-self: end; }
-  .agent-editor .tool-tree__count, .agent-editor .tool-tree__group > .tool-tree__row .tool-tree__desc {
-    grid-area: 2 / 2;
-    align-self: start;
-    justify-self: start;
-    max-width: 100%;
-  }
-  .agent-editor .tool-tree__desc:has(+ .tool-tree__count) { display: none; }
-  .agent-editor .tool-tree__group > .tool-tree__row .tool-tree__control { grid-area: 1 / 3 / 3; }
-}
