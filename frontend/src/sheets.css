@@ -255,3 +255,39 @@
   }
   .lazy-err__btn { width: auto; flex: 1 1 auto; }
 }
+
+/* Shared by pages and lazy sheets. Always above the active workspace. */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgb(0 0 0 / 55%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(.625rem, var(--safe-top)) max(.625rem, var(--safe-right)) max(.625rem, var(--safe-bottom)) max(.625rem, var(--safe-left));
+}
+@media (min-width: 720px) { .confirm-overlay { align-items: center; } }
+.confirm-sheet {
+  width: min(100%, 22rem);
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+  padding: .75rem;
+  font-size: .86rem;
+}
+.confirm-sheet__message { margin: .375rem 0 .5rem; color: var(--fg-soft); font-size: .8rem; line-height: 1.4; }
+.confirm-sheet__actions { display: flex; justify-content: flex-end; gap: 0 .375rem; flex-wrap: wrap; }
+.confirm-sheet__actions .btn {
+  min-width: var(--tap);
+  min-height: var(--tap-xs);
+  margin-block: calc((var(--tap) - var(--tap-xs)) / 2);
+  font-size: .8rem;
+  padding-inline: .625rem;
+}

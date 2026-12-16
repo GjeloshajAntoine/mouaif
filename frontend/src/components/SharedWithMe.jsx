@@ -9,6 +9,7 @@
 // one, and an offer made before scanning existed still lists here) and what is
 // already added.
 import { h } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect } from 'preact/hooks';
 import { shareState, loadShareState, shareApi, projectsReload } from '../api.js';
 import { subscribeChanges } from '../liveEvents.js';
@@ -96,7 +97,7 @@ function PendingShare({ share, onDone }) {
 function AddedShare({ share }) {
   const [busy, setBusy] = useState(false);
   async function leave() {
-    if (!confirm('Leave "' + (share.projectName || share.projectDir) + '"? It stays on ' + share.machine + '.')) return;
+    if (!await confirmAction('Leave project', 'Leave "' + (share.projectName || share.projectDir) + '"? It stays on ' + share.machine + '.')) return;
     setBusy(true);
     try { await shareApi('DELETE', '/api/share/shares/' + share.id); await loadShareState(); projectsReload.value++; }
     catch (err) { alert(err.message); }

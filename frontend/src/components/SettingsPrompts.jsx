@@ -18,6 +18,7 @@
 // use) and synthetic `agent-files` / `skills` groups that mirror
 // the chat's ToolPopup.
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
 import { ToolTree, buildToolGroups } from './ToolTree.jsx';
@@ -353,11 +354,11 @@ if (content !== loadedSnapshot.content) return true;
     applyPromptToForm(p);
   }, [prompts, initialId, selectedId]);
 
-  function handleSelectPrompt(nextId) {
+  async function handleSelectPrompt(nextId) {
     setPickerOpen(false);
     if (nextId === selectedId) return;
     if (dirtyRef.current) {
-      const ok = confirm('Discard unsaved changes to this prompt?');
+      const ok = await confirmAction('Discard changes', 'Discard unsaved changes to this prompt?');
       if (!ok) return;
     }
     userPickedRef.current = true;
@@ -546,7 +547,7 @@ scope: effectiveScope
 
   async function deletePrompt() {
     if (selectedId === NEW_PROMPT_ID) return;
-    if (!confirm('Delete this prompt? Chats that referenced it will fall back to no custom prompt.')) return;
+    if (!await confirmAction('Delete prompt', 'Delete this prompt? Chats that referenced it will fall back to no custom prompt.')) return;
 
     setIsDeleting(true);
     setStatusMsg({ text: 'deleting…', kind: 'busy' });
@@ -599,9 +600,9 @@ scope: effectiveScope
     if (ok) setStatusMsg({ text: 'copied "' + label + '"', kind: 'success' });
   }
 
-  function startNewPrompt() {
+  async function startNewPrompt() {
     if (dirtyRef.current) {
-      const ok = confirm('Discard unsaved changes to this prompt?');
+      const ok = await confirmAction('Discard changes', 'Discard unsaved changes to this prompt?');
       if (!ok) return;
     }
     userPickedRef.current = true;
@@ -611,10 +612,10 @@ scope: effectiveScope
     setShowProfileCopy(false);
   }
 
-  function copyProfileIntoContent(profile) {
+  async function copyProfileIntoContent(profile) {
     if (!profile) return;
     if (content.trim()) {
-      const ok = confirm('Replace the current prompt content with the "' + (profile.label || profile.id) + '" default?');
+      const ok = await confirmAction('Replace content', 'Replace the current prompt content with the "' + (profile.label || profile.id) + '" default?');
       if (!ok) return;
     }
     setContent(profile.systemMessage || '');

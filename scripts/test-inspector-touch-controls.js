@@ -649,8 +649,8 @@ for (const file of [
 'InspectorProfilesSheet.jsx'
 ]) {
 const src = read('frontend/src/components/inspector/' + file);
-const overlays = (src.match(/class: 'inspector__overlay'/g) || []).length;
-const portalled = (src.match(/sheetPortal\(h\('div', \{\s*class: 'inspector__overlay'/g) || []).length;
+const overlays = (src.match(/class: '(?:inspector__overlay|confirm-overlay)'/g) || []).length;
+const portalled = (src.match(/sheetPortal\(h\('div', \{\s*class: '(?:inspector__overlay|confirm-overlay)'/g) || []).length;
 check(file + ' imports the portal helper', /import \{ sheetPortal \} from '\.\/sheetPortal\.js';/.test(src));
 check(file + ' portals every overlay it renders',
 overlays > 0 && portalled === overlays,

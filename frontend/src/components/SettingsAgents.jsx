@@ -9,6 +9,7 @@
 // the edit view keeps the auto-save behavior agents always had — field
 // edits PATCH on a short debounce, no Save button.
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { createAgentAutosave } from './settings/agentAutosave.js';
 import { agentQuery, agentEditorPath } from './settings/agentNavigation.js';
@@ -463,7 +464,7 @@ export function SettingsAgentEditView(props) {
 
   async function deleteAgent() {
     if (!agentName || mutationBusy.current) return;
-    if (!confirm('Delete agent "' + autosave.name + '"?')) return;
+    if (!await confirmAction('Delete agent', 'Delete agent "' + autosave.name + '"?')) return;
     mutationBusy.current = true;
     setIsDeleting(true);
     try {

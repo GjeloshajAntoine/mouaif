@@ -8,6 +8,7 @@
 
 import { fetchJson, projectsReload } from '../../api.js';
 import { back } from '../../router.js';
+import { confirmAction } from '../ActionConfirmation.jsx';
 import { renderSystemPromptMessage } from './transcript.js';
 import { setChatStatus } from './usage.js';
 import { updateSkillsCard } from './cards.js';
@@ -195,10 +196,10 @@ export function renameChat(state, refs) {
 }
 
 // deleteThisChat(state, refs)
-export function deleteThisChat(state, refs) {
+export async function deleteThisChat(state, refs) {
   if (!state.chat) return;
-  if (!confirm('Delete this chat? Its messages will be removed; any exported trace file will be kept.')) return;
   const { projectDir, chatId } = state.props;
+  if (!await confirmAction('Delete chat', 'Delete this chat? Its messages will be removed; any exported trace file will be kept.')) return;
   fetchJson('/api/chats/' + encodeURIComponent(chatId) + '?projectDir=' + encodeURIComponent(projectDir), { method: 'DELETE' })
     .then((r) => {
       if (r.status === 200) { projectsReload.value++; back('projects'); }

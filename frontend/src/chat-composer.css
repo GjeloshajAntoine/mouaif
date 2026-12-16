@@ -2447,40 +2447,6 @@ transition: background 80ms ease, color 80ms ease;
   top: calc(100% + 2px);
   z-index: 35;
 }
-/* In-app confirm sheet layered above the Git modal for a commit's
-checkout / cherry-pick / revert actions. Reuses the .gm__overlay /
-.gm__sheet primitive so it matches the modal and honors safe-area. */
-.gm__confirm { z-index: 70; }
-.gm__confirm-sheet { align-items: center; }
-.gm__confirm-body {
-margin: auto 0;
-padding: 24px 20px;
-max-width: 420px;
-width: 100%;
-display: flex;
-flex-direction: column;
-gap: 12px;
-}
-.gm__confirm-title {
-font-size: 1rem;
-font-weight: 600;
-}
-.gm__confirm-msg {
-margin: 0;
-font-size: 0.85rem;
-color: var(--muted);
-line-height: 1.4;
-}
-.gm__confirm-actions {
-display: flex;
-gap: 10px;
-}
-.gm__confirm-cancel,
-.gm__confirm-go {
-flex: 1 1 0;
-min-height: var(--tap);
-}
-.gm__confirm-go[data-danger="1"] { color: var(--danger); }
 /* Empty / error states */
 .gm__empty {
   padding: 14px 16px;

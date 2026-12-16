@@ -8,6 +8,7 @@
 // collapsed "Advanced" section for power users who want to hand-edit the
 // file (decisions §1 — the project file is meant to be editable by hand).
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, setActiveProject, activeProject, projectsReload, getProjectStorage, setProjectStorage, requestWebpreview } from '../api.js';
 import { nav, back } from '../router.js';
@@ -442,7 +443,7 @@ return withChat + (ctxFrom ? '&from=' + encodeURIComponent(ctxFrom) : '');
 
   async function deleteChat() {
     if (!chatId()) return;
-    if (!confirm('Delete this chat? Its messages will be removed; any exported trace file will be kept.')) return;
+    if (!await confirmAction('Delete chat', 'Delete this chat? Its messages will be removed; any exported trace file will be kept.')) return;
     setChatTraceStatusMsg('deleting chat…');
     const r = await fetchJson('/api/chats/' + encodeURIComponent(chatId()) + '?projectDir=' + encodeURIComponent(dir()), { method: 'DELETE' });
     if (r.status === 200) {

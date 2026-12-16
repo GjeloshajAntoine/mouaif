@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { toPublicImageAttachments } from './chat/annotation.js';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
-import { useBackClose } from '../hooks/useBackClose.js';
+import { useModal } from '../hooks/useModal.js';
 const LOAD_TIMEOUT_MS = 15000;
 const SAVE_TIMEOUT_MS = 60000;
 async function fetchDraftJson(url, init, timeoutMs = LOAD_TIMEOUT_MS) {
@@ -113,7 +113,7 @@ if (!cancelled) setLoadingChats(false);
 });
 return () => { cancelled = true; };
 }, [open, projectDir]);
-useBackClose(!!open, () => { if (!saving) onClose(); });
+const sheetRef = useModal({ active: !!open, onClose: () => { if (!saving) onClose(); } });
 
 if (!open) return null;
 const hasText = !!(payload && typeof payload.text === 'string' && payload.text.trim());
@@ -162,8 +162,9 @@ setSaving(false);
 }
 }
 
-return h('div', { class: 'draft-craft__overlay draft-craft__overlay--' + placement, role: 'presentation', onClick: onClose },
+return h('div', { class: 'draft-craft__overlay draft-craft__overlay--' + placement, role: 'presentation', onClick: saving ? undefined : onClose },
 h('section', {
+ref: sheetRef,
 class: 'draft-craft__sheet',
 role: 'dialog',
 'aria-modal': 'true',
@@ -176,7 +177,7 @@ h('div', null,
 h('h2', { id: 'draftCraftTitle' }, 'Draft Craft'),
 h('p', null, description)
 ),
-h('button', { class: 'draft-craft__close', type: 'button', onClick: onClose, 'aria-label': 'Close Draft Craft' }, '×')
+h('button', { class: 'draft-craft__close', type: 'button', disabled: saving, onClick: onClose, 'aria-label': 'Close Draft Craft' }, '×')
 ),
 h('div', { class: 'draft-craft__content' },
 h('label', { class: 'draft-craft__field' },

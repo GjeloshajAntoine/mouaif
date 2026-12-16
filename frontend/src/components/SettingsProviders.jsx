@@ -1,5 +1,6 @@
 // mouaif web — SettingsProvidersView, SettingsProviderNewView + SettingsProviderEditView
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, loadApp, saveApp, appProviders, loadAccounts, checkConnection, providerDef, connectionType, authNsForProvider } from '../api.js';
 import { baseUrlProblem, keyIsRequired, providerChoice, uniqueName } from '../providerChoices.js';
@@ -486,7 +487,7 @@ export function SettingsProviderEditView(props) {
 
   async function deleteProvider() {
     if (!id) return;
-    if (!confirm('Delete provider "' + ((current && current.name) || id) + '"? Models in your projects that use it will stop working until you add it again.')) return;
+    if (!await confirmAction('Delete provider', 'Delete provider "' + ((current && current.name) || id) + '"? Models in your projects that use it will stop working until you add it again.')) return;
     setIsDeleting(true);
     setStatusMsg('Deleting…');
     setStatusType('busy');

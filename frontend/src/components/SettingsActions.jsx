@@ -1,5 +1,6 @@
 // mouaif web — project custom action list + editor
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { back } from '../router.js';
@@ -127,7 +128,7 @@ if (r.status !== 200) { setStatus((r.body && r.body.error) || ('HTTP ' + r.statu
 back(actionsListPath);
 }
 async function remove() {
-if (!confirm('Delete custom action "' + id + '"?')) return;
+if (!await confirmAction('Delete action', 'Delete custom action "' + id + '"?')) return;
 const r = await fetchJson('/api/actions/' + encodeURIComponent(id) + projectQS(projectDir), { method: 'DELETE' });
 if (r.status === 200) back(actionsListPath);
 else setStatus((r.body && r.body.error) || ('HTTP ' + r.status));

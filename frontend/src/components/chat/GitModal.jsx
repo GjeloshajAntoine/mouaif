@@ -18,6 +18,7 @@ import { h, Fragment } from 'preact';
 import { ExtensionMenu } from './ExtensionMenu.jsx';
 import { useReducer, useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import { useModal } from '../../hooks/useModal.js';
+import { ConfirmSheet } from '../inspector/ConfirmSheet.jsx';
 import { fetchJson } from '../../api.js';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import {
@@ -409,7 +410,7 @@ export function GitModal(props) {
   // on top, and only the top-most sheet answers Escape (hooks/modalStack.js),
   // so each sheet only needs its own close action.
   const sheetRef = useModal({ onClose });
-  const confirmSheetRef = useModal({ onClose: cancelConfirm, active: !!state.confirm });
+
 
   const { data, busy, notice, confirm } = state;
   const staged = (data && data.staged) || [];
@@ -606,7 +607,6 @@ export function GitModal(props) {
     confirm ? h(GitConfirm, {
       confirm,
       busy: !!busy,
-      sheetRef: confirmSheetRef,
       onCancel: cancelConfirm,
       onConfirm: runConfirm
     }) : null
@@ -635,29 +635,10 @@ function HeadButton({ label, title, count, countText, disabled, onClick, path, s
 // checkout (moves HEAD to a detached commit), cherry-pick and revert (create
 // new commits), and a stash drop (deletes it). Stays open while the action
 // runs, so the confirm button can show "Working…". Layers over the Git
-// modal, honors the safe-area inset, and keeps both buttons ≥44px. Rendered
-// with its own classes rather than the Inspector's ConfirmSheet because
-// inspector.css is lazy-loaded and may not be present in the chat view.
-function GitConfirm({ confirm, busy, onCancel, onConfirm, sheetRef }) {
+// modal and owns the top keyboard and Back layer while mounted.
+function GitConfirm({ confirm, busy, onCancel, onConfirm }) {
   const { title, message, label } = confirmCopy(confirm);
-  return h('div', { class: 'gm__overlay gm__confirm', role: 'presentation', onClick: busy ? undefined : onCancel },
-    h('div', { class: 'gm__sheet gm__confirm-sheet', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title, ref: sheetRef, onClick: (e) => e.stopPropagation() },
-      h('div', { class: 'gm__confirm-body' },
-        h('strong', { class: 'gm__confirm-title' }, title),
-        h('p', { class: 'gm__confirm-msg' }, message),
-        h('div', { class: 'gm__confirm-actions' },
-          h('button', { class: 'btn gm__confirm-cancel', type: 'button', disabled: busy, onClick: onCancel }, 'Cancel'),
-          h('button', {
-            class: 'btn gm__confirm-go',
-            type: 'button',
-            'data-danger': '1',
-            disabled: busy,
-            onClick: onConfirm
-          }, busy ? 'Working\u2026' : label)
-        )
-      )
-    )
-  );
+  return h(ConfirmSheet, { open: true, title, message, confirmLabel: label, busy, onCancel, onConfirm });
 }
 
 // One collapsible section. Open state is owned by the modal's reducer, so

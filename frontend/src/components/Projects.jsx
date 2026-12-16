@@ -1,5 +1,6 @@
 // mouaif web — ProjectsView
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { fetchJson, projectsReload, shareState, loadShareState, shareApi } from '../api.js';
 import { subscribeChanges } from '../liveEvents.js';
@@ -366,7 +367,7 @@ const r = await fetchJson('/api/chats', { method: 'POST', headers: { 'Content-Ty
   }
 
   async function deleteChat(chat) {
-    if (!confirm('Delete chat "' + (chat.title || chat.id) + '"?')) return;
+    if (!await confirmAction('Delete chat', 'Delete chat "' + (chat.title || chat.id) + '"?')) return;
     const r = await fetchJson('/api/chats/' + encodeURIComponent(chat.id) + '?projectDir=' + encodeURIComponent(project.path), { method: 'DELETE' });
     if (r.status !== 200) { alert('delete failed: HTTP ' + r.status); return; }
     dropChat(chat.id);
@@ -809,13 +810,13 @@ export function ProjectsView({ parked = false }) {
 
   async function unregisterProject(project) {
     if (project.shared) {
-      if (!confirm('Leave "' + (project.name || project.path) + '"? It stays on ' + project.shared.machine + '.')) return;
+      if (!await confirmAction('Leave project', 'Leave "' + (project.name || project.path) + '"? It stays on ' + project.shared.machine + '.')) return;
       try { await shareApi('DELETE', '/api/share/shares/' + project.shared.id); }
       catch (err) { alert('leave failed: ' + err.message); return; }
       loadShareState();
       return;
     }
-    if (!confirm('Unregister project "' + (project.name || project.path) + '"? The folder on disk is not touched.')) return;
+    if (!await confirmAction('Unregister', 'Unregister project "' + (project.name || project.path) + '"? The folder on disk is not touched.')) return;
     const r = await fetchJson('/api/projects/registered/' + encodeURIComponent(project.id), { method: 'DELETE' });
     if (r.status !== 200) { alert('unregister failed: HTTP ' + r.status); return; }
     loadProjects();

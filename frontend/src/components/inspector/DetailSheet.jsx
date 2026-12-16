@@ -2,11 +2,11 @@
 import { h, Fragment } from 'preact';
 import { fmtTime, fmtBytes, fmtDur, statusLabel } from './format.js';
 import { sheetPortal } from './sheetPortal.js';
-import { useBackClose } from '../../hooks/useBackClose.js';
+import { useModal } from '../../hooks/useModal.js';
 
 export function DetailSheet(props) {
   const item = props.item;
-  useBackClose(!!item, props.onClose);
+  const sheetRef = useModal({ active: !!item, onClose: props.onClose });
   if (!item) return null;
   const isNet = item.kind === 'request';
   // "Add to chat" is offered whenever the Inspector can route the entry to a
@@ -35,7 +35,7 @@ export function DetailSheet(props) {
   }
 
   return sheetPortal(h('div', { class: 'inspector__overlay', onClick: props.onClose },
-    h('div', { class: 'inspector__sheet', role: 'dialog', 'aria-label': 'Details', onClick: (e) => e.stopPropagation() },
+    h('div', { class: 'inspector__sheet', ref: sheetRef, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Details', onClick: (e) => e.stopPropagation() },
       h('div', { class: 'inspector__sheet-head' },
       h('strong', { class: 'inspector__sheet-title' }, isNet ? (item.method + ' ' + statusLabel(item.status)) : (item.level || 'log').toUpperCase()),
       h('div', { class: 'inspector__sheet-head-actions' },

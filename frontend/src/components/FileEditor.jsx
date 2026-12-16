@@ -34,6 +34,7 @@ import { h, Fragment } from 'preact';
 import { useRef, useEffect, useLayoutEffect, useState, useCallback, useMemo } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { useModal } from '../hooks/useModal.js';
+import { ConfirmSheet } from './inspector/ConfirmSheet.jsx';
 import { ARTIFACTS_CHANGED } from './chat/extensionEvents.js';
 import { ExtensionMenu } from './chat/ExtensionMenu.jsx';
 import { EditorState } from '@codemirror/state';
@@ -587,7 +588,7 @@ export function FileEditorView(props) {
     handleClose();
   }, [pathEditOpen, filterOpen, handleClose]);
   const sheetRef = useModal({ onClose: dismissOrClose });
-  const discardSheetRef = useModal({ onClose: () => settleDiscard(false), active: !!discardPrompt });
+
 
   useEffect(() => {
     const el = crumbsRef.current;
@@ -1113,27 +1114,11 @@ h('p', { class: 'fe__editor-hint' }, 'Tap the pencil in the bar above to jump to
 )
 )
 ),
-discardPrompt ? h('div', {
-  class: 'fe__confirm-overlay',
-  role: 'presentation',
-  onClick: () => settleDiscard(false)
-},
-  h('div', {
-    class: 'fe__confirm-sheet',
-    role: 'alertdialog',
-    'aria-modal': 'true',
-    'aria-label': discardPrompt.title,
-    ref: discardSheetRef,
-    onClick: (ev) => ev.stopPropagation()
-  },
-    h('div', { class: 'fe__confirm-title' }, discardPrompt.title),
-    h('p', { class: 'fe__confirm-msg' }, discardPrompt.message),
-    h('div', { class: 'fe__confirm-actions' },
-      h('button', { class: 'btn', type: 'button', onClick: () => settleDiscard(false) }, 'Keep editing'),
-      h('button', { class: 'btn btn--danger', type: 'button', onClick: () => settleDiscard(true) }, discardPrompt.label)
-    )
-  )
-) : null,
+discardPrompt ? h(ConfirmSheet, {
+  open: true, title: discardPrompt.title, message: discardPrompt.message,
+  cancelLabel: 'Keep editing', confirmLabel: discardPrompt.label,
+  onCancel: () => settleDiscard(false), onConfirm: () => settleDiscard(true)
+}) : null,
 h(DraftCraftSheet, {
 open: draftCraftOpen,
 payload: draftCraftPayload,

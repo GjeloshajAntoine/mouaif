@@ -1,4 +1,5 @@
 import { h, Fragment } from 'preact';
+import { confirmAction } from '../ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
 import { EditorState, RangeSet, StateEffect, StateField } from '@codemirror/state';
@@ -429,8 +430,8 @@ const isAgentView = viewMode === 'agent';
   function onBack() {
     if (!savingRef.current) onClose(); // Keep an unsaved draft for a return visit.
   }
-  function onCancel() {
-    if (savingRef.current || (dirty && !window.confirm('Discard your unsaved line selection?'))) return;
+  async function onCancel() {
+    if (savingRef.current || (dirty && !await confirmAction('Discard changes', 'Discard your unsaved line selection?'))) return;
     drafts.delete(draftKey);
     onClose();
   }
@@ -441,7 +442,7 @@ const isAgentView = viewMode === 'agent';
   try { next = normalizeRanges(ranges); } catch (e) { setError(e.message); return; }
   const hasAny = next.length || normalizeChars(chars).length;
   const hadAny = initialRanges.length || initialChars.length;
-  if (!hasAny && hadAny && !window.confirm('Stop hiding content in this file?')) return;
+  if (!hasAny && hadAny && !await confirmAction('Stop hiding', 'Stop hiding content in this file?')) return;
   savingRef.current = true;
   setSaving(true);
   setError('');

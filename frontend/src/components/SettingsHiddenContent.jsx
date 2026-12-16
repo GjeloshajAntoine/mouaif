@@ -1,4 +1,5 @@
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
 import { nav, back } from '../router.js';
@@ -69,7 +70,7 @@ export function SettingsHiddenContentView({ projectDir = '', from = '', chatId =
   // write fails — the row stays and the message says so.
   async function onRemove(path, index) {
     if (removing) return;
-    if (!window.confirm(`Stop hiding content in ${path}?`)) return;
+    if (!await confirmAction('Stop hiding', `Stop hiding content in ${path}?`)) return;
     setRemoveError('');
     setNotice('');
     setRemoving(path);

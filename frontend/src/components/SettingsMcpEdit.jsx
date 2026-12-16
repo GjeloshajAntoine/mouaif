@@ -1,5 +1,6 @@
 // mouaif web — SettingsMcpEditView (MCP server editor + live status/tools/logs)
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { back, replace } from '../router.js';
@@ -418,7 +419,7 @@ export function SettingsMcpEditView(props) {
 
   async function deleteServer() {
     if (!id) return;
-    if (!confirm('Delete this MCP server?')) return;
+    if (!await confirmAction('Delete server', 'Delete this MCP server?')) return;
     setIsDeleting(true);
     setStatusMsg({ text: 'deleting…', kind: 'busy' });
     const qs = projectDir ? '?projectDir=' + encodeURIComponent(projectDir) : '';

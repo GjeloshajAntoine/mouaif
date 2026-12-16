@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { confirmAction } from '../ActionConfirmation.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
 import { subscribeChanges } from '../../liveEvents.js';
@@ -74,7 +75,7 @@ export function McpOAuth({ id, projectDir, saved, value, onChange }) {
   }
 
   async function signOut() {
-    if (!confirm('Disconnect OAuth for this server? mouaif asks the server to revoke the tokens, then removes them locally. App-wide sign-in is shared with all projects.')) return;
+    if (!await confirmAction('Disconnect', 'Disconnect OAuth for this server? mouaif asks the server to revoke the tokens, then removes them locally. App-wide sign-in is shared with all projects.')) return;
     setBusy(true);
     try {
       const r = await fetchJson(base + qs, { method: 'DELETE' });

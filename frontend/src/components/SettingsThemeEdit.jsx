@@ -5,6 +5,7 @@
 // and CSS only); the script runs once the theme is saved and in use, because
 // the page CSP only lets same-origin script files execute.
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { nav } from '../router.js';
 import { COLOR_TOKENS, DEFAULT_THEME_ID, findBuiltin } from '../theme/builtin.js';
@@ -204,10 +205,10 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
     });
   }
 
-  function insertExample(exampleId) {
+  async function insertExample(exampleId) {
     const example = exampleId === 'template' ? { code: SCRIPT_TEMPLATE } : SCRIPT_EXAMPLES.find((e) => e.id === exampleId);
     if (!example) return;
-    if (draft.js.trim() && !window.confirm('Replace the current script with this example?')) return;
+    if (draft.js.trim() && !await confirmAction('Replace script', 'Replace the current script with this example?')) return;
     patch({ js: example.code });
   }
 
@@ -232,7 +233,7 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
   }
 
   async function remove() {
-    if (!window.confirm('Delete the theme "' + draft.name + '"?')) return;
+    if (!await confirmAction('Delete theme', 'Delete the theme "' + draft.name + '"?')) return;
     setBusy(true);
     try {
       await deleteTheme(id);

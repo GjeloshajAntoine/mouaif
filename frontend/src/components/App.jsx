@@ -5,6 +5,7 @@ import { useEffect } from 'preact/hooks';
 import { route, activeProject, setActiveProject } from '../api.js';
 import { nav } from '../router.js';
 import { PwaBanners } from './PwaBanners.jsx';
+import { ActionConfirmation } from './ActionConfirmation.jsx';
 import { refreshTheme } from '../theme/runtime.js';
 import { SettingsHomeView } from './SettingsHome.jsx';
 import { AccessSettingsView } from './AccessAuth.jsx';
@@ -295,6 +296,7 @@ export function App() {
   return h('div', { class: 'app__shell' },
     h(Header, { flush: view.name === 'chat' }),
     h(PwaBanners, null),
+    h(ActionConfirmation, null),
     h(ExtensionNotice, null),
     h('main', {
       class: 'app__main'

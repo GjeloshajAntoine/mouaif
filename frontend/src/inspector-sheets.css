@@ -1,7 +1,7 @@
 /* Inspector sheets — split out of inspector.css.
    Sections (original inspector.css lines 1286–1435):
      - Inspector: detail sheet
-     - Inspector: confirm sheet
+    - Confirmations now share sheets.css with Git and Files.
 
    This file holds one contiguous slice of the original cascade. The
    @import order in inspector.css is the original rule order — do not
@@ -168,47 +168,4 @@
   padding: 4px 6px;
   max-height: 300px;
   overflow-y: auto;
-}
-/* ---- Inspector: confirm sheet -------------------------------------- */
-/* Reuses the .inspector__overlay / .inspector__sheet primitive from the
-detail sheet, but adds a tighter body and a row of two buttons so a
-short message + two 44 px tap targets fits the sheet on the smallest
-phones without scrolling. The cancel button uses --surface to stay
-neutral against the confirm button's --danger variant. */
-.inspector__sheet--confirm {
-max-height: 50vh;
-max-height: 50dvh;
-}
-.inspector__sheet-body--confirm {
-padding: 12px 14px calc(16px + var(--safe-bottom, 0px)) 14px;
-}
-.inspector__confirm-msg {
-margin: 4px 2px 12px;
-overflow-wrap: anywhere;
-color: var(--fg);
-font-size: 0.9rem;
-line-height: 1.45;
-}
-.inspector__confirm-actions {
-display: flex;
-flex-wrap: wrap;
-gap: 8px;
-justify-content: flex-end;
-}
-.inspector__confirm-actions .btn {
-min-height: 44px;
-min-width: 88px;
-padding: 0 16px;
-font-size: 0.85rem;
-}
-.inspector__confirm-actions .btn[data-danger="1"] {
-background: var(--danger);
-color: var(--bg);
-border-color: transparent;
-}
-@media (hover: hover) {
-  .inspector__confirm-actions .btn[data-danger="1"]:hover {
-background: var(--danger-soft);
-color: var(--danger);
-}
 }

@@ -6,7 +6,7 @@
 import { h, Fragment } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { sheetPortal } from './sheetPortal.js';
-import { useBackClose } from '../../hooks/useBackClose.js';
+import { useModal } from '../../hooks/useModal.js';
 import { useLiveDeclaration } from './useLiveDeclaration.js';
 import { ValueHelpers } from './ValueHelpers.jsx';
 import { AddPropertyBrowser } from './AddPropertyBrowser.jsx';
@@ -46,7 +46,7 @@ export function StyleEditSheet({
     live.flush();
     onClose();
   }
-  useBackClose(open, back);
+  const sheetRef = useModal({ active: open, onClose: back });
   function change(next) {
     setDraftValue(next);
     setError('');
@@ -132,7 +132,7 @@ export function StyleEditSheet({
   return sheetPortal(
     h('div', { class: 'inspector__overlay', onClick: back },
       h('div', {
-        class: 'inspector__sheet inspector__edit-sheet',
+        class: 'inspector__sheet inspector__edit-sheet', ref: sheetRef,
         role: 'dialog',
         'aria-modal': 'true',
         'aria-label': sheetTitle,

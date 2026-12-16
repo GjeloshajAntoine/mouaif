@@ -10,6 +10,8 @@
 //   (defaulting to Built-in vs selected set), with Swap and per-tool Copy.
 // - Everything edits a draft; nothing is written until Save in the sticky bar.
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
+import { back as goBack } from '../router.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
 import { sectionIcon } from './settingsProjectUi.js';
@@ -458,8 +460,11 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirtyCount]);
 
-  function guardLeave(e) {
-    if (dirtyCount && !window.confirm('Discard unsaved tool wording changes?')) e.preventDefault();
+  async function guardLeave(e) {
+    if (!dirtyCount || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const target = e.currentTarget.hash.slice(2);
+    if (await confirmAction('Discard changes', 'Discard unsaved tool wording changes?')) goBack(target);
   }
 
   function say(text, state = 'success') { setNote(text); setNoteState(state); }
@@ -492,8 +497,8 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     }
   }
 
-  function discard() {
-    if (!window.confirm('Discard all unsaved tool wording changes?')) return;
+  async function discard() {
+    if (!await confirmAction('Discard changes', 'Discard all unsaved tool wording changes?')) return;
     setDraft(saved);
     setLegacy(false);
     if (effectiveSelected && !saved.sets[effectiveSelected]) setSelected(initialSelection(saved));
@@ -628,8 +633,8 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
     if (name !== current.name) renameSet(id, name);
   }
 
-  function deleteSet(id) {
-    if (!window.confirm('Delete the set “' + sets[id].name + '”? It is removed when you Save.')) return;
+  async function deleteSet(id) {
+    if (!await confirmAction('Delete set', 'Delete the set “' + sets[id].name + '”? It is removed when you Save.')) return;
     const nextActive = draft.active === id ? BUILTIN : draft.active;
     setSelected(selectionAfterDelete(sets, id, nextActive));
     setMoreOpen(false);

@@ -4,6 +4,8 @@ New to mouaif? [Start your first chat](features/getting-started.md), [connect fr
 
 ## User guide
 
+- [Compact controls and dialogs](features/compact-controls.md) — action placement, touch areas, keyboard focus and confirmations.
+
 The guides linked from the site navigation.
 
 - [Getting started](features/getting-started.md) — step-by-step install, first login, provider, project, and chat; phone access, update, uninstall, and troubleshooting.

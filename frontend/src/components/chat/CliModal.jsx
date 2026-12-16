@@ -52,6 +52,7 @@
 //     always uses it.
 
 import { h } from 'preact';
+import { confirmAction } from '../ActionConfirmation.jsx';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks';
 import { fetchJson, shareUrl } from '../../api.js';
 import { useModal } from '../../hooks/useModal.js';
@@ -578,10 +579,9 @@ return () => detachOut(outRef.current);
     el.scrollTop = el.scrollHeight;
   }, [jobText]);
 
-  const stopBgJob = useCallback(() => {
+  const stopBgJob = useCallback(async () => {
     if (activeTarget === 'shell') return;
-    const ok = typeof window === 'undefined' || typeof window.confirm !== 'function'
-      || window.confirm('Stop this background command?');
+    const ok = await confirmAction('Stop command', 'Stop this background command?');
     if (!ok) return;
     fetchJson('/api/tools/cli/job-stop', {
       method: 'POST',
@@ -592,9 +592,8 @@ return () => detachOut(outRef.current);
 
   // stop() — the header's Stop action: the only way the UI kills the shell.
   // Closing the sheet merely detaches (see the effect above).
-  const stop = useCallback(() => {
-    const ok = typeof window === 'undefined' || typeof window.confirm !== 'function'
-      || window.confirm('Stop this shell? Anything still running in it is killed.');
+  const stop = useCallback(async () => {
+    const ok = await confirmAction('Stop shell', 'Stop this shell? Anything still running in it is killed.');
     if (!ok) return;
     fetchJson('/api/tools/cli/close', {
       method: 'POST',

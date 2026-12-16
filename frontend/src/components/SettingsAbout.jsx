@@ -1,5 +1,6 @@
 // mouaif web — SettingsAboutView
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect } from 'preact/hooks';
 import { loadApp, resetAppKeys } from '../api.js';
 
@@ -18,7 +19,7 @@ export function SettingsAboutView() {
   }
 
   async function reset() {
-    if (!confirm('Reset ALL app-level settings to defaults? Every provider, model, account, and project you registered at the app level will be cleared. Project files on disk are not touched.')) return;
+    if (!await confirmAction('Reset settings', 'Reset ALL app-level settings to defaults? Every provider, model, account, and project you registered at the app level will be cleared. Project files on disk are not touched.')) return;
     setIsResetting(true);
     setStatusObj({ message: 'resetting…', type: 'busy' });
     try {

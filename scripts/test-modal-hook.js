@@ -49,6 +49,11 @@ const SHEETS = [
   ['frontend/src/components/chat/PreviewUrlPrompt.jsx'],
   ['frontend/src/components/AgentFilePicker.jsx'],
   ['frontend/src/components/FileEditor.jsx'],
+  ['frontend/src/components/DraftCraftSheet.jsx'],
+  ['frontend/src/components/inspector/DraftCraftAnnotator.jsx'],
+  ['frontend/src/components/inspector/DetailSheet.jsx'],
+  ['frontend/src/components/inspector/StyleEditSheet.jsx'],
+  ['frontend/src/components/inspector/ConfirmSheet.jsx'],
   ['frontend/src/components/inspector/PreviewPanel.jsx']
 ];
 
@@ -194,12 +199,13 @@ const SHEETS = [
     assert.ok(/onClick: \(\) => sendKey\(k\)/.test(src), 'the key row must use sendKey too');
   });
 
-  check('the nested Git confirm sheet is declared after the modal it sits on', () => {
-    const src = fs.readFileSync(path.join(__dirname, '../frontend/src/components/chat/GitModal.jsx'), 'utf8');
-    const order = Array.from(src.matchAll(/const (\w+) = useModal\(/g)).map((m) => m[1]);
-    assert.deepEqual(order, ['sheetRef', 'confirmSheetRef'],
-      'the confirm sheet must push its token after the modal, so it is the one Escape reaches');
-  });
+  for (const file of ['chat/GitModal', 'FileEditor', 'Inspector', 'ActionConfirmation']) {
+    check(file + ' mounts the shared confirmation only on request', () => {
+      const src = fs.readFileSync(path.join(__dirname, '../frontend/src/components/' + file + '.jsx'), 'utf8');
+      assert.match(src, /h\(ConfirmSheet, \{/);
+      assert.match(src, /(?:confirm|discardPrompt|closePending|request) (?:\?|&&) h\((?:GitConfirm|ConfirmSheet),/);
+    });
+  }
 
   console.log('\n--- ' + pass + ' passed, ' + fail + ' failed ---');
   if (fail) process.exit(1);

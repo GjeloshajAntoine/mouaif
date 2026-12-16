@@ -6,6 +6,7 @@
 // unregister — the same two actions available from the project cards on the
 // Chats tab. "Add project" opens the existing folder picker.
 import { h, Fragment } from 'preact';
+import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { useClickOutside } from '../hooks/useClickOutside.js';
@@ -73,7 +74,7 @@ load();
 }
 
 async function unregisterProject(project) {
-if (!confirm('Unregister project "' + (project.name || project.path) + '"? The folder on disk is not touched.')) return;
+if (!await confirmAction('Unregister', 'Unregister project "' + (project.name || project.path) + '"? The folder on disk is not touched.')) return;
 const r = await fetchJson('/api/projects/registered/' + encodeURIComponent(project.id), { method: 'DELETE' });
 if (r.status !== 200) { alert('unregister failed: HTTP ' + r.status); return; }
 load();
