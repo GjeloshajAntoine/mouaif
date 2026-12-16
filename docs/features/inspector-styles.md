@@ -2,17 +2,15 @@
 
 ## Overview
 
-**Styles** shares one selected element between **Tree**, **CSS** and **Adjust**. The selector and tool switch stay pinned. The live crop scrolls away so the editor has room on a phone. Edits affect the open page, not project files.
+**Canvas** places the live element preview, resizable DOM navigator and compact style editor together. The **Styles** tab combines visual controls and CSS rules; **Computed** shows resolved values. Edits affect the open page, not project files.
 
 ## Usage
 
-In **CSS → Rules**, tap **＋ Add property** under `element.style`. Type a property name and tap a suggestion, or press `:` to move to its value. Type a value or choose a suggestion. Tap **Tools** for visual controls and `!important`. **Apply** or Enter saves; **Cancel** or Escape discards the draft.
+Select an element and use **+ Override** to choose a property, or type a declaration under `element.style`. Valid edits are written automatically after a short pause. **Back** in an editor returns without reversing the change. Use **Changes → Undo** to revert it.
 
 Tap an inline or matched author declaration to edit in place. Matched edits override only the selected element. Choose **More…** before editing for the full sheet, including copy and inline removal. Disabled and overridden declarations use a strike-through.
 
-![Tree with three distinguishable child selectors](./images/inspector/workspace-tree-360.png)
-
-![Editing padding with the change receipt and explicit actions](./images/inspector/workspace-css-360.png)
+![Canvas with the resizable navigator and live style controls](./images/inspector/canvas-360.png)
 
 Open the **Inspector** tab, connect to a page, and turn on the **Styles** panel (its chip in the panel bar). Then:
 
@@ -20,13 +18,13 @@ Open the **Inspector** tab, connect to a page, and turn on the **Styles** panel 
    > A tap only counts as a pick if it survives the preview's tap-vs-pan guard (see [Inspector](./inspector.md)), so a tap that turns into a scroll selects nothing and correctly leaves pick mode armed. Pick mode is disarmed by a *successful* pick only — if a tap seems to do nothing, the status pill above the panels reports a tap that could not reach the page.
    > You can also type a CSS selector (e.g. `#hero .card`) in the small field and tap **Select**. This works even when the preview is hidden.
 2. **Check the element** — tap the identity to copy the selector. Tap the crop to refresh it.
-3. **Switch tools** — the pinned Tree / CSS / Adjust row keeps the selection.
-4. **Walk the tree** — use the breadcrumb to climb up to eight levels at a time. Full-width rows show nearby siblings; indented rows are direct children, six per page. The number is the position among siblings. Tap a row to select it, then **Edit CSS** on the selected row to edit it. Up/Down moves focus, Enter activates the row, Left selects the parent. **Drag pad** restores the gesture-driven three-column view.
+3. **Navigate** — swipe vertically on the pad for siblings, sideways for parent or child. Tap breadcrumbs to climb up to eight levels. **Find** opens selector search. **Back** beside the selector revisits previous elements (up to 20 in this panel); it does not navigate the web page. Clear resets that history.
+4. **Resize** — drag the handle under the navigator or focus it and use Up/Down, Home or End. **Tree** switches to a scrolling outline with numbered siblings and children, six children per page. **Pad** restores gesture navigation.
 5. **Change it with touch controls** — the **Style controls** section edits the element with chips, sliders and swatches instead of typed values: six group tabs (**Layout**, **Spacing**, **Size**, **Text**, **Colour**, **Effects**), segmented chips for enumerated properties, sliders with **− / +** steppers and a **Fine / Coarse** step switch, a tappable box model, and colour rows offering colours the page already uses. It shows only the controls that apply to the element and writes the element's own inline style. See [Inspector touch controls](./inspector-touch-controls.md).
-6. **Edit a property** — tap a declaration in **CSS → Rules**. The editor replaces that row. Apply or cancel before leaving CSS; switching tools discards an unsubmitted draft. Unticking an inline declaration removes it temporarily. Tick it again to restore the value and priority while this element remains selected.
+6. **Edit a property** — use the compact field, tap **⋯** for details, or tap a declaration below the visual controls. Untick an inline declaration to remove it temporarily. Tick it again to restore its value and priority while this element remains selected.
 7. **Check priority** — if a rule still wins, check **Computed**. Choose **Tools → !important** to raise the inline declaration's priority.
 8. **Undo before navigating** — use the change receipt to revert one or all edits. Selecting a different element clears the receipt, not the changes on the page.
-9. **Nudge numbers** — in **Adjust**, use steppers or sliders for supported numeric properties.
+9. **Nudge numbers** — use the compact steppers or opacity slider. Expand **More style controls** for layout, spacing and the other groups.
 10. **Add a property** — use **＋ Add property** to type a declaration, or **Browse properties** to search the catalogue.
 11. **Refresh** — the refresh button in the card header re-reads the element's styles after an external change. **Computed** shows resolved values, so an edit can be confirmed even when something else overrides it. Refresh is disabled while a read is in flight or nothing is selected.
 12. **Read and edit what the page styled** — **Computed** opens on **Styled**: only the properties the page actually sets on the element — its inline style, your edits, and every declaration a stylesheet rule supplies (an ancestor's rule only for inherited properties such as `color` or `font-family`). Browser defaults are left out. Each row names where its value comes from (`element.style`, `.card`, `inherited from body`, `changed here`), and **every row is tappable**: it opens the inline editor on the value the page has now, and the edit lands on `element.style` as an override. **Show** switches between **Styled / Inline / Changed / All**. **All** is the full ~400-row read-out, including defaults, which are labelled *browser default*. Search matches property names *and* resolved values. The line under the search states the filter in force in words (`Showing 24 of 406 · styled by the page`). Rows page in steps of 60; scrolling to the end pages the next step in on its own, and **Show N more** jumps ahead from anywhere. A page never ends in the middle of a property family, so `background-image` is never hidden while its siblings show.
@@ -39,7 +37,7 @@ Open the **Inspector** tab, connect to a page, and turn on the **Styles** panel 
 
 - Edits land on the **element's inline style** only (`element.style`). That wins the cascade on the element and is fully reversible with **Remove**. Changing the stylesheet itself is out of scope; **Matched rules** shows what a rule supplies and lets you override it on the element.
 - A property **must be non-empty** to apply or remove, and an empty value is refused, because `setProperty(prop, '')` removes the declaration rather than doing nothing.
-- A declaration the browser rejects is **reported, never silently dropped**. The editor validates on every keystroke and disables **Apply**; the write is also read back and compared, because a shorthand (`padding: 30px`) is stored as its longhands and reading the typed name back returns nothing.
+- `useLiveDeclaration` validates on input and cancels superseded timers. Invalid or empty input is not written. StylesPanel serializes edits and checks the element identity before writing. After a write the snapshot includes computed values and current dimensions.
 - Applying a shorthand may add **longhands** instead of the shorthand you typed (`margin: 40px` can appear as its four sides). Each longhand is listed and editable, and a shorthand edit highlights every declaration it wrote.
 - **Changed properties come first** in both lists, with an accent bar and a `CHANGED` chip. The highlight is cleared when a different element is selected, kept across **Refresh**, and dropped when a property is removed.
 - **The receipt is the way back.** Each session-receipt row reopens that property's editor on the value the page now has, and its ↺ button reverses the change. A removed property offers only the undo.

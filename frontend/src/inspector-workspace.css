@@ -25,10 +25,16 @@
   box-shadow: 0 1px var(--border);
 }
 .inspector__workspace .inspector__panelchip.is-on {
-  color: var(--fg);
-  background: var(--surface-2);
+  color: var(--accent);
+  background: var(--accent-soft);
   border-color: transparent;
+  border-bottom-color: var(--accent);
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  box-shadow: none;
 }
+.inspector__workspace .inspector__panelchip-icon { display: none; }
+.inspector__workspace .inspector__panelchip { padding-inline: .1rem; }
+.inspector__workspace .inspector__panelchip-label { font-size: .73rem; letter-spacing: 0; }
 .inspector__panelchip.is-on .inspector__panelchip-icon { color: var(--accent); }
 .inspector__workspace .inspector__panelchip:active { background: var(--accent-soft); }
 .inspector__workspace .inspector__nav { padding-inline: 0; }
@@ -37,25 +43,25 @@
 .inspector__workspace .inspector__panel-head .inspector__styles-title { color: var(--accent); }
 .inspector__workspace .inspector__panel-body .inspector__styles { height: 70dvh; }
 .inspector__panel-body .inspector__styles {
-  gap: .5rem;
+  gap: .2rem;
   scroll-padding-top: calc(var(--insp-pin-h, 3rem) + var(--insp-rail-h, 3.25rem));
 }
 .inspector__styles > * { flex-shrink: 0; }
 .inspector__styles .inspector__styles-empty { justify-content: flex-start; padding-top: 1.5rem; gap: .75rem; }
 .inspector__styles .inspector__browse { width: 100%; }
-.inspector__styles .inspector__styles-jump { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: .2rem; }
+.inspector__styles .inspector__styles-jump { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 0; }
 .inspector__styles .inspector__styles-jump-chip { border-color: transparent; background: transparent; font-size: .85rem; }
 .inspector__styles .inspector__styles-jump-chip.is-on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .inspector__styles .inspector__styles-section { padding-top: 0; }
 .inspector__styles .inspector__styles-shotwrap { margin: 0; padding: 0; background: none; }
 .inspector__panel-body .inspector__styles .inspector__styles-shot:not(.inspector__styles-shot--sheet) {
-  height: clamp(3rem, 9dvh, 6rem);
+  height: clamp(2.75rem, 7dvh, 6rem);
   background-color: var(--bg);
   background-image: radial-gradient(var(--border) 1px, transparent 1px);
   background-size: .75rem .75rem;
   border-radius: var(--r-sm);
 }
-.inspector__styles .inspector__styles-shot-note { padding-top: .2rem; font-size: .7rem; }
+.inspector__styles .inspector__styles-shot-note { padding: 0; font-size: .65rem; }
 .inspector__styles .inspector__styles-shot-dims { color: var(--accent); font-family: inherit; }
 .inspector__tree[aria-busy=true] .tnav { opacity: .6; pointer-events: none; }
 .inspector__tree .tnav { background: var(--surface); }
@@ -118,3 +124,51 @@
 .inspector__styles .inspector__rule-block { border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
 .inspector__styles .inspector__rule-head { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 .inspector__styles .inspector__decl-main { min-width: 0; overflow-wrap: anywhere; }
+
+/* Canvas keeps the selected node, gesture pad and editing tools together. */
+.canvas-identity, .canvas-scope, .canvas-property__controls { display: flex; align-items: center; min-width: 0; }
+.canvas-identity button, .canvas-scope button, .canvas-property button {
+  min-width: var(--tap); min-height: var(--tap); background: none; border: 0;
+  font: 500 .78rem system-ui; color: var(--accent); padding-inline: .25rem; cursor: pointer;
+}
+.canvas-identity button:disabled, .canvas-property button:disabled { opacity: .45; cursor: default; }
+.canvas-identity .inspector__styles-elem { flex: 1; min-width: 0; display: grid; text-align: left; padding: .18rem .45rem; gap: 0; }
+.canvas-identity .inspector__styles-elem-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: .78rem var(--font-mono); }
+.canvas-identity .inspector__styles-elem-size { font-size: .65rem; }
+.inspector__tree .tnav { margin: 0; border: 0; }
+.canvas-tree { position: relative; overflow: auto; scrollbar-width: thin; }
+.canvas-divider { position: relative; display: grid; place-items: center; min-height: var(--tap); touch-action: none; cursor: ns-resize; user-select: none; background: var(--surface-2); }
+.canvas-divider span { width: 3rem; height: .3rem; background: var(--muted); border-radius: var(--r-pill); }
+.canvas-divider:focus-visible, .canvas-divider:active { outline: 2px solid var(--accent); outline-offset: -2px; }
+.canvas-tree .tnav__pad { gap: .22rem; padding: 0 .2rem; grid-template-columns: minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr); }
+.canvas-tree .tnav__col { border: 0; gap: .18rem; background: none; overflow: visible; }
+.canvas-tree .tnav__label { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.18; }
+.canvas-tree .tnav__badge { font-size: .64rem; }
+.canvas-tree .tnav__row { min-width: 0; }
+.canvas-tree .tnav__head { z-index: 1; }
+.canvas-divider .tnav__readout { border: 0; overflow-wrap: anywhere; }
+.canvas-divider:active span { background: var(--accent); }
+.canvas-tree .tnav__head { position: sticky; top: 0; background: var(--surface); padding: .25rem 0; text-align: center; text-transform: uppercase; font-size: .6rem; letter-spacing: .04em; }
+.canvas-tree .tnav__row { border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg-soft); padding-inline: .25rem; font-size: .69rem; text-align: center; }
+.canvas-tree .tnav__row.is-path { color: var(--fg); background: var(--surface-3); }
+.canvas-tree .tnav__row.is-sel { color: var(--accent); background: var(--accent-soft); }
+.inspector__tree .tnav__readout { text-align: center; padding: .12rem; font-size: .65rem; }
+.canvas-scope { justify-content: space-between; gap: .5rem; }
+.canvas-scope code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: .77rem var(--font-mono); }
+.canvas-scope button { flex: none; }
+.canvas-property { display: grid; grid-template-columns: minmax(0,1fr) minmax(calc(3 * var(--tap)),1.4fr) var(--tap); align-items: center; border-bottom: 1px solid var(--border); }
+.canvas-property .canvas-property__name { min-width: 0; text-align: left; display: grid; align-content: center; color: var(--fg); }
+.canvas-property__name code { font: .72rem var(--font-mono); overflow-wrap: anywhere; }
+.canvas-property__name small { font-size: .65rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-property__controls { background: var(--surface); border-radius: var(--r-sm); }
+.canvas-property__controls button { font-size: 1rem; }
+.canvas-property__controls input { min-height: var(--tap); width: 100%; min-width: 0; background: none; color: var(--fg); text-align: center; font: .77rem var(--font-mono); border: none; padding: 0; }
+.canvas-property__controls input[type=text]:focus { font-size: 1rem; }
+.canvas-property__controls input[type=color] { flex: 0 0 var(--tap); padding: .38rem; cursor: pointer; }
+.canvas-property__controls input[type=range] { flex: 0 0 55%; accent-color: var(--accent); }
+.canvas-property [role=alert] { grid-column: 1/-1; color: var(--danger); padding-block: .35rem; }
+.canvas-more summary, .canvas-changes summary { cursor: pointer; min-height: var(--tap); align-content: center; color: var(--accent); font-size: .8rem; }
+.inspector__edit-sheet .inspector__edit-head { padding: .1rem .5rem; }
+.inspector__edit-sheet .inspector__edit-form { gap: .4rem; }
+.inspector__edit-sheet .inspector__edit-body { padding: .45rem .7rem; }
+.inspector__overlay .inspector__edit-sheet { max-height: 65dvh; }

@@ -2,8 +2,8 @@
   display:grid;
   grid-template-columns:minmax(0,1fr);
   margin:0;
-  padding:.55rem;
-  gap:.5rem;
+  padding:.25rem;
+  gap:.2rem;
   min-width:0;
   border:1px solid var(--accent);
   border-radius:var(--r-sm);
@@ -15,13 +15,12 @@
 .rule-editor-scope { font-size:.75rem; color:var(--fg-soft); }
 .rule-editor-line, .rule-editor-buttons { display:grid; gap:.4rem; align-items:center; }
 .rule-editor-line { grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); }
-.rule-editor-buttons { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.rule-editor-buttons { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .rule-editor-buttons button {
   min-height:var(--tap); border:1px solid var(--border-strong); border-radius:var(--r-sm);
   font:inherit; background:var(--surface); color:var(--fg); cursor:pointer;
 }
 .rule-editor-buttons button[aria-expanded=true] { color:var(--accent); }
-.rule-editor-buttons .rule-editor-save { color:var(--on-accent); background:var(--accent); font-weight:600; }
 .rule-editor-line input, .rule-editor-line code {
   width:100%;
   min-width:0;

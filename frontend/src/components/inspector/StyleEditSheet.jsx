@@ -2,17 +2,12 @@
 // declaration, overriding a matched/inherited/computed value, or adding a new
 // inline property (guided 2-step flow).
 //
-// Transaction model:
-//   - All controls edit one local draft (`value`, `important`).
-//   - Nothing is written to the page until the user taps Apply / Apply override
-//     / Add property.
-//   - Cancel or backdrop tap discards the draft.
-//   - Validates via `validateDeclaration` before committing.
+// Live writes share validation and debounce with the canvas and inline editor.
 import { h, Fragment } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { sheetPortal } from './sheetPortal.js';
 import { useBackClose } from '../../hooks/useBackClose.js';
-import { validateDeclaration } from './declaration.js';
+import { useLiveDeclaration } from './useLiveDeclaration.js';
 import { ValueHelpers } from './ValueHelpers.jsx';
 import { AddPropertyBrowser } from './AddPropertyBrowser.jsx';
 
@@ -34,7 +29,6 @@ export function StyleEditSheet({
   onClose
 }) {
   const open = !!mode;
-  useBackClose(open, onClose);
 
   // For 'add' mode, step 1 is 'pick', step 2 is 'value'.
   const [step, setStep] = useState(mode === 'add' ? 'pick' : 'value');
@@ -47,6 +41,17 @@ export function StyleEditSheet({
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const inputRef = useRef(null);
+  const live = useLiveDeclaration(onApply, open ? draftProp : null);
+  function back() {
+    live.flush();
+    onClose();
+  }
+  useBackClose(open, back);
+  function change(next) {
+    setDraftValue(next);
+    setError('');
+    live.change(draftProp, next, draftImportant);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -79,9 +84,7 @@ export function StyleEditSheet({
         ? 'Override on this element'
         : (isAdd && !existingInline ? 'Add property' : 'Edit value'));
 
-  const primaryLabel = isOverride
-    ? 'Apply override'
-    : (isAdd && !existingInline ? 'Add property' : 'Apply');
+  const message = error || live.error;
 
   const pageValues = draftProp && pageValuesFor ? pageValuesFor(draftProp) : [];
   const isMultiline = String(draftValue || '').length > 48 || String(draftValue || '').includes('\n');
@@ -96,27 +99,9 @@ export function StyleEditSheet({
     setStep('value');
   }
 
-  async function handleCommit(e) {
-    if (e) e.preventDefault();
-    if (busy) return;
-    const verdict = validateDeclaration(
-      draftProp,
-      draftValue,
-      typeof CSS !== 'undefined' && CSS.supports ? (p, v) => CSS.supports(p, v) : null
-    );
-    if (!verdict.ok) {
-      setError(verdict.error || 'Invalid CSS declaration');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      await onApply(verdict.prop, verdict.value, draftImportant ? 'important' : '');
-      onClose();
-    } catch (err) {
-      setError((err && err.message) || 'Could not apply value');
-      setBusy(false);
-    }
+  function handleCommit(e) {
+    e.preventDefault();
+    if (!busy && !message) back();
   }
 
   async function handleRemove() {
@@ -145,7 +130,7 @@ export function StyleEditSheet({
   }
 
   return sheetPortal(
-    h('div', { class: 'inspector__overlay', onClick: onClose },
+    h('div', { class: 'inspector__overlay', onClick: back },
       h('div', {
         class: 'inspector__sheet inspector__edit-sheet',
         role: 'dialog',
@@ -159,23 +144,16 @@ export function StyleEditSheet({
               type: 'button',
               class: 'inspector__edit-navbtn',
               disabled: busy,
-              onClick: () => { setStep('pick'); setError(''); }
+              onClick: () => { live.flush(); setStep('pick'); setError(''); }
             }, '‹ Back')
           : h('button', {
               type: 'button',
               class: 'inspector__edit-navbtn',
               disabled: busy,
-              onClick: onClose
-            }, 'Cancel'),
-        h('strong', { class: 'inspector__edit-title' }, sheetTitle),
-        !showPick
-          ? h('button', {
-              type: 'button',
-              class: 'inspector__edit-applybtn',
-              disabled: busy || !draftProp.trim() || !draftValue.trim(),
-              onClick: handleCommit
-            }, busy ? 'Saving…' : primaryLabel)
-          : h('span', { class: 'inspector__edit-spacer', 'aria-hidden': 'true' })
+              onClick: back
+              }, '‹ Back'),
+              h('strong', { class: 'inspector__edit-title' }, sheetTitle),
+              h('small', { role: 'status' }, live.saving ? 'Saving…' : showPick ? '' : 'Live')
       ),
 
       h('div', { class: 'inspector__edit-body' },
@@ -214,9 +192,9 @@ export function StyleEditSheet({
                       autocapitalize: 'off',
                       autocorrect: 'off',
                       spellcheck: false,
-                      onInput: (e) => { setDraftValue(e.currentTarget.value); if (error) setError(''); }
-                    })
-                  : h('input', {
+                      onInput: e => change(e.currentTarget.value)
+                      })
+                      : h('input', {
                       ref: inputRef,
                       type: 'text',
                       class: 'input inspector__edit-input',
@@ -225,26 +203,29 @@ export function StyleEditSheet({
                       autocapitalize: 'off',
                       autocorrect: 'off',
                       spellcheck: false,
-                      onInput: (e) => { setDraftValue(e.currentTarget.value); if (error) setError(''); }
+                      onInput: e => change(e.currentTarget.value)
                     })
               ),
 
-              error
-                ? h('p', { class: 'inspector__edit-error', role: 'alert' }, error)
+              message
+              ? h('p', { class: 'inspector__edit-error', role: 'alert' }, message)
                 : null,
 
               h(ValueHelpers, {
                 prop: draftProp,
                 value: draftValue,
                 pageValues,
-                onChange: (next) => { setDraftValue(next); if (error) setError(''); }
+                onChange: change
               }),
 
               h('label', { class: 'inspector__edit-imp' },
                 h('input', {
                   type: 'checkbox',
                   checked: draftImportant,
-                  onChange: (e) => setDraftImportant(e.currentTarget.checked)
+                  onChange: e => {
+                    setDraftImportant(e.currentTarget.checked);
+                    live.change(draftProp, draftValue, e.currentTarget.checked, 0);
+                  }
                 }),
                 h('span', null, '!important')
               ),
@@ -259,7 +240,7 @@ export function StyleEditSheet({
                   ? h('button', {
                       type: 'button',
                       class: 'inspector__edit-danger',
-                      disabled: busy,
+                      disabled: busy || live.saving,
                       onClick: handleRemove
                     }, 'Remove property')
                   : null

@@ -1,7 +1,7 @@
 // TreeNavigator — the Styles panel's element-tree navigation, after the
 // "Mobile-first Web Inspector" design (merged board: drag tree + CSS editing).
 //
-// A scrollable outline is the default. The optional drag pad uses three columns:
+// Canvas starts on the drag pad; Tree switches to the scrollable outline.
 //   Parent   — the parent and its siblings (the row on the path is greyed in)
 //   Siblings — the selected element and its siblings, full width
 //   Children — the selected element's children
@@ -18,6 +18,7 @@
 // through the sibling window and commit once the finger rests or lifts; a
 // sideways hop commits immediately (the tree has to be re-read anyway).
 import { h } from 'preact';
+import { CanvasDivider } from './CanvasDivider.jsx';
 import { useRef, useState, useEffect } from 'preact/hooks';
 
 const STEP_Y = 36;   // px of vertical drag per sibling
@@ -33,7 +34,7 @@ export function TreeNavigator(props) {
 
   // cursor — the sibling index the selection is heading to (local, before the
   // hop is committed). Reset whenever a new tree arrives.
-  const [pad, setPad] = useState(false);
+  const pad = props.pad;
   const [cursor, setCursor] = useState(selfAt);
   const outline = useRef(null);
   const restoreFocus = useRef(false);
@@ -44,18 +45,25 @@ export function TreeNavigator(props) {
     if (restoreFocus.current) current.focus({ preventScroll: true });
     restoreFocus.current = false;
     // Only move the inner scroller. scrollIntoView would also move the page.
-    const panel = current.closest('.inspector__styles');
-    const rail = panel?.querySelector('.inspector__styles-jump');
-    if (!rail) return;
-    const box = current.getBoundingClientRect();
-    const top = rail.getBoundingClientRect().bottom;
-    const bottom = panel.getBoundingClientRect().bottom;
-    if (box.top < top || box.bottom > bottom) panel.scrollTop += box.top - top - box.height;
+    const panel = current.closest('.canvas-tree');
+    if (panel) panel.scrollTop = current.offsetTop - 44;
   }, [tree, pad]);
   const [drag, setDrag] = useState(null); // { axis, dx, dy }
   const g = useRef({ o: null, axis: null, moved: false, timer: 0, cursor: selfAt });
   const rootRef = useRef(null);
   const wheelRef = useRef(null);
+  useEffect(() => {
+    const pane = rootRef.current?.closest('.canvas-tree');
+    if (!pane) return;
+    const reveal = () => {
+      const current = rootRef.current?.querySelector('.is-sel');
+      if (current) pane.scrollTop = current.offsetTop - (pane.clientHeight - current.offsetHeight) / 2;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [tree, pad, cursor]);
   useEffect(() => {
     clearTimeout(g.current.timer);
     setCursor(selfAt);
@@ -65,7 +73,15 @@ export function TreeNavigator(props) {
   // The interesting end of the breadcrumb is the selected element, so the
   // strip is scrolled to its end whenever a new tree arrives.
   const crumbsRef = useRef(null);
-  useEffect(() => { const c = crumbsRef.current; if (c) c.scrollLeft = c.scrollWidth; }, [tree]);
+  useEffect(() => {
+    const c = crumbsRef.current;
+    if (!c) return;
+    const reveal = () => { c.scrollLeft = c.scrollWidth; };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(c);
+    return () => observer.disconnect();
+  }, [tree]);
 
   const sibItems = (sib && sib.items) || [];
   const posOf = (index) => sibItems.findIndex((s) => s.index === index);
@@ -216,7 +232,7 @@ export function TreeNavigator(props) {
   const targetLabel = dir === 'next' || dir === 'prev' ? (sibTarget && sibTarget.label)
     : dir === 'child' ? (cursor !== selfAt ? (sibItems[curPos] || {}).label : (kids[0] || {}).label)
       : dir === 'parent' ? (tree.ancestors[0] || {}).label : '';
-  let readout = 'Drag, scroll or arrow keys: up/down for siblings, sideways for depth';
+  let readout = '↕ siblings   ·   ← parent   ·   child →';
   if (drag) readout = 'Locks to one axis after ' + (g.current.mouse ? 6 : 12) + ' px';
   if (dir) readout = can ? dist + ' / ' + lim + ' px to ' + words[dir] + ': ' + targetLabel : 'No ' + words[dir] + ' here';
 
@@ -239,7 +255,7 @@ export function TreeNavigator(props) {
       onClick: () => { if (!g.current.moved) opts.go(); },
       onKeyDown: key
     },
-    h('span', { class: 'tnav__label' }, item.label),
+    h('span', { class: 'tnav__label', dir: 'auto' }, item.label),
     badge ? h('span', { class: 'tnav__badge', 'aria-hidden': 'true' }, badge) : null);
   }
 
@@ -312,17 +328,16 @@ export function TreeNavigator(props) {
     ]));
 
   return h('div', { class: 'tnav' },
-    h('div', { class: 'tnav__tools' },
-      h('strong', null, 'Element tree'),
-      h('span', null, sib ? `${selfAt + 1} of ${sib.count}` : 'Root'),
-      h('button', { type: 'button', 'aria-pressed': String(pad), onClick: () => setPad(!pad) }, 'Drag pad')),
+    !pad && h('div', { class: 'tnav__tools' },
+    h('strong', null, 'Element tree'),
+    h('span', null, sib ? `${selfAt + 1} of ${sib.count}` : 'Root')),
     h('div', { class: 'tnav__crumbs', ref: crumbsRef, role: 'group', 'aria-label': 'Parent elements, root first' },
       crumbs.map((a) => [
         h('button', { type: 'button', class: 'tnav__crumb', key: 'c' + a.levels, onClick: () => props.onSelect(a.levels, null) }, a.label),
         h('span', { class: 'tnav__sep', 'aria-hidden': 'true', key: 's' + a.levels }, '›')
       ]),
       h('span', { class: 'tnav__crumb is-here', 'aria-current': 'true' }, tree.label)),
-    !pad ? list : h('div', {
+    h(CanvasDivider, { hint: pad ? readout : '', blocked: dir && !can }, !pad ? list : h('div', {
     class: 'tnav__pad' + (axis ? ' is-dragging' : ''),
       ref: rootRef,
       onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up
@@ -332,8 +347,6 @@ export function TreeNavigator(props) {
     h('div', { class: 'tnav__col tnav__col--mid' },
       h('span', { class: 'tnav__head' }, 'Siblings'), mid, more(sib)),
     h('div', { class: 'tnav__col tnav__col--right' },
-      h('span', { class: 'tnav__head' }, right.length ? 'Children' : 'No children'), right,
-      cursor === selfAt && tree.childCount > kids.length ? h('span', { class: 'tnav__more' }, '+' + (tree.childCount - kids.length)) : null)),
-    pad && pager,
-    pad && h('p', { class: 'tnav__readout' + (dir && !can ? ' is-wall' : (dir ? ' is-live' : '')), role: 'status' }, readout));
+      h('span', { class: 'tnav__head' }, right.length ? 'Children' : 'No children'), right))),
+    pad && pager);
 }

@@ -39,8 +39,8 @@ import { SECTIONS as RAIL_SECTIONS, activeSection, isAtEnd } from './sectionSpy.
 import { styledSources, sourceFor } from './styledProps.js';
 import { buildValueIndex, valuesFor } from './valueIndex.js';
 import { StyleControls, revealInPanel } from './StyleControls.jsx';
-import { AddPropertyBrowser } from './AddPropertyBrowser.jsx';
-import { validateDeclaration } from './declaration.js';
+import { CanvasProperty } from './CanvasProperty.jsx';
+import { foldSides } from './styleControls.js';
 import { TreeNavigator } from './TreeNavigator.jsx';
 import { RulesView } from './RulesView.jsx';
 import { StyleEditSheet } from './StyleEditSheet.jsx';
@@ -75,6 +75,7 @@ class: 'btn inspector__receipt-undoall',
 type: 'button',
 title: 'Reverse every change in this list',
 'aria-label': 'Undo all ' + sum.count + ' changes',
+disabled: props.busy,
 onClick: props.onUndoAll
 }, '↺ Undo all')
 ),
@@ -111,6 +112,7 @@ class: 'inspector__receipt-revert',
 type: 'button',
 title: 'Reverse this change: ' + r.text,
 'aria-label': 'Undo ' + r.text,
+disabled: props.busy,
 onClick: () => props.onUndo(r)
 }, '↺')
 ))
@@ -201,7 +203,8 @@ const [model, setModel] = useState(null);
 // addOpen — whether the "Add property" browser is open. It is the browse step
 // between the touch surface's primary button and the edit sheet: it chooses a
 // *property*, then hands it to the same editor a declared row opens.
-const [addOpen, setAddOpen] = useState(false);
+const [sheet, setSheet] = useState(null);
+const addOpen = sheet?.mode === 'add';
 // tabsRef — the touch surface's group chip row, published by StyleControls (it
 // owns the node; this panel owns the scrolling).
 const tabsRef = useRef(null);
@@ -236,16 +239,14 @@ const railRef = useRef(null);
 // scroll to. The panel therefore owns the tab and the spy ignores the section
 // that is not currently rendered (see syncActiveSection).
 const [rulesTab, setRulesTab] = useState('rules');
-const [mode, setMode] = useState('tree');
+const [pad, setPad] = useState(true);
+const [finding, setFinding] = useState(false);
 const [treeBusy, setTreeBusy] = useState(false);
-useLayoutEffect(() => {
-  if (panelRef.current) panelRef.current.scrollTop = 0;
-}, [mode]);
+const history = useRef([]);
+const writes = useRef(Promise.resolve());
+const [writing, setWriting] = useState(false);
 const [loading, setLoading] = useState(false);
 const [error, setError] = useState('');
-// sheet — state for the single StyleEditSheet:
-//   null | { mode: 'edit'|'override'|'add', prop?, value?, priority?, originSelector?, originValue?, isInline? }
-const [sheet, setSheet] = useState(null);
 const [highlightedProp, setHighlightedProp] = useState('');
 const highlightTimer = useRef(null);
 // copyStatus — a transient "copied" confirmation.
@@ -690,15 +691,17 @@ return m;
 // applyModel — adopt a freshly built node model: store it, clear the
 // previous element's preview immediately (so a stale image never sits above
 // a new element's properties), then capture the new one.
-function applyModel(m) {
+function applyModel(m, back = false) {
 // A different element means the previous edits' highlight is meaningless
 // (the properties belong to the old node). A refresh of the same element
 // keeps it.
 const prevId = modelRef.current && modelRef.current.objectId;
 const sameElement = !!(m && m.objectId === prevId);
 if (!sameElement) {
+if (back) history.current.pop();
+else if (prevId) history.current = [...history.current.slice(-19), prevId];
+setFinding(false);
 setRules(null);
-setAddOpen(false);
 setChanged([]);
 if (props.onSelectionReset) props.onSelectionReset();
 setSheet(null);
@@ -751,14 +754,27 @@ if (serial === rulesSerial.current) setRulesBusy(false);
 // serials: a slow hop that lands after a newer hop, a Clear or arming pick mode
 // must not bring back the element the user moved away from.
 const modelSerial = useRef(0);
-async function loadModel(fn) {
+function goBack() {
+  const id = history.current.at(-1);
+  if (!id || loading || !props.refreshNodeModel) return;
+  loadModel(async () => {
+    const previous = await props.refreshNodeModel(id);
+    if (!previous?.node) {
+      if (history.current.at(-1) === id) history.current.pop();
+      throw new Error('Previous element is no longer available.');
+    }
+    keepScrollFor.current = id;
+    return previous;
+  }, true);
+}
+async function loadModel(fn, back = false) {
 const serial = ++modelSerial.current;
 setLoading(true);
 setError('');
 try {
 const m = await fn();
 if (serial !== modelSerial.current) return false;
-if (m) { applyModel(m); return true; }
+if (m) { applyModel(m, back); return true; }
 return false;
 } catch (e) {
 if (serial === modelSerial.current) setError((e && e.message) || 'Could not inspect element');
@@ -842,9 +858,9 @@ editing: sheet ? sheet.prop : '',
 // re-read after an undo). The panel's own header buttons live in the card
 // header now, so this is how that header knows to disable Refresh while the
 // read it would duplicate is already running.
-busy: !!loading
+busy: !!loading || writing
 });
-}, [model, rules, tree, changed, receipt, sheet, loading]);
+}, [model, rules, tree, changed, receipt, sheet, loading, writing]);
 // Clear the published snapshot on unmount. The Inspector keeps its own copy so
 // the target bar and the receipt survive this panel being switched off — which
 // is the point of the store — but it must stop reading a live snapshot that no
@@ -897,11 +913,8 @@ function togglePickMode() {
 if (!props.onPickModeChange) return;
 const next = !props.pickMode;
 props.onPickModeChange(next);
-// Turning pick mode on clears any stale selection so the tap lands on
-// a fresh element; turning it off hides the highlight.
-if (next) {
-dropSelection();
-} else if (props.hideNodeHighlight) {
+// Keep the previous selection until the pick succeeds so Back can restore it.
+if (!next && props.hideNodeHighlight) {
 props.hideNodeHighlight().catch(() => {});
 }
 }
@@ -997,6 +1010,7 @@ Object.prototype.hasOwnProperty.call(resolved, row.prop)
 setModelBoth({
 ...prev,
 inlineProps,
+box: snapshot.box || prev.box,
 // The serialised style from the same read, so the Declared list groups the
 // fresh longhands against a matching cssText (see declaredGroups.js).
 inlineCss: typeof snapshot.cssText === 'string' ? snapshot.cssText : (prev.inlineCss || ''),
@@ -1027,7 +1041,27 @@ const objId = modelRef.current && modelRef.current.objectId;
 if (objId) await loadRules({ objectId: objId });
 }
 
-async function applyEdit(prop, value, priority) {
+// Serialize writes and their snapshot reads. A timer from an older selection
+// must never resolve its target by reading the *new* modelRef.
+function enqueueEdit(action) {
+  const target = model?.objectId;
+  const next = writes.current.then(() => {
+    if (!target || modelRef.current?.objectId !== target) return;
+    setError('');
+    return action();
+  });
+  writes.current = next.catch(e => {
+    if (modelRef.current?.objectId === target) setError(e.message || 'Style change failed');
+  });
+  const tail = writes.current;
+  setWriting(true);
+  tail.then(() => { if (tail === writes.current) setWriting(false); });
+  return next;
+}
+function applyEdit(prop, value, priority) {
+  return enqueueEdit(() => writeEdit(prop, value, priority));
+}
+async function writeEdit(prop, value, priority) {
 if (!props.setInlineStyleProperty) throw new Error('not connected');
 const objId = modelRef.current && modelRef.current.objectId;
 if (!objId) throw new Error('element not resolved');
@@ -1083,7 +1117,10 @@ await applyEdit(prop, value);
 setError((e && e.message) || ('Could not set ' + prop));
 }
 }
-async function removeEdit(prop) {
+function removeEdit(prop) {
+  return enqueueEdit(() => writeRemoval(prop));
+}
+async function writeRemoval(prop) {
 if (!props.removeInlineStyleProperty) throw new Error('not connected');
 const objId = modelRef.current && modelRef.current.objectId;
 if (!objId) throw new Error('element not resolved');
@@ -1172,6 +1209,8 @@ setChanged([]);
 setError('');
 }
 function clearPick() {
+history.current = [];
+setFinding(false);
 // Mark the retained id as handled *before* dropping the model: with the model
 // gone this panel is in the state the adopt effect looks for, and without the
 // mark it re-reads the element the Inspector retained and the ✕ silently undoes
@@ -1244,7 +1283,7 @@ h('path', { d: 'M5 3l14 7-6.5 1.5L10 19 5 3Z', fill: 'none', stroke: 'currentCol
 ),
 h('span', null, props.pickMode ? 'Stop picking' : 'Pick from preview')
 ),
-h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading, onClick: () => { setMode('tree'); pickBySelector('body'); } }, 'Browse element tree'),
+h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading, onClick: () => pickBySelector('body') }, 'Browse element tree'),
 h('p', { class: 'inspector__styles-or' }, 'Or enter a CSS selector'),
 selectorField,
 error ? h('p', { class: 'inspector__style-error', role: 'alert' }, error) : null
@@ -1281,6 +1320,18 @@ const offRows = Object.keys(offDecls)
 .filter((p) => !groupedRows.some((r) => r.prop === p))
 .map((p) => ({ prop: p, value: offDecls[p].value, priority: offDecls[p].priority, off: true }));
 const listedRows = declaredRows.concat(offRows);
+const compactProps = ['border-radius', 'padding', 'background-color', 'color', 'font-size', 'opacity'];
+const compactRows = compactProps.map(prop => {
+  const corners = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
+  const sides = prop === 'padding' ? ['top', 'right', 'bottom', 'left'].map(s => 'padding-' + s)
+    : prop === 'border-radius' ? corners.map(s => 'border-' + s + '-radius') : [];
+  const parts = sides.map(name => computedMap.get(name));
+  const inline = groupedRows.find(row => row.prop === prop);
+  const value = inline?.value || computedMap.get(prop) ||
+    (parts.length && parts.every(v => v && !v.includes(' ')) ? foldSides(parts) : '');
+  const origin = sourceFor(styledSourceMap, sides[0] || prop);
+  return { prop, value, priority: inline?.priority || '', source: inline ? 'Inline' : origin?.label || 'Computed' };
+}).filter(row => row.value);
 // sectionCount — the number a rail chip carries, so the index says how much is in
 // each section and not just where the sections are. One definition per section,
 // matching the heading's own count where it has one: Controls has none (it is a
@@ -1327,6 +1378,9 @@ onScroll: onPanelScroll
 // chrome and no rows. The preview is the first row of the scroll flow now
 // (below), and the chip row pins directly under this block, which is 53 px.
 h('div', { class: 'inspector__styles-pin', ref: pinRef },
+h('div', { class: 'canvas-identity' },
+h('button', { type: 'button', class: 'canvas-back', onClick: goBack,
+  disabled: !history.current.length || loading || writing, 'aria-label': 'Back to previous element' }, '‹ Back'),
 h('button', {
 class: 'inspector__styles-elem',
 type: 'button',
@@ -1337,6 +1391,10 @@ onClick: () => { if (props.onCopyElement) props.onCopyElement(label); }
 h('span', { class: 'inspector__styles-elem-name' }, identityParts(label)),
 boxSize ? h('span', { class: 'inspector__styles-elem-size' }, boxSize) : null
 ),
+h('button', { type: 'button', 'aria-expanded': finding, onClick: () => setFinding(!finding) }, 'Find'),
+h('button', { type: 'button', onClick: () => setPad(!pad) }, pad ? 'Tree' : 'Pad')
+),
+finding && selectorField,
 // The error line belongs *inside* the sticky block, with the element it is
 // about. The tree steps (selectAncestor / selectChild) and a failed selector
 // both report through here, and they are exactly the actions that can land the
@@ -1353,13 +1411,6 @@ error
 copyStatus
 ? h('p', { class: 'inspector__style-copied', role: 'status' }, '✓ ' + copyStatus)
 : null
-),
-h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-label': 'Element tools' },
-  [['tree', 'Tree'], ['values', 'CSS'], ['add', 'Adjust']].map(([m, title]) => h('button', {
-    class: 'inspector__styles-jump-chip' + (mode === m ? ' is-on' : ''),
-    type: 'button', key: m, 'aria-pressed': String(mode === m),
-    onClick: () => { setMode(m); panelRef.current.scrollTop = 0; }
-  }, title))
 ),
 h('div', { class: 'inspector__styles-shotwrap' },
 h('button', {
@@ -1391,32 +1442,55 @@ h('span', { class: 'inspector__styles-shot-dims' }, 'Inline edits only')
 // property lists: it answers "what did I change, and can I get back?" — which is
 // the question immediately after an edit, and the one the "changed" chip alone
 // cannot answer. It renders nothing when there is nothing to undo.
+receipt.length > 0 && h('details', { class: 'canvas-changes' },
+h('summary', null, `Changes (${receipt.length}) · Undo`),
 h(Receipt, {
 receipt,
-busy: false,
+busy: writing,
 onUndo: (row) => { noteUndone(row.prop); if (props.onUndo) props.onUndo(row); },
 onUndoAll: () => { setChanged([]); if (props.onUndoAll) props.onUndoAll(); },
 // Tapping a changed value reopens its editor on the value that is on the
 // page now, so the strip at the top of the panel is also the shortest way
 // back to the property that was just changed.
-onEditRow: (row) => openEditor({ prop: row.prop, value: row.to })
-}),
-mode === 'tree' && h('div', { class: 'inspector__tree', 'aria-busy': String(treeBusy || loading) },
-  selectorField,
+onEditRow: row => openEditor({ prop: row.prop, value: row.to, priority: groupedRows.find(r => r.prop === row.prop)?.priority })
+})),
+h('div', { class: 'inspector__tree', 'aria-busy': String(treeBusy || loading) },
   tree ? h('div', { inert: treeBusy || loading ? '' : undefined }, h(TreeNavigator, {
-    tree,
+    tree, pad,
     onPage: offset => loadTree(model, offset),
-    onEdit: () => { setMode('values'); railRef.current.querySelectorAll('button')[1].focus({ preventScroll: true }); },
+    onEdit: () => {
+    setRulesTab('rules');
+    railRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    const bottom = panelRef.current.querySelector('.inspector__tree').getBoundingClientRect().bottom;
+    panelRef.current.scrollTop += bottom - pinRef.current.getBoundingClientRect().bottom;
+    },
     onSelect: (levels, index) => {
       if (!treeBusy && !loading) selectRelative(levels, index, true);
     }
   })) : treeBusy ? h('p', { role: 'status' }, 'Reading elements…')
     : h('button', { type: 'button', class: 'btn', onClick: () => loadTree(model) }, 'Retry element tree')
 ),
-mode === 'add'
-? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['controls'] = el; } },
-h('h3', { class: 'inspector__styles-h' }, 'Style controls'),
-h('p', { class: 'inspector__styles-guide' }, 'Adjust with a tap. Tap a value to type it precisely.'),
+h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-label': 'Element tools' },
+  [['rules', 'Styles'], ['computed', 'Computed']].map(([id, title]) => h('button', {
+    class: 'inspector__styles-jump-chip' + (rulesTab === id ? ' is-on' : ''),
+    type: 'button', key: id, 'aria-pressed': String(rulesTab === id),
+    onClick: () => {
+      const panel = panelRef.current;
+      if (rulesTab === id) panel.scrollTop = 0;
+      else {
+        setRulesTab(id);
+        const treeBox = panel.querySelector('.inspector__tree').getBoundingClientRect();
+        panel.scrollTop -= Math.max(0, pinRef.current.getBoundingClientRect().bottom - treeBox.bottom);
+      }
+    }
+  }, title))
+),
+rulesTab === 'rules' && h('div', { class: 'canvas-styles', ref: el => { sectionRefs.current.controls = el; } },
+  h('div', { class: 'canvas-scope' }, h('code', null, label),
+    h('button', { type: 'button', onClick: () => openEditor({ mode: 'add' }) }, '+ Override')),
+  compactRows.map(row => h(CanvasProperty, { ...row, key: model.objectId + ':' + row.prop,
+    onApply: applyEdit, onEdit: info => openEditor({ ...info, mode: inlineMap.has(info.prop) ? 'edit' : 'override' }) })),
+h('details', { class: 'canvas-more' }, h('summary', null, 'More style controls'),
 h(StyleControls, {
 // Keyed by element: a new selection remounts the surface, which is what resets its
 // group tab to what the new element needs and its box-model edge to padding top.
@@ -1434,7 +1508,7 @@ onApply: applyControl,
 onEdit: (prop, value) => openEditor({ prop, value }),
 // A disclosure, not an action: the property browser is a block in this panel, so
 // the same tap that opens it closes it.
-onAddProperty: () => setAddOpen(true),
+onAddProperty: () => openEditor({ mode: 'add' }),
 addOpen,
 disabled: loading,
 // The panel scrolls the chip row back into view when the group changes; the
@@ -1443,41 +1517,8 @@ tabsRef,
 revealRef,
 onGroupChange: setTouchGroup
 })
-)
-: null,
-// The Add-property browser: a section of this card, rendered directly under the
-// ＋ Add property button that opens it, *not* a sheet over the app. Choosing a
-// property is a question about the element the panel is showing — the pinned
-// preview, its identity and the controls already set are the context for every
-// card — so covering them with a scrim put the answer behind the question.
-addOpen
-? h('div', { class: 'inspector__addprop-popwrap', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Add property',
-  onClick: (e) => { if (e.target === e.currentTarget) setAddOpen(false); } },
-h('div', { class: 'inspector__addprop-pop' },
-h(AddPropertyBrowser, {
-ctx: { declared: inlineRows, computed: computedRows },
-suggestions: COMMON_CSS,
-onClose: () => setAddOpen(false),
-onQuickAdd: async (prop, value) => {
-const verdict = validateDeclaration(
-prop,
-value,
-typeof CSS !== 'undefined' && CSS.supports ? (p, v) => CSS.supports(p, v) : null
-);
-if (!verdict.ok) throw new Error(verdict.error);
-await applyEdit(verdict.prop, verdict.value, '');
-setAddOpen(false);
-captureShot();
-},
-onPick: (row) => {
-setAddOpen(false);
-openEditor({ prop: row.prop, value: row.isSet ? row.value : '' });
-}
-})
-))
-: null,
-mode === 'values'
-? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['declared'] = el; } },
+)),
+h('div', { class: 'inspector__styles-section', ref: (el) => { sectionRefs.current.declared = el; } },
 h(RulesView, {
 key: model.objectId,
 selectionKey: model.objectId,
@@ -1517,10 +1558,9 @@ originSelector: info.originSelector,
 originValue: info.originValue,
 isInline: inlineMap.has(info.prop)
 }),
-onAddProperty: () => setAddOpen(true)
+onAddProperty: () => openEditor({ mode: 'add' })
 })
-)
-: null,
+),
 h(StyleEditSheet, {
 mode: sheet ? sheet.mode : null,
 prop: sheet ? sheet.prop : '',

@@ -11,7 +11,7 @@ import { classify, unitOptions, formatNumber } from './valueKinds.js';
 import { parseColor } from './contrast.js';
 import { stepFor } from './snapping.js';
 
-function rgbToHex(c) {
+export function rgbToHex(c) {
   if (!c) return '#000000';
   const h2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
   return '#' + h2(c.r) + h2(c.g) + h2(c.b);

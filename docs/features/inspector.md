@@ -19,7 +19,7 @@ The target list contains attachable Chrome targets only. Chrome's own UI entries
 
 ## Panels
 
-Use the sticky **Preview / Styles / Console / Network / Info** bar to jump to a panel or reopen one. Hide a panel with its eye button. At least one stays visible. To inspect without picking from the page, choose **Styles → Browse element tree**.
+Use the sticky **Preview / Styles / Console / Network / Info** bar to toggle panels. A panel’s eye button also hides it. At least one stays visible. To inspect without picking from the page, choose **Styles → Browse element tree**.
 
 With all five panels on at 375 × 667 the Styles card can sit ~800 px below the chip row, so a card the user is not looking at can be a screen away. **Every action that answers in a card brings that card into view first**, in one instant jump (no animation, so it reads as a consequence of the tap rather than the page moving on its own):
 
@@ -101,7 +101,7 @@ The inspector header icon buttons are glyph-only (the panel-head controls: full 
 
 The selected element's own identity (`header.image-mode-dialog-header` plus its box size) is a **tappable chip, the first row of the Styles card body**, and it taps to **copy the selector** — the desktop Styles pane's *Copy selector*. The outcome is reported in the status pill, so a blocked clipboard write is visible instead of silent. The three card-wide actions that used to share that line — Clear, Refresh and Pick, three labelled buttons — moved up into the card header instead, which is where the panel's other chrome lives; with the whole row to itself the identity fits the labels the inspector produces at the 360 px minimum (only a pathologically long `tag#id.class` still ellipsizes, where the old shared row ellipsized everything), and the header stays on a single line. The chip disappears when the selection is cleared with ✕, and it comes back when the panel is switched off and on again, because the panel re-adopts the element the Inspector retains.
 
-**Tree / CSS / Adjust** stays pinned below the selected element. Tree navigates the DOM, CSS shows rules and computed values, and Adjust offers visual controls. The live crop scrolls away to make room for editing. See [Inspector Styles panel](./inspector-styles.md).
+The **Canvas** workspace puts a resizable DOM navigator above **Styles / Computed**. Drag the handle to give the editor more room. **Back** revisits a selected element; **Undo** reverses edits. See [Inspector Styles panel](./inspector-styles.md).
 
 ### Closing a tab
 

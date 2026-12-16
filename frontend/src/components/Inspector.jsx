@@ -2290,7 +2290,7 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
       // countable so they stay unbadged but still print the label under
       // the glyph, so the whole row reads identically at a glance — no
       // icon-only buttons hiding behind aria-labels.
-      h('nav', { class: 'inspector__panelbar', 'aria-label': 'Jump to panel' },
+      h('nav', { class: 'inspector__panelbar', 'aria-label': 'Visible panels' },
         PANELS.map((p) => {
           const on = visiblePanels.has(p.id);
           const count = p.id === 'console' ? consoleCount
@@ -2301,10 +2301,12 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
           return h('button', {
             class: 'inspector__panelchip' + (on ? ' is-on' : '') + (showBadge ? ' has-badge' : ''),
             type: 'button',
-            'aria-label': (on ? 'Jump to ' : 'Show ') + p.label + (showBadge ? ' (' + badgeText + ' entries)' : ''),
-            title: (on ? 'Jump to ' : 'Show ') + p.label,
+            'aria-label': (on ? 'Hide ' : 'Show ') + p.label + (showBadge ? ' (' + badgeText + ' entries)' : ''),
+            'aria-pressed': String(on),
+            disabled: on && visiblePanels.size === 1,
+            title: (on ? 'Hide ' : 'Show ') + p.label,
             'data-panel-id': p.id,
-            onClick: () => on ? revealPanelCard(p.id, 'jump') : togglePanel(p.id)
+            onClick: () => togglePanel(p.id)
           },
             h('span', { class: 'inspector__panelchip-icon', 'aria-hidden': 'true' }, PANEL_ICONS[p.id]),
             h('span', { class: 'inspector__panelchip-label' }, p.label),

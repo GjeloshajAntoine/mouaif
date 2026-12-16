@@ -136,15 +136,43 @@ async function main() {
   assert.match(events, /is not a valid value for/,
     'the error says the browser rejected the value');
 
-  const sheet = src('StyleEditSheet.jsx');
-  assert.match(sheet, /import \{ validateDeclaration \} from '\.\/declaration\.js';/,
-    'the sheet uses the shared validator');
-  assert.match(sheet, /const verdict = validateDeclaration\(/,
-    'Apply runs the shared validator before committing');
-  assert.match(sheet, /verdict\.error/,
-    'the invalid reason is shown to the user');
+  const live = src('useLiveDeclaration.js');
+  assert.match(live, /import \{ validateDeclaration \} from '\.\/declaration\.js';/);
+  assert.match(live, /const result = validateDeclaration\([\s\S]*if \(!result.ok\) return;[\s\S]*await onWrite/);
+  for (const file of ['StyleEditSheet.jsx', 'CanvasProperty.jsx', 'RuleEditor.jsx']) {
+    const editor = src(file);
+    assert.match(editor, /useLiveDeclaration\(onApply,/, file + ' validates before writing');
+    assert.match(editor, /live\.error/, file + ' reports the reason');
+    assert.doesNotMatch(editor, /'Apply( inline| override)?'/);
+  }
 
-  console.log('PASS declaration validation (silent-drop detection, accepted values, required fields)');
+  // Drive the real input scheduler with a deterministic clock. No remote
+  // write on mount, on a superseded input, or after a selection change.
+  const timers = new Map();
+  const changes = [];
+  let teardown;
+  const context = require('node:vm').createContext({
+    validateDeclaration, CSS: { supports },
+    useRef: current => ({ current }), useState: initial => [initial, () => {}],
+    useLayoutEffect: effect => { teardown = effect(); },
+    setTimeout: fn => { timers.set(fn, fn); return fn; }, clearTimeout: id => timers.delete(id)
+  });
+  const hook = require('node:vm').runInContext(live.replace(/^import .*;$/gm, '').replace(/^export /gm, '') + '\nuseLiveDeclaration', context);
+  const input = hook((...args) => changes.push(args), 'width');
+  assert.equal(timers.size, 0);
+  input.change('width', 'auto', false);
+  input.change('width', 'bogus', false);
+  assert.equal(timers.size, 0, 'invalid input cancels the last valid draft');
+  input.change('width', '10ch', false);
+  input.change('width', '100%', true);
+  assert.equal(timers.size, 1, 'coalesces repeated input');
+  input.flush();
+  input.flush();
+  assert.deepEqual(changes, [['width', '100%', 'important']]);
+  input.change('width', 'auto', false);
+  teardown();
+  assert.equal(timers.size, 0, 'unmount cancels unsent changes');
+  console.log('PASS declaration validation and live edits');
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

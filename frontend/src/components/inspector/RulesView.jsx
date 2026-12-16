@@ -195,7 +195,7 @@ export function RulesView({
 
   return h('div', { class: 'inspector__cascade' },
     // 1. Segmented switch: Rules | Computed
-    h('div', { class: 'inspector__seg', role: 'tablist', 'aria-label': 'Style view' },
+    !tabProp && h('div', { class: 'inspector__seg', role: 'tablist', 'aria-label': 'Style view' },
       h('button', {
         type: 'button',
         role: 'tab',

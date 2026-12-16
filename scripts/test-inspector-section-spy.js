@@ -120,11 +120,12 @@ const stylesCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspecto
 const surfaceCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspector-styles-surface.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
-check('the element switch offers Tree, CSS and Adjust with Tree selected first',
-  panelSource.includes("[['tree', 'Tree'], ['values', 'CSS'], ['add', 'Adjust']]")
-  && panelSource.includes("[mode, setMode] = useState('tree')"));
+check('the canvas opens with the drag pad and combined Styles editor',
+  panelSource.includes("[['rules', 'Styles'], ['computed', 'Computed']]")
+  && panelSource.includes('[pad, setPad] = useState(true)')
+  && panelSource.includes("[rulesTab, setRulesTab] = useState('rules')"));
 check('the active tool carries a class and aria-pressed',
-  /' is-on'/.test(panelSource) && /'aria-pressed': String\(mode === m\)/.test(panelSource));
+  /' is-on'/.test(panelSource) && /'aria-pressed': String\(rulesTab === id\)/.test(panelSource));
 check('a tap sets the destination as current immediately',
   /setActiveId\(id\)/.test(panelSource),
   'waiting for the smooth scroll leaves the old chip lit, which reads as a missed tap');
