@@ -167,13 +167,10 @@ async function main(tmp) {
   const q = (s) => encodeURIComponent(s);
 
   try {
-    // ---- 1.5 rules: sharing needs app access --------------------------------------------
     share._state.serverConfig.authEnabled = false;
-    const noAuth = await call(A, asAlice, 'POST', '/api/share/shares', { address: B, projectDir, access: 'files' });
+    assert.equal(share.enabled(), true);
     share._state.serverConfig.authEnabled = true;
-    assert.equal(noAuth.status, 403);
-    assert.equal(noAuth.body.code, 'ESHARE_AUTH_REQUIRED');
-    ok('sharing refuses to work without app access (--auth)');
+    ok('sharing works without app access (--auth)');
 
     // ---- Protocol version: a mismatch is refused with a clear message ----------------------
     const mismatch = await new Promise((resolve) => {

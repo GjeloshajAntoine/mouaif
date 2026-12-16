@@ -67,12 +67,11 @@ function typed(code, message, status) {
 
 // ---- Rules ---------------------------------------------------------------------
 
-// Sharing and adding both need app access (`--auth`) with an account set up:
-// a share exposes a folder, so the mouaif doing it must not be open to anyone
-// who can reach it.
+// Respect account setup when app access is enabled, but allow local use without it.
 function enabled() {
   const cfg = state.serverConfig;
-  if (!cfg || !cfg.authEnabled) return false;
+  if (!cfg) return false;
+  if (!cfg.authEnabled) return true;
   try { return require('./access-auth.js').configured(); } catch { return false; }
 }
 

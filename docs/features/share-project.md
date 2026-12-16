@@ -8,7 +8,7 @@ Share a project from the mouaif that has its folder, and add it on another mouai
 - **The mouaif you use supplies the models.** Through the mouaif it was added on, a shared project uses that mouaif's providers and subscriptions, so the sharing machine needs no provider at all. Opened directly on the sharing machine, the project uses that machine's own providers.
 - WebRTC connects the two servers using a trusted self-hosted signaling service. Neither app needs a public address. Manual WebSocket sharing still requires a reachable recipient.
 
-Both mouaifs must run with [app access](authentication.md) (`--auth`) and an account set up.
+[App access](authentication.md) (`--auth`) is optional on either machine. Without it, anyone who can reach the app can manage shares. Enable it before exposing the app to a network.
 
 ## Usage
 
@@ -66,7 +66,7 @@ A chat of a shared project, used from the mouaif it was added on, never needs a 
 
 ## Rules
 
-- Sharing and adding both refuse to work unless app access (`--auth`) is on, with an account set up.
+- If you enable `--auth`, finish account setup before sharing or adding projects.
 - First-time codes are single use, expire after 15 minutes, and are void after 5 wrong answers. Wrong codes also count against the sign-in attempt limit of the adding mouaif.
 - After the first code, each side stores the other's public key (Ed25519). Every later connection proves both identities by signing fresh nonces. If the key at a known address changes, the sharing machine refuses to connect.
 - A forwarded request passes an allowlist of project-scoped routes, then the share's access level, then the project filter. It must name the shared project, and every file path it names must stay inside the project, after resolving symlinks. Only then does a handler run.
@@ -102,4 +102,4 @@ export MOUAIF_SHARE_SIGNAL=wss://signal.example.org
 
 No broker is selected by default. Configure `MOUAIF_ICE_SERVERS` as a JSON array of ICE server objects for routed networks. The broker matches peers and relays negotiation, not project data. The servers then use the signed share protocol over a reliable WebRTC data channel.
 
-Authenticated `POST /api/share/invite` takes `projectDir` and `access` and returns `number` and `expiresAt`. `POST /api/share/cancel` and `POST /api/share/join` take `number`; joining returns the pending `shareId` and pairing `code` for the existing accept endpoint.
+`POST /api/share/invite` takes `projectDir` and `access` and returns `number` and `expiresAt`. `POST /api/share/cancel` and `POST /api/share/join` take `number`; joining returns the pending `shareId` and pairing `code` for the existing accept endpoint.
