@@ -7,12 +7,10 @@ The folder picker allows you to browse local directories and register any codeba
 ## Usage
 
 1. In the **Projects** (Chats) tab, tap **+ Add project**.
-2. Browse your folder tree — the folder list is the first thing on the page:
-   - Tap a folder to open it.
-   - Tap **↑** (next to the current path) to go to the parent folder.
-3. Pick where the settings live — the three options are always visible in the bar pinned to the bottom of the screen, one row each. A one-line note under them says exactly what will happen to the folder you are in.
-4. Tap **Add "<folder>"** to register the folder you are in. The button always names the folder it acts on.
-5. **Create a new folder** — expand *Create new folder* under the list, enter a name, and tap **Create**. The new folder is opened so you can add it.
+2. Check the name and full path under **Current folder**. Tap a folder to open it or **↑ Up** to go to its parent. For a shared project, use **Join shared project** in the header instead.
+3. To start a new folder, tap **+ New folder** above the list, enter a name and tap **Create** or press Enter. The picker opens the new folder.
+4. Choose one of the three rows under **Settings stored in**. The note below explains what will happen in this folder. These controls stay visible while browsing long lists, except on short screens where they scroll with the list.
+5. Tap **Add “<folder>”** to register the current folder.
 
 ## Where a project's settings live
 

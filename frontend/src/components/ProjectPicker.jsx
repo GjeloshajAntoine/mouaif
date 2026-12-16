@@ -1,5 +1,5 @@
 // mouaif web — ProjectPickerView
-import { h, Fragment } from 'preact';
+import { h } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { fetchJson, projectsReload, shareState, loadShareState } from '../api.js';
 import { nav, back } from '../router.js';
@@ -13,22 +13,30 @@ const CONFIG_DIR = '.mouaif/';
 // `folder` keeps it (and traces etc.) under one `.mouaif/` dir for complex
 // projects. `db` writes nothing to the folder.
 const STORAGE_OPTIONS = [
-  { value: 'root', label: CONFIG_FILE, hint: 'File at the folder root' },
-  { value: 'folder', label: CONFIG_DIR, hint: 'File inside a .mouaif/ folder' },
-  { value: 'db', label: 'App DB', hint: 'Nothing written to the folder' }
+  { value: 'root', label: CONFIG_FILE, hint: 'Project root' },
+  { value: 'folder', label: CONFIG_DIR, hint: 'Dedicated folder' },
+  { value: 'db', label: 'App DB', hint: 'No project files' }
 ];
 
 // Last path segment, for the "Add <name>" button.
 function baseName(dir) {
   const norm = String(dir || '').replace(/[\\/]+$/, '');
   const idx = Math.max(norm.lastIndexOf('\\'), norm.lastIndexOf('/'));
-  return (idx >= 0 ? norm.slice(idx + 1) : norm) || norm || 'home';
+  return (idx >= 0 ? norm.slice(idx + 1) : norm) || dir || 'Home';
+}
+
+function folderIcon() {
+  return h('svg', {
+    class: 'picker__folder', viewBox: '0 0 24 24', 'aria-hidden': 'true',
+    fill: 'currentColor', 'fill-opacity': '.16', stroke: 'currentColor', 'stroke-width': 1.7
+  }, h('path', { d: 'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z' }));
 }
 
 export function ProjectPickerView(props) {
   const [currentDir, setCurrentDir] = useState(typeof props.dir === 'string' ? props.dir : '');
-  const [entries, setEntries] = useState([]);
-  const [status, setStatus] = useState('loading…');
+  const [entries, setEntries] = useState(null);
+  const [status, setStatus] = useState('Loading…');
+  const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   // Where the project's settings will live: 'root' (default, <dir>/.mouaif.json),
@@ -43,8 +51,10 @@ export function ProjectPickerView(props) {
   async function load(dir) {
     const useDir = dir ?? currentDir;
     setCurrentDir(useDir);
-    setStatus('loading…');
-    setEntries([]);
+    setStatus('Loading…');
+    setShowCreate(false);
+    setDirConfigLayout(null);
+    setEntries(null);
     const url = useDir ? ('/api/projects?dir=' + encodeURIComponent(useDir)) : '/api/projects';
     let r;
     try { r = await fetchJson(url); }
@@ -61,11 +71,11 @@ export function ProjectPickerView(props) {
     setDirConfigLayout(layout === 'root' || layout === 'folder'
       ? layout
       : (r.body.dirHasConfig === true ? 'root' : null));
-    setStatus(nextEntries.length + (nextEntries.length === 1 ? ' folder' : ' folders'));
+    setStatus('');
   }
 
   async function selectDir(dir) {
-    setStatus('registering…');
+    setStatus('Adding…');
     const dbBacked = storage === 'db';
     const configFile = !dbBacked;
     const payload = { action: 'register', dir, dbBacked, configFile };
@@ -86,7 +96,7 @@ export function ProjectPickerView(props) {
     if (!name) { setStatus('name is required'); return; }
     const parent = currentDir;
     setIsCreating(true);
-    setStatus('creating…');
+    setStatus('Creating…');
     let r;
     try { r = await fetchJson('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create', parent, name }) }); }
     catch (err) { setStatus('network error'); setIsCreating(false); return; }
@@ -127,11 +137,11 @@ export function ProjectPickerView(props) {
   // duplicated — so the note says so when the choice would differ.
   const existingPath = dirConfigLayout === 'folder' ? CONFIG_DIR + CONFIG_FILE : CONFIG_FILE;
   const storageNote = storage === 'db'
-    ? 'Settings go in the app database. Nothing is written to the folder.'
+    ? 'Saves settings only in the app database.'
     : dirConfigLayout
       ? 'Uses the existing ' + existingPath + ' as-is.'
       : storage === 'folder'
-        ? 'Writes ' + CONFIG_DIR + CONFIG_FILE + ' — one folder for all mouaif files.'
+        ? 'Writes ' + CONFIG_DIR + CONFIG_FILE + '.'
         : 'Writes ' + CONFIG_FILE + ' at the folder root.';
 
   function goUp() {
@@ -143,120 +153,98 @@ export function ProjectPickerView(props) {
     nav('projects/new?dir=' + encodeURIComponent(e.path));
   }
 
-  // Layout, top to bottom: header, current path + Up, the folder list (the
-  // thing being browsed, first on screen), "Create new folder", then a sticky
-  // bottom bar with the storage choice and one explicit "Add <folder>" button.
-  // The choice only matters at the moment of adding, so it sits next to the
-  // button that acts on it instead of pushing the list below the fold.
-  const busy = status === 'registering…';
+  const adding = status === 'Adding…';
+  const busy = adding || isCreating;
+  const folderName = baseName(currentDir);
+  const addLabel = adding ? 'Adding…' : currentDir ? 'Add “' + folderName + '”' : 'Add project';
   return h('section', { class: 'picker' },
     h('div', { class: 'view-head' },
       h('a', { href: '#/projects', class: 'view-back', 'aria-label': 'Back to projects' }, '←'),
-      h('h2', { class: 'view-title' }, 'Add project')
-    ),
-    h('button', {
-    type: 'button',
-    class: 'picker__shared-link' + (pendingShares ? ' is-pending' : ''),
-    onClick: () => nav('projects/shared'),
-    'aria-label': pendingShares ? 'Join shared project, ' + pendingShares + ' waiting' : 'Join shared project'
-    },
-    h('span', null, 'Join shared project'),
-    pendingShares ? h('span', { class: 'picker__shared-count' }, String(pendingShares)) : h('span', { class: 'picker__shared-chev', 'aria-hidden': 'true' }, '›')
-    ),
-    h('div', { class: 'picker__bar' },
-    h('button', {
-        class: 'btn picker__up',
-        type: 'button',
-        onClick: goUp,
-        disabled: !currentDir || parentDir() == null,
-        'aria-label': 'Go to parent folder'
-      }, '↑'),
-      h('p', { class: 'picker__path', title: currentDir || 'user home' }, currentDir || 'user home')
-    ),
-    h('p', { class: 'status picker__status', 'aria-live': 'polite' }, status),
-    h('ul', { class: 'picker__list', 'aria-label': 'Subfolders' },
-      entries.length === 0
-        ? h('li', { class: 'picker__empty' }, 'no subfolders here')
-        : entries.map(e => h('li', {
-            key: e.name,
-            class: 'picker__row',
-            role: 'button',
-            tabIndex: 0,
-            onClick: () => openEntry(e),
-            onKeyDown: (ev) => {
-              if (ev.key === 'Enter' || ev.key === ' ') {
-                ev.preventDefault();
-                openEntry(e);
-              }
-            }
-          },
-          h('span', { class: 'picker__name' }, e.name),
-          e.hasConfig
-            ? h('span', { class: 'picker__badge', title: 'Has a config file' },
-                e.configLayout === 'folder' ? CONFIG_DIR : CONFIG_FILE)
-            : null,
-          h('span', { class: 'picker__meta', 'aria-hidden': 'true' }, '›')
-        ))
-    ),
-    h('details', { class: 'picker__create' },
-      h('summary', null, 'Create new folder'),
-      h('div', { class: 'row' },
-        h('input', {
-          class: 'input',
-          id: 'newFolderName',
-          type: 'text',
-          placeholder: 'folder name',
-          value: newName,
-          onInput: (e) => setNewName(e.target.value)
-        })
+      h('h2', { class: 'view-title' }, 'Add project'),
+      h('button', {
+        type: 'button', class: 'picker__shared-link',
+        onClick: () => nav('projects/shared'),
+        'aria-label': pendingShares ? 'Join shared project, ' + pendingShares + ' waiting' : 'Join shared project'
+      }, 'Join shared project',
+      pendingShares > 0 && h('span', { class: 'picker__shared-count' }, String(pendingShares)))
       ),
-      h('div', { class: 'row row--actions' },
+      h('div', { class: 'group' },
+      h('div', { class: 'group__title' }, 'Current folder'),
+      h('div', { class: 'group__list picker__bar' },
+        folderIcon(),
+        h('div', { class: 'group__row-body' },
+        h('strong', { class: 'picker__current' }, folderName),
+        h('span', { class: 'picker__path' }, currentDir)
+        ),
         h('button', {
-          class: 'btn btn--primary',
-          type: 'button',
-          onClick: createFolder,
-          disabled: isCreating
-        }, 'Create')
-      )
+        class: 'btn picker__up', type: 'button', onClick: goUp,
+        disabled: busy || !currentDir || parentDir() == null,
+        'aria-label': 'Go to parent folder'
+        }, '↑ Up')
+      ),
+      h('div', { class: 'picker__toolbar' },
+        h('span', { class: 'group__title', 'aria-live': 'polite' },
+        entries ? entries.length + (entries.length === 1 ? ' folder' : ' folders') : 'Folders'),
+        h('button', {
+        type: 'button', class: 'picker__new', disabled: busy || !entries,
+        'aria-expanded': showCreate, onClick: () => setShowCreate(!showCreate)
+        }, showCreate ? 'Cancel' : '+ New folder')
+      ),
+      showCreate && h('form', {
+        class: 'picker__create', onSubmit: (e) => { e.preventDefault(); createFolder(); }
+      },
+        h('input', {
+        class: 'input', id: 'newFolderName', type: 'text', 'aria-label': 'Folder name',
+        placeholder: 'Folder name', value: newName, autoFocus: true,
+        onInput: (e) => setNewName(e.target.value)
+        }),
+        h('button', {
+        class: 'btn btn--primary', type: 'submit', disabled: busy || !newName.trim()
+        }, isCreating ? 'Creating…' : 'Create')
+      ),
+      !entries && h('p', { class: 'picker__empty', role: 'status' }, status),
+    entries && h('ul', { class: 'group__list picker__list', 'aria-label': 'Subfolders' },
+      entries.length === 0
+      ? h('li', { class: 'picker__empty' }, 'No subfolders here')
+      : entries.map(e => h('li', { key: e.name },
+        h('button', {
+        class: 'group__row picker__row', type: 'button', disabled: busy,
+        onClick: () => openEntry(e)
+        },
+        folderIcon(),
+        h('span', { class: 'group__row-label picker__name', title: e.name }, e.name),
+        e.hasConfig && h('span', { class: 'picker__badge', title: 'Has a config file' },
+          e.configLayout === 'folder' ? CONFIG_DIR : CONFIG_FILE),
+        h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')
+        )
+      ))
+    )
     ),
     h('div', { class: 'picker__footer' },
-    h('fieldset', { class: 'picker__storage' },
-      h('legend', { class: 'picker__storage-legend' }, 'Settings stored in'),
-      // A stacked list, not a segmented row: each choice gets its own row
-      // with the file name and what happens in words, so a small screen
-      // reads the consequence instead of decoding a chip. Always visible —
-      // no collapse — so where the settings go is never hidden behind a tap.
-      h('ul', { class: 'picker__storage-list', role: 'radiogroup' },
+    h('fieldset', { class: 'picker__storage', disabled: busy },
+      h('legend', { class: 'group__title' }, 'Settings stored in'),
+      h('ul', { class: 'group__list' },
       STORAGE_OPTIONS.map(opt => h('li', { key: opt.value },
-        h('label', {
-        class: 'picker__storage-item' + (storage === opt.value ? ' is-on' : ''),
-        title: opt.hint
-        },
+        h('label', { class: 'group__row picker__storage-item' + (storage === opt.value ? ' is-on' : '') },
         h('input', {
-          type: 'radio',
-          name: 'picker-storage',
-          value: opt.value,
-          checked: storage === opt.value,
-          onChange: () => setStorage(opt.value),
-          'aria-label': opt.label + ' — ' + opt.hint
+          type: 'radio', name: 'picker-storage', value: opt.value,
+          checked: storage === opt.value, onChange: () => setStorage(opt.value)
         }),
-        h('span', { class: 'picker__storage-item-mark', 'aria-hidden': 'true' }),
-        h('span', { class: 'picker__storage-item-text' },
-          h('span', { class: 'picker__storage-item-label' }, opt.label),
-          h('span', { class: 'picker__storage-item-hint' }, opt.hint)
-        )
+        h('span', { class: 'picker__storage-item-label' }, opt.label),
+        h('span', { class: 'picker__storage-item-hint' }, opt.hint)
         )
       ))
       ),
-      h('p', { class: 'picker__storage-note', 'aria-live': 'polite' }, storageNote)
+      h('p', { class: 'picker__storage-note', 'aria-live': 'polite' }, entries && storageNote)
     ),
+    entries && status && !busy && h('p', { class: 'status status--error', role: 'alert' }, status),
       h('button', {
         class: 'btn btn--primary picker__add',
         type: 'button',
         onClick: () => selectDir(currentDir),
-        disabled: busy || !currentDir,
-        'aria-label': 'Select this folder'
-      }, busy ? 'Adding…' : ('Add “' + baseName(currentDir) + '”'))
+        disabled: busy || !currentDir || !entries,
+        title: addLabel
+        }, addLabel)
     )
   );
 }

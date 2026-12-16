@@ -24,7 +24,8 @@ function createView({ dirConfigLayout = null, dir = DIR } = {}) {
   const navigations = [];
   const context = vm.createContext({
     URLSearchParams, TextEncoder, setTimeout, clearTimeout,
-    Fragment: 'fragment',
+    shareState: { value: { incoming: [{ status: 'pending' }] } },
+    loadShareState: () => {},
     projectsReload: { value: 0 },
     nav: (to) => navigations.push(to),
     back: (to) => navigations.push('back:' + to),
@@ -54,7 +55,7 @@ function createView({ dirConfigLayout = null, dir = DIR } = {}) {
   async function load() {
     effects.forEach(effect => effect());
     for (let i = 0; i < 30; i++) {
-      if (states.some(state => typeof state === 'string' && state.endsWith('folders'))) return;
+      if (states.includes(ENTRIES)) return;
       await new Promise(resolve => setImmediate(resolve));
     }
     throw new Error('picker failed to load');
@@ -73,8 +74,9 @@ async function ready(opts) {
   view.render();
   return view;
 }
+const addButtonOf = view => view.find(node => node.attrs.class?.split(' ').includes('picker__add'));
 async function register(view) {
-  const addButton = view.find(node => node.attrs['aria-label'] === 'Select this folder');
+  const addButton = addButtonOf(view);
   assert.ok(addButton, 'the add button exists');
   await addButton.attrs.onClick();
   return view.requests.slice().reverse().find(r => r.body && r.body.action === 'register');
@@ -99,19 +101,41 @@ async function register(view) {
   assert.deepEqual(badges.map(b => b.children[0]), ['.mouaif.json', '.mouaif/'], 'root and folder layouts are badged');
 
   // The add button names the folder it acts on.
-  const addButton = view.find(node => node.attrs['aria-label'] === 'Select this folder');
+  const addButton = addButtonOf(view);
   assert.ok(String(addButton.children[0]).includes('project'), addButton.children[0]);
 
   // The folder list renders before the storage footer (browse first, then act).
-  const listIndex = view.all(() => true).findIndex(n => n.attrs.class === 'picker__list');
+  const listIndex = view.all(() => true).findIndex(n => n.attrs['aria-label'] === 'Subfolders');
   const footerIndex = view.all(() => true).findIndex(n => n.attrs.class === 'picker__footer');
-  assert.ok(listIndex >= 0 && footerIndex >= 0, 'list and footer render');
+  assert.ok(listIndex >= 0 && footerIndex > listIndex, 'list before footer');
+  assert.equal(view.find(n => n.attrs.class === 'picker__path').children[0], DIR);
+  assert.equal(view.find(n => n.attrs.class === 'picker__current').children[0], 'project');
+  assert.equal(view.find(n => n.attrs.class === 'picker__shared-count').children[0], '1');
 
   const post = await register(view);
   assert.equal(post.body.dir, DIR);
   assert.equal(post.body.configFile, true);
   assert.equal(post.body.configLayout, 'root');
   assert.equal(post.body.dbBacked, false);
+}
+
+// ---- Creating a folder is available above the list, even on long listings.
+{
+  const view = createView();
+  view.render();
+  assert.equal(addButtonOf(view).attrs.disabled, true, 'disabled until listing arrives');
+  assert.equal(view.find(n => n.attrs['aria-label'] === 'Subfolders'), undefined);
+  await view.load();
+  view.render();
+  const toggle = view.find(n => n.attrs.class === 'picker__new');
+  toggle.attrs.onClick();
+  const nodes = view.render();
+  const input = view.find(n => n.attrs.id === 'newFolderName');
+  assert.ok(nodes.indexOf(input) < nodes.findIndex(n => n.attrs['aria-label'] === 'Subfolders'));
+  assert.equal(view.find(n => n.attrs.type === 'submit').attrs.disabled, true);
+  input.attrs.onInput({ target: { value: 'sample' } });
+  view.render();
+  assert.equal(view.find(n => n.attrs.type === 'submit').attrs.disabled, false);
 }
 
 // ---- Existing config file in the folder --------------------------------

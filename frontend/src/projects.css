@@ -502,140 +502,66 @@ border-left: 1px solid var(--border);
 
 /* ---- Picker ------------------------------------------------------- */
 
-.picker__path {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  background: var(--surface-2);
-  border-radius: var(--r-sm);
-  padding: 6px 10px;
-  word-break: break-all;
-  color: var(--fg-soft);
-  margin: 0 var(--page-inset) 6px;
-}
-.picker__list {
-  list-style: none;
-  margin: 0 var(--page-inset);
-  padding: 0;
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  background: var(--surface);
-  border-radius: var(--r-md);
-  overflow: hidden;
-}
-.picker__list > li + li { border-top: 1px solid var(--border); }
-.picker__empty {
-  color: var(--muted);
-  font-size: 0.9rem;
-  padding: 16px 12px;
-  text-align: center;
-}
-.picker__row {
+.picker__bar,
+.picker__toolbar,
+.picker__create {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  min-height: var(--tap);
-  cursor: pointer;
-  transition: background 80ms ease;
-  outline: none;
+  gap: .625rem;
 }
-@media (hover: hover) {
-  .picker__row:hover { background: var(--surface-2); }
+.picker__bar { padding: .5rem .5rem .5rem .75rem; }
+.picker__folder {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--accent);
 }
-.picker__row:active { background: var(--surface-3); }
-.picker__row:focus-visible { background: var(--surface-2); box-shadow: inset 0 0 0 2px var(--accent); }
-.picker__name {
-  flex: 1;
-  min-width: 0;
+.picker__bar .picker__folder {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: .5rem;
+  background: var(--accent-soft);
+  border-radius: var(--r-md);
+}
+.picker__current {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.95rem;
+}
+.picker__path {
+  display: block;
+  margin-top: .125rem;
+  font: .76rem/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+  color: var(--fg-soft);
+}
+.picker__toolbar { justify-content: space-between; }
+.picker__toolbar .group__title { margin-bottom: 0; }
+.picker__create { margin-bottom: .625rem; }
+.picker__empty {
+  color: var(--muted);
+  font-size: .88rem;
+  padding: 1rem .75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .picker__badge {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
+  flex: none;
+  font: .7rem var(--font-mono);
   color: var(--fg-soft);
   background: var(--surface-2);
   border-radius: var(--r-sm);
-  padding: 2px 6px;
-}
-.picker__meta {
-  color: var(--muted-2);
-  font-size: 0.95rem;
-  flex-shrink: 0;
-  width: 12px;
-  text-align: right;
+  padding: .15rem .375rem;
 }
 
-.picker__create {
-  background: transparent;
-  border: 0;
-  border-radius: var(--r-md);
-  margin: 8px var(--page-inset) 0;
-  padding: 0;
+/* The picker is the scroller. Leave room for keyboard focus above the
+  sticky controls; on short viewports scroll them with the list instead. */
+.picker { scroll-padding-bottom: 16rem; }
+@media (max-height: 32rem) {
+.picker { scroll-padding-bottom: 0; }
+.picker .picker__footer { position: static; }
 }
-.picker__create > summary {
-  cursor: pointer;
-  color: var(--accent);
-  background: transparent;
-  font-size: 0.88rem;
-  font-weight: 500;
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  list-style: none;
-  padding: 6px 12px;
-  background: var(--surface);
-  border-radius: var(--r-md);
-}
-.picker__create summary::-webkit-details-marker { display: none; }
-.picker__create > summary::before {
-  content: "›";
-  display: inline-block;
-  width: 16px;
-  margin-right: 4px;
-  color: var(--muted);
-  font-weight: 600;
-  transition: transform 120ms ease;
-}
-.picker__create[open] > summary::before { transform: rotate(90deg); }
-.picker__create[open] > .row:last-of-type { margin-bottom: 4px; }
-.picker__create[open] > summary { border-radius: var(--r-md) var(--r-md) 0 0; border-bottom: 1px solid var(--border); background: var(--surface); }
-.picker__create[open] > .row:first-of-type { padding-top: 12px; }
-.picker__create[open] { background: var(--surface); }
-
-/* Current path row: a square Up button then the path, which wraps instead of
-   overflowing (long paths are the norm on a phone). */
-.picker__bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 var(--page-inset) 4px;
-}
-.picker__up {
-  flex: none;
-  width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  font-size: 1.1rem;
-}
-.picker__bar .picker__path {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 8px 10px;
-}
-.picker__status {
-  margin: 0 12px 6px;
-  font-size: 0.76rem;
-}
-
-/* Sticky bottom sheet: the storage choice and the one "Add" button that acts
-   on it. Sticks to the bottom of the .app__main scroller, above the tab bar,
-   so the folder list is the first thing on screen and the action is always in
-   thumb reach. */
 .picker__footer {
   position: sticky;
   bottom: 0;
@@ -654,89 +580,38 @@ border-left: 1px solid var(--border);
   border: 0;
   min-width: 0;
 }
-.picker__storage-legend {
-  font-size: 0.74rem;
-  color: var(--muted);
-  padding: 0;
-  margin-bottom: 4px;
-}
-/* Stacked choice list. Each row is a full label so the whole row is the tap
-   target (>= 44px); the radio itself is visually hidden but stays focusable
-   for keyboard and screen readers. A list rather than a segmented row: three
-   options with their consequences do not fit side by side on a phone. */
-.picker__storage-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.picker__storage-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--tap);
-  padding: 8px 10px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  color: var(--fg-soft);
-  cursor: pointer;
-}
-.picker__storage-item.is-on {
-  background: var(--surface);
-  color: var(--fg);
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
-.picker__storage-item input[type="radio"] {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  margin: 0;
-  cursor: pointer;
-}
-.picker__storage-item:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
-/* Radio drawn by hand, since the input is visually hidden. */
-.picker__storage-item-mark {
+.picker__storage-item.is-on { background: var(--accent-soft); }
+.picker__storage-item input {
   flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--border);
-  background: var(--surface-2);
-}
-.picker__storage-item.is-on .picker__storage-item-mark {
-  box-shadow: inset 0 0 0 5px var(--accent);
-}
-.picker__storage-item-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 .picker__storage-item-label {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 600 .82rem var(--font-mono);
+  overflow-wrap: anywhere;
 }
 .picker__storage-item-hint {
-  font-size: 0.72rem;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin-left: auto;
+  text-align: right;
+  font-size: .79rem;
+  font-weight: 400;
+  color: var(--fg-soft);
 }
 .picker__storage-note {
-  margin: 6px 2px 0;
-  font-size: 0.76rem;
-  color: var(--muted);
+  margin: .5rem .25rem 0;
+  font-size: .8rem;
+  color: var(--fg-soft);
   min-height: 1.2em;
+  overflow-wrap: anywhere;
 }
+.picker__footer .status { margin: 0; overflow-wrap: anywhere; }
 .picker__add {
+  display: block;
+  border-radius: var(--r-md);
+  font-size: .95rem;
   width: 100%;
   min-height: var(--tap);
   overflow: hidden;
@@ -803,28 +678,26 @@ border-left: 1px solid var(--border);
 .project-card__shared-from { display: flex; align-items: center; gap: .35rem; color: var(--muted); font-size: .75rem; margin-top: .15rem; }
 .project-card__share-badge { margin-left: .4rem; padding: .12rem .35rem; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: .65rem; vertical-align: middle; }
 .project-card__offline-note { color: var(--muted); font-size: .82rem; padding: .75rem; }
-.picker__shared-link {
+.picker__shared-link,
+.picker__new {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: calc(100% - 2 * var(--page-inset));
+  gap: .375rem;
+  margin-left: auto;
   min-height: var(--tap);
-  margin: 0 var(--page-inset) 0.5rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  color: var(--fg);
+  padding: 0 .25rem;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--accent);
   font: inherit;
+  font-size: .84rem;
   font-weight: 600;
-  text-align: left;
   cursor: pointer;
 }
-.picker__shared-link:active { background: var(--surface-3); }
-.picker__shared-link.is-pending { border-color: var(--accent); background: var(--accent-soft); }
+.picker__shared-link:active, .picker__new:active { background: var(--accent-soft); }
+.picker__new:disabled { opacity: .5; }
 .picker__shared-count { min-width: 1.5rem; padding: .15rem .4rem; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); text-align: center; font-size: .75rem; }
-.picker__shared-chev { color: var(--muted); font-size: 1.1rem; line-height: 1; }
 .shared-in__hint { margin: 0; color: var(--muted); font-size: .82rem; }
 .shared-in__list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .75rem; }
 .shared-in__card { padding: .8rem; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); display: flex; flex-direction: column; gap: .55rem; }
