@@ -75,9 +75,9 @@ rather than one per keystroke.
 - **The cap lives on the scroll container.** When the expression grows past a
   third of the viewport the editor itself scrolls, so the caret line stays
   reachable and the log above keeps its share of the card.
-- **The strip never loses an action.** The keyboard hint ellipsizes on a narrow
-  phone while the two buttons keep their 44 × 44 px targets; nothing is pushed
-  off the card.
+- **Shortcuts stay visible.** The keyboard hint wraps beside the 44 × 44 px
+  indent button. In the stack, the log grows with its entries up to 32 dvh.
+  In full screen it fills the space above the editor.
 
 ## Related
 

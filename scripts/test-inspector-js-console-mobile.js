@@ -338,8 +338,9 @@ function press(box, key) {
     check('the strip reserves no vertical padding around its tap target',
     /padding:\s*0 4px 0 10px/.test(bar), bar.trim());
     const hint = (/\.inspector__jsconsole-hint \{([^}]*)\}/.exec(css) || ['', ''])[1];
-    check('the hint ellipsizes instead of pushing the button off',
-    /text-overflow:\s*ellipsis/.test(hint));
+    check('all shortcuts stay readable instead of being clipped',
+    /white-space:\s*normal/.test(hint) && !/ellipsis|overflow:\s*hidden/.test(hint)
+    && /Ctrl\+Space to autocomplete/.test(read('frontend/src/components/inspector/JsConsole.jsx')));
     check('the hint may shrink to make room', /min-width:\s*0/.test(hint));
     // The hint is a long string; on a 360 px card it must be able to share the
     // row's leftover with the button rather than claiming a row of its own.
@@ -373,8 +374,8 @@ function press(box, key) {
 
     // Full screen: the strip stays reachable at the end of the card, and the
     // wrapper is bounded so the log above it keeps the leftover height.
-    check('full screen bounds the console wrapper',
-      /\.inspector__fs \.inspector__panel-body \.inspector__console-wrap \{[^}]*flex:\s*0 1 auto/.test(fullscreenCss));
+    check('full screen fills the available space and can shrink with the keyboard',
+    /\.inspector__fs \.inspector__panel-body \.inspector__console-wrap \{[^}]*flex:\s*1 1 auto;\s*min-height:\s*0/.test(fullscreenCss));
     check('full screen pushes the editor strip to the end of the card',
       /\.inspector__fs \.inspector__jsconsole \{[^}]*margin-top:\s*auto/.test(fullscreenCss));
   }

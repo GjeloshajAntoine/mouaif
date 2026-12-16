@@ -129,11 +129,24 @@ const baseCardProps = {
 {
   const harness = createHarness();
   const tree = harness.render(baseCardProps);
-  check('the header no longer prints the panel name',
-    findByClass(tree, 'inspector__panel-label').length === 0);
-  check('the header carries the full-screen button in that slot',
+  check('the title identifies the panel independently of the sticky switcher',
+    findByClass(tree, 'inspector__panel-title')[0]?.children[0] === 'Styles');
+  check('the header carries one full-screen button',
     findByClass(tree, 'inspector__panel-fs').length === 1);
   check('the button is a real button', findByClass(tree, 'inspector__panel-fs')[0].type === 'button');
+  for (const id of ['preview', 'styles', 'console', 'network', 'overview']) {
+    const card = harness.render({ ...baseCardProps, id, label: id, lastVisible: true });
+    const actions = findByClass(card, 'inspector__panel-head-actions')[0].children;
+    check(id + ' ends with expand and a disabled last-panel eye',
+      classOf(actions.at(-2)).includes('inspector__panel-fs') &&
+      classOf(actions.at(-1)).includes('inspector__panel-eye') && actions.at(-1).props.disabled);
+  }
+  for (const id of ['console', 'network']) {
+    const render = entryCount => harness.render({ ...baseCardProps, id, entryCount });
+    check(id + ' shows guidance only until the first entry arrives',
+      findByClass(render(0), 'inspector__log-empty').length === 1 &&
+      findByClass(render(1), 'inspector__log-empty').length === 0);
+  }
   const button = findByClass(tree, 'inspector__panel-fs')[0];
   check('the button names the panel it expands',
     /Open Styles full screen/.test(button.props['aria-label'])

@@ -27,7 +27,7 @@ With all five panels on at 375 × 667 the Styles card can sit ~800 px below the 
 - **A new selection** (a pick in the preview, the selector field, an element-tree hop from another panel's retained element) reveals the Styles card the same way. Re-reading the *same* element (a write, a Refresh, the live preview loop) never moves the page.
 - **Arming pick mode** reveals the **Preview** card *bottom-aligned* instead: the mode's instruction is "tap an element in the page", so the tap surface itself has to be in view, not just the card's header. Disarming leaves the page where the user left it.
 
-The cards themselves are one rounded surface each (`--r-lg`) with a 12 px gap between them, and the gaps carry the whole vertical rhythm: the preview iframe and the JS console sit flush inside their card (no inner border or corner of their own), so a panel reads as one object instead of a box inside a box. The chip row is one rounded bar whose chips are each at least 44 px tall, and the status pill above the panels takes no vertical space at all while it is empty (`:empty` collapses it), so an idle Inspector starts at the first card.
+All five panels use the Canvas layout. Each has a title on the left, its own tools, then expand and hide on the right. The Preview title doubles as the device selector. The last visible panel’s eye is disabled. The sticky bar shows Console and Network counts beside the icons, above the labels. Empty panels explain how to get started; short logs grow with their entries before scrolling.
 
 ### 1. Preview panel
 - **Live page preview** — captures full-height snapshots of the active page. For Chrome's built-in PDF viewer, the Inspector automatically switches to a viewport capture so Chrome includes the separately composited PDF pages instead of showing only the empty viewer UI shell.
@@ -59,7 +59,7 @@ The cards themselves are one rounded surface each (`--r-lg`) with a 12 px gap be
 - **Request inspector** — view live HTTP requests and responses, status codes, transferred sizes, and timing metrics.
 - **Request headers & payloads** — tap any request to inspect headers and response bodies.
 - **Color-coded status** — quick visual indicators for successful, redirected, pending, or failed network calls.
-- **Two lines per row** — the method and status pills and the URL share the row's first line, with the request's facts (type, mime, size, duration, IP) on an ellipsized second line directly beneath them.
+- **Two lines per row** — the method, status and resource path appear above the type, size, duration, origin, MIME type and IP. Tap a row to read the full URL and details.
 
 ### 4. Info panel
 - **Page vitals** — monitor live DOM node counts, JavaScript heap usage, event listeners, frame rates, and layout recalculations.

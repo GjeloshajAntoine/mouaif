@@ -31,9 +31,7 @@ editor can sit below the scroller and both scroll independently. */
   overflow: hidden;
   flex: 0 0 auto;
 }
-/* The bar carries the keyboard hint and the one action a soft keyboard cannot
-provide: a newline with the current line's indent. A single 44 px button and a
-hint that shrinks to fit share one row, even at the 360 px minimum. */
+/* Let shortcuts wrap at the separators, never under the indent button. */
 .inspector__jsconsole-bar {
 display: flex;
 flex-wrap: wrap;
@@ -44,20 +42,17 @@ exactly one tap target tall instead of a target inside a taller box. */
 padding: 0 4px 0 10px;
 background: var(--surface-2);
 border-bottom: 1px solid var(--border);
-font-size: 0.66rem;
-color: var(--muted);
+font-size: .73rem;
+color: var(--fg-soft);
 }
 .inspector__jsconsole-hint {
-/* `flex-basis: 120px` is what lets the hint and the button share one 366 px
-line (the card's width at 360 px): the hint takes the leftover and ellipsizes
-rather than pushing the button onto a second row. */
-flex: 1 1 120px;
-min-width: 0;
-font-family: var(--font-mono);
-white-space: nowrap;
-overflow: hidden;
-text-overflow: ellipsis;
+  flex: 1 1 120px;
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.4;
 }
+.inspector__jsconsole-hint span { display: inline-block; }
+.inspector__jsconsole-hint span:last-child { display: block; }
 /* Touch target first: --tap tall and wide, so a thumb that lands a few pixels
 off still hits. */
 .inspector__jsconsole-btn {
@@ -150,8 +145,39 @@ margin-right: 8px;
 .mouaif-console-autocomplete .cm-completionIcon-property { color: var(--success); }
 .mouaif-console-autocomplete .cm-completionIcon-keyword { color: var(--accent-hi); }
 
-.inspector__row-body { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
-.inspector__row-meta { font-size: 0.6rem; color: var(--muted-2); }
+/* The virtual list's spacer already measures the rows. Cap a stacked log
+   instead of reserving an empty viewport for a handful of messages. */
+.inspector__workspace .inspector__panels .inspector__panel .inspector__panel-body .inspector__scroller {
+  flex: none;
+  height: auto;
+  min-height: 0;
+  max-height: 32dvh;
+  background: var(--surface);
+}
+.inspector__log-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 1rem .75rem;
+  font-size: .8rem;
+  line-height: 1.45;
+  color: var(--fg-soft);
+  text-align: center;
+}
+.inspector__panel .inspector__row { padding-inline: .75rem; font-size: .77rem; cursor: pointer; }
+.inspector__panel .inspector__row:active { background: var(--accent-soft); }
+.inspector__panel .inspector__row--console {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: .15rem .5rem;
+}
+.inspector__panel .inspector__row-time { width: auto; font-size: .68rem; color: var(--fg-soft); }
+.inspector__panel .inspector__row-level { justify-self: start; }
+.inspector__row-body { display: flex; align-items: baseline; gap: .5rem; min-width: 0; grid-column: 1 / -1; }
+.inspector__row-body .inspector__row-text,
+.inspector__row-meta { overflow: hidden; text-overflow: ellipsis; }
+.inspector__row-meta { max-width: 40%; font-size: .68rem; color: var(--fg-soft); }
 .inspector__arg { margin: 0; }
 .inspector__arg--object { color: var(--fg-soft); }
 .inspector__arg--string { color: var(--success); }
@@ -174,8 +200,9 @@ margin-right: 8px;
   white-space: nowrap;
 }
 .inspector__net-meta {
-  font-size: 0.64rem;
-  color: var(--muted-2);
+  font: .7rem system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -186,33 +213,29 @@ margin-right: 8px;
 
 .inspector__metrics {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+  overflow: auto;
 }
 .inspector__metric {
   min-width: 0;
   overflow-wrap: anywhere;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-sm);
-  padding: 10px 8px;
-  text-align: center;
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+  padding: .6rem .7rem;
   display: flex;
   flex-direction: column;
   gap: 3px;
 }
 .inspector__metric-value {
-  font-size: 1.08rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--fg);
   line-height: 1.2;
 }
 .inspector__metric-key {
-  font-size: 0.62rem;
-  font-weight: 600;
-  color: var(--muted);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: .73rem;
+  font-weight: 500;
+  color: var(--fg-soft);
 }

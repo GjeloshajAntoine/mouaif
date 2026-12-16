@@ -286,7 +286,8 @@ function SizeDropdown(props) {
       title: 'Preview size',
       onClick: (e) => { e.stopPropagation(); setOpen(!open); }
     },
-      h('span', { class: 'inspector__size-btn-label' }, current.label),
+      h('span', { class: 'inspector__size-btn-label' },
+      h('span', { class: 'inspector__panel-title' }, 'Preview'), current.label),
       h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
         h('path', { d: 'M7 10l5 5 5-5z', fill: 'currentColor' })
       )
@@ -314,24 +315,9 @@ function SizeDropdown(props) {
 function PanelCard(props) {
 const isVisible = props.isVisible;
 const toggleAria = isVisible ? 'Hide ' + props.label + ' panel' : 'Show ' + props.label + ' panel';
-// The panel's *name* is no longer printed in its header. It is replaced by the
-// full-screen button in the same slot, on every card — the pattern the Preview
-// card already shipped with, extended to the rest.
-//
-// The name is not lost, it is moved: the chip in the switcher above already
-// names the panel in words, and the button carries the same name in its
-// `aria-label` + `title`, so nothing on screen becomes unnameable for assistive
-// tech. What the header gains is the row's only wide slot turned into an
-// action: a panel body is 32–54 dvh on a phone, which is under half the
-// viewport, and this is the one-tap answer for the 470-row computed list, the
-// request log and the console.
-//
-// Two destinations share the one button, because the two cards that have a
-// "fuller" surface already own it: Preview opens its viewport-spanning overlay
-// (a second screenshot surface with its own header, size presets and type bar),
-// and every other card expands into the region below. That is the existing
-// Preview behaviour, kept rather than replaced.
-const labelNode = h('button', {
+// Keep expand and visibility in the same two slots after each panel's tools.
+// Preview retains its own full-screen viewer and viewport selector.
+const expandButton = h('button', {
 class: 'icon-btn inspector__panel-fs' + (props.focused ? ' is-on' : ''),
 type: 'button',
 'aria-label': props.focused
@@ -359,11 +345,9 @@ class: 'inspector__panel'
 },
 h('div', { class: 'inspector__panel-head' },
 h('div', { class: 'inspector__panel-head-left' },
-labelNode,
-props.id === 'styles'
-  ? h('span', { class: 'inspector__styles-title' }, 'Styles')
-  : (props.onSizeChange ? null : h('span', { class: 'inspector__panel-title' }, props.label)),
-props.onSizeChange ? h(SizeDropdown, { sizeId: props.sizeId, onChange: props.onSizeChange }) : null
+  props.onSizeChange
+    ? h(SizeDropdown, { sizeId: props.sizeId, onChange: props.onSizeChange })
+    : h('span', { class: 'inspector__panel-title' }, props.label)
 ),
 h('div', { class: 'inspector__panel-head-actions' },
 // Styles panel actions — Clear / Refresh / Pick, the three controls the
@@ -463,9 +447,11 @@ h('path', { d: 'M6 10h4M6 14h2M12 14h6' })
 )
 )
 : null,
+expandButton,
 h('button', {
 class: 'inspector__panel-eye' + (isVisible ? ' is-visible' : ''),
 type: 'button',
+disabled: props.lastVisible,
 'aria-label': toggleAria,
 'aria-pressed': String(isVisible),
 title: toggleAria,
@@ -487,6 +473,9 @@ h('path', { d: 'M2 5l2-2 18 18-2 2-3.4-3.4A12.8 12.8 0 0 1 12 19c-7 0-11-7-11-7a
 )
 ),
 h('div', { class: 'inspector__panel-body' },
+props.entryCount === 0 && h('p', { class: 'inspector__log-empty', role: 'status' },
+  props.id === 'console' ? 'No messages yet. Page logs and results appear here.'
+    : 'No requests yet. Reload the page or interact with the preview.'),
 isVisible ? props.children : null
 )
 );
@@ -1047,25 +1036,22 @@ return next;
 rerender();
 }
 
-// When a panel becomes hidden the corresponding virtual-list
-// child unmounts and runs its own `vl.destroy()` cleanup, but
-// the parent's `consoleVL.current` / `networkVL.current` still
-// point at the destroyed list. The next CDP event would call
-// `vl.setData(...)` on the destroyed instance — a no-op, but
-// wasteful. Clear the refs eagerly on visibility transitions so
-// events.js's `if (vl)` short-circuit fires instead.
-useEffect(() => {
-  if (!visiblePanels.has('console') && consoleVL.current) {
-    try { consoleVL.current.setData([]); } catch { /* destroyed */ }
-    consoleVL.current = null;
+  // A full-screen log temporarily owns the event stream. On exit, reconnect
+  // the still-mounted card and replay entries collected while it was covered.
+  const mountedLogs = useRef(new Map());
+  function bindLog(ref, list, push) {
+    const lists = mountedLogs.current.get(ref) || [];
+    lists.push(list);
+    mountedLogs.current.set(ref, lists);
+    ref.current = list;
+    push?.();
+    return () => {
+      lists.splice(lists.indexOf(list), 1);
+      if (ref.current !== list) return;
+      ref.current = lists.at(-1) || null;
+      if (ref.current) push?.();
+    };
   }
-}, [visiblePanels]);
-  useEffect(() => {
-    if (!visiblePanels.has('network') && networkVL.current) {
-      try { networkVL.current.setData([]); } catch { /* destroyed */ }
-      networkVL.current = null;
-    }
-  }, [visiblePanels]);
   // Run the CDP screencast only while a connected Preview is visible. Effect
   // cleanup sends stop immediately; CDP command ordering makes rapid hide/show
   // transitions resolve as start → stop → start without stale async ownership.
@@ -1178,6 +1164,8 @@ useEffect(() => {
     setPhase('inspect');
     consoleEntries.current = [];
     networkEntries.current = [];
+    setConsoleCount(0);
+    setNetworkCount(0);
     setStatus('connecting…');
     const result = c.connect(debuggerUrl, target.id);
     if (result.error) {
@@ -1993,6 +1981,7 @@ rerender();
   // user with all four open gets four equal-height panels.
   const visibleIds = PANELS.map((p) => p.id).filter((id) => visiblePanels.has(id));
   const noPanelsVisible = visibleIds.length === 0;
+  const entryCount = id => id === 'console' ? consoleCount : id === 'network' ? networkCount : undefined;
   // Render the optional panels. Each card has its own header +
   // body; the first visible card also gets `grow` so the preview
   // (or whatever the user kept) fills the leftover height.
@@ -2158,8 +2147,8 @@ readSiblingValues: handlers ? handlers.readSiblingValues : null,
     }
     }
   });
-  if (id === 'console') return h(ConsolePanel, { onRowTap: (ev) => onListTap('console', ev), onReady: (vl) => { consoleVL.current = vl; if (handlers) handlers.pushConsole(); }, onEvaluate: (code) => { if (handlers) handlers.evaluateExpression(code); }, getEval: (desc, params) => { if (conn.current) return conn.current.cdpSend('Runtime.evaluate', params); return Promise.reject(new Error('not connected')); } });
-  if (id === 'network') return h(NetworkPanel, { onRowTap: (ev) => onListTap('network', ev), onReady: (vl) => { networkVL.current = vl; if (handlers) handlers.pushNetwork(); } });
+  if (id === 'console') return h(ConsolePanel, { onRowTap: (ev) => onListTap('console', ev), onReady: vl => bindLog(consoleVL, vl, handlers?.pushConsole), onEvaluate: (code) => { if (handlers) handlers.evaluateExpression(code); }, getEval: (desc, params) => { if (conn.current) return conn.current.cdpSend('Runtime.evaluate', params); return Promise.reject(new Error('not connected')); } });
+  if (id === 'network') return h(NetworkPanel, { onRowTap: (ev) => onListTap('network', ev), onReady: vl => bindLog(networkVL, vl, handlers?.pushNetwork) });
   return h(OverviewPanel, { metrics: () => handlers ? handlers.fetchMetrics() : Promise.resolve({}) });
 };
   // InspectActionsMenu — overflow menu attached to the right side of
@@ -2293,9 +2282,7 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
       h('nav', { class: 'inspector__panelbar', 'aria-label': 'Visible panels' },
         PANELS.map((p) => {
           const on = visiblePanels.has(p.id);
-          const count = p.id === 'console' ? consoleCount
-            : p.id === 'network' ? networkCount
-            : 0;
+          const count = entryCount(p.id) || 0;
           const badgeText = count > 999 ? '999+' : String(count);
           const showBadge = on && count > 0;
           return h('button', {
@@ -2308,12 +2295,12 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
             'data-panel-id': p.id,
             onClick: () => togglePanel(p.id)
           },
-            h('span', { class: 'inspector__panelchip-icon', 'aria-hidden': 'true' }, PANEL_ICONS[p.id]),
-            h('span', { class: 'inspector__panelchip-label' }, p.label),
-showBadge
-? h('span', { class: 'inspector__panelchip-badge', 'aria-hidden': 'true' }, badgeText)
-: null
-);
+            h('span', { class: 'inspector__panelchip-icon', 'aria-hidden': 'true' },
+            PANEL_ICONS[p.id],
+            showBadge ? h('span', { class: 'inspector__panelchip-badge' }, badgeText) : null
+            ),
+            h('span', { class: 'inspector__panelchip-label' }, p.label)
+          );
 }),
 // Intent — the describe-a-change surface (Part H). Its chip is hidden (see
 // INTENT_SURFACE): the panel bar carries PANELS only, so this renders nothing
@@ -2373,6 +2360,8 @@ INTENT_SURFACE && intentOpen
     // sitting at the shared 52 dvh and leaving a blank half-screen
     // under a scroller that is needlessly short.
     solo: visibleIds.length === 1,
+    lastVisible: visibleIds.length === 1,
+    entryCount: entryCount(id),
     isVisible: visiblePanels.has(id),
     focused: focusPanelId === id,
     onToggle: togglePanel,
@@ -2426,6 +2415,8 @@ id: focusPanelId,
 label: (PANELS.find((p) => p.id === focusPanelId) || {}).label,
 grow: true,
 solo: true,
+lastVisible: visibleIds.length === 1,
+entryCount: entryCount(focusPanelId),
 focused: true,
 isVisible: true,
 onToggle: togglePanel,

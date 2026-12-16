@@ -277,6 +277,9 @@ function captureList() {
     let node = makeDocElement();
     render({ id: 'n1', method: 'GET', url: 'http://x/a', status: 404, type: 'XHR', size: 10, duration: 5 }, node);
     const status = node.children[0].children.find((c) => c.className.includes('inspector__row-status'));
+    const resource = node.children[0].children.find(c => c.className.includes('inspector__row-text'));
+    check('the path is readable before the origin and retains the complete URL',
+    resource.textContent === '/a' && resource.title === 'http://x/a' && node.children[1].textContent.includes('http://x'));
     check('a 4xx request is labelled with the code',
       status && status.textContent === '404', status && status.textContent);
     check('a 4xx request uses the error status class',

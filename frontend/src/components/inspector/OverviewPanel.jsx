@@ -39,11 +39,12 @@ export function OverviewPanel(props) {
   ] : [];
 
   return h('div', { class: 'inspector__metrics', 'aria-label': 'Page metrics' },
+    !metrics && h('p', { class: 'inspector__log-empty', role: 'status' }, 'Waiting for page metrics…'),
     rows.map(([k, v]) =>
-      h('div', { class: 'inspector__metric', key: k },
-        h('div', { class: 'inspector__metric-value' }, (v === undefined || v === null || v === '') ? '—' : String(v)),
-        h('div', { class: 'inspector__metric-key' }, k)
-      )
+    h('div', { class: 'inspector__metric', key: k },
+      h('div', { class: 'inspector__metric-key' }, k),
+      h('div', { class: 'inspector__metric-value' }, (v === undefined || v === null || v === '') ? '—' : String(v))
+    )
     )
   );
 }

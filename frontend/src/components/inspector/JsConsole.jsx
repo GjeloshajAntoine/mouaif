@@ -381,7 +381,9 @@ export function JsConsole(props) {
 
   return h('div', { class: 'inspector__jsconsole' },
     h('div', { class: 'inspector__jsconsole-bar' },
-      h('span', { class: 'inspector__jsconsole-hint' }, 'Enter for newline · Ctrl+Enter to run · Ctrl+Space to autocomplete'),
+      h('span', { class: 'inspector__jsconsole-hint' },
+      h('span', null, 'Enter for newline'), ' · ', h('span', null, 'Ctrl+Enter to run'),
+      ' ', h('span', null, 'Ctrl+Space to autocomplete')),
       h('button', {
         type: 'button',
         class: 'inspector__jsconsole-btn',

@@ -264,9 +264,8 @@
   color: var(--fg-soft);
 }
 
-/* ---- Inspector: 2-line panel chips with corner badge -------------- */
+/* Keep each count in the icon row, including the widest 999+ label. */
 .inspector__panelbar {
-  /* Same outer shape as before; the chips inside have changed. */
   display: flex;
   flex-wrap: nowrap;
   gap: 4px;
@@ -296,14 +295,15 @@
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
   -webkit-tap-highlight-color: transparent;
 }
-.inspector__panelchip-icon {
+.inspector__panelchip .inspector__panelchip-icon {
+  width: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  gap: .16rem;
+  height: 1.15rem;
 }
-.inspector__panelchip-icon svg { display: block; }
+.inspector__panelchip-icon svg { display: block; flex: none; }
 .inspector__panelchip-label {
   font-size: 0.66rem;
   font-weight: 600;
@@ -323,30 +323,15 @@
   border-color: var(--accent);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2) inset, var(--shadow-sm);
 }
-/* Corner pill: a small absolute-positioned count badge on chips that
-   have entries. Sits in the top-right of the chip; on a tiny 22 px
-   icon column it doesn't overlap the label that grows under the
-   glyph. */
 .inspector__panelchip-badge {
-  position: absolute;
-  top: 0;
-  right: 2px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
+  padding-inline: .25rem;
+  min-width: 1rem;
   border-radius: var(--r-pill);
-  background: var(--danger);
-  color: var(--bg);
-  font-size: 0.62rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: .64rem;
   font-weight: 700;
-  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1rem;
   text-align: center;
-  letter-spacing: 0;
-  box-shadow: 0 0 0 2px var(--surface);
-}
-.inspector__panelchip.is-on .inspector__panelchip-badge {
-  /* Invert the chip's own colour pair for the entry count. */
-  background: var(--on-accent);
-  color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
 }

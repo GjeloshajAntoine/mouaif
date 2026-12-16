@@ -8,13 +8,13 @@ The Inspector stacks its panels as cards inside the tab: Preview, Styles, Consol
 
 Every card header therefore carries a **full-screen button**. Tapping it expands that panel over the whole viewport; tapping it again returns to the stacked layout exactly as you left it.
 
-The header used to print the panel's name in that slot. It no longer does: the name is what the chip in the switcher above the cards already says, and the row's one wide slot is worth more as an action. The button carries the panel's name in its accessible label, so nothing becomes unnameable for assistive technology.
+The title is on the left. Expand and visibility controls are always the last two actions on the right. Console and Network resume live updates in their stacked cards when you leave full screen.
 
 ## Usage
 
 1. Open the **Inspector** tab and connect to a page.
 2. Find the panel you want to enlarge (its chip in the switcher row shows which are visible).
-3. Tap the **expand** glyph at the left of that panel's header.
+3. Tap the **expand** glyph next to the eye in the panel header.
 4. Work as normal — the panel is the same live surface, just larger. Everything the panel does inline still works: selecting elements, editing values, evaluating in the console, tapping the preview.
 5. Tap the glyph again, or press **Escape**, to return to the stacked layout.
 

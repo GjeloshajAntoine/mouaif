@@ -17,8 +17,9 @@
   position: sticky;
   top: 0;
   z-index: 6;
-  margin-inline: 0;
-  padding: .25rem;
+  margin: 0;
+  gap: .18rem;
+  padding: .35rem .5rem;
   background: var(--bg);
   border: 0;
   border-radius: 0;
@@ -28,26 +29,74 @@
   color: var(--accent);
   background: var(--accent-soft);
   border-color: transparent;
-  border-bottom-color: var(--accent);
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
   box-shadow: none;
 }
-.inspector__workspace .inspector__panelchip-icon { display: none; }
-.inspector__workspace .inspector__panelchip { padding-inline: .1rem; }
-.inspector__workspace .inspector__panelchip-label { font-size: .73rem; letter-spacing: 0; }
-.inspector__panelchip.is-on .inspector__panelchip-icon { color: var(--accent); }
+.inspector__workspace .inspector__panelchip { padding: .25rem .05rem; border-radius: var(--r-sm); }
+.inspector__workspace .inspector__panelchip-label { font-size: .72rem; letter-spacing: 0; }
+.inspector__workspace .inspector__panelchip:disabled { cursor: default; }
+.inspector__workspace .inspector__panelchip.has-badge { display: flex; }
 .inspector__workspace .inspector__panelchip:active { background: var(--accent-soft); }
 .inspector__workspace .inspector__nav { padding-inline: 0; }
 .inspector__workspace .inspector__nav .icon-btn { background: transparent; border-color: transparent; }
-.inspector__workspace .inspector__panel-head { background: var(--surface); }
-.inspector__workspace .inspector__panel-head .inspector__styles-title { color: var(--accent); }
+/* One toolbar for a stacked card and its full-screen copy. */
+.inspector__panels { gap: .75rem; padding: .5rem .5rem 1rem; }
+.inspector__panel { box-shadow: none; }
+.inspector__panel .inspector__panel-head {
+  background: var(--surface-2);
+  padding: .12rem .25rem .12rem .75rem;
+  gap: .18rem;
+}
+.inspector__panel-head .inspector__panel-title {
+  display: block;
+  font-size: .9rem;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: -.015em;
+  color: var(--fg);
+}
+.inspector__panel .inspector__panel-head-actions { gap: 0; }
+.inspector__panel-head-actions button {
+  width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  color: var(--fg-soft);
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+.inspector__panel-head-actions button:is(.is-on, :enabled:active),
+.inspector__panel-head .inspector__size-btn[aria-expanded=true],
+.inspector__preview-foot .inspector__zoom.is-on { color: var(--accent); background: var(--accent-soft); }
+.inspector__panel-head-actions button:disabled { opacity: .4; cursor: default; }
+.inspector__panel-head .inspector__size-btn-label { min-width: max-content; }
+.inspector__panel-head .inspector__size-btn {
+  padding: 0;
+  font-size: .7rem;
+  color: var(--accent);
+  text-align: left;
+  border: 0;
+  border-radius: var(--r-sm);
+}
+.inspector__preview-foot { padding: 0 .25rem 0 .75rem; background: var(--surface); }
+.inspector__preview-foot .inspector__zoom { border: none; color: var(--accent); }
+.inspector__panel :is(button, [role=button]):focus-visible,
+.inspector__panelbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .inspector__workspace .inspector__panel-body .inspector__styles { height: 70dvh; }
+.inspector__workspace .inspector__panel-body .inspector__styles:has(> .inspector__styles-empty) {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+}
 .inspector__panel-body .inspector__styles {
+  /* Don't let browser anchoring undo the scroll position set on tool switches. */
+  overflow-anchor: none;
   gap: .2rem;
   scroll-padding-top: calc(var(--insp-pin-h, 3rem) + var(--insp-rail-h, 3.25rem));
 }
 .inspector__styles > * { flex-shrink: 0; }
-.inspector__styles .inspector__styles-empty { justify-content: flex-start; padding-top: 1.5rem; gap: .75rem; }
+.inspector__styles .inspector__styles-empty { justify-content: flex-start; padding-block: .65rem; gap: .55rem; margin: 0; }
+.inspector__styles .inspector__styles-empty-title { font-size: .95rem; }
+.inspector__styles .inspector__styles-intro { font-size: .8rem; line-height: 1.4; }
 .inspector__styles .inspector__browse { width: 100%; }
 .inspector__styles .inspector__styles-jump { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 0; }
 .inspector__styles .inspector__styles-jump-chip { border-color: transparent; background: transparent; font-size: .85rem; }
@@ -121,9 +170,25 @@
 .inspector__styles .inspector__filter-clear, .inspector__styles .inspector__add-prop-btn,
 .inspector__styles .inspector__rule-head, .inspector__styles .inspector__decl-main { min-height: var(--tap); }
 .inspector__styles .inspector__filter-clear { min-width: var(--tap); }
-.inspector__styles .inspector__rule-block { border-radius: var(--r-md); background: var(--surface); overflow: hidden; }
-.inspector__styles .inspector__rule-head { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+/* Rules and Computed share Canvas property typography and separators. */
+.inspector__styles .inspector__rule-block {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  overflow: hidden;
+  margin-block: .25rem;
+  padding: 0;
+}
+.inspector__styles .inspector__rule-head { background: var(--surface-2); align-items: center; flex-wrap: nowrap; gap: .25rem; }
+.inspector__styles .inspector__rule-sel { font-size: .78rem; }
+.inspector__styles .inspector__decl-row { border-bottom: 1px solid var(--border); border-radius: 0; }
+.inspector__styles .inspector__decl-row:last-child { border-bottom: none; }
 .inspector__styles .inspector__decl-main { min-width: 0; overflow-wrap: anywhere; }
+.inspector__styles .inspector__decl-code { font-size: .77rem; }
+.inspector__styles .inspector__decl-note { font-size: .68rem; }
+.inspector__styles .inspector__computed-filter.is-on { color: var(--accent); background: var(--accent-soft); }
+.inspector__styles .inspector__computed-status { white-space: normal; font-size: .72rem; margin: .25rem 0; }
+.inspector__styles .inspector__computed-count { font: .72rem var(--font-mono); color: var(--fg-soft); }
 
 /* Canvas keeps the selected node, gesture pad and editing tools together. */
 .canvas-identity, .canvas-scope, .canvas-property__controls { display: flex; align-items: center; min-width: 0; }

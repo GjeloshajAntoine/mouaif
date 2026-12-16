@@ -30,29 +30,6 @@
   flex: 1;
   min-width: 0;
 }
-/* The time stamp is moved from the row's leading slot into the meta
-   line so the level chip + body have the full row width to wrap into.
-   Time + level become a single eyebrow row and the message gets the
-   remaining ~80% of the width. */
-.inspector__row--console .inspector__row-time { display: none; }
-.inspector__row--console .inspector__row-meta {
-  display: block;
-  font-size: 0.6rem;
-  color: var(--muted-2);
-  letter-spacing: 0.02em;
-  font-family: var(--font-mono);
-  margin-bottom: 1px;
-}
-/* The meta line now carries the time first, then the source. Build
-   the prefix in ConsolePanel's renderer (already produces ts in the
-   meta joined with source); here we just give it a stable layout. */
-.inspector__row--console .inspector__row-level { font-size: 0.6rem; padding: 1px 5px; }
-.inspector__row--console .inspector__row-level + .inspector__row-body {
-/* When level comes first (the default layout), give the body a
-width budget that ignores the level chip. */
-flex: 1 1 0;
-min-width: 0;
-}
 /* ---- Inspector: value suggestions (edit sheet) ----------------------
    The page's own values and tokens for the property being edited, each with its
    evidence: `16px · 3×` is a value the design already uses three times, and

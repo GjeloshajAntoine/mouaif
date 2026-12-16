@@ -28,23 +28,28 @@ export function NetworkPanel(props) {
         status.textContent = statusLabel(item.status);
         const url = document.createElement('span');
         url.className = 'inspector__row-text';
-        url.textContent = item.url || '';
+        // Show the resource first; keep the origin and full URL available.
+        const address = item.url || '';
+        const origin = /^https?:\/\/[^/]+/i.exec(address)?.[0];
+        url.textContent = origin ? address.slice(origin.length) || '/' : address;
+        url.title = address;
         top.appendChild(method); top.appendChild(status); top.appendChild(url);
         const meta = document.createElement('div');
         meta.className = 'inspector__net-meta';
         const bits = [];
         if (item.type) bits.push(item.type);
-        if (item.mimeType) bits.push(item.mimeType.split(';')[0]);
         if (item.size != null) bits.push(fmtBytes(item.size));
         if (item.duration != null) bits.push(fmtDur(item.duration));
+        if (origin) bits.push(origin);
+        if (item.mimeType) bits.push(item.mimeType.split(';')[0]);
         if (item.ip) bits.push(item.ip);
         meta.textContent = bits.join(' · ');
         node.replaceChildren(top, meta);
       },
       data: []
     });
-    props.onReady && props.onReady(vl);
-    return () => { try { vl.destroy(); } catch { /* ignore */ } };
+    const release = props.onReady?.(vl);
+    return () => { release?.(); vl.destroy(); };
   }, []);
   return h('div', { ref: scroller, class: 'inspector__scroller inspector__scroller--network', 'aria-label': 'Network log', onClick: props.onRowTap });
 }

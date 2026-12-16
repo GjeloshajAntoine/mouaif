@@ -11,10 +11,7 @@ useEffect(() => {
 if (!scroller.current) return;
 const vl = createVirtualList({
 scroller: scroller.current,
-// 64 px — taller than the previous 52 so the body has room for
-// a 2-line wrap (line-clamp) instead of a single truncating line.
-// A stack-trace expansion still goes through the detail sheet
-// because the virtual list is fixed-height on purpose.
+// Fixed height: time and severity above the message and source.
 itemHeight: 64,
 overscan: 6,
 key: (item) => item.id,
@@ -59,8 +56,8 @@ node.replaceChildren(time, level, body);
 },
 data: []
 });
-props.onReady && props.onReady(vl);
-return () => { try { vl.destroy(); } catch { /* ignore */ } };
+const release = props.onReady?.(vl);
+return () => { release?.(); vl.destroy(); };
 }, []);
 return h('div', { class: 'inspector__console-wrap' },
 h('div', { ref: scroller, class: 'inspector__scroller inspector__scroller--console', 'aria-label': 'Console output', onClick: props.onRowTap }),
