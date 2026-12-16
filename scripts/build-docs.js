@@ -1345,8 +1345,8 @@ function buildLandingPage(outDir) {
 const landingScreens = [
   {
     id: 'chat',
-    title: 'Watch the whole run, and what it costs',
-    text: 'Runs on the latest models, Claude Opus 5.5 here. Every read, search, edit and test is its own card with its result, and context use, cost per turn and the chat total stay pinned while you scroll.',
+    title: 'Follow a fix from the first search to the test run',
+    text: 'Open a tool card to see what the assistant read, changed or ran. The chat shows context usage and estimated costs as you work.',
     src: 'features/images/landing/chat-view.png',
     alt: 'A chat on Claude Opus 5.5 at 390 px: the Context, Total and Balance chips across the header, an assistant turn with its per-turn cost line, and the Read, Searched, Wrote and Ran tool cards above the composer.',
     caption: 'Chat — Claude Opus 5.5 fixing a bug end to end'
@@ -1369,11 +1369,11 @@ const landingScreens = [
   },
   {
     id: 'inspector',
-    title: 'DevTools, rebuilt for a thumb',
-    text: 'Point it at any Chrome over CDP and you get the live page, the DOM, styles, console and network in panels sized for a phone. Type into the page, catch the failing request, and drop the frame or the log line straight into a chat draft.',
+    title: 'Debug a page from your phone',
+    text: 'Connect Inspector to a Chrome tab. Pick a button in the preview, try a CSS change and check the result without editing a file. If a click fails, add the request or console error to a chat draft.',
     src: 'features/images/landing/inspector.png',
-    alt: 'The Inspector tab at 390 px, attached to a page over CDP: the target bar, the panel chips, the live preview of the inspected page, and the console input.',
-    caption: 'Inspector — a live page over CDP'
+    alt: 'Inspector showing the Save trail button on Cedar Ridge Loop in the Phone preview, with Styles, Console, Network and Info available above it.',
+    caption: 'Inspector — Trail notes in the Phone preview'
   },
   {
     id: 'recurring',
@@ -1417,7 +1417,7 @@ const landingScreens = [
   },
   {
     id: 'approvals',
-    title: 'You approve every risky step',
+    title: 'Choose which tools need approval',
     text: 'A call that needs you pauses the run and shows the exact command, file or delegated task. For a subagent you choose its model and thinking level for that run, then allow once, for the session, always — or deny.',
     src: 'features/images/landing/subagent-auth.png',
     alt: 'A subagent authorization card at 390 px: the delegated task, the per-run model picker and thinking select, and the Allow once / Allow session / Always allow / Deny buttons.',
@@ -1490,15 +1490,13 @@ const landingSections = landingScreens
 
 const body = `
 <section class="hero">
-<p class="eyebrow">Mobile Ouaib first</p>
+<p class="eyebrow">Self-hosted AI coding assistant</p>
 <h1>mouaif</h1>
-<p class="tagline">A self-hosted coding agent built for your phone. Teams of subagents, recurring jobs, extensions, a real terminal and a touch DevTools — all against your own repo, on your own machine.</p>
+<p class="tagline">Work on your local repo from a phone or desktop browser. Ask a model to fix a bug, review the commands it proposes and check the diff before you commit.</p>
 <div class="hero-install">
-<pre><code class="language-bash">npx mouaif serve
-npx mouaif serve --auth-setup
-npx mouaif serve --auth
-npx mouaif serve --auth --port 9000
-npx mouaif serve --auth --public-origin https://mouaif.example.com</code></pre>
+<p>On the computer that holds your code, run this with Node.js 20 or newer:</p>
+<pre><code class="language-bash">npx mouaif serve --auth</code></pre>
+<p>Open the setup link in your terminal. Using a phone? Follow the <a href="features/getting-started.html#use-mouaif-from-your-phone">Wi-Fi setup instructions</a>.</p>
 </div>
 <div class="hero-actions">
 <a class="btn btn--primary" href="features/getting-started.html">Get started</a>
@@ -1526,7 +1524,7 @@ mouaif serve --auth</code></pre>
 <h2>Protect app access</h2>
 <p>Generate an expiring setup link, QR code, and short code:</p>
 <pre><code class="language-bash">mouaif serve --auth-setup</code></pre>
-<p>Or set a user while keeping the password out of shell history:</p>
+<p>For scripted setup, supply <code>MOUAIF_PASSWORD</code> through your secret manager. The value below is a placeholder. Avoid typing a real password into shell history.</p>
 <pre><code class="language-bash">MOUAIF_PASSWORD='a-long-password' \\
   mouaif serve --auth --user alice</code></pre>
 <p><a href="features/authentication.html">Read the full authentication guide →</a></p>
@@ -1552,10 +1550,10 @@ mouaif serve --auth</code></pre>
 <section class="section" id="at-a-glance">
 <h2>Why mouaif</h2>
 <ul>
-<li><strong>Runs on your machine.</strong> One Node process on port 5732; chats, keys and project files never leave it.</li>
-<li><strong>No account, no cloud.</strong> Bring a provider key, sign in to one you already pay for, or point it at a local model server.</li>
-<li><strong>Phone first, for real.</strong> Every screen above is a 390 px capture of the actual app; on a desktop it is the same UI with more room.</li>
-<li><strong>Nothing runs unnamed.</strong> File and shell access is off until you turn it on, per tool, per project.</li>
+<li><strong>Runs on your machine.</strong> mouaif stores chats and settings locally. Your chosen provider receives prompts and tool results, which can include code.</li>
+<li><strong>No account, no cloud required.</strong> Connect a local model server to run without a hosted provider. You can also use an API key or sign in to a provider.</li>
+<li><strong>Phone first, for real.</strong> Use the same chats, terminal and project files on your phone and desktop.</li>
+<li><strong>Nothing runs unnamed.</strong> Choose Off, Ask or Allow for each project tool. Ask pauses a call for review.</li>
 <li><strong>Your repo stays yours.</strong> Changes land in your working tree for you to review and commit, not in a hosted sandbox.</li>
 </ul>
 </section>
@@ -1582,8 +1580,8 @@ return `<a class="feature-card" href="features/${f.slug}.html"><h3>${escapeHtml(
 }).join('\n        ');
 const body = `
 <h1>Documentation</h1>
-<p class="lead">Set up mouaif, sign in from your phone, and get the most out of every screen.</p>
-<p>Start with the getting-started guide, then dip into the pages below as you need them.</p>
+<p class="lead">Start with <a href="features/getting-started.html">your first chat</a> or <a href="features/getting-started.html#use-mouaif-from-your-phone">connect from a phone</a>.</p>
+<p>Already running mouaif? <a href="features/providers.html">Connect a provider</a>, <a href="features/folder-picker.html">add a project</a> or <a href="features/inspector.html">inspect a web page</a>.</p>
 <div class="features-grid">
 ${cards}
 </div>

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Install mouaif, create your login, connect a provider, and send your first chat about a project — in about five minutes. mouaif runs as a small server on your computer, and you use it from a browser on that computer or on your phone.
+Run mouaif on the computer that holds your project. This guide takes you from the first login to a chat that can read your README with your approval.
 
 ## Before you start
 
@@ -20,7 +20,7 @@ node --version   # must print v20 or higher
 
 Pick one of the three ways to run it. If you are not sure, use the first.
 
-- **Option A — `npx`:** try it without installing, always the latest release.
+- **Option A — `npx`:** try it without a global install.
 - **Option B — global install:** daily use with a short `mouaif` command.
 - **From source:** only if you want to change mouaif itself.
 
@@ -96,19 +96,21 @@ Providers are shared by all your projects. Keys stay on the computer running mou
 
 ## Step 4 — Add a project
 
-1. Open the **Chats** tab.
-2. Tap **+** (Add project).
-3. Browse to your project folder and select it, or create a new folder.
+1. In **Chats**, tap **+** to open **Add project**.
+2. Open the project folder or tap **+ New folder**. Check **Current folder** before continuing. On a phone, you’re browsing the computer running mouaif.
+3. Under **Settings stored in**, choose **App DB** to keep settings out of the repository, or leave **.mouaif.json** selected to create a config file at the project root.
+4. Tap **Add** followed by the folder name. The new project card appears in **Chats**.
 
-The project appears as a card on the Chats tab. Adding a project never deletes or moves anything; removing it later leaves the folder on disk.
+See [Add a project](./folder-picker.md) for a screenshot, all three storage options and how existing config files are handled.
 
 ## Step 5 — Start your first chat
 
-1. On the project card, tap **New chat**.
-2. Tap the **model** button in the chat header. The picker lists the models of every provider you connected; tap ↻ if the list is empty.
-3. Pick a model and send a message, for example *"Summarize what this project does."*
+1. In project settings, set **File tools** to **Ask**. Leave **Shell** off for this example.
+2. Tap **New chat** on the project card. Choose a model in the header. If the list is empty, tap ↻ to refresh it.
+3. If the project has a README, ask: “Read the README and tell me how to run the tests. Don’t change any files.” For an empty folder, try: “Suggest a layout for a small website.”
+4. Review any tool request before approving it. For the README example, check that the assistant is asking to read the right file.
 
-The assistant can only look at or change your files after you allow it. To let it read files or run commands, open the project's settings and set **File tools** or **Shell** to **Ask** (you approve each call) or **Allow**. See [App abilities](./app-abilities.md).
+Your chosen provider receives the prompt and tool results, which can include file contents. Review [tool permissions](./app-abilities.md#coding-tools) before granting broader access.
 
 ## Use mouaif from your phone
 

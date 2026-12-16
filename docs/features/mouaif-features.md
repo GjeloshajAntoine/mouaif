@@ -139,6 +139,8 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [Web preview page](webpreview-project-page.md) — capture and view a URL from project settings.
 - [Local preview proxy](local-preview-proxy.md) — frame a dev server on the machine running mouaif, from any device.
 - [Subagent orchestration](subagent-tools.md) — background handles, parent steering/cancellation and turn-scoped sibling handoffs.
+- [Agent tool permissions](agent-tool-permissions.md) — choose which tools a saved or default agent may use and which calls require approval.
+- [Subagent transcript storage](subagent-transcript-storage.md) — how delegated turns are stored and loaded when you open a card.
 - [Subagent transcript](subagent-transcript.md) — the delegated conversation inside a subagent card, and what that run cost.
 - [Agent network](agent-network.md) — one live graph of the chat's delegations, with each message animated along the edge it travels.
 - [Model choice on subagent approval](auth-model-picker.md) — pick the model when approving a subagent run.
@@ -163,7 +165,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 
 ## Inspector
 
-- [Inspector](inspector.md) — the mobile DevTools tab: preview, console, network, and tabs.
+- [Inspector](inspector.md) — preview Chrome tabs, test CSS, run JavaScript and inspect requests.
 - [Inspector Chrome profiles](inspector-profiles.md) — choose which Chrome profile the Inspector attaches to.
 - [Inspector target bar](inspector-target-origin.md) — which element, which rule, and where an edit lands.
 - [Inspector full screen](inspector-fullscreen.md) — expand one panel over the whole screen.

@@ -6,7 +6,7 @@ mouaif organizes AI-assisted work by project. Each project can have its own mode
 
 ## Projects and chats
 
-- Add an existing folder or create a folder from the **Chats** tab.
+- [Add a project](./folder-picker.md) from **Chats**. Choose an existing folder or create one on the computer running mouaif.
 - Create multiple chats for each project and switch between them from the chat header.
 - Pick and bookmark a model for each chat.
 - Attach text files and images to a message.
@@ -81,16 +81,11 @@ The Chrome Debug MCP can give the model access to the same debug browser used by
 
 ## Inspector
 
-Use the **Inspector** tab to work with pages open in the configured debug Chrome:
+Open [Inspector](./inspector.md) and choose a Chrome tab. Use **Preview** to try a phone or laptop layout. A normal tap interacts with the page. To examine a button instead of pressing it, choose **Styles → Pick from preview** first.
 
-- discover and select browser tabs;
-- preview a page;
-- read console messages;
-- run JavaScript in the console;
-- inspect network requests;
-- navigate, reload, open, and close tabs.
-
-Closing a browser tab requires confirmation.
+- [Try a CSS change](./inspector-styles.md) and check the result in **Computed**. Edits affect the open page, not your project files.
+- [Run JavaScript](./inspector-js-console.md) in the page or open **Network** to see which request failed.
+- [Add a log or request to a chat draft](./inspector-add-to-chat.md). Check for sensitive data before sending.
 
 ## Prompts and model controls
 

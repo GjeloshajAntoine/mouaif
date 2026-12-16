@@ -50,7 +50,7 @@
 <h2 id="overview">Overview</h2>
 <p>mouaif organizes AI-assisted work by project. Each project can have its own models, instructions, tools, agents, and chats while provider connections remain available across the app.</p>
 <h2 id="projects-and-chats">Projects and chats</h2>
-<ul><li><p>Add an existing folder or create a folder from the <strong>Chats</strong> tab.</p></li><li><p>Create multiple chats for each project and switch between them from the chat header.</p></li><li><p>Pick and bookmark a model for each chat.</p></li><li><p>Attach text files and images to a message.</p></li><li><p>Use <strong>Draft Craft</strong> to add selected file code or an annotated Inspector image to any chat draft.</p></li><li><p>Read streamed responses with Markdown, token usage, speed, and estimated cost.</p></li><li><p>Rename, trace, or delete chats from the chat menu.</p>
+<ul><li><p><a href="folder-picker.html">Add a project</a> from <strong>Chats</strong>. Choose an existing folder or create one on the computer running mouaif.</p></li><li><p>Create multiple chats for each project and switch between them from the chat header.</p></li><li><p>Pick and bookmark a model for each chat.</p></li><li><p>Attach text files and images to a message.</p></li><li><p>Use <strong>Draft Craft</strong> to add selected file code or an annotated Inspector image to any chat draft.</p></li><li><p>Read streamed responses with Markdown, token usage, speed, and estimated cost.</p></li><li><p>Rename, trace, or delete chats from the chat menu.</p>
 <p>Unregistering a project removes it from mouaif without deleting the folder on disk.</p></li></ul>
 <h2 id="coding-tools">Coding tools</h2>
 <p>Open a project’s settings, then configure each tool as <strong>Off</strong>, <strong>Ask</strong>, or <strong>Allow</strong>. Use <strong>Ask</strong> when you want to review calls before they run.</p>
@@ -81,9 +81,8 @@
 <ol><li><p>Open <strong>Settings → MCP servers</strong>.</p></li><li><p>Add a server manually or browse the registry.</p></li><li><p>Enable it globally or for a project.</p></li><li><p>Set its authorization mode before using it in chat.</p>
 <p>The Chrome Debug MCP can give the model access to the same debug browser used by the Inspector.</p></li></ol>
 <h2 id="inspector">Inspector</h2>
-<p>Use the <strong>Inspector</strong> tab to work with pages open in the configured debug Chrome:</p>
-<ul><li><p>discover and select browser tabs;</p></li><li><p>preview a page;</p></li><li><p>read console messages;</p></li><li><p>run JavaScript in the console;</p></li><li><p>inspect network requests;</p></li><li><p>navigate, reload, open, and close tabs.</p>
-<p>Closing a browser tab requires confirmation.</p></li></ul>
+<p>Open <a href="inspector.html">Inspector</a> and choose a Chrome tab. Use <strong>Preview</strong> to try a phone or laptop layout. A normal tap interacts with the page. To examine a button instead of pressing it, choose <strong>Styles → Pick from preview</strong> first.</p>
+<ul><li><p><a href="inspector-styles.html">Try a CSS change</a> and check the result in <strong>Computed</strong>. Edits affect the open page, not your project files.</p></li><li><p><a href="inspector-js-console.html">Run JavaScript</a> in the page or open <strong>Network</strong> to see which request failed.</p></li><li><p><a href="inspector-add-to-chat.html">Add a log or request to a chat draft</a>. Check for sensitive data before sending.</p></li></ul>
 <h2 id="prompts-and-model-controls">Prompts and model controls</h2>
 <p>Per-chat and per-project controls include:</p>
 <ul><li><p>custom system prompts;</p></li><li><p>prompt-size profiles;</p></li><li><p>model selection and bookmarks;</p></li><li><p>reasoning or thinking level when supported;</p></li><li><p>maximum output tokens;</p></li><li><p>tool visibility and authorization.</p>

@@ -3,13 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>New-project folder picker — mouaif docs</title>
-  <meta name="description" content="The folder picker allows you to browse local directories and register any codebase as a project in mouaif, or create a brand-new directory in one tap. When…" />
+  <title>Add a project — mouaif docs</title>
+  <meta name="description" content="A project points to a folder on the computer running mouaif. Open the folder you want to work in, then choose where to save its settings. You don’t need to…" />
   <meta property="og:site_name" content="mouaif docs" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="New-project folder picker — mouaif docs" />
-  <meta property="og:description" content="The folder picker allows you to browse local directories and register any codebase as a project in mouaif, or create a brand-new directory in one tap. When…" />
+  <meta property="og:title" content="Add a project — mouaif docs" />
+  <meta property="og:description" content="A project points to a folder on the computer running mouaif. Open the folder you want to work in, then choose where to save its settings. You don’t need to…" />
   <meta property="og:url" content="https://gjeloshajantoine.github.io/mouaif/features/folder-picker.html" />
+  <meta property="og:image" content="https://gjeloshajantoine.github.io/mouaif/features/images/add-project.png" />
+  <meta property="og:image:alt" content="A project points to a folder on the computer running mouaif. Open the folder you want to work in, then choose where to save its settings. You don’t need to…" />
+  <meta property="og:image:width" content="390" />
+  <meta property="og:image:height" content="590" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://gjeloshajantoine.github.io/mouaif/features/images/add-project.png" />
+  <meta name="twitter:image:alt" content="A project points to a folder on the computer running mouaif. Open the folder you want to work in, then choose where to save its settings. You don’t need to…" />
   <link rel="stylesheet" href="../assets/site.css" />
 </head>
 <body>
@@ -39,15 +46,14 @@
 </ul>
 </aside>
     <main class="main">
-      <h1 id="new-project-folder-picker">New-project folder picker</h1>
+      <h1 id="add-a-project">Add a project</h1>
 <h2 id="overview">Overview</h2>
-<p>The folder picker allows you to browse local directories and register any codebase as a project in mouaif, or create a brand-new directory in one tap. When you add a folder you also choose <strong>where that project&#39;s settings live</strong>: a <code>.mouaif.json</code> at the folder root, the same file inside a <code>.mouaif/</code> folder, or the app database so the folder stays untouched.</p>
+<p>A project points to a folder on the computer running mouaif. Open the folder you want to work in, then choose where to save its settings. You don’t need to upload or copy your code.</p>
 <h2 id="usage">Usage</h2>
-<ol><li><p>In the <strong>Projects</strong> (Chats) tab, tap <strong>+ Add project</strong>.</p></li><li><p>Browse your folder tree — the folder list is the first thing on the page:</p></li></ol>
-<ul><li><p>Tap a folder to open it.</p></li><li><p>Tap <strong>↑</strong> (next to the current path) to go to the parent folder.</p></li></ul>
-<ol><li><p>Pick where the settings live — the three options are always visible in the bar pinned to the bottom of the screen, one row each. A one-line note under them says exactly what will happen to the folder you are in.</p></li><li><p>Tap <strong>Add &quot;&lt;folder&gt;&quot;</strong> to register the folder you are in. The button always names the folder it acts on.</p></li><li><p><strong>Create a new folder</strong> — expand <em>Create new folder</em> under the list, enter a name, and tap <strong>Create</strong>. The new folder is opened so you can add it.</p></li></ol>
+<ol><li><p>Open <strong>Chats</strong> and tap <strong>+</strong> (Add project).</p></li><li><p>Check the name and full path under <strong>Current folder</strong>. Tap a folder to open it or <strong>↑ Up</strong> to go to its parent. For a shared project, use <strong>Join shared project</strong> in the header instead.</p></li><li><p>To start a new folder, tap <strong>+ New folder</strong> above the list, enter a name and tap <strong>Create</strong> or press Enter. The picker opens the new folder.</p></li><li><p>Choose one of the three rows under <strong>Settings stored in</strong>. The note below explains what will happen in this folder. These controls stay visible while browsing long lists, except on short screens where they scroll with the list.</p></li><li><p>Tap <strong>Add “&lt;folder&gt;”</strong> to register the current folder.</p></li></ol>
 <h2 id="where-a-project-s-settings-live">Where a project&#39;s settings live</h2>
-<p>The three options sit above the <strong>Add</strong> button as a stacked list — one row per choice, with the file name and what happens spelled out. Nothing is collapsed, so where the settings go is never hidden behind a tap.</p>
+<p>In this example, <strong>Add “trail-notes”</strong> registers the entire project, including <code>public</code>, <code>src</code> and <code>tests</code>. Opening <code>src</code> first would register only that subfolder.</p>
+<p><img src="images/add-project.png" alt="Add project with trail-notes as the current folder and the project root selected for settings" loading="lazy" /></p>
 <div class="table-wrap"><table><thead><tr><th>Option</th><th>File</th><th>What happens</th></tr></thead><tbody><tr><td><strong><code>.mouaif.json</code></strong> (default)</td><td><code>&lt;folder&gt;/.mouaif.json</code></td><td>The settings file sits at the folder root. Written now with the project&#39;s name, ready to commit and hand-edit.</td></tr><tr><td><strong><code>.mouaif/</code></strong></td><td><code>&lt;folder&gt;/.mouaif/.mouaif.json</code></td><td>Same file, same name, inside a <code>.mouaif/</code> folder. For complex projects that want every mouaif file (config, traces) in one folder instead of the root.</td></tr><tr><td><strong>App DB</strong></td><td>none</td><td>Settings are kept in the app SQLite store (<code>~/.mouaif/store.sqlite</code>). <strong>Nothing is written</strong> to the folder, so nothing shows up in git.</td></tr></tbody></table></div>
 <p>If the folder <strong>already</strong> has a config file (in either place), it is <strong>adopted as-is</strong>: never overwritten, moved, or duplicated, even if you picked the other file option. The note says <code>Uses the existing …</code> when that is the case.</p>
 <p>Rows for folders that already contain a config file show a small badge — <code>.mouaif.json</code> or <code>.mouaif/</code> — so you can see an existing config before opening the folder.</p>

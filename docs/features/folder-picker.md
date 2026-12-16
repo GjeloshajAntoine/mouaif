@@ -1,12 +1,12 @@
-# New-project folder picker
+# Add a project
 
 ## Overview
 
-The folder picker allows you to browse local directories and register any codebase as a project in mouaif, or create a brand-new directory in one tap. When you add a folder you also choose **where that project's settings live**: a `.mouaif.json` at the folder root, the same file inside a `.mouaif/` folder, or the app database so the folder stays untouched.
+A project points to a folder on the computer running mouaif. Open the folder you want to work in, then choose where to save its settings. You don’t need to upload or copy your code.
 
 ## Usage
 
-1. In the **Projects** (Chats) tab, tap **+ Add project**.
+1. Open **Chats** and tap **+** (Add project).
 2. Check the name and full path under **Current folder**. Tap a folder to open it or **↑ Up** to go to its parent. For a shared project, use **Join shared project** in the header instead.
 3. To start a new folder, tap **+ New folder** above the list, enter a name and tap **Create** or press Enter. The picker opens the new folder.
 4. Choose one of the three rows under **Settings stored in**. The note below explains what will happen in this folder. These controls stay visible while browsing long lists, except on short screens where they scroll with the list.
@@ -14,7 +14,9 @@ The folder picker allows you to browse local directories and register any codeba
 
 ## Where a project's settings live
 
-The three options sit above the **Add** button as a stacked list — one row per choice, with the file name and what happens spelled out. Nothing is collapsed, so where the settings go is never hidden behind a tap.
+In this example, **Add “trail-notes”** registers the entire project, including `public`, `src` and `tests`. Opening `src` first would register only that subfolder.
+
+![Add project with trail-notes as the current folder and the project root selected for settings](./images/add-project.png)
 
 | Option | File | What happens |
 | --- | --- | --- |

@@ -32,11 +32,9 @@ The transcript and the navigation buttons are in the **Tab order**, with visible
 
 Even a small upward scroll stops auto-follow. New output won't pull you back down while you read. Scroll all the way to the bottom or activate **Latest** to resume following. **Latest** returns focus to the transcript before hiding the button, without changing scroll position as a side effect of focus.
 
-## Implementation notes
+## Read earlier messages during a reply
 
-The button itself fills its grid slot. Its `::before` paints the small circle inside, so the border never subtracts from the tap target. While folded, only the strip over the dots takes pointer input. On phones the composer’s **Send** and **Stop** buttons likewise keep a 32 px circle and an 18 px glyph inside a 44 × 44 px target, clear of the microphone and text input.
-
-A queued auto-follow frame yields if upward input has already moved the transcript, even if the `scroll` event has not arrived yet. Auto-follow writes pause while a finger or scrollbar pointer is held, as well as during the momentum window after a touch drag/flick, and resume on release only after a stationary tap/hold. Sub-pixel clamping on HiDPI displays settles cleanly without re-triggering follow writes or false unpins, and a non-user clamp back to the bottom re-pins so **Latest** never sticks visible. A jump to a message may briefly correct for layout changes; new scroll input or another jump cancels those corrections.
+Drag up to read an earlier message. The chat pauses automatic scrolling while you drag and while the page is still moving. Tap **Latest** to return to the newest response and follow it as it arrives.
 
 ## Verification
 

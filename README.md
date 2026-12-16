@@ -1,6 +1,8 @@
 # mouaif 🚀
 
-**Mobile Ouaib first.** mouaif is a mobile-first AI coding assistant for local projects. It runs as a small server on your computer; you open it in a browser — on the same computer or on your phone — connect the AI providers you choose, chat about a project, and decide which coding tools the assistant may use.
+**Work on a local project from your phone or desktop.** Run mouaif on the computer that holds your code, then open it in a browser. Choose a model, review proposed commands, and check the Git diff before you commit.
+
+mouaif stores chats and settings on your computer. The model you choose receives the conversation and relevant tool results. For local inference, connect a local model server.
 
 ## Quick start
 
@@ -10,10 +12,12 @@ You need **Node.js 20 or newer** (`node --version`) and an AI provider: an API k
 npx mouaif serve --auth
 ```
 
-1. **Create your login.** Open the setup link printed in the terminal (or scan its QR code) and choose a username and password. Keep the terminal open — `Ctrl+C` stops mouaif.
+This starts mouaif on the same computer. For [phone access on trusted Wi-Fi](docs/features/getting-started.md#use-mouaif-from-your-phone), run `npx mouaif serve --auth --host 0.0.0.0` instead and use the network address printed in the terminal.
+
+1. **Create your login.** Open the setup link in the terminal and choose a username and password. Keep the terminal open — `Ctrl+C` stops mouaif.
 2. **Connect a provider.** In the app, open **Settings → Providers**, tap **+ Add provider**, and choose how to connect.
-3. **Add a project.** On the **Chats** tab, tap **+** and pick a folder.
-4. **Chat.** Tap **New chat** on the project card, pick a model in the header, and send a message.
+3. **Add a project.** In **Chats**, tap **+**, open the project folder and choose [where to store settings](docs/features/folder-picker.md). Choose **App DB** to avoid adding a config file.
+4. **Start a chat.** Tap **New chat** on the project card and choose a model. Try: “Read the README and tell me how to run the tests. Don’t change any files.” Set **File tools** to **Ask** to review read requests.
 
 The full walkthrough, with troubleshooting, is in [Getting started](docs/features/getting-started.md).
 
@@ -42,7 +46,15 @@ mouaif --help                           # all commands
 
 Every option and environment variable: [CLI commands](docs/features/cli-commands.md). App login and passkeys: [Authentication](docs/features/authentication.md). Provider keys: [AI providers](docs/features/providers.md).
 
-## App abilities
+## Inspect a page from your phone
+
+Open [Inspector](docs/features/inspector.md), select a Chrome tab and tap **Styles → Pick from preview**. Select a button and adjust its corners. The change appears in Chrome without modifying your source files.
+
+<img src="docs/features/images/landing/inspector.png" width="280" alt="Trail notes in the phone preview, with the Save trail button below the route map"> <img src="docs/features/images/inspector/canvas-360.png" width="258" alt="Styles panel with the Save trail button selected and its border radius set to 13px">
+
+See [Edit CSS in Inspector](docs/features/inspector-styles.md) for a walkthrough, including how to undo an edit.
+
+## What else you can do
 
 - Organize chats by local project and select models per chat.
 - Attach files and images, use custom prompts, and control reasoning options.

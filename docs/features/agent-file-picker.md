@@ -34,10 +34,8 @@ A file you uncheck stays in the list until you leave the page, so it can be chec
 
 At least one file stays checked: the last checked box can't be cleared. To inject no agent files, turn off **Inject agent files into chats** above the list.
 
-## Implementation notes
+## Save a list or restore defaults
 
-- The list is `frontend/src/components/settings/AgentFileList.jsx`; the picker is `frontend/src/components/AgentFilePicker.jsx`.
-- The box and the checklist edit one list, saved as the project's `agentFileNames` setting. The checklist saves the checked files in row order; an empty box removes the setting, so the project follows the defaults.
-- Matching lives in `src/agentFiles.js` (`discover`, `match`), so chats and the settings page find the same files. Discovered files are named by their project-relative path, and the chat's per-file opt-outs (`disabledAgentFiles`) hold those paths, so `resolveActiveFileNames` expands patterns before applying them.
-- The list asks `GET /api/agent-files/match?projectDir=<abs>&names=<line>&names=<line>…`, which returns `{ matches: { [line]: [{ name, size }] }, maxMatches }`. It is read-only and needs the same `files` access as `/api/features` on a shared project. The page sends it once typing pauses.
-- Tests: `scripts/test-agent-file-patterns.js`.
+The text box and checklist edit the same project setting, `agentFileNames`. Checked files are saved in row order. Clear the box to use the defaults again.
+
+Matches appear after you pause typing. The list shows project-relative paths so you can disable one file in a chat without excluding other files that match the same pattern. On a shared project, you need file access to preview matches.

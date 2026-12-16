@@ -1,6 +1,6 @@
 # mouaif documentation
 
-The published site is served by GitHub Pages from `docs/` on `master`. Start with the **User guide**; every other page is a reference for one feature. Maintainer material (architectural decisions and implementation notes) stays in the repository and is never published.
+New to mouaif? [Start your first chat](features/getting-started.md), [connect from a phone](features/getting-started.md#use-mouaif-from-your-phone) or [add a project](features/folder-picker.md). To debug a page, follow the [Inspector walkthrough](features/inspector.md).
 
 ## User guide
 
@@ -164,7 +164,7 @@ One page per feature: what it does and how to use it.
 
 ### Inspector
 
-- [Inspector](features/inspector.md) — the mobile DevTools tab: preview, console, network, and tabs.
+- [Inspector](features/inspector.md) — preview Chrome tabs, test CSS, run JavaScript and inspect requests.
 - [Inspector Chrome profiles](features/inspector-profiles.md) — choose which Chrome profile the Inspector attaches to.
 - [Inspector target bar](features/inspector-target-origin.md) — which element, which rule, and where an edit lands.
 - [Inspector full screen](features/inspector-fullscreen.md) — expand one panel over the whole screen.

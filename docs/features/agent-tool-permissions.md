@@ -19,9 +19,9 @@ Example: set **Shell** to Ask in the chat and Allow for a trusted build agent. T
 
 An agent cannot restore a tool that its parent excluded or disabled. Mandatory approvals, hook decisions, sharing restrictions, and `ask_user` questions still apply. The agent's permission to **launch** another agent is separate from the tools that agent can use.
 
-## Implementation notes
+## Configure permissions through the agents API
 
-The existing agents API accepts a `toolModes` object on create and update, including `PATCH /api/agents/_default`. It uses exact native or composed MCP tool names. A PATCH replaces the map; omit it to keep the current map or send `{}` to clear all overrides. Prior `tools` allowlists continue to restrict availability.
+Set `toolModes` when creating or updating an agent. For the default agent, use `PATCH /api/agents/_default`. Use exact native or composed MCP tool names. A PATCH replaces the entire map. Omit `toolModes` to keep existing overrides or send `"toolModes": {}` to clear them. Tool allowlists still restrict availability.
 
 ```json
 {

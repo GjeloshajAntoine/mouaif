@@ -6,17 +6,21 @@
 
 ## Usage
 
-Select an element and use **+ Override** to choose a property, or type a declaration under `element.style`. Valid edits are written automatically after a short pause. **Back** in an editor returns without reversing the change. Use **Changes → Undo** to revert it.
+### Try rounder corners on a button
 
-Tap an inline or matched author declaration to edit in place. Matched edits override only the selected element. Choose **More…** before editing for the full sheet, including copy and inline removal. Disabled and overridden declarations use a strike-through.
+1. [Connect to a page](./inspector.md#getting-started). In **Styles**, tap **Pick from preview**, then tap a button. This example uses **Save trail** (`button#save`).
+2. Expand Styles to full screen. Check the selector and the small preview to make sure you picked the button, not its container.
+3. Tap **+** beside `border-radius` to increase the value from `13px` to `14px`. Valid edits apply automatically. If the property isn’t listed, choose **+ Override** and search for it.
+4. Check **Computed** for the value Chrome uses. To revert, expand **Changes** and tap the undo arrow before leaving the selection. **Back** closes the editor without undoing your work.
 
-![Canvas with the resizable navigator and live style controls](./images/inspector/canvas-360.png)
+![Full-screen Styles with button#save selected in the navigator and border-radius set to 13px](./images/inspector/canvas-360.png)
 
-Open the **Inspector** tab, connect to a page, and turn on the **Styles** panel (its chip in the panel bar). Then:
+[See the edit and undo controls](./inspector-non-destructive-editing.md) or [check the value in Console](./inspector-js-console.md).
+
+### Select and navigate
 
 1. **Pick from preview** — arm the picker, then tap an element in the preview. A successful pick disarms it. Alternatively, **Browse element tree** starts at `body`, even with Preview hidden.
-   > A tap only counts as a pick if it survives the preview's tap-vs-pan guard (see [Inspector](./inspector.md)), so a tap that turns into a scroll selects nothing and correctly leaves pick mode armed. Pick mode is disarmed by a *successful* pick only — if a tap seems to do nothing, the status pill above the panels reports a tap that could not reach the page.
-   > You can also type a CSS selector (e.g. `#hero .card`) in the small field and tap **Select**. This works even when the preview is hidden.
+   Scrolling keeps the picker active. You can also enter a selector such as `#save` and tap **Select**.
 2. **Check the element** — tap the identity to copy the selector. Tap the crop to refresh it.
 3. **Navigate** — swipe vertically on the pad for siblings, sideways for parent or child. Tap breadcrumbs to climb up to eight levels. **Find** opens selector search. **Back** beside the selector revisits previous elements (up to 20 in this panel); it does not navigate the web page. Clear resets that history.
 4. **Resize** — drag the handle under the navigator or focus it and use Up/Down, Home or End. **Tree** switches to a scrolling outline with numbered siblings and children, six children per page. **Pad** restores gesture navigation.
@@ -31,11 +35,9 @@ Open the **Inspector** tab, connect to a page, and turn on the **Styles** panel 
 13. **See where a value comes from** — **Matched rules** lists every rule that matches the element and its ancestors, most specific first, each with its selector, its `@media` condition, and its declaration count. Rules are collapsed to their header; tap one to open it, and tap a declaration to open the inline editor pre-filled with that property and value. The section is collapsed by default and browser-default rules are filtered out behind a **Show N browser default rules** line.
 14. **Clear** — the ✕ in the card header clears the selection, chip, preview, tree strips, and page highlight. Switching the panel off and on re-adopts the retained element; only an explicit ✕ drops it.
 
-## Implementation notes
+## Why a change may look different
 
-`readElementTree` returns child pages with absolute indices, not page-local positions. A navigation step asks Chrome for a fresh model. Late style responses are checked against the selected object ID. The tree and rules use separate read counters.
-
-- Edits land on the **element's inline style** only (`element.style`). That wins the cascade on the element and is fully reversible with **Remove**. Changing the stylesheet itself is out of scope; **Matched rules** shows what a rule supplies and lets you override it on the element.
+- An override changes `element.style` on the selected element. A stylesheet rule marked `!important` can still win. Use **Computed** to check the result, and **Changes** to restore the previous inline value.
 - A property **must be non-empty** to apply or remove, and an empty value is refused, because `setProperty(prop, '')` removes the declaration rather than doing nothing.
 - `useLiveDeclaration` validates on input and cancels superseded timers. Invalid or empty input is not written. StylesPanel serializes edits and checks the element identity before writing. After a write the snapshot includes computed values and current dimensions.
 - Applying a shorthand may add **longhands** instead of the shorthand you typed (`margin: 40px` can appear as its four sides). Each longhand is listed and editable, and a shorthand edit highlights every declaration it wrote.

@@ -86,7 +86,7 @@ A chat of a shared project, used from the mouaif it was added on, never needs a 
 - If the same folder path is already a registered project on the adding mouaif, adding is refused (`ESHARE_DIR_CONFLICT`).
 - A live view of the sharing machine's browser is not available. NAT and firewall restrictions may prevent direct connectivity.
 
-## Implementation notes
+## Set up the signaling service
 
 Run the included signaling service on a trusted host (defaults to loopback port 5733):
 

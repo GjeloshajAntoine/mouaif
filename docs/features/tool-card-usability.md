@@ -33,11 +33,11 @@ Tool headers use a borderless button. Long summaries stay on one line; expand th
 
 `ask_user` remains a question, and enabled `report_progress` / `list_features` still do not request approval.
 
-## Implementation notes
+## Reopen a result
 
-`ToolCardBody` builds an ordinary tool preview on first expansion, before paint. It uses the result already paired with the call, without fetching or rerunning the tool. Reopening an unchanged, still-mounted card keeps its nested disclosures. If the result changes while closed, the next expansion uses the new content.
+Opening a card shows its latest result without running the tool again. If the result changes while the card is closed, you’ll see the new content next time you open it.
 
-Preact renders streaming Shell output separately from the completed preview. Timed-out and cancelled commands keep any captured output alongside the error, including in grouped commands. A background launch shows its log path rather than claiming an exit code.
+A cancelled or timed-out command keeps any output captured before the error. A background launch shows its log path instead of an exit code.
 
 ## Review and verification
 

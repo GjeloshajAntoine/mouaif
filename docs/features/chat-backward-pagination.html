@@ -43,7 +43,7 @@
 <h2 id="overview">Overview</h2>
 <p>Opening a long, tool-heavy chat no longer blocks on a full transcript transfer. The chat loads only the newest page of messages, pins to the bottom, and then <strong>eagerly fetches every older page in the background</strong> until the whole transcript is in memory. The first screen (and the head summary, which previously iterated every message) is usable immediately on chats with hundreds of rows, and the user can scroll to any point without waiting for a per-page load.</p>
 <h2 id="usage">Usage</h2>
-<p>No user-visible control — the behavior is automatic.</p>
+<p>If the newest page fails, tap <strong>Retry loading messages</strong>. The chat keeps your composer edits and does not present a failed request as an empty conversation. If an older page fails, scrolling back to the top retries the same page.</p>
 <ul><li><p>On open, the client fetches <code>GET /api/chats/:id/messages?limit=100</code> and paints the newest page, pinned to the bottom.</p></li><li><p>Immediately after that first page paints, the client keeps fetching older pages (<code>beforeSeq</code> windows) in the background and prepends them above the loaded content, preserving the reading position, until the entire transcript is resident.</p></li><li><p>If a turn is running or the chat changes mid-load, the background drain stops; a manual scroll to the top still falls back to loading a page on demand.</p></li><li><p>Reaching the very first message sets a &quot;no more&quot; state and stops further requests.</p>
 <p>The transcript cursor is the same stable per-chat <code>seq</code> used by the append-only tail sync, so the paginated view and the streaming/append path never disagree.</p></li></ul>
 <h2 id="scroll-stability">Scroll stability</h2>

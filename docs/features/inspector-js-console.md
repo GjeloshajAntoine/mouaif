@@ -2,14 +2,9 @@
 
 ## Overview
 
-The **Console** panel of the Inspector ends with a small JavaScript
-console: a CodeMirror editor whose contents are evaluated in the inspected
-page over the same CDP connection the log rows arrive on. It is the only
-Inspector surface that is *typed into*, and it is designed for a phone first —
-a soft keyboard, one hand, and a card that shares the screen with the log
-above it.
+Read page logs and run JavaScript in the **Console** panel. Code runs inside the selected Chrome tab and can change that page. Only run code you understand.
 
-![The JavaScript console on a 430 px phone, three lines tall, with the indent button in its strip](./images/inspector/js-console-mobile-430.png)
+![Full-screen Console with a three-line expression that reads the Save trail button’s border radius](./images/inspector/js-console-mobile-430.png)
 
 ## Usage
 
@@ -20,9 +15,15 @@ above it.
    page. The result is appended to the console log as a new row, sharing the
    log's stream, and the editor is emptied so the next entry starts clean.
 
+For example, to check the [Styles walkthrough](./inspector-styles.md), use the selector for your own button in place of `#save`:
+
 ```js
-document.querySelectorAll('.card').length
+const button = document.querySelector("#save");
+const style = getComputedStyle(button);
+style.borderRadius
 ```
+
+The result is a CSS value such as `13px`. If `button` is `null`, check the selector and make sure you’re connected to the right tab.
 
 **Enter inserts a newline; the evaluate shortcut is the modifier form.** A
 console entry is often several lines, and Enter is the one key a phone's soft
@@ -35,7 +36,8 @@ multi-line entry impossible on touch.
 | --- | --- |
 | Evaluate | `Ctrl` / `Cmd` + `Enter` |
 | New line (indented) | `Enter` or `Shift` + `Enter` |
-| Indent | `Tab`, or the strip's **↵** button |
+| New line with indent on a phone | **↵** above the editor |
+| Indent | `Tab` |
 | Autocomplete | `Ctrl` + `Space`, or just type |
 | Recall the previous entry | `↑` / `↓` |
 

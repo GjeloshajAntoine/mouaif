@@ -1,31 +1,37 @@
-# Inspector — custom DevTools-style mobile UI
+# Inspector: debug a page from your phone
 
 ## Overview
 
-The **Inspector** tab provides a mobile-first DevTools experience for inspecting and debugging web pages directly from your phone or desktop browser. It connects to any Chrome or Chromium browser instance running with remote debugging enabled.
+Use **Inspector** to control a Chrome tab from mouaif. You can try a CSS change, check a console error or inspect a failed request without switching to the computer running Chrome.
 
-![Inspector on a 360 px phone with every optional panel switched on](./images/inspector/mobile-360-all-on.png)
+![Trail notes in Preview with the Phone preset and all five Inspector panels enabled](./images/inspector/mobile-360-all-on.png)
 
 ## Getting started
 
-1. Start your browser with remote debugging enabled (default port: `9222`).
-2. Open the **Inspector** tab in mouaif.
-3. Verify or enter the debugger URL (`http://127.0.0.1:9222`) and tap **Discover targets**.
-4. Select a tab from the list to inspect it.
+1. On the computer running mouaif, start Chrome or Chromium with remote debugging enabled. Use a separate browser profile and keep the debugging port private. The default endpoint is `http://127.0.0.1:9222`.
+2. Open **Inspector** in mouaif. Under **Open tabs**, tap the page you want. If you just opened it in Chrome, tap **Refresh targets** first.
+3. To start from a URL instead, enter it under **Inspect a page** and tap **Open & inspect**. Check the title and address before interacting with the page.
+
+The URL must work from Chrome’s computer. If the site runs on that computer, `localhost` refers to it, even when you’re using mouaif on your phone.
 
 The target list contains attachable Chrome targets only. Chrome's own UI entries — such as `chrome://newtab`, `chrome-untrusted://…`, and `devtools://…` — are filtered out because they do not expose a usable page inspection surface. Extension targets (including the built-in PDF viewer), `file:` pages, and `about:blank` remain available when Chrome exposes them.
 
-> **Tip for mobile devices:** To inspect a page on your physical device, forward the port with `adb reverse tcp:9222 tcp:9222` and point the debugger URL to `http://127.0.0.1:9222`.
+## Usage
+
+### Try a style change
+
+1. Show **Preview** and **Styles**. Tap the Preview title to choose a device size.
+2. Tap **Pick from preview** in Styles, then tap a button on the page. Without pick mode, that tap would activate the button.
+3. In **Styles**, tap **+** beside `border-radius`. Check the button preview, then open **Computed** to see the value Chrome uses.
+4. Expand **Changes** and tap the undo arrow to restore the previous value. Do this before selecting another element. The edit only affects the open page, not your source files.
+
+[See the Styles walkthrough](./inspector-styles.md) for the controls shown in the Trail notes example.
 
 ## Panels
 
 Use the sticky **Preview / Styles / Console / Network / Info** bar to toggle panels. A panel’s eye button also hides it. At least one stays visible. To inspect without picking from the page, choose **Styles → Browse element tree**.
 
-With all five panels on at 375 × 667 the Styles card can sit ~800 px below the chip row, so a card the user is not looking at can be a screen away. **Every action that answers in a card brings that card into view first**, in one instant jump (no animation, so it reads as a consequence of the tap rather than the page moving on its own):
-
-- **Showing a panel** scrolls its card's header into view. Hiding one leaves the page where it is — the cards below move up on their own.
-- **A new selection** (a pick in the preview, the selector field, an element-tree hop from another panel's retained element) reveals the Styles card the same way. Re-reading the *same* element (a write, a Refresh, the live preview loop) never moves the page.
-- **Arming pick mode** reveals the **Preview** card *bottom-aligned* instead: the mode's instruction is "tap an element in the page", so the tap surface itself has to be in view, not just the card's header. Disarming leaves the page where the user left it.
+Opening a panel scrolls it into view. **Pick from preview** brings the page into view; selecting an element takes you back to **Styles**. Refreshing the current selection keeps your place.
 
 All five panels use the Canvas layout. Each has a title on the left, its own tools, then expand and hide on the right. The Preview title doubles as the device selector. The last visible panel’s eye is disabled. The sticky bar shows Console and Network counts beside the icons, above the labels. Empty panels explain how to get started; short logs grow with their entries before scrolling.
 
@@ -50,40 +56,29 @@ All five panels use the Canvas layout. Each has a title on the left, its own too
 - **Full-screen preview** — the Preview panel header's full-screen button opens the live preview in a viewport-spanning overlay that renders above the app dock. That button is the card's own: every panel header now carries one in the slot the panel name used to fill, and Preview's opens this overlay while the other four expand their card over the viewport (see [Inspector full screen](./inspector-fullscreen.md)). The overlay header mirrors the Web preview modal: it shows the live page's title (from `document.title` via CDP `Runtime.evaluate`) with a small host subtitle on the left, plus a **Refresh** button (re-captures the screenshot), a **Capture size** dropdown (the same Auto / Phone / Phone+ / Tablet / Laptop presets the panel uses), and a close button on the right. The page identity is seeded two ways so the header is never wrong: the panel takes the attached target's own `url` + `title` on mount (a page that is *already loaded* when the Inspector attaches emits no `Page.frameNavigated`, so without this the header stayed on its raw-URL fallback with a blank host line), and it re-reads `document.title` when the document finishes loading (`Page.frameStoppedLoading`), because the navigation-time read fires before the new document is ready and can come back empty. On narrow phones (<430 px) the Refresh button collapses to icon-only and keeps that glyph **centred** in its 44 px square, the size dropdown fills the remaining width, and the close button floats to the top-right corner so all controls stay inside their 44 px tap targets. The close button is offset from the **header's** top edge, not the viewport's: the overlay already pads out the status-bar safe area, so measuring from the viewport would apply that inset twice and drop the ✕ onto the size dropdown below it. This header keeps its two-row layout on purpose: it carries one control more than the Web preview viewer (a zoom toggle as well as Refresh, Size and Close), so forcing a single row would leave the live page title only about three characters on a 320 px phone — a worse trade than the vertical space it saves. The same capture loop keeps running, so the overlay stays live; tap-to-click and scroll still work, and the overlay closes via its close button or the Escape key. Opening it also ends the card full-screen mode, so the two states can never both be in force.
 - **Draft Craft annotation** — draw on the latest preview and add it to a chat draft. The full-screen annotation surface renders above the app dock, including on narrow mobile viewports.
 
-### 2. Console panel
+### 2. Styles panel
+
+Select an element in Preview, browse the element tree or enter a CSS selector. The [Styles panel](./inspector-styles.md) shows a close-up of the element, its place in the document and its CSS. Drag the handle under the navigator to make more room for the editor.
+
+### 3. Console panel
 - **Live logs** — see `console.log`, `info`, `warn`, and `error` messages with timestamps and severity indicators.
 - **Interactive JavaScript Console** — execute JS expressions directly on the page with autocomplete for globals, properties, and element IDs. The editor is one line tall while it is empty and grows with the expression up to ~32 dvh, then scrolls inside itself, so the card is never mostly empty and a long entry is never clipped. **Enter inserts a newline** (with the line's indent) and **`Ctrl`/`Cmd` + Enter** evaluates, the same split the chat composer uses: a console entry is often several lines, and Enter is the one key a phone's soft keyboard always offers. The strip's **↵** button is the only way to indent on touch, where there is no `Tab` key. See [Inspector JavaScript console](./inspector-js-console.md).
 - **Stack traces** — tap any log row to inspect formatted stack traces and object details.
 
-### 3. Network panel
+### 4. Network panel
 - **Request inspector** — view live HTTP requests and responses, status codes, transferred sizes, and timing metrics.
 - **Request headers & payloads** — tap any request to inspect headers and response bodies.
 - **Color-coded status** — quick visual indicators for successful, redirected, pending, or failed network calls.
 - **Two lines per row** — the method, status and resource path appear above the type, size, duration, origin, MIME type and IP. Tap a row to read the full URL and details.
 
-### 4. Info panel
+### 5. Info panel
 - **Page vitals** — monitor live DOM node counts, JavaScript heap usage, event listeners, frame rates, and layout recalculations.
 
-### Polling and freshness
+Info refreshes about every 2.5 seconds.
 
-The Info panel polls `Performance.getMetrics` every 2.5 s and the Preview
-panel's device-preset choice (size + DPR) is read at capture time. Both read
-the current value through a ref rather than closing over `props`:
+### Entry retention
 
-- the parent builds a fresh `metrics` callback on every render, so an effect
-  that depended on it restarted the poll on each render — including the
-  render caused by every console/network row;
-- the capture effect is keyed on the capture/subscribe callbacks, so its
-  image `onload` would otherwise decide the device scale factor from
-  whatever preset was current when the effect last restarted.
-
-### Entry retentionBoth list panels keep the newest **2000** entries and drop the rest. The
-cap applies to the backing store, not only to the rendered window: an
-evicted entry releases the response body it captured (up to 200 KB) and is
-removed from the request-id map, so a long session against a chatty page
-(polling app, HMR loop) cannot grow the tab's heap without bound. A CDP
-event for an already-evicted request is ignored rather than re-creating the
-row. Disconnecting resets the buffers entirely.
+Console and Network each keep the newest **2,000 entries**. Disconnecting clears both logs. [Add an entry to a chat draft](./inspector-add-to-chat.md) before disconnecting if you need to keep it. Check the draft for private headers, URLs or response data before sending.
 
 ## Tab management
 
@@ -97,7 +92,7 @@ Use the top navigation bar to:
 - **Close tab** when done — opens an in-app confirmation sheet (see below).
 
 Every chrome control is a full-size, touch-first target. The back/forward/reload/Go buttons in the nav row, the panel-head full-screen / refresh / type / eye toggles, the preview-size dropdown, the panel chips, the Styles card header's clear / refresh / pick buttons and the identity chip in that card's body (the selected element, tap to copy its selector), and the Styles panel's touch control surface (group tabs, segment chips, steppers, unit chips, box-model edges, swatches) all use the ≥ 44 × 44 px `--tap` size, so nothing in the inspector relies on a hover-only or sub-44 px tap. The dropdown, popover, and target-row menus also use 44 px rows. A disabled history arrow keeps that 44 px size and is dimmed in place rather than removed, so the row's other controls never shift under the thumb.
-The inspector header icon buttons are glyph-only (the panel-head controls: full screen, Draft Craft, refresh, type into page, hide/show, and the nav-row back/reload). Every button keeps its `aria-label` + `title` for assistive tech, since the tooltips that carry their meaning don't exist on touch. The full-screen button sits in the slot the panel's name used to occupy on **every** card — the name is already spelled out by that panel's chip in the switcher above, and the button carries it in its accessible name (see [Inspector full screen](./inspector-fullscreen.md)). The Styles card header's clear / refresh / pick buttons follow the same rule — glyph-only, labelled for assistive tech — because they sit in the same row as that card's eye and there is room for four 44 px controls at the 360 px minimum.
+To focus on one panel, tap the [full-screen button](./inspector-fullscreen.md) next to the eye in the panel header. Tap it again to return to the stack.
 
 The selected element's own identity (`header.image-mode-dialog-header` plus its box size) is a **tappable chip, the first row of the Styles card body**, and it taps to **copy the selector** — the desktop Styles pane's *Copy selector*. The outcome is reported in the status pill, so a blocked clipboard write is visible instead of silent. The three card-wide actions that used to share that line — Clear, Refresh and Pick, three labelled buttons — moved up into the card header instead, which is where the panel's other chrome lives; with the whole row to itself the identity fits the labels the inspector produces at the 360 px minimum (only a pathologically long `tag#id.class` still ellipsizes, where the old shared row ellipsized everything), and the header stays on a single line. The chip disappears when the selection is cleared with ✕, and it comes back when the panel is switched off and on again, because the panel re-adopts the element the Inspector retains.
 
@@ -116,7 +111,7 @@ The previous design used `window.confirm`, which some embedded web views auto-di
 
 ## Related
 
-- [Inspector JavaScript console](./inspector-js-console.md) — the editable console under the log, with Run and indent buttons.
+- [Inspector JavaScript console](./inspector-js-console.md) — enter a multiline expression and run it with Ctrl+Enter or Cmd+Enter.
 - [Inspector Styles panel](./inspector-styles.md) — tap an element to edit its CSS.
 - [Add Inspector entries to a chat](./inspector-add-to-chat.md) — send a log row or a request to a draft.
 - [Chrome Debug MCP](./chrome-debug-mcp.md) — letting the AI assistant automate the browser.
