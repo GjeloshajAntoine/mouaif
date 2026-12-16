@@ -236,10 +236,11 @@ const railRef = useRef(null);
 // scroll to. The panel therefore owns the tab and the spy ignores the section
 // that is not currently rendered (see syncActiveSection).
 const [rulesTab, setRulesTab] = useState('rules');
-// mode — the Styles card's two top-level tabs: **Values** shows what the element
-// has (Declared / Rules / Computed lists), **Add** shows the touch controls and
-// the Add-property browser. One card, two flows; only one is mounted at a time.
-const [mode, setMode] = useState('values');
+const [mode, setMode] = useState('tree');
+const [treeBusy, setTreeBusy] = useState(false);
+useLayoutEffect(() => {
+  if (panelRef.current) panelRef.current.scrollTop = 0;
+}, [mode]);
 const [loading, setLoading] = useState(false);
 const [error, setError] = useState('');
 // sheet — state for the single StyleEditSheet:
@@ -632,13 +633,17 @@ return () => loop.stop();
 // breadcrumb / child chips. Best-effort and non-blocking: the property
 // lists must not wait on it, and a target that can't answer leaves the tree
 // strip hidden rather than showing a broken row.
-function loadTree(m) {
-const objectId = m && m.objectId;
-if (!objectId || !props.readElementTree) { treeSerial.current++; setTree(null); return; }
-const serial = ++treeSerial.current;
-Promise.resolve(props.readElementTree(objectId))
-.then((t) => { if (serial === treeSerial.current) setTree(t); })
-.catch(() => { if (serial === treeSerial.current) setTree(null); });
+async function loadTree(m, offset = 0) {
+  const serial = ++treeSerial.current;
+  setTreeBusy(true);
+  try {
+    const next = await props.readElementTree?.(m.objectId, offset);
+    if (serial === treeSerial.current) setTree(next || null);
+  } catch {
+    if (serial === treeSerial.current) setTree(null);
+  } finally {
+    if (serial === treeSerial.current) setTreeBusy(false);
+  }
 }
 // selectAncestor / selectChild — walk one step in the DOM tree. The parent
 // helper returns a complete node model, so the result is adopted exactly
@@ -692,6 +697,8 @@ function applyModel(m) {
 const prevId = modelRef.current && modelRef.current.objectId;
 const sameElement = !!(m && m.objectId === prevId);
 if (!sameElement) {
+setRules(null);
+setAddOpen(false);
 setChanged([]);
 if (props.onSelectionReset) props.onSelectionReset();
 setSheet(null);
@@ -781,16 +788,18 @@ return false;
 
 // pickBySelector — select an element by CSS selector text, typed in the
 // small field above the property list. A no-preview fallback.
-async function pickBySelector() {
-if (!props.selectBySelector || !(selValue || '').trim()) return;
+async function pickBySelector(selector = selValue) {
+if (!props.selectBySelector || !(selector || '').trim() || loading) return;
 setLoading(true);
 setError('');
 const serial = ++modelSerial.current;
 try {
-const m = await props.selectBySelector(selValue);
+const m = await props.selectBySelector(selector);
 if (serial !== modelSerial.current) return;
-if (m) applyModel(m);
-else setError('No element matches “' + selValue.trim() + '”.');
+if (m) {
+  if (props.pickMode) props.onPickModeChange?.(false);
+  applyModel(m);
+} else setError('No element matches “' + selector.trim() + '”.');
 } catch (e) {
 if (serial === modelSerial.current) setError((e && e.message) || 'Selector failed');
 } finally {
@@ -1002,7 +1011,8 @@ async function syncFromPage() {
 const objId = modelRef.current && modelRef.current.objectId;
 if (!objId || !props.readElementStyles) return;
 try {
-applyInlineSnapshot(await props.readElementStyles(objId));
+const snapshot = await props.readElementStyles(objId);
+if (modelRef.current?.objectId === objId) applyInlineSnapshot(snapshot);
 } catch { /* leave the model as-is */ }
 }
 // revalidate — re-read everything a write (or an undo) can invalidate. The
@@ -1033,6 +1043,7 @@ const prevPriority = (prevRow && prevRow.priority) || '';
 // the element (see setInlineStyleProperty), so what the receipt records and what
 // the row shows is what is really stored.
 const out = await props.setInlineStyleProperty(objId, prop, value, priority);
+if (modelRef.current?.objectId !== objId) return;
 const applied = (out && out.priority) || '';
 // Record the change ABOVE the panels (see the Inspector's recordReceipt): the
 // entry has to outlive this panel's mount so the target bar can still undo it
@@ -1054,6 +1065,7 @@ await revalidate();
 // expands `padding: 30px` into four longhands and those are the rows both lists
 // carry, so marking the typed name alone highlighted nothing at all (see
 // writtenNames). Only names the element really has are marked.
+if (modelRef.current?.objectId !== objId) return;
 markWritten(prop);
 // Re-capture the pinned preview so the edit is visible in the panel and
 // in the still-open edit sheet.
@@ -1087,6 +1099,7 @@ const prevPriority = (prevRow && prevRow.priority) || '';
 // longhands a shorthand wrote are gone from the style the moment it is removed.
 const written = changedNamesFor(prop);
 await props.removeInlineStyleProperty(objId, prop);
+if (modelRef.current?.objectId !== objId) return;
 if (props.onRecordChange) props.onRecordChange({ prop, from: prevValue, to: '', fromPriority: prevPriority, toPriority: '' });
 // Drop the row entirely so the property returns to its inherited state.
 if (modelRef.current) {
@@ -1196,17 +1209,23 @@ const styledNames = useMemo(() => {
   for (const row of computedRows) if (sourceFor(styledSourceMap, row.prop)) names.add(row.prop);
   return names;
 }, [computedRows, styledSourceMap]);
-// Idle state — nothing selected yet. Prompts the user to tap the preview
-// (if available) or type a selector.
+const selectorField = h('form', { class: 'inspector__styles-select', onSubmit: e => { e.preventDefault(); pickBySelector(); } },
+  h('input', {
+    class: 'input inspector__styles-sel', type: 'text', value: selValue,
+    placeholder: '#hero, .card, button', 'aria-label': 'CSS selector',
+    autocapitalize: 'off', autocorrect: 'off', spellcheck: false, enterkeyhint: 'go',
+    onInput: e => setSelValue(e.currentTarget.value)
+  }),
+  h('button', { class: 'btn inspector__styles-sel-go', type: 'submit', disabled: loading || !selValue.trim() }, loading ? '…' : 'Select'));
 if (!model) {
 // Pick mode only works through the live preview, so when that panel is
 // hidden the button is disabled rather than offering an action that cannot
 // complete. `undefined` (an unwired prop) is treated as visible.
 const previewHidden = props.previewVisible === false;
 return h('div', { class: 'inspector__styles', role: 'group', 'aria-label': 'Element styles' },
-h('div', { class: 'inspector__styles-empty', role: 'status' },
-h('h3', { class: 'inspector__styles-empty-title' }, 'Make the page your own'),
-h('p', { class: 'inspector__styles-intro' }, 'Select an element, adjust its styles, and see the result live.'),
+h('div', { class: 'inspector__styles-empty' },
+h('h3', { class: 'inspector__styles-empty-title' }, 'Select an element'),
+h('p', { class: 'inspector__styles-intro' }, 'Explore the DOM or try an inline CSS change on the live page.'),
 props.pickMode
 ? h('p', { class: 'inspector__styles-or' },
 previewHidden ? 'The Preview panel is hidden — use a selector below.' : 'Now tap the element in the live preview.')
@@ -1223,30 +1242,11 @@ onClick: togglePickMode
 }, h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
 h('path', { d: 'M5 3l14 7-6.5 1.5L10 19 5 3Z', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round' })
 ),
-h('span', null, props.pickMode ? 'Selecting…' : 'Tap element')
+h('span', null, props.pickMode ? 'Stop picking' : 'Pick from preview')
 ),
-h('p', { class: 'inspector__styles-or' }, 'or type a selector'),
-h('div', { class: 'inspector__styles-select' },
-h('input', {
-class: 'input inspector__styles-sel',
-type: 'text',
-value: selValue,
-placeholder: '#hero, .card, button',
-'aria-label': 'CSS selector',
-autocapitalize: 'off',
-autocorrect: 'off',
-spellcheck: false,
-enterkeyhint: 'go',
-onInput: (e) => setSelValue(e.currentTarget.value),
-onKeydown: (e) => { if (e.key === 'Enter') pickBySelector(); }
-}),
-h('button', {
-class: 'btn inspector__styles-sel-go',
-type: 'button',
-disabled: loading || !(selValue || '').trim(),
-onClick: pickBySelector
-}, loading ? '…' : 'Select')
-),
+h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading, onClick: () => { setMode('tree'); pickBySelector('body'); } }, 'Browse element tree'),
+h('p', { class: 'inspector__styles-or' }, 'Or enter a CSS selector'),
+selectorField,
 error ? h('p', { class: 'inspector__style-error', role: 'alert' }, error) : null
 )
 );
@@ -1354,40 +1354,21 @@ copyStatus
 ? h('p', { class: 'inspector__style-copied', role: 'status' }, '✓ ' + copyStatus)
 : null
 ),
-// Section rail — a row of chips pinned under the identity row that scrolls to each
-// named section and reports which one the user is in. On a phone the panel is four
-// named sections inside a ~3 300 px scroller, so reaching Computed from the top is a
-// 2 000 px drag; each chip is a 44 px tap target. Pinned rather than scrolled away:
-// the rail is the only way back *up* the panel.
-//
-// Two things make it navigation rather than a list of buttons: the spy
-// (sectionSpy.js) lights the chip whose section is on screen and carries the same
-// state to assistive tech via aria-current, and each chip carries a count so an
-// empty section is distinguishable from one not read yet. The chips render from the
-// module's SECTIONS list, so a chip can never name a section the spy cannot report.
-h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'tablist', 'aria-label': 'Style flow' },
-['values', 'add'].map((m) => h('button', {
-class: 'inspector__styles-jump-chip' + (mode === m ? ' is-on' : ''),
-type: 'button',
-key: m,
-role: 'tab',
-'aria-selected': String(mode === m),
-'aria-label': m === 'values' ? 'Show the element’s current values' : 'Add or adjust styles',
-title: m === 'values' ? 'Show the element’s current values' : 'Add or adjust styles',
-onClick: () => setMode(m)
-},
-h('span', { class: 'inspector__styles-jump-label' }, m === 'values' ? 'Values' : 'Add')
-))
+h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-label': 'Element tools' },
+  [['tree', 'Tree'], ['values', 'CSS'], ['add', 'Adjust']].map(([m, title]) => h('button', {
+    class: 'inspector__styles-jump-chip' + (mode === m ? ' is-on' : ''),
+    type: 'button', key: m, 'aria-pressed': String(mode === m),
+    onClick: () => { setMode(m); panelRef.current.scrollTop = 0; }
+  }, title))
 ),
-model
-? h('div', { class: 'inspector__styles-shotwrap' },
+h('div', { class: 'inspector__styles-shotwrap' },
 h('button', {
 class: 'inspector__styles-shot',
 type: 'button',
 title: 'Tap to refresh the element preview',
 'aria-label': 'Refresh the element preview for ' + label,
-disabled: shotBusy || !shot,
-onClick: captureShot
+disabled: shotBusy,
+onClick: () => captureShot()
 },
 shot && h('img', {
 class: 'inspector__styles-shot-img',
@@ -1397,12 +1378,10 @@ draggable: 'false'
 })
 ),
 h('p', { class: 'inspector__styles-shot-note', role: 'status' },
-h('span', null, shotBusy || !shot ? 'Updating…' : 'Live element preview — tap to refresh'),
-h('span', { class: 'inspector__styles-shot-dims' },
-shot && shot.width && shot.height ? shot.width + '×' + shot.height : '')
+h('span', null, shotBusy ? 'Updating…' : shot ? 'Tap preview to refresh' : 'Preview unavailable · tap to retry'),
+h('span', { class: 'inspector__styles-shot-dims' }, 'Inline edits only')
 )
-)
-: null,
+),
 // Element tree — the selected element's ancestors as a breadcrumb and its
 // direct children as chips, so the DOM can be walked without going back to
 // the live preview to tap again. One tap on `main` or `body` beats
@@ -1422,15 +1401,18 @@ onUndoAll: () => { setChanged([]); if (props.onUndoAll) props.onUndoAll(); },
 // back to the property that was just changed.
 onEditRow: (row) => openEditor({ prop: row.prop, value: row.to })
 }),
-// Deliberately *inside the scroll flow*, not in the sticky block above it.
-// Both strips are horizontal scrollers a full tap-target tall, and pinning
-// them cost ~80 px of the 352 px scroller on a 360 × 680 phone — about two
-(tree && ((tree.ancestors && tree.ancestors.length) || (tree.children && tree.children.length)))
-? h('div', { class: 'inspector__styles-section' },
-h('h3', { class: 'inspector__styles-h' }, 'Element tree'),
-h(TreeNavigator, { tree, onSelect: (levels, index) => selectRelative(levels, index, true) })
-)
-: null,
+mode === 'tree' && h('div', { class: 'inspector__tree', 'aria-busy': String(treeBusy || loading) },
+  selectorField,
+  tree ? h('div', { inert: treeBusy || loading ? '' : undefined }, h(TreeNavigator, {
+    tree,
+    onPage: offset => loadTree(model, offset),
+    onEdit: () => { setMode('values'); railRef.current.querySelectorAll('button')[1].focus({ preventScroll: true }); },
+    onSelect: (levels, index) => {
+      if (!treeBusy && !loading) selectRelative(levels, index, true);
+    }
+  })) : treeBusy ? h('p', { role: 'status' }, 'Reading elements…')
+    : h('button', { type: 'button', class: 'btn', onClick: () => loadTree(model) }, 'Retry element tree')
+),
 mode === 'add'
 ? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['controls'] = el; } },
 h('h3', { class: 'inspector__styles-h' }, 'Style controls'),
@@ -1496,8 +1478,8 @@ openEditor({ prop: row.prop, value: row.isSet ? row.value : '' });
 : null,
 mode === 'values'
 ? h('div', { class: 'inspector__styles-section', ref: (el) => { if (el) sectionRefs.current['declared'] = el; } },
-h('h3', { class: 'inspector__styles-h' }, 'Declared styles'),
 h(RulesView, {
+key: model.objectId,
 selectionKey: model.objectId,
 editor: {
   computedMap, inlineMap,

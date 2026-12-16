@@ -527,13 +527,22 @@ async function main() {
     }
   }
 
-  // --- Element tree: the three-column navigator ------------------------
+  // The outline and optional drag pad share the same bounded CDP tree.
   // Parent / Siblings / Children columns, a breadcrumb that scrolls to its end,
   // and a drag surface that steps siblings vertically and depth sideways.
   const panelJsx = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/StylesPanel.jsx'), 'utf8');
   const navJsx = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/TreeNavigator.jsx'), 'utf8');
-  assert.ok(/h\(TreeNavigator, \{ tree, onSelect: \(levels, index\) => selectRelative\(levels, index, true\) \}\)/.test(panelJsx),
-    'the Styles panel renders the tree navigator');
+  assert.match(panelJsx, /h\(TreeNavigator, \{[\s\S]*?onSelect:[\s\S]*?selectRelative\(levels, index, true\)/,
+    'the Styles panel renders the tree navigator and keeps local hops in place');
+  const readPage = vm.runInNewContext('(' + treeCall.params.functionDeclaration + ')');
+  const parent = { nodeName: 'UL', children: [] };
+  parent.children = Array.from({ length: 14 }, (_, i) => ({ nodeName: 'LI', className: 'row item-' + i, parentElement: parent }));
+  const page = readPage.call(parent, 12);
+  assert.equal(page.children.length, 2);
+  assert.equal(page.children[0].index, 12, 'page uses absolute indices');
+  assert.equal(page.children[1].label, 'li.row.item-13');
+  assert.equal(readPage.call(parent, 18).childOffset, 0, 'recover after list shrinks');
+  assert.equal(readPage.call(parent.children[12], 0).siblings.at, 12);
   for (const head of ['Parent', 'Siblings', 'Children']) {
     assert.ok(navJsx.includes("'" + head + "'"), 'the navigator has a ' + head + ' column');
   }

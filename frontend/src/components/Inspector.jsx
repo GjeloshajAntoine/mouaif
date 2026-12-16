@@ -1423,7 +1423,8 @@ useEffect(() => {
     }
     setTargets(r.body.targets || []);
     setPhase('targets');
-    setStatus((r.body.targets || []).length + ' targets');
+    const count = (r.body.targets || []).length;
+    setStatus(count + (count === 1 ? ' target' : ' targets'));
     rerender();
   }
 
@@ -1782,16 +1783,19 @@ return stepAttachedHistory('forward');
     return h(Fragment, null,
       h('div', { class: 'view-head' },
         h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to inspector setup', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('setup'); rerender(); } }, '←'),
-        h('h2', { class: 'view-title' }, 'Pick a target')
+        h('h2', { class: 'view-title' }, 'Inspector')
       ),
-      h('section', null,
-        h('p', { class: 'hint' }, 'Type a page URL and Chrome opens it in a new tab with the inspector attached. Or tap a target below. Connection is over ', h('code', null, 'ws://'), ' via mouaif (port ' + String(window.location.port || 5732) + '); data flows both ways in real time.'),
+      h('section', { class: 'inspector__launch' },
+        h('div', { class: 'inspector__launch-card' },
+        h('label', { for: 'inspectorPageUrl' }, 'Inspect a page'),
+        h('p', null, 'Open a new Chrome tab to explore elements and edit CSS.'),
         h('div', { class: 'row' },
-          h('label', { class: 'label', for: 'inspectorPageUrl' }, 'Page URL'),
           h('input', { ref: pageUrlInput, class: 'input', id: 'inspectorPageUrl', type: 'url', placeholder: 'http://localhost:3000', onKeydown: (e) => { if (e.key === 'Enter') attachByPageUrl(); } })
         ),
-        h('div', { class: 'row row--actions' },
-          h('button', { class: 'btn btn--primary', type: 'button', onClick: attachByPageUrl }, 'Open & inspect'),
+        h('button', { class: 'btn btn--primary', type: 'button', onClick: attachByPageUrl }, 'Open & inspect')
+        ),
+        h('div', { class: 'inspector__launch-head' },
+          h('h3', null, 'Open tabs'),
           h('button', { class: 'btn', type: 'button', onClick: loadTargets }, 'Refresh targets')
         ),
         h(StatusPill, { text: statusText }),
@@ -1893,7 +1897,7 @@ return stepAttachedHistory('forward');
   if (!bounds.height) return; // the view is not on screen; nothing to reveal into
   const bar = document.querySelector('.inspector__panelbar');
   const barBox = bar ? bar.getBoundingClientRect() : null;
-  const top = barBox && barBox.height ? Math.max(bounds.top, barBox.bottom) : bounds.top;
+  const top = bounds.top + (barBox?.height || 0);
   if (top >= bounds.bottom) return;
   const box = card.getBoundingClientRect();
   const pad = 6;
@@ -1902,7 +1906,7 @@ return stepAttachedHistory('forward');
   main.scrollTop += box.bottom - (bounds.bottom - pad);
   return;
   }
-  if (box.top >= top - pad && box.bottom <= bounds.bottom) return;
+  if (align !== 'jump' && box.top >= top - pad && box.bottom <= bounds.bottom) return;
   main.scrollTop += box.top - top - pad;
   });
   }
@@ -2148,7 +2152,10 @@ readSiblingValues: handlers ? handlers.readSiblingValues : null,
     // the page where the user left it.
     onPickModeChange: (on) => {
     setStylesActive(on);
-    if (on) revealPanelCard('preview', 'bottom');
+    if (on) {
+      if (focusPanelId === 'styles') exitPanelFullscreen();
+      revealPanelCard('preview', 'bottom');
+    }
     }
   });
   if (id === 'console') return h(ConsolePanel, { onRowTap: (ev) => onListTap('console', ev), onReady: (vl) => { consoleVL.current = vl; if (handlers) handlers.pushConsole(); }, onEvaluate: (code) => { if (handlers) handlers.evaluateExpression(code); }, getEval: (desc, params) => { if (conn.current) return conn.current.cdpSend('Runtime.evaluate', params); return Promise.reject(new Error('not connected')); } });
@@ -2205,7 +2212,7 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
         onClose: closeAttachedTarget
       })
     ),
-    h('section', null,
+    h('section', { class: 'inspector__workspace' },
     h('div', { class: 'inspector__nav' },
     // Icon-only Back button — navigates the inspected tab one entry
     // back in its history. Mirrors the reload button's glyph size so
@@ -2283,7 +2290,7 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
       // countable so they stay unbadged but still print the label under
       // the glyph, so the whole row reads identically at a glance — no
       // icon-only buttons hiding behind aria-labels.
-      h('div', { class: 'inspector__panelbar', role: 'group', 'aria-label': 'Optional panels' },
+      h('nav', { class: 'inspector__panelbar', 'aria-label': 'Jump to panel' },
         PANELS.map((p) => {
           const on = visiblePanels.has(p.id);
           const count = p.id === 'console' ? consoleCount
@@ -2294,11 +2301,10 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
           return h('button', {
             class: 'inspector__panelchip' + (on ? ' is-on' : '') + (showBadge ? ' has-badge' : ''),
             type: 'button',
-            'aria-label': (on ? 'Hide ' : 'Show ') + p.label + (showBadge ? ' (' + badgeText + ' entries)' : ''),
-            'aria-pressed': String(on),
-            title: (on ? 'Hide ' : 'Show ') + p.label,
+            'aria-label': (on ? 'Jump to ' : 'Show ') + p.label + (showBadge ? ' (' + badgeText + ' entries)' : ''),
+            title: (on ? 'Jump to ' : 'Show ') + p.label,
             'data-panel-id': p.id,
-            onClick: () => togglePanel(p.id)
+            onClick: () => on ? revealPanelCard(p.id, 'jump') : togglePanel(p.id)
           },
             h('span', { class: 'inspector__panelchip-icon', 'aria-hidden': 'true' }, PANEL_ICONS[p.id]),
             h('span', { class: 'inspector__panelchip-label' }, p.label),

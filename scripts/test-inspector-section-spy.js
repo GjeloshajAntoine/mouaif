@@ -120,12 +120,12 @@ const stylesCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspecto
 const surfaceCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspector-styles-surface.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
-check('the flow switch renders its two tabs',
-  /\['values', 'add'\]\.map\(\(m\) =>/.test(panelSource)
-  && /'Values'/.test(panelSource) && /'Add'/.test(panelSource),
-  'the card leads with Values / Add, not a four-chip section rail');
-check('the active tab carries a class and aria-selected',
-  /' is-on'/.test(panelSource) && /'aria-selected': String\(mode === m\)/.test(panelSource));check('a tap sets the destination as current immediately',
+check('the element switch offers Tree, CSS and Adjust with Tree selected first',
+  panelSource.includes("[['tree', 'Tree'], ['values', 'CSS'], ['add', 'Adjust']]")
+  && panelSource.includes("[mode, setMode] = useState('tree')"));
+check('the active tool carries a class and aria-pressed',
+  /' is-on'/.test(panelSource) && /'aria-pressed': String\(mode === m\)/.test(panelSource));
+check('a tap sets the destination as current immediately',
   /setActiveId\(id\)/.test(panelSource),
   'waiting for the smooth scroll leaves the old chip lit, which reads as a missed tap');
 check('the spy runs on scroll through one rAF',

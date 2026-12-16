@@ -2,18 +2,28 @@
   display:grid;
   grid-template-columns:minmax(0,1fr);
   margin:0;
-  padding:0;
+  padding:.55rem;
+  gap:.5rem;
   min-width:0;
-  border:0;
+  border:1px solid var(--accent);
+  border-radius:var(--r-sm);
   background:color-mix(in srgb,var(--accent) 6%,transparent);
   color:var(--fg);
   font-size:.875rem;
   overflow-wrap:anywhere;
 }
-.rule-editor-line { display:flex; align-items:center; padding-left:.4rem; }
+.rule-editor-scope { font-size:.75rem; color:var(--fg-soft); }
+.rule-editor-line, .rule-editor-buttons { display:grid; gap:.4rem; align-items:center; }
+.rule-editor-line { grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); }
+.rule-editor-buttons { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.rule-editor-buttons button {
+  min-height:var(--tap); border:1px solid var(--border-strong); border-radius:var(--r-sm);
+  font:inherit; background:var(--surface); color:var(--fg); cursor:pointer;
+}
+.rule-editor-buttons button[aria-expanded=true] { color:var(--accent); }
+.rule-editor-buttons .rule-editor-save { color:var(--on-accent); background:var(--accent); font-weight:600; }
 .rule-editor-line input, .rule-editor-line code {
-  flex:1 1 0;
-  width:0;
+  width:100%;
   min-width:0;
   padding:0 .2rem;
   font:1rem var(--font-mono);
@@ -22,8 +32,8 @@
   border:0;
   border-radius:0;
 }
-.rule-editor-line code { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.875rem; }
-.rule-editor-line input { height:2.75rem; }
+.rule-editor-line code { overflow-wrap:anywhere; font-size:.8125rem; }
+.rule-editor-line input { min-height:var(--tap); background:var(--surface); border-radius:var(--r-sm); padding:0 .4rem; }
 .rule-editor-line :first-child { color:var(--accent); }
 .rule-editor-line input:focus { outline:none; box-shadow:inset 0 -2px var(--accent); flex-grow:1.55; }
 .rule-editor-line button, .rule-editor-actions button, .rule-editor-options button {
@@ -34,8 +44,7 @@
   background:none;
   color:var(--muted);
 }
-.rule-editor-line button { font-size:1.2rem; }
-.rule-editor-line .rule-editor-save, .rule-editor-line [aria-expanded=true], .rule-editor-options button { color:var(--accent); }
+.rule-editor-options button { color:var(--accent); }
 .rule-editor-actions, .rule-editor-options, .rule-editor-actions label {
   display:flex;
   align-items:center;

@@ -485,10 +485,8 @@ return buildNodeModel(objectId);
 // spell the same element the same way. `ml` is namespaced to avoid
 // colliding with a page global.
 const PAGE_LABEL_SRC = 'function ml(n){ if(!n||!n.nodeName) return ""; var s=String(n.nodeName).toLowerCase(); if(n.id) s+="#"+n.id; var c=(typeof n.className==="string")?n.className.trim().split(/\\s+/).filter(Boolean):[]; if(c.length) s+="."+c.slice(0,2).join("."); if(c.length>2) s+="…"; return s; }';
-// How much of the tree the panel is offered in one read. The caps keep a deep
-// or wide subtree from producing a multi-line wall of tap targets: the strips
-// wrap instead of scrolling sideways, so 12 children of a wide element would be
-// 6 lines of chips. Overflow is reported as `+N`.
+// Keep tree reads bounded even for very wide lists. Each child page returns
+// absolute indices so selection never depends on which page is displayed.
 const MAX_ANCESTORS = 8;
 const MAX_CHILDREN = 6;
 // The navigator's Siblings / Parent columns show a window of up to 2N+1 rows
@@ -514,14 +512,33 @@ return (req && req.nodeId) || 0;
 //
 // One round-trip, returnByValue, no nodeId: the hops are counted here so
 // the panel only has to hand back a number to move up. Ancestors are capped
-// at 8 (the strip scrolls) and children at 12, with the real child count
-// reported so the panel can say how many were left off.
-async function readElementTree(objectId) {
+// at 8 (the strip scrolls); children are paged with a total count.
+async function readElementTree(objectId, childOffset = 0) {
 if (!objectId) return null;
 try {
 const r = await cdpSend('Runtime.callFunctionOn', {
 objectId,
-functionDeclaration: 'function(){ ' + PAGE_LABEL_SRC + ' var anc=[],n=this.parentElement,lv=1; while(n && lv<=' + MAX_ANCESTORS + '){ anc.push({ label: ml(n), levels: lv }); n=n.parentElement; lv++; } var k=this.children||[],kids=[]; for(var i=0;i<k.length && i<' + MAX_CHILDREN + ';i++){ kids.push({ label: ml(k[i]), kids: (k[i].children||[]).length }); } function row(p,self){ if(!p) return null; var c=p.children||[],o=[],at=-1; for(var j=0;j<c.length;j++){ if(c[j]===self) at=j; } var lo=Math.max(0,Math.min(at-' + MAX_SIBLINGS_HALF + ',c.length-' + (2 * MAX_SIBLINGS_HALF + 1) + ')); for(var j=lo;j<c.length && o.length<' + (2 * MAX_SIBLINGS_HALF + 1) + ';j++){ o.push({ label: ml(c[j]), index: j, kids: (c[j].children||[]).length }); } return { items: o, at: at, count: c.length }; } var p=this.parentElement; return { ancestors: anc, children: kids, childCount: k.length, label: ml(this), siblings: row(p,this), parents: p ? row(p.parentElement,p) : null }; }',
+arguments: [{ value: Math.max(0, Math.trunc(childOffset) || 0) }],
+functionDeclaration: `function(offset){
+  ${PAGE_LABEL_SRC}
+  var anc=[],n=this.parentElement,lv=1;
+  while(n && lv<=${MAX_ANCESTORS}){ anc.push({ label: ml(n), levels: lv }); n=n.parentElement; lv++; }
+  function item(e,index){ return { label: ml(e), index: index, kids: (e.children||[]).length }; }
+  var k=this.children||[],kids=[];
+  if (!(offset < k.length)) offset=0;
+  for(var i=0;i+offset<k.length && i<${MAX_CHILDREN};i++) kids.push(item(k[i+offset],i+offset));
+  function row(p,self){
+    if(!p) return null;
+    var c=p.children||[],o=[],at=Array.prototype.indexOf.call(c,self);
+    var limit=${2 * MAX_SIBLINGS_HALF + 1};
+    var lo=Math.max(0,Math.min(at-${MAX_SIBLINGS_HALF},c.length-limit));
+    for(var j=lo;j<c.length && o.length<limit;j++) o.push(item(c[j],j));
+    return { items: o, at: at, count: c.length };
+  }
+  var p=this.parentElement;
+  return { ancestors: anc, children: kids, childOffset: offset, pageSize: ${MAX_CHILDREN},
+    childCount: k.length, label: ml(this), siblings: row(p,this), parents: p ? row(p.parentElement,p) : null };
+}`,
 returnByValue: true
 }, 8000);
 return (r && r.result && r.result.value) || null;

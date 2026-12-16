@@ -485,7 +485,7 @@ check('a cleared panel forgets what it had revealed',
 // scroll flow ~460 px down a 360 px phone, so revealing pulled the row the user
 // had just tapped out from under the finger on every sibling step.
 check('a hop from the in-panel Element tree keeps the panel where it is',
-/onSelect: \(levels, index\) => selectRelative\(levels, index, true\)/.test(panelSource)
+/onSelect: \(levels, index\) => \{\s*if \(!treeBusy && !loading\) selectRelative\(levels, index, true\)/.test(panelSource)
 && /if \(keepScroll\) keepScrollFor\.current = m\.objectId;/.test(panelSource)
 && /if \(keepScrollFor\.current === objectId\) return;/.test(panelSource));
 // The snapshot's `null` (unmount) must not be the cleanup of the publishing

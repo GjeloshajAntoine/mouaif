@@ -49,4 +49,5 @@ in the parts above it (see the header comment in that file).
 @import './inspector-tree-nav.css';
 @import './inspector-value-editor.css';
 @import './inspector-styles-surface.css';
+@import './inspector-workspace.css';
 @import './inspector-fullscreen.css';

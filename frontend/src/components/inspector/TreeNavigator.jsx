@@ -1,7 +1,7 @@
 // TreeNavigator — the Styles panel's element-tree navigation, after the
 // "Mobile-first Web Inspector" design (merged board: drag tree + CSS editing).
 //
-// Three columns instead of nested indentation, so rows never get squeezed:
+// A scrollable outline is the default. The optional drag pad uses three columns:
 //   Parent   — the parent and its siblings (the row on the path is greyed in)
 //   Siblings — the selected element and its siblings, full width
 //   Children — the selected element's children
@@ -33,12 +33,34 @@ export function TreeNavigator(props) {
 
   // cursor — the sibling index the selection is heading to (local, before the
   // hop is committed). Reset whenever a new tree arrives.
+  const [pad, setPad] = useState(false);
   const [cursor, setCursor] = useState(selfAt);
+  const outline = useRef(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (!outline.current) return;
+    const current = outline.current.querySelector('[aria-current]');
+    if (!current) return;
+    if (restoreFocus.current) current.focus({ preventScroll: true });
+    restoreFocus.current = false;
+    // Only move the inner scroller. scrollIntoView would also move the page.
+    const panel = current.closest('.inspector__styles');
+    const rail = panel?.querySelector('.inspector__styles-jump');
+    if (!rail) return;
+    const box = current.getBoundingClientRect();
+    const top = rail.getBoundingClientRect().bottom;
+    const bottom = panel.getBoundingClientRect().bottom;
+    if (box.top < top || box.bottom > bottom) panel.scrollTop += box.top - top - box.height;
+  }, [tree, pad]);
   const [drag, setDrag] = useState(null); // { axis, dx, dy }
   const g = useRef({ o: null, axis: null, moved: false, timer: 0, cursor: selfAt });
   const rootRef = useRef(null);
   const wheelRef = useRef(null);
-  useEffect(() => { setCursor(selfAt); g.current.cursor = selfAt; }, [tree]);
+  useEffect(() => {
+    clearTimeout(g.current.timer);
+    setCursor(selfAt);
+    g.current.cursor = selfAt;
+  }, [tree, pad]);
   useEffect(() => () => clearTimeout(g.current.timer), []);
   // The interesting end of the breadcrumb is the selected element, so the
   // strip is scrolled to its end whenever a new tree arrives.
@@ -74,7 +96,7 @@ export function TreeNavigator(props) {
       // sibling's first child: commit the sibling first, the tree follows.
       if (g.current.cursor !== selfAt) { commit(g.current.cursor); return true; }
       if (!kids.length) return false;
-      props.onSelect(0, 0);
+      props.onSelect(0, kids[0].index ?? 0);
       return true;
     }
     if (dir === 'parent') {
@@ -171,7 +193,7 @@ export function TreeNavigator(props) {
     const fn = (e) => wheelRef.current(e);
     el.addEventListener('wheel', fn, { passive: false });
     return () => el.removeEventListener('wheel', fn);
-  }, [!!tree]);
+  }, [!!tree, pad]);
 
   if (!tree) return null;
 
@@ -217,7 +239,7 @@ export function TreeNavigator(props) {
       onClick: () => { if (!g.current.moved) opts.go(); },
       onKeyDown: key
     },
-    h('span', { class: 'tnav__label' }, String(item.label || '').split('.')[0]),
+    h('span', { class: 'tnav__label' }, item.label),
     badge ? h('span', { class: 'tnav__badge', 'aria-hidden': 'true' }, badge) : null);
   }
 
@@ -231,20 +253,77 @@ export function TreeNavigator(props) {
     go: () => { clearTimeout(g.current.timer); if (s.index !== selfAt) props.onSelect(1, s.index); }
   })) : [row({ label: tree.label, kids: tree.childCount }, 'mid', { i: 0, sel: true, go: () => {} })];
   const right = cursor === selfAt ? kids.map((c, i) => row(c, 'right', {
-    i, target: dir === 'child' && i === 0, go: () => props.onSelect(0, i)
+    i, target: dir === 'child' && i === 0, go: () => props.onSelect(0, c.index ?? i)
   })) : [];
   const more = (list) => (list && list.count > list.items.length
     ? h('span', { class: 'tnav__more' }, list.count + ' total') : null);
 
+  const offset = tree.childOffset || 0;
+  const pageSize = tree.pageSize || kids.length;
+  const end = offset + kids.length;
+  const pager = props.onPage && tree.childCount > pageSize && h('div', { class: 'tnav__pager' },
+    h('button', { type: 'button', disabled: !offset, 'aria-label': 'Previous children', onClick: () => props.onPage(offset - pageSize) }, '←'),
+    h('span', { role: 'status' }, `Children ${offset + 1}–${end} of ${tree.childCount}`),
+    h('button', { type: 'button', disabled: end >= tree.childCount, 'aria-label': 'Next children', onClick: () => props.onPage(end) }, '→'));
+
+  function branch(item, level, index, selected = false) {
+    const label = String(item.label || '');
+    const tag = label.split(/[.#]/)[0];
+    const number = index == null ? '' : String(index + 1);
+    const hint = selected ? 'Edit CSS' : item.kids ? `${item.kids} ›` : '';
+    return h('button', {
+      key: `${level}:${index}`, type: 'button', title: label,
+      class: 'tnav__branch' + (level === 0 ? ' is-child' : ''),
+      'aria-current': selected ? 'true' : undefined,
+      onClick: e => {
+        if (selected) return props.onEdit();
+        restoreFocus.current = e.detail === 0;
+        props.onSelect(level, index);
+      }
+    }, h('span', { class: 'tnav__number' }, number),
+    h('span', { class: 'tnav__label' }, tag, h('span', { class: 'inspector__id-cls' }, label.slice(tag.length))),
+    h('span', { class: 'tnav__hint' }, hint));
+  }
+  function outlineKey(e) {
+    const rows = [...outline.current.querySelectorAll('.tnav__branch')];
+    const at = rows.indexOf(e.target);
+    if (at < 0) return;
+    const next = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: rows.length - 1 }[e.key];
+    if (next != null) {
+      e.preventDefault();
+      rows[next]?.focus();
+    } else if (e.key === 'ArrowLeft' && crumbs.length) {
+      e.preventDefault();
+      restoreFocus.current = true;
+      props.onSelect(1, null);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (!e.target.hasAttribute('aria-current')) e.target.click();
+      else outline.current.querySelector('.is-child')?.focus();
+    }
+  }
+  const current = sibItems.find(s => s.index === selfAt) || { label: tree.label };
+  const peers = sibItems.length ? sibItems : [current];
+  const list = h('div', { ref: outline, onKeyDown: outlineKey, role: 'group', 'aria-label': 'Element tree' },
+    peers.map(item => item !== current ? branch(item, 1, item.index) : [
+      branch(item, 1, item.index, true),
+      kids.map((child, i) => branch(child, 0, child.index ?? i)),
+      pager
+    ]));
+
   return h('div', { class: 'tnav' },
+    h('div', { class: 'tnav__tools' },
+      h('strong', null, 'Element tree'),
+      h('span', null, sib ? `${selfAt + 1} of ${sib.count}` : 'Root'),
+      h('button', { type: 'button', 'aria-pressed': String(pad), onClick: () => setPad(!pad) }, 'Drag pad')),
     h('div', { class: 'tnav__crumbs', ref: crumbsRef, role: 'group', 'aria-label': 'Parent elements, root first' },
       crumbs.map((a) => [
         h('button', { type: 'button', class: 'tnav__crumb', key: 'c' + a.levels, onClick: () => props.onSelect(a.levels, null) }, a.label),
         h('span', { class: 'tnav__sep', 'aria-hidden': 'true', key: 's' + a.levels }, '›')
       ]),
       h('span', { class: 'tnav__crumb is-here', 'aria-current': 'true' }, tree.label)),
-    h('div', {
-      class: 'tnav__pad' + (axis ? ' is-dragging' : ''),
+    !pad ? list : h('div', {
+    class: 'tnav__pad' + (axis ? ' is-dragging' : ''),
       ref: rootRef,
       onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up
     },
@@ -255,5 +334,6 @@ export function TreeNavigator(props) {
     h('div', { class: 'tnav__col tnav__col--right' },
       h('span', { class: 'tnav__head' }, right.length ? 'Children' : 'No children'), right,
       cursor === selfAt && tree.childCount > kids.length ? h('span', { class: 'tnav__more' }, '+' + (tree.childCount - kids.length)) : null)),
-    h('p', { class: 'tnav__readout' + (dir && !can ? ' is-wall' : (dir ? ' is-live' : '')), role: 'status' }, readout));
+    pad && pager,
+    pad && h('p', { class: 'tnav__readout' + (dir && !can ? ' is-wall' : (dir ? ' is-live' : '')), role: 'status' }, readout));
 }
