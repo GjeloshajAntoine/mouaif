@@ -29,6 +29,10 @@ export function fromParam(params) {
   return FROM_VALUES.includes(from) ? from : '';
 }
 
+function pickerOrigin(params) {
+  return fromParam(params) === 'settings/projects' ? { from: 'settings/projects' } : {};
+}
+
 // paramsAfterQuery(hash) — the query string, as a URLSearchParams. The hash
 // holds at most one `?`, so the first one starts the query.
 function paramsAfterQuery(hash) {
@@ -356,8 +360,8 @@ const ROUTES = [
   })),
   // `#/projects/shared` lists the projects other mouaifs shared with this one
   // (docs/features/share-project.md).
-  exact('projects/shared', () => ({ name: 'sharedWithMe' })),
-  prefix('projects/new', (m) => ({ name: 'picker', dir: m.params.get('dir') || '' }))
+  exactOrQuery('projects/shared', (m) => ({ name: 'sharedWithMe', ...pickerOrigin(m.params) })),
+  prefix('projects/new', (m) => ({ name: 'picker', dir: m.params.get('dir') || '', ...pickerOrigin(m.params) }))
 ];
 
 // parseHash(raw) — the route for a `window.location.hash` value (`'#/a/b'`,

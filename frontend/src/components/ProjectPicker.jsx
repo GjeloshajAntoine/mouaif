@@ -33,6 +33,9 @@ function folderIcon() {
 }
 
 export function ProjectPickerView(props) {
+  const origin = props.from === 'settings/projects' ? 'settings/projects' : 'projects';
+  const from = origin === 'projects' ? '' : 'from=' + encodeURIComponent(origin);
+  const browse = (dir) => nav('projects/new?dir=' + encodeURIComponent(dir) + (from ? '&' + from : ''));
   const [currentDir, setCurrentDir] = useState(typeof props.dir === 'string' ? props.dir : '');
   const [entries, setEntries] = useState(null);
   const [status, setStatus] = useState('Loading…');
@@ -88,7 +91,7 @@ export function ProjectPickerView(props) {
       return;
     }
     projectsReload.value++;
-    back('projects');
+    back(origin);
   }
 
   async function createFolder() {
@@ -104,7 +107,7 @@ export function ProjectPickerView(props) {
       setNewName('');
       setStatus('created.');
       setIsCreating(false);
-      nav('projects/new?dir=' + encodeURIComponent(r.body.path));
+      browse(r.body.path);
     } else {
       setStatus((r.body && r.body.error) ? r.body.error : ('HTTP ' + r.status));
       setIsCreating(false);
@@ -146,11 +149,11 @@ export function ProjectPickerView(props) {
 
   function goUp() {
     const parent = parentDir();
-    if (parent != null) nav('projects/new?dir=' + encodeURIComponent(parent));
+    if (parent != null) browse(parent);
   }
 
   function openEntry(e) {
-    nav('projects/new?dir=' + encodeURIComponent(e.path));
+    browse(e.path);
   }
 
   const adding = status === 'Adding…';
@@ -159,11 +162,11 @@ export function ProjectPickerView(props) {
   const addLabel = adding ? 'Adding…' : currentDir ? 'Add “' + folderName + '”' : 'Add project';
   return h('section', { class: 'picker' },
     h('div', { class: 'view-head' },
-      h('a', { href: '#/projects', class: 'view-back', 'aria-label': 'Back to projects' }, '←'),
+      h('a', { href: '#/' + origin, class: 'view-back', 'aria-label': from ? 'Back to project list' : 'Back to chats' }, '←'),
       h('h2', { class: 'view-title' }, 'Add project'),
       h('button', {
         type: 'button', class: 'picker__shared-link',
-        onClick: () => nav('projects/shared'),
+        onClick: () => nav('projects/shared' + (from ? '?' + from : '')),
         'aria-label': pendingShares ? 'Join shared project, ' + pendingShares + ' waiting' : 'Join shared project'
       }, 'Join shared project',
       pendingShares > 0 && h('span', { class: 'picker__shared-count' }, String(pendingShares)))

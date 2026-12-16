@@ -246,6 +246,9 @@ function check(name, fn) {
   check('the folder picker carries ?dir', () => {
     eq('#/projects/new?dir=%2Ftmp', { name: 'picker', dir: '/tmp' });
     eq('#/projects/new', { name: 'picker', dir: '' });
+    eq('#/projects/new?dir=%2Ftmp&from=settings%2Fprojects', { name: 'picker', dir: '/tmp', from: 'settings/projects' });
+    eq('#/projects/shared?from=settings%2Fprojects', { name: 'sharedWithMe', from: 'settings/projects' });
+    eq('#/projects/new?from=other', { name: 'picker', dir: '' });
   });
 
   check('Shared with me has its own page next to the folder picker', () => {

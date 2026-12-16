@@ -25,7 +25,7 @@ export function SettingsActionsView({ projectDir = '', from = '', chatId = '', s
 // app-scoped page onto the active project.
 const listScope = scope === 'app' ? 'app' : (scope === 'project' ? 'project' : (projectDir ? 'project' : 'app'));
 const ctx = { projectDir: listScope === 'app' ? '' : projectDir, chatId, from };
-const listHref = settingsLink('settings/actions', ctx, { scope: listScope });
+const projectHref = settingsLink('settings/project', ctx);
 const [actions, setActions] = useState([]);
 const [status, setStatus] = useState('loading…');
 useEffect(() => {
@@ -41,7 +41,7 @@ return () => { cancelled = true; };
 if (!projectDir) return h(NoProjectNotice, { title: 'Custom actions' });
 return h(Fragment, null,
 h('div', { class: 'view-head' },
-h('a', { href: listHref, class: 'view-back', 'aria-label': 'Back to custom actions' }, '←'),
+h('a', { href: projectHref, class: 'view-back', 'aria-label': 'Back to project settings' }, '←'),
 h('h2', { class: 'view-title' }, 'Custom actions')
 ),
 h('section', null,

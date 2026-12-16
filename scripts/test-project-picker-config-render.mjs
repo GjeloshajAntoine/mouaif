@@ -16,7 +16,7 @@ const ENTRIES = [
   { name: 'layered', path: DIR + '/layered', hasChildren: true, hasConfig: true, configLayout: 'folder' }
 ];
 
-function createView({ dirConfigLayout = null, dir = DIR } = {}) {
+function createView({ dirConfigLayout = null, dir = DIR, from } = {}) {
   const dirHasConfig = dirConfigLayout !== null;
   const states = [];
   let cursor = 0, first = true, nodes = [], effects = [];
@@ -48,7 +48,7 @@ function createView({ dirConfigLayout = null, dir = DIR } = {}) {
   vm.runInContext(source('ProjectPicker.jsx'), context);
   function render() {
     cursor = 0; nodes = []; effects = [];
-    context.ProjectPickerView({ dir });
+    context.ProjectPickerView({ dir, from });
     first = false;
     return nodes;
   }
@@ -170,6 +170,15 @@ async function register(view) {
   assert.equal(post.body.configFile, false);
   assert.equal(post.body.dbBacked, true);
   assert.equal('configLayout' in post.body, false, 'no layout sent for a DB-backed project');
+}
+
+{
+  const view = await ready({ from: 'settings/projects' });
+  assert.equal(view.find(n => n.attrs.class === 'view-back').attrs.href, '#/settings/projects');
+  view.find(n => n.attrs['aria-label'] === 'Go to parent folder').attrs.onClick();
+  assert.equal(view.navigations.at(-1), 'projects/new?dir=%2Ffixture&from=settings%2Fprojects');
+  await register(view);
+  assert.equal(view.navigations.at(-1), 'back:settings/projects');
 }
 
 // ---- Up button reaches the filesystem root --------------------------------

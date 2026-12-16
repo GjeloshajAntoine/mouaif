@@ -135,7 +135,7 @@ function harness(globals) {
     activeProject: { value: { dir: '' } }, setActiveProject() {},
     Fragment: 'fragment', ToolTree: 'tree', McpAuthSeg: 'seg', ToolAuthSeg: 'seg',
     TOOL_MODE_CHOICES: [], ASK_USER_MODE_CHOICES: [], segMode: (m) => m,
-    AgentFilePicker: 'picker', WebpreviewModal: 'modal', PreviewUrlPrompt: 'prompt',
+    AgentFileList: 'file-list', AgentFilePicker: 'picker', WebpreviewModal: 'modal', PreviewUrlPrompt: 'prompt',
     ToolViewEditor: 'tool-view-editor', normalizeToolView: (v) => v || { enabled: false, groups: [] }, toolViewSummary: () => '',
     projectsReload: { value: 0 }, getProjectStorage() {}, setProjectStorage() {}, requestWebpreview() {},
     sectionIcon: () => null, toolModeSegs: () => [], shortDesc: () => '',
@@ -229,10 +229,10 @@ function harness(globals) {
   h.evalFile('components/SettingsActions.jsx');
   const projectList = h.renderView('SettingsActionsView', { projectDir: PROJECT, chatId: CHAT, from: FROM, scope: 'project' }, { fresh: true });
   assert.equal(projectList.nodes.find((n) => n.attrs.class === 'view-back').attrs.href,
-    settingsLink('settings/actions', { projectDir: PROJECT, chatId: CHAT, from: FROM }, { scope: 'project' }));
+    settingsLink('settings/project', { projectDir: PROJECT, chatId: CHAT, from: FROM }));
+  h.evalFile('components/settings/NoProjectNotice.jsx');
   const appList = h.renderView('SettingsActionsView', { from: FROM, scope: 'app' }, { fresh: true });
-  assert.equal(appList.nodes.find((n) => n.attrs.class === 'view-back').attrs.href, '#/settings/actions?scope=app&from=projects',
-    'the app-scoped actions list links projectDir-less — the old builder emitted #/settings/project&from=…');
+  assert.equal(appList.nodes.at(-1).tag.name, 'NoProjectNotice');
   const editor = h.renderView('SettingsActionEditView', { id: 'lint', projectDir: PROJECT, chatId: CHAT, from: FROM, scope: 'project' }, { fresh: true });
   assert.equal(editor.nodes.find((n) => n.attrs.class === 'view-back').attrs.href,
     settingsLink('settings/actions', { projectDir: PROJECT, chatId: CHAT, from: FROM }, { scope: 'project' }));

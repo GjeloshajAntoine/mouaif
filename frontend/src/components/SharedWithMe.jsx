@@ -110,7 +110,7 @@ function AddedShare({ share }) {
     h('button', { class: 'btn btn--danger shared-in__remove', type: 'button', disabled: busy, onClick: leave }, 'Leave shared project'));
 }
 
-export function SharedWithMeView() {
+export function SharedWithMeView({ from } = {}) {
   const state = shareState.value;
   // null while closed; '' when the sheet should scan; a nine-digit number when
   // one was typed on the page, which the sheet joins straight away.
@@ -124,7 +124,7 @@ export function SharedWithMeView() {
 
   return h('section', { class: 'shared-in' },
     h('div', { class: 'view-head' },
-      h('a', { href: '#/projects/new', class: 'view-back', 'aria-label': 'Back to Add project' }, '←'),
+      h('a', { href: '#/projects/new' + (from ? '?from=' + encodeURIComponent(from) : ''), class: 'view-back', 'aria-label': 'Back to Add project' }, '←'),
       h('h2', { class: 'view-title' }, 'Join shared project')),
     state.loaded && !state.enabled ? h('p', { class: 'share-sheet__warn' },
       'Adding a shared project needs app access. Start mouaif with --auth and set up an account.') : null,

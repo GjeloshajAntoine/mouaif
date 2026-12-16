@@ -20,6 +20,8 @@ Project settings itself never points Back at project settings: opened without a 
 
 The navigation regression test renders the real tool catalog alongside the agent editor, so native-tool additions do not break the test's imported names.
 
+The **Custom actions** editor returns to the list; the list returns to project settings with the chat and origin intact. **Add project** returns to the list it was opened from (Chats or Settings → Projects) on both Back and registration, even after browsing folders.
+
 Two examples, both from a phone:
 
 1. **Chat → project settings → File tool options → back → back** returns to the chat. The header gear on a chat opens `#/settings/project?projectDir=…&chatId=…`; that `chatId` rides through every sub-page, so the second Back knows which chat to reopen.

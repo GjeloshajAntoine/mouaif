@@ -93,7 +93,7 @@ h('section', null,
 h('p', { class: 'hint hint--compact' }, 'Projects the app remembers. Removing one only unregisters it — the folder on disk is never touched.'),
 h('div', { class: 'page-bar' },
 h('span', { class: 'status page-bar__status' + (statusType ? ' status--' + statusType : ''), 'aria-live': 'polite' }, statusText),
-h('a', { href: '#/projects/new', class: 'page-bar__add', 'aria-label': 'Add project' }, '+')
+h('a', { href: '#/projects/new?from=settings%2Fprojects', class: 'page-bar__add', 'aria-label': 'Add project' }, '+')
 ),
 h('ul', { class: 'sprojects__list', 'aria-label': 'Registered projects' },
 projects === null ? null :
