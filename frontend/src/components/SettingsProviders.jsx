@@ -40,7 +40,8 @@ export function SettingsProvidersView() {
   return h(Fragment, null,
     h('div', { class: 'view-head' },
       h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
-      h('h2', { class: 'view-title' }, 'Providers')
+      h('h2', { class: 'view-title' }, 'Providers'),
+      h('a', { href: '#/settings/providers/new', class: 'page-bar__add tap-target' }, '+ Add provider')
     ),
     // The scroll container. Flush routes (no tab bar) only scroll when
     // <main> has a single root <section> child — `.app__main--flush >
@@ -75,10 +76,7 @@ export function SettingsProvidersView() {
         );
       })
     ),
-    h('div', { class: 'page-bar' },
-      h('span', { class: 'status page-bar__status', 'data-state': loadError ? 'error' : undefined, 'aria-live': 'polite' }, loadError),
-      h('a', { href: '#/settings/providers/new', class: 'page-bar__add page-bar__add--label' }, '+ Add provider')
-    )
+    h('div', { class: 'status list-status', 'data-state': loadError ? 'error' : undefined, 'aria-live': 'polite' }, loadError)
     )
   );
 }

@@ -1153,18 +1153,21 @@ textarea#projectEditor {
 .afp__row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 0 .5rem;
   min-height: var(--tap);
   cursor: pointer;
   user-select: none;
+}
+@media (min-width: 720px) and (not (any-pointer: coarse)) {
+  .afp__row { min-height: var(--tap-xs); }
 }
 @media (hover: hover) {
   .afp__row:hover { background: var(--surface-2); }
 }
 .afp__row--binary { opacity: 0.5; cursor: not-allowed; }
 .afp__row-icon { flex: 0 0 auto; width: 18px; height: 18px; color: var(--fg-soft); display: inline-flex; align-items: center; justify-content: center; }
-.afp__row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+.afp__row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; }
 .afp__row-meta { flex: 0 0 auto; color: var(--muted); font-size: 0.68rem; }
 .afp__empty { padding: 16px 12px; color: var(--muted); font-size: 0.78rem; text-align: center; }
 .afp__err { padding: 12px; color: var(--danger); font-size: 0.78rem; }

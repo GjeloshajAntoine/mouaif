@@ -95,6 +95,7 @@
   --tap: 44px;
   --tap-sm: 32px;
   --tap-xs: 26px;
+  --compact-pad: calc((var(--tap) - var(--tap-xs)) / 2);
   --tabbar-h: 44px;   /* minimum touch row; the tab bar adds the iOS inset */
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;

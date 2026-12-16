@@ -43,7 +43,8 @@ if (!projectDir) return h(NoProjectNotice, { title: 'Custom actions' });
 return h(Fragment, null,
 h('div', { class: 'view-head' },
 h('a', { href: projectHref, class: 'view-back', 'aria-label': 'Back to project settings' }, '←'),
-h('h2', { class: 'view-title' }, 'Custom actions')
+h('h2', { class: 'view-title' }, 'Custom actions'),
+h('a', { class: 'page-bar__add tap-target', href: settingsLink('settings/actions/new', ctx, { scope: listScope }) }, '+ Add action')
 ),
 h('section', null,
 h('p', { class: 'hint hint--compact' }, 'Project shortcuts backed by a CLI command or MCP tool. Pick one by name from the composer menu or type ', h('code', null, '@action-id'), '.'),
@@ -56,10 +57,7 @@ h('div', { class: 'prompt-row__chev', 'aria-hidden': 'true' }, '›')
 )
 )) : h('li', { class: 'prompts__empty' }, status || 'No custom actions yet.')
 ),
-h('div', { class: 'row row--actions' },
-h('a', { class: 'btn btn--primary', href: settingsLink('settings/actions/new', ctx, { scope: listScope }) }, '+ Add action'),
-h('span', { class: 'status', 'aria-live': 'polite' }, status)
-)
+h('div', { class: 'status list-status', 'aria-live': 'polite' }, status)
 )
 );
 }

@@ -756,7 +756,8 @@ scope: effectiveScope
   return h(Fragment, null,
     h('div', { class: 'view-head' },
       h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back' }, '←'),
-      h('h2', { class: 'view-title' }, projectDir ? 'Custom prompts · this project' : 'Custom prompts · app defaults')
+      h('h2', { class: 'view-title' }, projectDir ? 'Custom prompts · this project' : 'Custom prompts · app defaults'),
+      h('button', { type: 'button', class: 'page-bar__add tap-target', onClick: startNewPrompt }, '+ New prompt')
     ),
     h('section', null,
       h('p', { class: 'hint hint--compact' },
@@ -854,12 +855,7 @@ eff.showOnProjectCard ? h('span', { class: 'prompts__picker-preset' }, 'on card'
             onClick: copyCurrent,
             'aria-label': 'Copy current prompt to clipboard',
             title: 'Copy this prompt’s content to the clipboard'
-          }, copyStatus),
-          h('button', {
-            type: 'button',
-            class: 'btn',
-            onClick: startNewPrompt
-          }, 'New')
+          }, copyStatus)
         ),
         dirty
         ? h('p', { class: 'hint prompts__dirty' },

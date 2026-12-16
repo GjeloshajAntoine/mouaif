@@ -287,7 +287,7 @@
 .confirm-sheet__actions .btn {
   min-width: var(--tap);
   min-height: var(--tap-xs);
-  margin-block: calc((var(--tap) - var(--tap-xs)) / 2);
+  margin-block: var(--compact-pad);
   font-size: .8rem;
   padding-inline: .625rem;
 }

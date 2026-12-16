@@ -252,14 +252,17 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  min-height: 28px;
+  padding: 0 .5rem;
+  min-height: var(--tap-xs);
   cursor: pointer;
-  font-size: 0.76rem;
+  font-size: 0.8rem;
   line-height: 1.25;
   color: var(--fg);
   user-select: none;
   border-left: 2px solid transparent;
+}
+@media (min-width: 720px) and (not (any-pointer: coarse)) {
+  .fe__editor-actions .tap-target::after { content: none; }
 }
 @media (hover: hover) {
   .fe__row:hover { background: var(--surface-3); }
@@ -384,28 +387,40 @@
   font-weight: 700;
 }
 .fe__editor-actions {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: .25rem;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .fe__editor-actions::-webkit-scrollbar { display: none; }
 .fe__editor-actions .btn {
-  height: 26px;
-  min-height: 26px;
-  padding: 0 8px;
-  font-size: 0.7rem;
+  flex-shrink: 0;
+  height: var(--tap-xs);
+  min-height: var(--tap-xs);
+  padding: 0 .5rem;
+  font-size: .78rem;
   font-weight: 600;
   border-radius: var(--r-sm);
   gap: 4px;
 }
 .fe__editor-actions .fe__iconbtn {
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
-  min-height: 26px;
+  width: var(--tap-xs);
+  min-width: var(--tap-xs);
+  height: var(--tap-xs);
+  min-height: var(--tap-xs);
+}
+@media (any-pointer: coarse), (max-width: 719px) {
+  .fe__row { min-height: var(--tap); }
+  .fe__editor-head { padding-block: 0; }
+  .fe__editor-actions { padding-block: var(--compact-pad); }
+  .fe__editor-actions .fe__iconbtn { margin-inline: var(--compact-pad); }
+  .fe__editor-actions .btn,
+  .fe__sheet:not(.fe__sheet--full) .fe__editor-actions .fe__draft-craft { min-width: var(--tap); }
+  .fe__editor-nav .fe__iconbtn { min-width: var(--tap); min-height: var(--tap); }
 }
 .fe__editor-nav {
   flex: 0 0 auto;

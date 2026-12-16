@@ -6,6 +6,8 @@ Chats, Settings, Git, Files and Inspector share a small confirmation sheet. It s
 
 ## Usage
 
+Look for the add action in the upper right of Chats, Projects, Providers, Agents, Custom actions, Custom prompts and MCP servers. The gear and wrench sit side by side in the default chat header. Compact actions use a 26px face with space for a 44px touch area. File lists use compact rows on desktop and a full row per touch target on phones.
+
 Check the action and item before approving. Cancel, Escape, Back or tapping the backdrop dismisses the top dialog without accepting. Git keeps the dialog open while working. In Draft Craft, dismissing the picker returns to the editor or annotator.
 
 ## Implementation notes

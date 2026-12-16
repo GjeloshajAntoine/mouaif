@@ -843,7 +843,7 @@ export function ProjectsView({ parked = false }) {
         'data-state': (statusText === COUNT_STATUS ? (cards.length ? 'success' : null) : statusState) || undefined,
         'aria-live': 'polite'
       }, statusText === COUNT_STATUS ? projectCountText(cards) : statusText),
-      h('button', { class: 'page-bar__add', type: 'button', onClick: () => nav('projects/new'), 'aria-label': 'Add project' }, '+')
+      h('button', { class: 'page-bar__add tap-target', type: 'button', onClick: () => nav('projects/new'), 'aria-label': 'Add project' }, '+')
     ),
     h('ul', { class: 'projects__list', ref: listRef, 'aria-label': 'Registered projects' },
       cards.length === 0 && statusState !== 'busy' ?

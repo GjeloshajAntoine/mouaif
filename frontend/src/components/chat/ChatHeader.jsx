@@ -248,7 +248,7 @@ export function ChatHeader({
     ),
     settings: h('a', {
       key: 'settings',
-      class: 'glyph-btn chat-view__iconbtn chat-view__iconbtn--round',
+      class: 'glyph-btn chat-view__iconbtn chat-view__iconbtn--round tap-target',
       href: '#/settings/project?projectDir=' + encodeURIComponent(projectDir || '') + '&chatId=' + encodeURIComponent(chatId || ''),
       'aria-label': 'Project settings',
       title: 'Settings',
@@ -367,7 +367,7 @@ export function ChatHeader({
         class: 'chat-view__head-row chat-view__head-row--top' + (isTopDrop ? ' is-drop-target' : ''),
         'data-header-row': 'top',
       },
-        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to projects' }, '←'),
+        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to chats' }, '←'),
         renderTopRowItems(headerLayout.top)
       ),
       (headerLayout.model.length > 0 || headerEditOpen)

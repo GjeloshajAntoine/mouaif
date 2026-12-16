@@ -533,7 +533,8 @@ export function SettingsMcpView(props = {}) {
   return h(Fragment, null,
     h('div', { class: 'view-head' },
       h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back' }, '←'),
-      h('h2', { class: 'view-title' }, projectDir ? 'MCP · ' + projectName : 'MCP · App defaults')
+      h('h2', { class: 'view-title' }, projectDir ? 'MCP · ' + projectName : 'MCP · App defaults'),
+      h('a', { href: newHref, class: 'page-bar__add tap-target', 'aria-label': 'Add MCP server' }, '+ Add server')
     ),
     // The scroll container. Flush routes (no tab bar) rely on a single
     // root <section> matching `.app__main--flush > section` to scroll
@@ -547,7 +548,6 @@ export function SettingsMcpView(props = {}) {
       // ---- Action bar (Browse store / Add / Import JSON / Export) ----------
       h('div', { class: 'mcp-hub__actions' },
         h('a', { href: storeHref, class: 'btn btn--small btn--primary mcp-hub__cta' }, 'Browse store'),
-        h('a', { href: newHref, class: 'btn btn--small mcp-hub__cta', 'aria-label': 'Add MCP server' }, '+ Add server'),
         h('button', {
           class: 'btn btn--small mcp-hub__cta',
           type: 'button',

@@ -193,7 +193,9 @@ export function SettingsAgentsView(props) {
   return h(Fragment, null,
     h('div', { class: 'view-head' },
       h('a', { href: backHref(context), class: 'view-back', 'aria-label': backTarget(context).label }, '←'),
-      h('h2', { class: 'view-title' }, 'Agents')    ),
+      h('h2', { class: 'view-title' }, 'Agents'),
+      h('a', { href: '#/settings/agents/new?' + agentQuery(context), class: 'page-bar__add tap-target' }, '+ Add agent')
+    ),
     h('section', null,
       h('p', { class: 'hint hint--compact' }, 'Subagent delegation personas, saved in the project\'s .mouaif.json. The subagent tool and @-mentions can delegate to them.'),
       h('p', { class: 'hint hint--compact' }, h('code', null, projectDir)),
@@ -228,13 +230,7 @@ export function SettingsAgentsView(props) {
           );
         })
       ),
-      h('div', { class: 'row row--actions' },
-        h('a', {
-          href: '#/settings/agents/new?' + agentQuery(context),
-          class: 'btn btn--primary'
-        }, '+ Add agent'),
-        h('span', { class: 'status' + (statusMsg.kind ? ' status--' + statusMsg.kind : ''), 'aria-live': 'polite' }, statusMsg.text)
-      )
+      h('div', { class: 'status list-status' + (statusMsg.kind ? ' status--' + statusMsg.kind : ''), 'aria-live': 'polite' }, statusMsg.text)
     )
   );
 }

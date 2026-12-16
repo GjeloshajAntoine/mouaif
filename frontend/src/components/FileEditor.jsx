@@ -804,7 +804,7 @@ export function FileEditorView(props) {
   const navInPane = editorFull && hasPane;
   // Renaming, deleting and the rest of an artifact's actions stay in its sheet.
   const manageBtn = (relPath) => (isArtifact(relPath) && onManageArtifact
-    ? h('button', { class: 'btn', type: 'button', onClick: () => manageArtifact(relPath), title: 'Rename, delete, download or use it in a message' }, 'Manage')
+    ? h('button', { class: 'btn tap-target', type: 'button', onClick: () => manageArtifact(relPath), title: 'Rename, delete, download or use it in a message' }, 'Manage')
     : null);
   const canGoUp = !!parentRel();
   const visibleCount = filterText.trim()
@@ -1004,7 +1004,7 @@ export function FileEditorView(props) {
             // image types stay read-only.
             (openMedia.ext === '.svg' || (openMedia.mime === 'image/svg+xml'))
             ? h('button', {
-            class: 'btn',
+            class: 'btn tap-target',
             type: 'button',
             onClick: () => openMediaPath(openMedia.relPath, { forceText: true }),
             title: 'Open this file in the code editor'
@@ -1012,7 +1012,7 @@ export function FileEditorView(props) {
             : null,
             manageBtn(openMedia.relPath),
             h('button', {
-            class: 'icon-btn fe__iconbtn',
+            class: 'icon-btn fe__iconbtn tap-target',
             type: 'button',
             onClick: () => { setOpenMedia(null); setMediaStatus(''); },
             'aria-label': 'Close preview',
@@ -1056,7 +1056,7 @@ export function FileEditorView(props) {
             h('div', { class: 'fe__editor-actions' + (isArtifact(openFile.relPath) ? ' fe__editor-actions--artifact' : '') },
             manageBtn(openFile.relPath),
             h('button', {
-            class: 'icon-btn fe__iconbtn fe__find-btn',
+            class: 'icon-btn fe__iconbtn fe__find-btn tap-target',
             type: 'button',
             onClick: openSearchInEditor,
             'aria-label': 'Find in file',
@@ -1068,7 +1068,7 @@ export function FileEditorView(props) {
             )
             ),
             h('button', {
-            class: 'btn fe__draft-craft',
+            class: 'btn fe__draft-craft tap-target',
             type: 'button',
             onClick: openDraftCraft,
             disabled: saving,
@@ -1081,14 +1081,14 @@ export function FileEditorView(props) {
             h('span', null, 'Draft Craft')
             ),
             h('button', {
-            class: 'btn fe__revert-btn',
+            class: 'btn fe__revert-btn tap-target',
             type: 'button',
             onClick: revert,
             disabled: !dirty || saving,
             title: 'Revert to the last saved version'
             }, 'Revert'),
             h('button', {
-            class: 'btn btn--primary fe__save-btn',
+            class: 'btn btn--primary fe__save-btn tap-target',
             type: 'button',
             onClick: save,
             disabled: !dirty || saving,

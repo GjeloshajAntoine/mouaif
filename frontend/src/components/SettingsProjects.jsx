@@ -83,7 +83,8 @@ load();
 return h(Fragment, null,
 h('div', { class: 'view-head' },
 h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
-h('h2', { class: 'view-title' }, 'Projects')
+h('h2', { class: 'view-title' }, 'Projects'),
+h('a', { href: '#/projects/new?from=settings%2Fprojects', class: 'page-bar__add tap-target' }, '+ Add project')
 ),
 // The scroll container. Flush routes (no tab bar) only scroll when
 // <main> has a single root <section> child — `.app__main--flush >
@@ -92,13 +93,10 @@ h('h2', { class: 'view-title' }, 'Projects')
 // way to reach it.
 h('section', null,
 h('p', { class: 'hint hint--compact' }, 'Projects the app remembers. Removing one only unregisters it — the folder on disk is never touched.'),
-h('div', { class: 'page-bar' },
-h('span', { class: 'status page-bar__status' + (statusType ? ' status--' + statusType : ''), 'aria-live': 'polite' }, statusText),
-h('a', { href: '#/projects/new?from=settings%2Fprojects', class: 'page-bar__add', 'aria-label': 'Add project' }, '+')
-),
+h('div', { class: 'status list-status' + (statusType ? ' status--' + statusType : ''), 'aria-live': 'polite' }, statusText),
 h('ul', { class: 'sprojects__list', 'aria-label': 'Registered projects' },
 projects === null ? null :
-projects.length === 0 ? h('li', { class: 'sprojects__empty' }, 'No projects yet. Tap "+" to register a folder on disk.') :
+projects.length === 0 ? h('li', { class: 'sprojects__empty' }, 'No projects yet. Tap “Add project” to register a folder on disk.') :
 projects.map(p => h('li', { class: 'sprojects__row', key: p.id },
 h('a', {
 class: 'sprojects__main',
