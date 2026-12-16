@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import {
   normalizeTranscriptRows,
+  layoutChatApps,
   stableRowKey,
   isRowPinned,
   isRunningSubagentRow,
@@ -16,6 +17,33 @@ import {
   projectAnchor,
   computeVirtualRange
 } from '../frontend/src/components/chat/useVariableVirtualList.js';
+
+// A saved open and an optimistic reopen must not compete for one iframe.
+{
+  const app = (toolCallId, content, ok = true) => ({ role: 'tool', phase: 'result',
+    toolCallId, name: 'show_chat_app', ok, content });
+  const messages = [
+    { ...app('first', JSON.stringify({ path: './a.html', name: 'A', inline: true })), name: 'create_mcp_app' },
+    app('second', { path: 'b.html' }),
+    app('again', { path: 'a.html', name: 'On-the-fly app' }),
+    app('draft', { path: 'a.html', chatId: 'draft' }),
+    app('failed', { path: 'a.html' }, false),
+    app('send', { mode: 'message', message: 'hi' }),
+    { role: 'assistant', content: 'Done', seq: 10 }
+  ];
+  const { list, bottomApp } = layoutChatApps(normalizeTranscriptRows(messages));
+  assert.equal(bottomApp.toolCallId, 'second');
+  assert.equal(list[0].appReceipt, true);
+  assert.equal(list[0].pinned, false);
+  assert.equal(list[1].appInline, true);
+  assert.equal(list[1].appTitle, 'A');
+  const reopened = layoutChatApps(normalizeTranscriptRows([...messages,
+    app('framed', JSON.stringify({ path: 'a.html', inline: false }))]));
+  assert.equal(reopened.bottomApp.toolCallId, 'framed');
+  assert.equal(reopened.list[1].toolCallId, 'second');
+  assert.equal(reopened.list[2].appReceipt, true);
+  assert.equal(reopened.list.at(-1).kind, 'assistant');
+}
 
 // 1. normalizeTranscriptRows: immutable rows + tool call/result pairing
 {

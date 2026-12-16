@@ -440,7 +440,7 @@ export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview,
     case 'tool':
       // A progress call owns its bar on its own row, at its own place in the
       // conversation — never a detached card appended at the transcript end.
-      if (isSubagentTool(row.toolName) || row.toolName === 'show_chat_app' || row.toolName === 'create_mcp_app' || row.rawName?.startsWith('mcp__') || row.toolName === 'webpreview') {
+      if (!row.appReceipt && (isSubagentTool(row.toolName) || row.toolName === 'show_chat_app' || row.toolName === 'create_mcp_app' || row.toolName?.startsWith('mcp__') || row.toolName === 'webpreview')) {
       return h(RichToolCard, { row, chatRefs });
       }
       if (isProgressRow(row, liveLevel)) return h(ProgressCardRow, { row, liveLevel });

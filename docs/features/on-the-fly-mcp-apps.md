@@ -29,7 +29,7 @@ Ask the assistant to create or update an interactive app. The native **`show_cha
 }
 ```
 
-The successful creation tool card automatically expands, opens the app view immediately in the current chat, and stays pinned at the bottom of the transcript as later messages and tool calls arrive. Only the latest app stays there: when a newer MCP App opens (or an older one is updated in place), the previous app card goes back to its chronological place in the chat, where it keeps running.
+The latest framed app opens expanded at the bottom of the chat, even as later messages arrive. Other apps stay in conversation order. Reopening or updating the same path shows the interactive view on the latest successful call. Earlier calls remain expandable records, not duplicate running apps. This also applies when loading saved history.
 
 ![On-the-fly MCP App rendered in a mobile chat](./images/mcp-apps/inline-and-framed-390.png)
 

@@ -9,7 +9,7 @@
 import { h } from 'preact';
 import { memo } from 'preact/compat';
 import { useMemo, useState, useLayoutEffect, useCallback } from 'preact/hooks';
-import { normalizeTranscriptRows, isRunningSubagentRow } from './transcriptModel.js';
+import { layoutChatApps, normalizeTranscriptRows, isRunningSubagentRow } from './transcriptModel.js';
 import { useVariableVirtualList } from './useVariableVirtualList.js';
 import { TranscriptRowView, LiveTailView } from './TranscriptRows.jsx';
 
@@ -18,6 +18,7 @@ import { TranscriptRowView, LiveTailView } from './TranscriptRows.jsx';
 const RowContent = memo(TranscriptRowView, (a, b) =>
   a.row.message === b.row.message && a.row.call === b.row.call && a.row.result === b.row.result &&
   a.row.modelId === b.row.modelId && a.row.retryUser === b.row.retryUser &&
+  a.row.appReceipt === b.row.appReceipt && a.row.appInline === b.row.appInline && a.row.appTitle === b.row.appTitle &&
   a.liveLevel === b.liveLevel && a.liveShellOutput === b.liveShellOutput &&
   a.liveReview === b.liveReview && a.onRetry === b.onRetry && a.chatRefs === b.chatRefs);
 
@@ -53,8 +54,8 @@ export const TranscriptView = memo(function TranscriptView({
   overscanPx = 800,
   keepTail = 4
 }) {
-  const { listRows, runningSubagents } = useMemo(() => {
-    const all = normalizeTranscriptRows(messages, { defaultModelId });
+  const { listRows, runningSubagents, bottomApp } = useMemo(() => {
+    const { list: all, bottomApp } = layoutChatApps(normalizeTranscriptRows(messages, { defaultModelId }));
     const list = [];
     const running = [];
     for (let i = 0; i < all.length; i++) {
@@ -62,7 +63,7 @@ export const TranscriptView = memo(function TranscriptView({
       if (isRunningSubagentRow(r)) running.push(r);
       else list.push(r);
     }
-    return { listRows: list, runningSubagents: running };
+    return { listRows: list, runningSubagents: running, bottomApp };
   }, [messages, defaultModelId]);
 
   // Only subscribe to live tail tool fields when needed by mounted tool cards.
@@ -87,8 +88,8 @@ export const TranscriptView = memo(function TranscriptView({
     return liveTailStore.subscribe(update);
   }, [liveTailStore]);
 
-  const items = useMemo(() => listRows.concat(liveSnap?.active ? [liveRow] : [], runningSubagents),
-    [listRows, runningSubagents, liveSnap?.active]);
+  const items = useMemo(() => listRows.concat(liveSnap?.active ? [liveRow] : [], runningSubagents, bottomApp || []),
+    [listRows, runningSubagents, bottomApp, liveSnap?.active]);
   const { virtualRows, totalHeight, measureRow } = useVariableVirtualList({
     items,
     chatRefs,

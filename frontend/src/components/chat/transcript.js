@@ -2007,8 +2007,8 @@ export function handleSubagentStreamEvent(ev, data, refs) {
 // Preact owns placement. Scope the shared rich card builders to one host:
 // neither an insert nor a slot restore may touch the virtual spacer's siblings.
 export function syncRichToolCard(host, row, refs) {
-  const local = { ...refs, transcript: { current: host }, appRoot: refs?.transcript,
-    liveTailStore: null, _suspendScrollPin: true };
+  const local = { ...refs, transcript: { current: host },
+    liveTailStore: null, _suspendScrollPin: true, appTitle: row.appTitle };
   const id = row.toolCallId || row.key;
   const running = isRunningSubagentRow(row);
   const card = host.firstElementChild || appendToolCallCard({ id, name: row.toolName, args: row.args }, local, true);
@@ -2020,11 +2020,13 @@ export function syncRichToolCard(host, row, refs) {
     for (const frame of frames || []) handleSubagentStreamEvent(frame.ev, frame.data, refs);
     return;
   }
+  // A prepended page may supply the inline preference omitted by a later open.
+  if (row.appInline != null) setMcpAppInline(local, card, row.appInline);
   if (card._renderedResult === row.result) return;
   // An optimistic app result acquiring its disk seq must not restart the iframe.
   if (card._renderedResult && card.querySelector('.mcp-app-slot')) return;
   card._renderedResult = row.result;
-  appendToolResultCard({ id, name: row.rawName || row.toolName, args: row.args, result: row.result.content,
+  appendToolResultCard({ id, name: row.toolName, args: row.args, result: row.result.content,
     ok: row.ok, seq: row.resultSeq, hooks: row.result.hooks, replay: row.resultSeq != null }, local);
 }
 
@@ -2243,7 +2245,7 @@ if (!card) {
     }
     mountMcpApp(app, { ...context, callId: id,
     appPath: rawR && rawR.path,
-    appTitle: rawR && rawR.name,
+    appTitle: refs.appTitle || rawR?.name,
     onMountStateChange: (enabled, info) => {
     // A created app was pinned (or deliberately not) when its card was built;
     // a late mount must not steal the bottom from a newer app.
@@ -4000,7 +4002,7 @@ function findExistingMcpAppCard(refs, rawR, currentCard) {
   if (!el || !rawR || typeof rawR.path !== 'string') return null;
   const wantedPath = rawR.path.trim().replace(/^\.\/+/, '');
   if (!wantedPath) return null;
-  const children = refs.appRoot?.current?.querySelectorAll('.tool-card--mcp-app') || el.children || [];
+  const children = el.children || [];
   for (let i = children.length - 1; i >= 0; i--) {
     const child = children[i];
     if (!child || child === currentCard || !(child.classList && child.classList.contains('tool-card--mcp-app'))) continue;

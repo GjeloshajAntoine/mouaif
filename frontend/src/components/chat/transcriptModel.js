@@ -22,7 +22,7 @@
 //    specific live tool card, never the whole virtualized history.
 
 import { messageKind } from './messageKind.js';
-import { normalizeToolName, isSubagentTool } from './tools.js';
+import { coerceToolResult, normalizeToolName, isSubagentTool } from './tools.js';
 
 const _objKeys = new WeakMap();
 let _objKeySeq = 0;
@@ -336,6 +336,32 @@ export function normalizeTranscriptRows(messages, opts = {}) {
    deduped.push(r);
   }
   return Object.freeze(deduped);
+}
+
+// Resolve app ownership before mounting any virtual rows. DOM order is not
+// history order (older pages can mount last). Only the latest successful open
+// of a path owns its iframe; earlier calls remain inspectable tool receipts.
+export function layoutChatApps(rows) {
+ const apps = new Map();
+ const list = rows.slice();
+ for (let i = 0; i < rows.length; i++) {
+  const row = rows[i];
+  if (!row.ok || (row.toolName !== 'show_chat_app' && row.toolName !== 'create_mcp_app')) continue;
+  const result = coerceToolResult(row.result?.content, row.toolName);
+  if (result?.chatId || typeof result?.path !== 'string') continue;
+  const path = result.path.trim().replace(/^\.\/+/, '');
+  if (!path) continue;
+  const previous = apps.get(path);
+  if (previous != null) {
+   list[previous] = { ...list[previous], appReceipt: true, pinned: false };
+  }
+  const inline = result.inline ?? list[previous]?.appInline ?? false;
+  const title = result.name && result.name !== 'On-the-fly app' ? result.name : list[previous]?.appTitle;
+  list[i] = { ...row, appInline: inline, appTitle: title };
+  apps.set(path, i);
+ }
+ const bottom = list.findLastIndex(row => row.appInline === false && !row.appReceipt);
+ return { list, bottomApp: bottom < 0 ? null : list.splice(bottom, 1)[0] };
 }
 
 // ---- Isolated Live Tail Store ---------------------------------------------

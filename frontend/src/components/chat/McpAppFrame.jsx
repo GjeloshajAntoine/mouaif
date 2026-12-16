@@ -29,7 +29,7 @@ export function McpAppFrame({ projectDir, chatId, callId, appPath, appTitle, onA
   const [failed, setFailed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const resolvedPath = normalizeAppPath(mount?.result?.path || appPath);
-  const resolvedTitle = titleOverride || mount?.title || appTitle || '';
+  const resolvedTitle = titleOverride || (mount?.title === 'On-the-fly app' && appTitle) || mount?.title || appTitle || '';
 
   useEffect(() => {
     const reload = payload => {
@@ -188,7 +188,7 @@ export function McpAppFrame({ projectDir, chatId, callId, appPath, appTitle, onA
     const fail = async error => {
     if (!active || closing) return;
     closing = true;
-    clearTimeout(timeout); clearTimeout(checkTimer); unsubscribeLive();
+    clearTimeout(timeout); clearTimeout(checkTimer); clearTimeout(leaseTimer); unsubscribeLive();
     ctl.abort(); // settle host-owned approval UI before waiting for teardown
     const bridge = session.current; session.current = null;
     // Revoke independently of app cooperation or frame connectivity.
@@ -280,18 +280,21 @@ export function McpAppFrame({ projectDir, chatId, callId, appPath, appTitle, onA
     }
     else bridge.close();
     }).catch(fail);
-    const checkStatus = async () => {
+    // A quiet chat has no live events, but the host still expires an idle
+    // mount after 20s. Each event-driven status check also renews the lease.
+    let leaseTimer = setTimeout(checkStatus, 10000);
+    async function checkStatus() {
+    if (!active || closing) return;
+    clearTimeout(leaseTimer);
+    leaseTimer = setTimeout(checkStatus, 10000);
     try {
       const result = await post('/status', {});
       if (result.status !== 200) await fail(new Error(result.body.error));
       // The app's file or a linked artifact changed: mount it again with the new data.
       else if (active && mount.revision && result.body.revision !== mount.revision) setGeneration(n => n + 1);
+    } catch (error) { if (active) await fail(error); }
     }
-    catch (error) { if (active) await fail(error); }
-    };
-    // No poll (docs/features/live-events.md): the app's file or a linked
-    // artifact changes when the chat writes rows (a tool edited it) or a turn
-    // ends, so check then, at most every 2 s, and when the page comes back.
+    // Check changes promptly on live notices, at most every 2 s.
     let checkTimer = null;
     let lastCheck = 0;
     const checkSoon = () => {
@@ -321,7 +324,7 @@ export function McpAppFrame({ projectDir, chatId, callId, appPath, appTitle, onA
     };
     window.addEventListener(THEME_PAINTED, onTheme);
     return () => {
-    active = false; closeView.current = null; clearTimeout(timeout); clearTimeout(checkTimer); unsubscribeLive(); ctl.abort();
+    active = false; closeView.current = null; clearTimeout(timeout); clearTimeout(checkTimer); clearTimeout(leaseTimer); unsubscribeLive(); ctl.abort();
     frameEl?.removeEventListener('load', onFrameLoad);
     window.removeEventListener(THEME_PAINTED, onTheme);
     window.removeEventListener(ARTIFACTS_CHANGED, onArtifactsChanged);
