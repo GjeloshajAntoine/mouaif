@@ -598,9 +598,14 @@ const baseSheet = rule(sheetsCss, '.inspector__sheet');
 check('the shared sheet ceiling has a vh fallback before dvh',
 !!baseSheet && /max-height:\s*80vh;[\s\S]*max-height:\s*80dvh;/.test(baseSheet),
 baseSheet ? baseSheet.replace(/\s+/g, ' ').slice(0, 90) : 'rule missing');
+const shared = read('frontend/src/sheets.css');
+const overlay = rule(shared, '.confirm-overlay');
+const confirmation = rule(shared, '.confirm-sheet');
+check('shared confirmation scrolls within the fixed viewport even without dvh',
+/position:\s*fixed;/.test(overlay) && /inset:\s*0;/.test(overlay)
+&& /max-height:\s*100%;/.test(confirmation) && /overflow:\s*auto;/.test(confirmation));
 for (const [file, sel] of [
-['frontend/src/inspector-profiles.css', '.inspector__sheet--profiles'],
-['frontend/src/inspector-sheets.css', '.inspector__sheet--confirm']
+['frontend/src/inspector-profiles.css', '.inspector__sheet--profiles']
 ]) {
 const body = rule(read(file), sel);
 check(sel + ' keeps a vh fallback', !!body
