@@ -1,11 +1,6 @@
 // GitHub Copilot provider (docs/features/github-copilot.md).
 //
-// Offline: every GitHub / Copilot endpoint is served by a stubbed global
-// fetch. Covers the device-flow sign-in (code request, pending → slow_down →
-// token, token stored under the GitHub login), the chat path (GitHub token →
-// short-lived Copilot token + per-account API host, request built with the
-// Copilot token and editor headers), the live /models list with fallback to
-// the curated catalog, and the host allow-list for `endpoints.api`.
+// No legacy credential should leave the machine, even with a custom client ID.
 'use strict';
 
 require('./lib/test-home.js').isolate('mouaif-copilot-');
@@ -35,7 +30,36 @@ function jsonRes(status, body, headers) {
 
 (async () => {
   try {
-    // ---- device flow -------------------------------------------------------
+    const assert = require('node:assert/strict');
+    const disabled = { code: 'EPROVIDER_DISABLED' };
+    const original = global.fetch;
+    let sent = 0;
+    global.fetch = async () => { sent++; throw new Error('Unexpected upstream request'); };
+    try {
+    await assert.rejects(copilot.startDeviceFlow(), disabled);
+    await assert.rejects(copilot.requestDeviceCode({ clientId: 'custom' }), disabled);
+    await assert.rejects(copilot.exchangeCopilotToken({ githubToken: 'legacy' }), disabled);
+    assert.throws(() => copilot.buildAuthorizeUrl({}), disabled);
+    const model = { provider: 'github-copilot', id: 'test', auth: 'oauth', __accessToken: 'legacy' };
+    await assert.rejects(ai.requireApiKey(model, ai.ENDPOINTS[model.provider]), disabled);
+    await assert.rejects(ai.fetchWithAuth(model, 'https://example.invalid/', {}), disabled);
+    assert.throws(() => ai.BUILDERS[model.provider](model, [], true), disabled);
+    await assert.rejects(require('../src/transcribe.js').credentialFor(model, 'legacy'), disabled);
+    check('no upstream sign-in, chat, or dictation requests', sent === 0);
+    check('no editor impersonation', !ai.ENDPOINTS[model.provider].staticHeaders['Editor-Version']);
+    check('foreign host rejected', ai.safeCopilotApiBase('https://githubcopilot.com.example.org') === null);
+    } finally { global.fetch = original; }
+  } catch (e) {
+    failed++;
+    console.log('FAIL', e);
+  }
+  console.log(passed + ' passed, ' + failed + ' failed');
+  process.exitCode = failed ? 1 : 0;
+  })();
+
+  // Reference fixtures for the retired transport.
+  async function retiredCopilotFixtures() {
+  try {
     const calls = [];
     let polls = 0;
     const fetchImpl = async (url, init) => {
@@ -153,4 +177,4 @@ function jsonRes(status, body, headers) {
   }
   console.log(passed + ' passed, ' + failed + ' failed');
   process.exit(failed ? 1 : 0);
-})();
+}

@@ -74,15 +74,9 @@ const MODEL = { id: 'claude-sonnet-4-5', provider: 'anthropic', maxTokens: 4096,
   check('builder: three breakpoints in all (system, last tool, last message)',
     (JSON.stringify(req.body).match(/cache_control/g) || []).length === 3);
 
-  // Prompt caching is generally available and works alongside OAuth's beta gate.
-  const oauthReq = BUILDERS.anthropic(Object.assign({}, MODEL, { auth: 'oauth' }), messages, true, SPECS);
-  const oauthBody = JSON.stringify(oauthReq.body);
-  check('builder: OAuth model carries cache_control', oauthBody.indexOf('cache_control') >= 0);
-  check('builder: OAuth headers retain only OAuth beta',
-    oauthReq.headers.Authorization === 'Bearer sk-test'
-      && oauthReq.headers['anthropic-beta'] === 'oauth-2025-04-20'
-      && !('anthropic-version' in oauthReq.headers),
-    JSON.stringify(oauthReq.headers));
+  require('node:assert/strict').throws(() => BUILDERS.anthropic({ ...MODEL, auth: 'oauth' }, messages, true, SPECS),
+    { code: 'EPROVIDER_DISABLED' });
+  check('builder: only API key authentication', req.headers['x-api-key'] === 'sk-test' && !req.headers.Authorization);
 
   // Empty specs -> no tools field at all (system-only request stays valid).
   const noToolsReq = BUILDERS.anthropic(MODEL, [{ role: 'user', content: 'hi' }], true, undefined);

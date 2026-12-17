@@ -34,9 +34,21 @@ async function waitFor(predicate) {
   try {
     assert.ok(auth.SUPPORTED_PROVIDERS.includes('codex'));
     assert.equal(auth.authProviderFor({ provider: 'codex' }), 'codex');
-    oauth.register();
-    assert.equal(auth.getRefresher('codex'), oauth.refresh);
-    await assert.rejects(requireApiKey({ provider: 'codex', id: 'test', apiKey: 'not-chatgpt' }, ai.ENDPOINTS.codex), { code: 'ENOAUTH' });
+    const disabled = { code: 'EPROVIDER_DISABLED' };
+    assert.equal(auth.getRefresher('codex'), null);
+    let sent = 0;
+    global.fetch = async () => { sent++; throw new Error('unexpected network request'); };
+    await assert.rejects(oauth.startDeviceFlow(), disabled);
+    await assert.rejects(oauth.refresh({ refreshToken: 'expired' }), disabled);
+    await assert.rejects(ai.listModels('codex', accessToken), disabled);
+    for (const authMode of ['oauth', 'apikey']) {
+    const model = { provider: 'codex', id: 'test', auth: authMode, apiKey: 'not-chatgpt', __accessToken: accessToken };
+    await assert.rejects(requireApiKey(model, ai.ENDPOINTS.codex), disabled);
+    assert.throws(() => ai.BUILDERS.codex(model, [], true), disabled);
+    const result = await ai.streamChat({ model, messages: [{ role: 'user', content: 'Hi' }], onEvent() {} });
+    assert.equal(result.error.code, disabled.code);
+    }
+    assert.equal(sent, 0);
     assert.equal(oauth.accountIdFor('not-a-token'), null);
     assert.equal(oauth.accountIdFor(jwt(null)), null);
     const handler = fs.readFileSync(path.join(__dirname, '../src/server-handlers-chats.js'), 'utf8');
@@ -57,12 +69,34 @@ async function waitFor(predicate) {
     { role: 'tool', phase: 'result', toolCallId: 'history-1', name: 'list_features', content: '{"ok":true}' },
     { role: 'tool', phase: 'call', toolCallId: 'orphan', name: 'list_features', args: {} }
     ]);
-    const replayBody = ai.BUILDERS.codex({ id: 'test' }, replay, true).body;
-    assert.equal(replayBody.input[1].type, 'function_call');
-    assert.equal(replayBody.input[2].type, 'function_call_output');
-    assert.equal(replayBody.input[1].call_id, replayBody.input[2].call_id);
-    assert.equal(replayBody.input.length, 3, 'orphan calls are excluded');
+    assert.throws(() => ai.BUILDERS.codex({ id: 'test' }, replay, true), disabled);
+    assert.equal(parse('response.output_text.delta', { delta: 'Hi' })[0].data.delta, 'Hi');
+    assert.equal(parse('response.completed', { response: { usage: { input_tokens: 10, input_tokens_details: { cached_tokens: 7 } } } })[0].data.usage.cacheReadTokens, 7);
+    global.fetch = realFetch;
+    server = require('../src/index.js').createServer(0);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = 'http://127.0.0.1:' + server.address().port;
+    await auth.setToken('codex', 'legacy', JSON.stringify({ accessToken, refreshToken: 'REFRESH' }));
+    for (const method of ['GET', 'POST', 'DELETE']) {
+    const response = await fetch(base + '/api/auth/device/codex', { method });
+    assert.equal(response.status, 410);
+    assert.equal((await response.json()).code, disabled.code);
+    }
+    const publicSettings = await (await fetch(base + '/api/settings')).text();
+    assert.ok(!publicSettings.includes(accessToken) && !publicSettings.includes('REFRESH'));
+    console.log('PASS Codex: no sign-in, refresh, model listing, inference or device flow; history retained');
+  } finally {
+    global.fetch = realFetch;
+    if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+    require('../src/settings.js').close();
+    fs.rmSync(process.env.MOUAIF_HOME, { recursive: true, force: true });
+  }
+  })().catch((e) => { console.error(e); process.exitCode = 1; });
 
+  // Reference fixtures for the retired transport. These are not provider contracts.
+  async function retiredDeviceFixtures() {
+  let server;
+  try {
     const steps = [];
     const stored = [];
     let polls = 0;
@@ -335,14 +369,11 @@ async function waitFor(predicate) {
     assert.equal((await fetch(base + '/api/auth/device/codex')).status, 400);
     assert.equal((await (await fetch(base + '/api/auth/device/codex?id=' + routeFlow.id, { method: 'DELETE' })).json()).ok, true);
     } finally { oauth.startDeviceFlow = oldStart; oauth.cancelDeviceFlow(routeFlow.id); release(); }
-    console.log('PASS Codex: OAuth device flow/cancel/errors, refresh, catalog, Responses shapes, streaming tools, HTTP startup/routes');
   } finally {
     global.fetch = realFetch;
     auth.tokenForModel = realToken;
     auth.resolveAccount = realResolve;
     auth.setToken = realSet;
     if (server) { server.closeAllConnections(); await new Promise((r) => server.close(r)); }
-    require('../src/settings.js').close();
-    fs.rmSync(process.env.MOUAIF_HOME, { recursive: true, force: true });
   }
-})().catch((e) => { console.error(e); process.exitCode = 1; });
+}

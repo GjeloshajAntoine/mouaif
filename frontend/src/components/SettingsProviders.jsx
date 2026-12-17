@@ -516,7 +516,8 @@ export function SettingsProviderEditView(props) {
   const keyRequired = keyIsRequired(currentId, baseUrlVal || (choice && choice.urlRequired ? '' : (def && def.defaultBaseUrl)));
   const signInButtonClass = hasAccounts ? 'btn' : 'btn btn--primary';
   // Nothing to submit until there is an account: signing in is the action.
-  const showSubmit = !!id || effAuth !== 'oauth' || hasAccounts;
+  const disabled = !!def?.disabled;
+  const showSubmit = !disabled && (!!id || effAuth !== 'oauth' || hasAccounts);
 
   const nameRow = h('div', { class: 'row' },
     h('label', { class: 'label', for: 'sp-name' }, 'Name (optional)'),
@@ -650,10 +651,10 @@ export function SettingsProviderEditView(props) {
             !isChecking && health.state !== 'ok' && health.detail ? h('span', { class: 'provider-health__detail' }, health.detail) : null
           )
         : null,
-      fields,
+      disabled ? h('a', { class: 'btn', href: '#/settings/providers/new' }, 'Add another provider') : fields,
       h('div', { class: 'provider-form__actions provider-form__actions--submit' },
         showSubmit ? h('button', { class: 'btn btn--primary', type: 'button', disabled: isSaving, onClick: () => save() }, id ? 'Save' : 'Add provider') : null,
-        id ? h('button', { class: 'btn', type: 'button', disabled: isChecking || isSaving, onClick: () => current && runCheck(current, { force: true }) }, 'Test saved settings') : null,
+        id && !disabled ? h('button', { class: 'btn', type: 'button', disabled: isChecking || isSaving, onClick: () => current && runCheck(current, { force: true }) }, 'Test saved settings') : null,
         id ? h('button', { class: 'btn btn--danger', type: 'button', disabled: isDeleting, onClick: deleteProvider }, 'Delete') : null
       ),
       h('p', { class: 'status provider-form__status', 'data-state': statusType || undefined, 'aria-live': 'polite' }, statusMsg)

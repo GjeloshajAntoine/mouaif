@@ -321,6 +321,7 @@ function balanceFromCodexUsage(body, now = Date.now(), chatWindow = null) {
 // billing routes is EUPSTREAM with the status of the first one, which is what
 // the UI would want to show if it ever surfaced the failure.
 async function lookupBalance({ provider, baseUrl, cred, session, fetchImpl = session?.fetch } = {}) {
+  if (require('./providerPolicy.js').providerProblem(provider)) return { ok: false, code: 'EPROVIDER_DISABLED' };
   const doFetch = typeof fetchImpl === 'function' ? fetchImpl : fetch;
   const origin = originOf(baseUrl);
   const headers = { Authorization: 'Bearer ' + cred, Accept: 'application/json' };

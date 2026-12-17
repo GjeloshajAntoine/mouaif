@@ -55,7 +55,11 @@ async function main() {
       assert.equal(parseEvent, ai.PARSERS[id]);
       assert.equal(typeof buildRequest, 'function');
       assert.equal(typeof parseEvent, 'function');
+      if (id === 'codex' || id === 'github-copilot') {
+      assert.throws(() => ai.providerFor({ provider: id }), { code: 'EPROVIDER_DISABLED' });
+      } else {
       assert.equal(ai.providerFor({ provider: id }), providers.get(id));
+      }
     }
     assert.throws(() => ai.providerFor({ provider: 'unregistered' }), { code: 'EUNKNOWN_PROVIDER' });
   });

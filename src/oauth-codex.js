@@ -27,7 +27,8 @@ function recordDiagnostic(flow, stage, details = {}) {
 }
 
 const ISSUER = 'https://auth.openai.com';
-const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';
+const CLIENT_ID = null; // No third-party registration for the legacy device flow.
+const { checkProvider } = require('./providerPolicy.js');
 const flows = new Map();
 const refreshes = new Map();
 
@@ -73,6 +74,7 @@ async function tokenRequest(body, fetchImpl = globalThis.fetch, flow) {
 }
 
 async function refresh({ refreshToken, fetchImpl = globalThis.fetch } = {}) {
+  checkProvider('codex');
   if (!refreshToken) throw oauthError('Codex refresh token is missing. Sign in again.');
   // Concurrent chats must not race a rotating refresh token.
   if (!refreshes.has(refreshToken)) {
@@ -105,6 +107,7 @@ function getDeviceFlow(id) {
 
 async function startDeviceFlow({ fetchImpl = globalThis.fetch, setToken = auth.setToken,
   sleep = (ms) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); timer.unref?.(); }) } = {}) {
+  checkProvider('codex');
   recordDiagnostic(null, 'request_code');
   let res;
   try {

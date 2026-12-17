@@ -29,10 +29,8 @@ const ai = require('./ai.js');
 const auth = require('./auth.js');
 const accessAuth = require('./access-auth.js');
 const qr = require('./qr.js');
-const oauthAnthropic = require('./oauth-anthropic.js');
-const oauthCopilot = require('./oauth-github-copilot.js');
+const { providerProblem } = require('./providerPolicy.js');
 const oauthOpenRouter = require('./oauth-openrouter.js');
-const oauthCodex = require('./oauth-codex.js');
 
 // Register each per-provider exchange function with the auth skeleton.
 // Idempotent; safe to call from require-time side effects because
@@ -42,10 +40,7 @@ const oauthCodex = require('./oauth-codex.js');
 // which made every POST /api/auth/sign-in/<provider> return 501
 // "<Provider> OAuth is not registered in this build". Without it the
 // OAuth sign-in button can never start a flow, loopback or domain-served.
-oauthAnthropic.register();
-oauthCopilot.register();
 oauthOpenRouter.register();
-oauthCodex.register();
 const chats = require('./chats.js');
 const messages = require('./messages.js');
 const trace = require('./trace.js');
@@ -440,7 +435,7 @@ function baseUrlForProvider(provider) {
 
 function credentialForProvider(provider) {
   const conn = findConnection(provider);
-  if (!conn) return null;
+  if (!conn || providerProblem(connectionType(conn), conn.auth)) return null;
   if (conn.apiKey) return conn.apiKey;
   if (conn.auth === 'oauth') {
     const token = auth.tokenForModel({ provider: connectionType(conn), auth: 'oauth', oauthAccount: conn.oauthAccount });
@@ -604,6 +599,8 @@ async function finishOAuth({ provider, state, code, errorParam, format }) {
   if (!state || !code) {
     return { status: 400, error: 'Missing state or code', code: 'EBADINPUT' };
   }
+  const disabled = providerProblem(provider, 'oauth');
+  if (disabled) return { status: 410, error: disabled, code: 'EPROVIDER_DISABLED' };
   const pending = auth.consumePending(provider, state);
   if (!pending) {
     return { status: 400, error: 'No pending sign-in matches this state. Start the sign-in again from the app.', code: 'ENOPENDING' };
@@ -674,8 +671,6 @@ module.exports = {
   auth,
   accessAuth,
   qr,
-  oauthAnthropic,
-  oauthCopilot,
   oauthOpenRouter,
   chats,
   messages,

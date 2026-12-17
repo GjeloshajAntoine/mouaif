@@ -2,6 +2,10 @@
 
 ## Overview
 
+**Disabled.** The device flow and stored ChatGPT credentials are no longer used. Add an OpenAI API key under **Settings → Providers** and select that connection explicitly. API billing is separate from ChatGPT. The [official open-source sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source) is not implemented.
+
+## Historical implementation (no longer available)
+
 Use Codex through your ChatGPT plan, without an OpenAI API key or a local Codex CLI. The **OpenAI Codex** provider uses ChatGPT device authorization and the Codex Responses API, including streamed text, reasoning, images as input, and mouaif tool calls.
 
 ## Usage

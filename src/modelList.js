@@ -68,8 +68,9 @@ async function liveModelsFor(provider, opts) {
   // read the stale stored access token directly and fail with HTTP 401 until
   // the user happened to send a chat (or signed in again). Hydrate the same
   // provider connection through the shared auth path before reading it.
-  const connection = type === 'codex' && findConnection(provider);
-  const session = connection ? await require('./ai-endpoints.js').codexSession(connection) : null;
+  const connection = findConnection(provider);
+  require('./providerPolicy.js').checkProvider(type, connection?.auth);
+  const session = type === 'codex' && connection ? await require('./ai-endpoints.js').codexSession(connection) : null;
   let cred = null;
   try { cred = session ? session.token : credentialForProvider(provider); }
   catch { /* the adapter surfaces ENO_APIKEY when a credential is required */ }

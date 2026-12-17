@@ -127,12 +127,12 @@ export const SETTINGS_PROVIDERS = [
   // `urlPlaceholder` shows the shape instead of pre-filling text that can't work.
   // The ways to add these providers are in ./providerChoices.js.
   { id: 'openai-compatible', label: 'OpenAI compatible',  defaultBaseUrl: 'https://api.openai.com/v1',                hint: 'Any OpenAI-shaped API, hosted or on your own server. A local server may not need a key.' },
-  { id: 'anthropic',         label: 'Anthropic',          defaultBaseUrl: 'https://api.anthropic.com',                hint: 'Paste an API key, or sign in with Claude Pro or Max.', oauth: true, signInWith: 'Claude' },
+  { id: 'anthropic',         label: 'Anthropic',          defaultBaseUrl: 'https://api.anthropic.com',                hint: 'Paste an Anthropic Console API key. Claude subscriptions cannot be used here.' },
   { id: 'gemini',            label: 'Google Gemini',      defaultBaseUrl: 'https://generativelanguage.googleapis.com', hint: 'Paste an API key from Google AI Studio.' },
-  { id: 'codex',             label: 'OpenAI Codex',       defaultBaseUrl: 'https://chatgpt.com/backend-api/codex', hint: 'Sign in with a one-time ChatGPT code. Turn on device code authorization in ChatGPT under Settings → Security first. To use an API key, add OpenAI instead.', reserved: true, oauth: true, deviceAuth: true },
+  { id: 'codex',             label: 'OpenAI Codex',       disabled: true, hint: 'ChatGPT device sign-in is disabled. Add OpenAI with a separately billed API key instead.' },
   { id: 'ollama',            label: 'Ollama',             defaultBaseUrl: 'http://127.0.0.1:11434',                   hint: 'An Ollama server you run. No API key needed.' },
   { id: 'openrouter',        label: 'OpenRouter',         defaultBaseUrl: 'https://openrouter.ai/api/v1',             hint: 'One account, many models. Paste an API key, or sign in and OpenRouter creates a key for mouaif.', oauth: true, signInWith: 'OpenRouter' },
-  { id: 'github-copilot',    label: 'GitHub Copilot',     defaultBaseUrl: 'https://api.githubcopilot.com',            hint: 'Sign in with a GitHub one-time code, from this device or any other. The account needs an active Copilot plan.', reserved: true, oauth: true, deviceAuth: true },
+  { id: 'github-copilot',    label: 'GitHub Copilot',     disabled: true, hint: 'GitHub Copilot sign-in is disabled. Choose a different provider.' },
   { id: 'azure',             label: 'Azure OpenAI',       urlPlaceholder: 'https://<resource>.openai.azure.com/openai/deployments/<deployment>', hint: 'Enter your deployment URL with your own resource and deployment names, then paste its key.' },
   { id: 'mistral',           label: 'Mistral',            defaultBaseUrl: 'https://api.mistral.ai/v1',                hint: 'Paste an API key from console.mistral.ai.' },
   { id: 'groq',              label: 'Groq',               defaultBaseUrl: 'https://api.groq.com/openai/v1',           hint: 'Paste an API key from console.groq.com.' },

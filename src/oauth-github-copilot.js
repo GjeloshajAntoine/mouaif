@@ -61,11 +61,9 @@ const crypto = require('crypto');
 const settings = require('./settings.js');
 const auth = require('./auth.js');
 
-// github/gh-copilot publishes this client_id as the public OAuth app
-// used by the official Copilot CLI. Treating it as public matches the
-// `gh-copilot` reference implementation. This default is overridden
-// if the user has configured their own client_id in app settings.
-const DEFAULT_CLIENT_ID = 'Iv1.b507a08c87cfe66e';
+// A custom OAuth ID alone does not authorize the legacy exchange.
+const DEFAULT_CLIENT_ID = null;
+const { checkProvider } = require('./providerPolicy.js');
 
 // Endpoints. The GitHub OAuth endpoints are public; the Copilot
 // token exchange endpoint is documented by GitHub as part of the
@@ -115,6 +113,7 @@ function getClientId() {
 // fully-formed URL string. The mobile UI uses this; the server's
 // handleOAuthCallback is the one that does the *exchange*.
 function buildAuthorizeUrl(opts) {
+  checkProvider('github-copilot');
   const {
     clientId = getClientId(),
     redirectUri,
@@ -146,6 +145,7 @@ function buildAuthorizeUrl(opts) {
 // (PKCE) fields. Response is JSON when Accept: application/json is
 // set; we always request JSON.
 async function exchangeAuthorizationCode(opts) {
+  checkProvider('github-copilot');
   const {
     baseUrl = GITHUB_TOKEN_URL,
     clientId = getClientId(),
@@ -234,6 +234,7 @@ async function readTokenResponse(res, label) {
 // `token` is the short-lived bearer for api.githubcopilot.com;
 // `expires_at` is a Unix timestamp (seconds, not ms).
 async function exchangeCopilotToken({ githubToken, fetchImpl = globalThis.fetch } = {}) {
+  checkProvider('github-copilot');
   if (!githubToken) throw new Error('githubToken is required');
   if (typeof fetchImpl !== 'function') throw new Error('global fetch is not available');
   const res = await fetchImpl(COPILOT_TOKEN_URL, {
@@ -316,6 +317,7 @@ const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
 // POST /login/device/code -> { deviceCode, userCode, verificationUri, expiresIn, interval }
 async function requestDeviceCode({ clientId = getClientId(), scope = DEFAULT_SCOPE, fetchImpl = globalThis.fetch } = {}) {
+  checkProvider('github-copilot');
   if (typeof fetchImpl !== 'function') throw new Error('global fetch is not available');
   const res = await fetchImpl(GITHUB_DEVICE_CODE_URL, {
     method: 'POST',
@@ -346,6 +348,7 @@ async function requestDeviceCode({ clientId = getClientId(), scope = DEFAULT_SCO
 // One poll of the token endpoint. Returns { status: 'pending' | 'slow_down' |
 // 'ok' | 'expired' | 'denied' | 'error', token?, interval?, error? }.
 async function pollDeviceToken({ deviceCode, clientId = getClientId(), fetchImpl = globalThis.fetch } = {}) {
+  checkProvider('github-copilot');
   if (!deviceCode) throw new Error('deviceCode is required');
   const res = await fetchImpl(GITHUB_TOKEN_URL, {
     method: 'POST',

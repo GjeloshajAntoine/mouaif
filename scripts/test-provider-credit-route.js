@@ -209,77 +209,18 @@ async function main() {
       calls.length === 1 && calls[0].url === 'https://api.deepseek.com/user/balance',
       calls.map((c) => c.url).join(', '));
 
-    // ---- Codex: a plan window, not a balance ---------------------------
-    // Codex is OAuth-only and has no credit. The route still answers, with the
-    // ChatGPT plan's used percentage in `value` (no `remaining`), so the chat
-    // head can show "Plan plus 62%" without any currency formatting.
+    // Saved Codex credentials must not trigger token refresh or quota requests.
     await auth.setToken('codex', 'codex@example.com',
     JSON.stringify({ accessToken: 'tok', chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: Date.now() + 3600e3 }));
     setProviders([{ id: 'codex', auth: 'oauth', oauthAccount: 'codex@example.com',
     baseUrl: 'https://chatgpt.com/backend-api/codex' }]);
     calls.length = 0;
-    stubRoutes = {
-    '/backend-api/wham/usage': {
-      plan_type: 'plus',
-      rate_limit: { primary_window: { used_percent: 61.5 }, secondary_window: { used_percent: 12 } }
-    }
-    };
     r = await get('codex');
-    check('codex: reports both plan windows as a formatted value',
-    r.status === 200 && r.body.supported === true && r.body.value === 'Plus 5h 62% · 7d 12%'
-    && r.body.remaining === undefined, r.status + ' ' + JSON.stringify(r.body));
-    check('codex: labelled with the provider, not Balance',
-    r.body.label === 'Codex', JSON.stringify(r.body));
-    check('codex: asked /backend-api/wham/usage on the origin',
-    calls.length === 1 && calls[0].url === 'https://chatgpt.com/backend-api/wham/usage',
-    calls.map((c) => c.url).join(', '));
-
-    check('codex: sends selected workspace', calls[0].init.headers['ChatGPT-Account-Id'] === 'ws');
-    check('codex: exposes subscription details', r.body.subscription?.windows[1].used === 12);
-    const usage = stubRoutes['/backend-api/wham/usage'];
-    const both = usage.rate_limit;
-    usage.rate_limit = { primary_window: { used_percent: 28, limit_window_seconds: 604800 }, secondary_window: null };
-    r = await get('codex');
-    check('codex: weekly-only account never implies five-hour usage', r.body.value === 'Plus 7d 28%');
-    const headers = new Headers({ 'x-codex-primary-window-minutes': '300', 'x-codex-primary-used-percent': '0',
-    'x-codex-primary-reset-after-seconds': '120' });
-    const credit = require('../src/providerCredit.js');
-    const base = 'https://chatgpt.com/backend-api/codex/responses';
-    credit.rememberCodexSession(headers, 'tok', 'other', base);
-    credit.rememberCodexSession(headers, 'other', 'ws', base);
-    credit.rememberCodexSession(headers, 'tok', 'ws', base, Date.now() - 121000);
-    r = await get('codex');
-    check('codex: no quota from another workspace, credential or expired session', r.body.value === 'Plus 7d 28%');
-    globalThis.fetch = async () => new Response('', { headers });
-    try {
-    await require('../src/ai-endpoints.js').fetchWithAuth({ provider: 'codex', __accessToken: 'tok',
-      __chatgptAccountId: 'ws' }, base, { method: 'POST' });
-    } finally { globalThis.fetch = realFetch; }
-    r = await get('codex');
-    check('codex: supplement weekly usage with a five-hour chat header', r.body.value === 'Plus 5h 0% · 7d 28%'
-    && r.body.subscription.windows[0].resetAt > Date.now());
-    usage.rate_limit = both;
-    r = await get('codex');
-    check('codex: explicit plan windows take precedence over chat headers', r.body.value === 'Plus 5h 62% · 7d 12%');
+    check('codex: no quota requests', r.status === 200 && !r.body.supported && calls.length === 0);
     await auth.setToken('codex', 'codex@example.com', JSON.stringify({ accessToken: 'expired',
     chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: 0 }));
-    stubRoutes['/oauth/token'] = { access_token: 'fresh', refresh_token: 'rotated', expires_in: 3600 };
     r = await get('codex');
-    check('codex: refreshes before reading usage', r.body.supported && calls.length === 2
-    && calls[1].init.headers.Authorization === 'Bearer fresh');
-    stubRoutes['/oauth/token'].access_token = 'replacement';
-    stubStatus['/backend-api/wham/usage'] = 401;
-    r = await get('codex');
-    check('codex: retries 401 once with a new credential', !r.body.supported && calls.length === 3
-    && calls[2].init.headers.Authorization === 'Bearer replacement');
-
-    // An account whose plan the backend will not describe (403) reads as "no
-    // pill", not as an error the user cannot act on.
-    stubStatus['/backend-api/wham/usage'] = 403;
-    r = await get('codex');
-    check('codex: an unreadable plan reports no pill at 200',
-    r.status === 200 && r.body.supported === false, r.status + ' ' + JSON.stringify(r.body));
-    delete stubStatus['/backend-api/wham/usage'];
+    check('codex: no expired token refresh', r.status === 200 && !r.body.supported && calls.length === 0);
 
     // ---- OpenRouter keeps its own endpoint ----------------------------
     setProviders([{ id: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-x' }]);

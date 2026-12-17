@@ -36,23 +36,16 @@ async function main() {
   check('unknown provider -> 400', r400.status === 400);
   check('unknown provider -> { error, provider }', r400.body && r400.body.error && r400.body.provider === 'does-not-exist');
 
-  // 2) GitHub Copilot: curated catalog, no fetch, 200 + non-empty.
-  const cop = await get('/api/ai/models/live?provider=github-copilot');
-  check('copilot: 200', cop.status === 200);
-  check('copilot: models array', Array.isArray(cop.body && cop.body.models));
-  check('copilot: at least 5 entries', (cop.body.models || []).length >= 5,
-    'got: ' + (cop.body.models || []).length);
-  check('copilot: gpt-4o present',
-    (cop.body.models || []).some((m) => m.id === 'gpt-4o'));
-  check('copilot: returns fetchedAt + cached',
-    typeof cop.body.fetchedAt === 'number' && typeof cop.body.cached === 'boolean');
-
-  // 3) Second Copilot call should be cached: true (no upstream call
-  //    either way for Copilot, but the cache key is set on the first
-  //    read so the flag flips).
-  const cop2 = await get('/api/ai/models/live?provider=github-copilot');
-  check('copilot second call: cached true', cop2.body && cop2.body.cached === true,
-    'body=' + JSON.stringify(cop2.body).slice(0, 120));
+  // 2) Disabled subscriptions cannot use a cached catalog.
+  for (const provider of ['github-copilot', 'codex']) {
+    const result = await get('/api/ai/models/live?provider=' + provider);
+    check(provider + ': disabled', result.status === 410 && result.body.code === 'EPROVIDER_DISABLED');
+  }
+  // 3) Retain cache coverage using the API-key provider's curated list.
+  const catalog = await get('/api/ai/models/live?provider=anthropic&_bust=1');
+  check('anthropic: curated catalog', catalog.status === 200 && catalog.body.models.length > 0);
+  const cached = await get('/api/ai/models/live?provider=anthropic');
+  check('anthropic: cached', cached.body.cached === true);
 
   // 4) Gemini: no key in this test env -> 400 ENO_APIKEY (a missing
   //    key is a client config issue, not an upstream 502). The

@@ -24,6 +24,7 @@ const {
 const { connectionType, findConnection, nextConnectionId } = require('./providerConnections.js');
 const content = require('./content/service.js');
 const collection = require('./content/collection.js');
+const { providerProblem } = require('./providerPolicy.js');
 
 // `share` when a shared project's remote caller made this request
 // (src/share-gate.js runs it inside the caller's context), else `ui`.
@@ -193,6 +194,9 @@ async function handleSettings(req, res, parsed) {
       id: wantedId || nextConnectionId(type, providers),
       type
     });
+    const disabled = providerProblem(type, merged.auth);
+    if (disabled) return sendJSON(res, 410, { error: disabled, code: 'EPROVIDER_DISABLED' });
+    if (type === 'anthropic') delete merged.oauthAccount;
     delete merged.hasApiKey;
     if (typeof merged.name === 'string') merged.name = merged.name.trim();
     if (!merged.name) delete merged.name;
@@ -244,9 +248,8 @@ async function handleSettings(req, res, parsed) {
     }
     // Light validation: auth enum, oauthAccount shape, and a sanity
     // check that OAuth models don't carry a stale apiKey. We don't
-    // enforce provider↔auth combos here (e.g. anthropic + oauth is
-    // valid, openai-compatible + apikey is valid); that's the AI
-    // client's job at request time.
+    // rely on record validation alone: request-time policy also applies
+    // to existing settings, imports and legacy clients.
     if (body.auth !== undefined && body.auth !== 'apikey' && body.auth !== 'oauth') {
       return sendJSON(res, 400, { error: 'auth must be "apikey" or "oauth"' });
     }

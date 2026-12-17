@@ -17,6 +17,7 @@
 
 const { joinUrl, firstStringField } = require('./util.js');
 const codex = require('./ai-codex.js');
+const { checkProvider } = require('./providerPolicy.js');
 const { providers, PRIORITIES } = require('./registry');
 
 // openAIShapedListModels(def, cred, signal) — shared fetch + error
@@ -131,20 +132,9 @@ const ENDPOINTS = {
     // Each entry's thinking descriptor follows the model: effort levels
     // for adaptive-thinking models, a token budget for the older ones.
     listModels: async () => parseCuratedModels(ANTHROPIC_MODEL_CATALOG, anthropicThinkingFor),
-    // Per the official `ant` CLI source and the platform.claude.com
-    // docs: API-key auth uses the `x-api-key` header; OAuth user_oauth
-    // tokens use `Authorization: Bearer ...` and require the
-    // `anthropic-beta: oauth-2025-04-20` header. The header is decided
-    // at request time from model.auth so the same provider can serve
-    // both flows.
     authHeader: (cred, model) => {
-      if (model && model.auth === 'oauth') {
-        return {
-          'Authorization': 'Bearer ' + cred,
-          'anthropic-beta': 'oauth-2025-04-20'
-        };
-      }
-      return { 'x-api-key': cred, 'anthropic-version': '2023-06-01' };
+    checkProvider('anthropic', model?.auth);
+    return { 'x-api-key': cred, 'anthropic-version': '2023-06-01' };
     }
   },
   'gemini': {
@@ -233,17 +223,7 @@ const ENDPOINTS = {
       }
       return parseCuratedModels(COPILOT_MODEL_CATALOG, thinkingFor);
     },
-    // Copilot requires a handful of editor-identifying headers. The
-    // values mirror the public Copilot CLI; they identify this
-    // client as a third-party tool without sending PII. Tests can
-    // override these by setting model.headers at the call site.
-    staticHeaders: {
-      'Editor-Version': 'vscode/1.95.0',
-      'Editor-Plugin-Version': 'copilot/1.0.0',
-      'Editor-Schema-Version': 'v1',
-      'User-Agent': 'mouaif/1.0',
-      'Copilot-Integration-Id': 'mouaif'
-    }
+    staticHeaders: { 'User-Agent': 'mouaif/' + require('../package.json').version }
   },
   // OpenRouter: OpenAI-shaped chat completions at
   // https://openrouter.ai/api/v1/chat/completions. API-key only
@@ -911,6 +891,7 @@ return normalizeModelList(await def.listLiveModels(cred, signal, baseUrl));
 }
 
 function providerFor(model) {
+  checkProvider(model.provider, model.auth);
   const def = providers.get(model.provider);
   if (!def) {
     const e = new Error('Unknown provider: ' + model.provider);
@@ -930,6 +911,7 @@ function providerFor(model) {
 // expiring access token (and persist the new blob) before the chat
 // hits the wire. The API-key path is sync-fast and does not await.
 async function requireApiKey(model, def, rejectedToken) {
+  checkProvider(model.provider, model.auth);
   if (def && def.oauthOnly && model.auth !== 'oauth') {
     throw Object.assign(new Error('Codex requires ChatGPT sign-in. Use OpenAI compatible for API keys.'), { code: 'ENOAUTH' });
   }
@@ -1107,6 +1089,7 @@ async function codexSession(connection) {
 // Only retry a rejected HTTP request, never a partial or failed stream.
 // A concurrent refresh may already have replaced the rejected credential.
 async function fetchWithAuth(model, url, init) {
+  checkProvider(model.provider, model.auth);
   if (model.provider !== 'codex') return fetch(url, init);
   const send = async () => {
     const token = model.__accessToken;
@@ -1169,6 +1152,7 @@ function copilotCacheClear() { _copilotCache.clear(); }
 // error. Caches per-GitHub-token to avoid re-deriving within a
 // streaming chat.
 async function exchangeCopilotTokenIfNeeded(model, parsedBlob) {
+  checkProvider('github-copilot');
   const githubToken = (parsedBlob && parsedBlob.accessToken) || model.__accessToken;
   if (!githubToken) {
     const e = new Error('GitHub Copilot: no GitHub access token on the stored blob');
@@ -1292,6 +1276,7 @@ function generatedImageEvent(data, mimeType = 'image/png') {
 }
 
 function buildOpenAIRequest(model, messages, stream, specs, requestOpts) {
+  checkProvider(model.provider, model.auth);
   const def = ENDPOINTS[model.provider] || ENDPOINTS['openai-compatible'];
   // Fall back to the per-provider defaultBaseUrl when the saved
   // record's baseUrl is empty. Without this, an openai-compatible or
@@ -1755,9 +1740,7 @@ function buildAnthropicRequest(model, messages, stream, specs) {
   const maxOutputNum = (maxOutput && /^\d+$/.test(maxOutput) && parseInt(maxOutput, 10) > 0)
     ? parseInt(maxOutput, 10)
     : 0;
-  // Prompt caching is generally available on the Messages API, so cache
-  // markers work with both API-key and OAuth authentication. OAuth keeps its
-  // required oauth-2025-04-20 beta header; API-key requests need no beta.
+  // Prompt caching is generally available on the Messages API.
   // Convert the conversation to Anthropic's native shape: assistant
   // tool_calls become tool_use blocks, `tool` role messages become
   // tool_result user messages. Without this conversion the multi-turn

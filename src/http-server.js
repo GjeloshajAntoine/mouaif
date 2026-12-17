@@ -51,8 +51,6 @@ const {
   projects,
   ai,
   auth,
-  oauthAnthropic,
-  oauthCopilot,
   chats,
   resolveModel,
   seedModelListCache,
@@ -683,8 +681,6 @@ module.exports = {
   projects,
   ai,
   auth,
-  oauthAnthropic,
-  oauthCopilot,
   chats,
   resolveModel,
   seedModelListCache

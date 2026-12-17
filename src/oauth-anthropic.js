@@ -27,10 +27,9 @@ const crypto = require('crypto');
 const settings = require('./settings.js');
 const auth = require('./auth.js');
 
-// Public OAuth client_id used by the official `ant` CLI. Sourced from
-// pkg/cmd/cmd_auth.go: const oauthClientIDProd. Public per the source
-// comment; safe to embed in a third-party CLI.
-const CLIENT_ID = '41077d10-94b8-4194-be48-d251e9eb21b4';
+// Retired: do not use the CLI's registration for a third-party application.
+const CLIENT_ID = null;
+const { checkProvider } = require('./providerPolicy.js');
 
 const DEFAULT_CONSOLE_URL = 'https://platform.claude.com';
 // Test-only override. Production is locked to https://api.anthropic.com.
@@ -64,6 +63,7 @@ function challengeFor(verifier) { return pkceChallengeS256(verifier); }
 // and must match the `state` recorded by recordPending.
 
 function buildAuthorizeUrl(opts) {
+  checkProvider('anthropic', 'oauth');
   const {
     consoleUrl = DEFAULT_CONSOLE_URL,
     clientId = CLIENT_ID,
@@ -95,6 +95,7 @@ function buildAuthorizeUrl(opts) {
 // to the AuthCodeTokenRequest handler.
 
 async function exchangeAuthorizationCode(opts) {
+  checkProvider('anthropic', 'oauth');
   const {
     baseUrl = DEFAULT_API_BASE,
     clientId = CLIENT_ID,
@@ -131,6 +132,7 @@ async function exchangeAuthorizationCode(opts) {
 // header — the Python oauth_server requires the beta on the
 // refresh_token grant for user_oauth credentials.
 async function exchangeRefreshToken(opts) {
+  checkProvider('anthropic', 'oauth');
   const {
     baseUrl = DEFAULT_API_BASE,
     clientId = CLIENT_ID,

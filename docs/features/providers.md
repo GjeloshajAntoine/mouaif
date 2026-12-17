@@ -12,7 +12,7 @@ Connections live at app level, not per project: you add a provider once and ever
 
 1. Open **Settings → Providers** and tap **+ Add provider**.
 2. Choose how you want to connect:
-   - **Sign in with an account** — Claude Pro or Max, ChatGPT (Codex), GitHub Copilot, or OpenRouter.
+   - **Sign in with an account** — OpenRouter.
    - **Paste an API key** — OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, DeepSeek, Azure OpenAI, or another OpenAI-compatible service.
    - **Run on your own server** — Ollama, LM Studio, or llama.cpp.
 3. Fill in what the next screen asks for. A name and a custom address are under **Advanced** when you don't need them.
@@ -28,7 +28,7 @@ The provider list shows how each connection is doing. Connections with a saved A
 | Status | What it means |
 |--------|---------------|
 | **Connected · 42 models** | The provider answered and listed its models. |
-| **Saved · can't be tested** | mouaif can't test this provider without sending a message: Anthropic, OpenRouter and GitHub Copilot list their models whatever the key or sign-in. Send a message to confirm it works. |
+| **Saved · can't be tested** | mouaif can't test this provider without sending a message: Anthropic and OpenRouter list their models whatever the key or sign-in. Send a message to confirm it works. |
 | **Needs an API key** / **Needs sign-in** | The connection has no credential, and this provider requires one. |
 | **API key rejected** / **Sign-in rejected** | The provider refused the credential. |
 | **Can't reach the server** / **No answer from the server** | Nothing answered at this address. For a local server, check that it's running. |
@@ -39,12 +39,10 @@ Open a connection and tap **Test saved settings** to test it again. It tests wha
 The built-in providers are:
 
 - **OpenAI compatible** — any OpenAI-shaped endpoint. You add it as **OpenAI**, **LM Studio**, **llama.cpp**, or **Another OpenAI-compatible service**. Only OpenAI itself requires a key, see [Local OpenAI-compatible servers](./local-openai-servers.md).
-- **Anthropic** — API key or browser sign-in, see [Anthropic sign-in](./oauth-anthropic.md).
+- **Anthropic** — API key only. See [replacing legacy Claude sign-in](./oauth-anthropic.md).
 - **Google Gemini** — API key. The connection's base URL drives both chat and the model catalog (a proxy, gateway, or regional host works), and OAuth accounts for Gemini are indexed under the `google` namespace the server uses.
-- **OpenAI Codex** — use your ChatGPT plan with device-code sign-in, see [OpenAI Codex](./codex.md).
 - **Ollama** — local server, no API key required. The connection's base URL is used for both chat and its model catalog, so a server on another host (or a non-default port) lists *its* models.
 - **OpenRouter** — one key for many upstream models, or browser sign-in, see [OpenRouter](./openrouter.md).
-- **GitHub Copilot** — sign in with a GitHub one-time code, see [GitHub Copilot](./github-copilot.md).
 - **Azure OpenAI**, **Mistral**, **Groq**, **DeepSeek** — API key, see [Cloud model providers](./cloud-providers.md).
 
 ### Connect the same provider more than once
@@ -61,7 +59,11 @@ Open a project's settings, then its **Models** editor, and add an entry that nam
 
 ### Sign in with an account instead of a key
 
-Claude Pro or Max and OpenRouter send the browser to the provider, you authorize mouaif, and the resulting token or key is stored on your computer. GitHub Copilot and ChatGPT (Codex) use a one-time code instead. Finishing sign-in adds the provider. If you've already signed in, choose the account and tap **Add provider**, or tap **Sign in with another account**. To use two accounts at once, add a connection for each.
+OpenRouter opens in your browser. You authorize mouaif and the issued key is stored on your computer. Finishing sign-in adds the provider. If you've already signed in, choose the account and tap **Add provider**, or tap **Sign in with another account**. To use two accounts at once, add a connection for each.
+
+### Disabled subscription sign-ins
+
+Legacy Claude, [ChatGPT](./codex.md) and [Copilot](./github-copilot.md) sign-ins cannot start, refresh, list models or send messages. Disabled sign-in and catalog routes return HTTP 410 (`EPROVIDER_DISABLED`). Existing connections remain visible for removal. For Claude, edit the connection and save a separately billed API key. For the others, add a supported provider and explicitly select it in your chats and agents. No automatic billing switch or deletion occurs. Revoke old grants at the provider if no longer needed.
 
 ## Where credentials are kept
 

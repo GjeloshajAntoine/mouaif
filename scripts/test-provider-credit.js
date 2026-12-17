@@ -314,16 +314,7 @@ async function main() {
     const r = await credit.lookupBalance({
       provider: 'codex', baseUrl: 'https://chatgpt.com/backend-api/codex', cred: 'tok', fetchImpl: f
     });
-    check('codex: asks /backend-api/wham/usage on the origin',
-      f.calls.length === 1 && f.calls[0].url === 'https://chatgpt.com/backend-api/wham/usage',
-      f.calls.map((c) => c.url).join(', '));
-    check('codex: sends the ChatGPT access token',
-      f.calls[0].init.headers.Authorization === 'Bearer tok');
-    check('codex: reports both session and weekly windows, rounded',
-      r.ok && r.value === 'Plus 5h 62% · 7d 12%', JSON.stringify(r));
-    check('codex: labels the provider and includes the plan', r.ok && r.label === 'Codex' && r.value.startsWith('Plus '), JSON.stringify(r));
-    check('codex: carries no dollar amount',
-      r.ok && r.remaining === undefined && r.totalCredits === undefined, JSON.stringify(r));
+    check('codex: no plan request is sent', !r.ok && r.code === 'EPROVIDER_DISABLED' && f.calls.length === 0);
 
     const quota = credit.balanceFromCodexUsage({
     plan_type: 'pro', email: 'account-private', credits: { balance: '3.50' },

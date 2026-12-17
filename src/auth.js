@@ -200,6 +200,7 @@ function resolveAccount(model) {
 }
 
 function tokenForModel(model) {
+  if (require('./providerPolicy.js').providerProblem(model?.provider, model?.auth)) return null;
   const account = resolveAccount(model);
   if (!account) return null;
   const authProv = authProviderFor(model);

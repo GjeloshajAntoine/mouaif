@@ -14,12 +14,10 @@ const {
   expectedOrigin,
   DEFAULT_PORT,
   auth,
-  oauthAnthropic,
-  oauthCopilot,
   oauthOpenRouter,
   safeDecode
 } = require('./server-shared.js');
-const oauthCodex = require('./oauth-codex.js');
+const { providerProblem } = require('./providerPolicy.js');
 
 // The URL the OAuth provider must redirect the user's browser back to.
 // The old hard-coded loopback (`http://127.0.0.1:<port>/oauth/callback`)
@@ -41,6 +39,10 @@ async function handleAuth(req, res, parsed, serverConfig) {
   const method = req.method;
   const q = parsed.query || {};
   const publicOrigin = serverConfig && serverConfig.publicOrigin;
+
+  const flow = urlPath.match(/^\/api\/auth\/(?:sign-in|device)\/([a-z0-9-]+)$/);
+  const disabled = flow && providerProblem(flow[1], 'oauth');
+  if (disabled) return sendJSON(res, 410, { error: disabled, code: 'EPROVIDER_DISABLED' });
 
   if (urlPath === '/api/auth/accounts' && method === 'GET') {
     return sendJSON(res, 200, { accounts: auth.listAccounts() });
@@ -73,124 +75,6 @@ async function handleAuth(req, res, parsed, serverConfig) {
     } catch (e) {
       return sendJSON(res, 500, { error: e.message, code: e.code || 'ECREDENTIALS' });
     }
-  }
-
-  // POST /api/auth/sign-in/anthropic  -> { authorizeUrl, state, expiresAt }
-  // The UI calls this, opens authorizeUrl in the user's browser, and
-  // polls GET /api/auth/status?provider=anthropic until hasExchange
-  // (already registered) and accounts include the signed-in email.
-  if (urlPath === '/api/auth/sign-in/anthropic' && method === 'POST') {
-    if (!auth.getExchange('anthropic')) {
-      return sendJSON(res, 501, { error: 'Anthropic OAuth is not registered in this build' });
-    }
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-
-    const state = oauthAnthropic.newState();
-    const verifier = oauthAnthropic.newVerifier();
-    const callbackUrl = new URL(body.redirectUri || defaultCallbackUrl(req, publicOrigin));
-    // The callback handler is shared by providers and therefore requires the
-    // provider name. OAuth providers return our redirect URI verbatim, so
-    // bind the provider into it before recording the pending exchange.
-    if (!callbackUrl.searchParams.has('provider')) callbackUrl.searchParams.set('provider', 'anthropic');
-    const redirectUri = callbackUrl.toString();
-    const scope = body.scope || oauthAnthropic.DEFAULT_SCOPE;
-
-    auth.recordPending('anthropic', {
-      state,
-      codeVerifier: verifier,
-      redirectUri,
-      scopes: scope,
-      accountHint: body.accountHint || ''
-    });
-
-    const authorizeUrl = oauthAnthropic.buildAuthorizeUrl({
-      redirectUri,
-      state,
-      verifier,
-      scope
-    });
-
-    return sendJSON(res, 200, {
-      authorizeUrl,
-      redirectUri,
-      state,
-      expiresAt: Date.now() + 5 * 60 * 1000,
-      // Echoed for debugging; the production base is https://api.anthropic.com
-      // unless MOUAIF_ANTHROPIC_API_BASE is set (test override).
-      apiBase: oauthAnthropic.DEFAULT_API_BASE
-    });
-  }
-
-  // POST /api/auth/sign-in/github-copilot  -> { authorizeUrl, state, expiresAt }
-  // GitHub Copilot uses the standard GitHub OAuth web flow with PKCE
-  // (decision §12: each provider picks its own auth shape). The user
-  // signs in at github.com/login/oauth/authorize, gets redirected
-  // back to /oauth/callback, the server exchanges the code for a
-  // long-lived GitHub OAuth access token, and the per-request
-  // Copilot API token is derived on demand by src/ai.js.
-  if (urlPath === '/api/auth/sign-in/github-copilot' && method === 'POST') {
-    if (!auth.getExchange('github-copilot')) {
-      return sendJSON(res, 501, { error: 'GitHub Copilot OAuth is not registered in this build' });
-    }
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-
-    const state = oauthCopilot.newState();
-    const verifier = oauthCopilot.newVerifier();
-    const callbackUrl = new URL(body.redirectUri || defaultCallbackUrl(req, publicOrigin));
-    if (!callbackUrl.searchParams.has('provider')) callbackUrl.searchParams.set('provider', 'github-copilot');
-    const redirectUri = callbackUrl.toString();
-    const scope = body.scope || oauthCopilot.DEFAULT_SCOPE;
-
-    auth.recordPending('github-copilot', {
-      state,
-      codeVerifier: verifier,
-      redirectUri,
-      scopes: scope,
-      accountHint: body.accountHint || ''
-    });
-
-    const authorizeUrl = oauthCopilot.buildAuthorizeUrl({
-      redirectUri,
-      state,
-      verifier,
-      scope
-    });
-
-    return sendJSON(res, 200, {
-      authorizeUrl,
-      redirectUri,
-      state,
-      expiresAt: Date.now() + 10 * 60 * 1000,
-      // Echoed for debugging; the production base is the default.
-      apiBase: oauthCopilot.COPILOT_API_BASE
-    });
-  }
-
-  // POST /api/auth/device/github-copilot            -> { id, userCode, verificationUri, expiresAt, status }
-  // GET  /api/auth/device/github-copilot?id=<id>    -> same shape; status pending|ok|expired|denied|error|cancelled
-  // DELETE /api/auth/device/github-copilot?id=<id>  -> { ok }
-  // GitHub Copilot and Codex device flows share this public contract.
-  // No callback URL, so both work from a phone, LAN, or reverse proxy.
-  // Each provider polls upstream and stores its token server-side.
-  if (urlPath === '/api/auth/device/github-copilot' || urlPath === '/api/auth/device/codex') {
-    const deviceProvider = urlPath.endsWith('/codex') ? oauthCodex : oauthCopilot;
-    if (method === 'POST') {
-      try {
-        return sendJSON(res, 200, await deviceProvider.startDeviceFlow());
-      } catch (e) {
-        return sendJSON(res, e.code === 'EDEVICE_DISABLED' ? 400 : 502, { error: e.message, code: e.code || 'EUPSTREAM' });
-      }
-    }
-    const id = qs(q, 'id');
-    if (!id) return sendJSON(res, 400, { error: 'id is required' });
-    if (method === 'GET') {
-      const flow = deviceProvider.getDeviceFlow(id);
-      return flow ? sendJSON(res, 200, flow) : sendJSON(res, 404, { error: 'device sign-in not found', code: 'ENOPENDING' });
-    }
-    if (method === 'DELETE') return sendJSON(res, 200, { ok: deviceProvider.cancelDeviceFlow(id) });
-    return sendJSON(res, 405, { error: 'Method not allowed' });
   }
 
   // POST /api/auth/sign-in/openrouter  -> { authorizeUrl, state, expiresAt }

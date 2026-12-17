@@ -2,6 +2,10 @@
 
 ## Overview
 
+**Disabled.** Choose another connection in **Settings → Providers**. Existing GitHub credentials are not exchanged or refreshed. A custom OAuth client ID does not enable this legacy integration. The [official Copilot SDK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/github-oauth) is not integrated.
+
+## Historical implementation (no longer available)
+
 Chat with the models in your GitHub Copilot plan (GPT, Claude, Gemini) through mouaif. You sign in once with a GitHub one-time code. mouaif then swaps that sign-in for a short-lived Copilot token on each chat, so no API key is involved.
 
 ## Usage

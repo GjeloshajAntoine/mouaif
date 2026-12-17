@@ -77,7 +77,8 @@ async function handleAI(req, res, parsed) {
       // statuses so the chat UI can show a useful next step.
       const code = err && err.code;
       let status;
-      if (code === 'ENO_LIST')       status = 400;
+      if (code === 'EPROVIDER_DISABLED') status = 410;
+      else if (code === 'ENO_LIST') status = 400;
       else if (code === 'ENO_APIKEY') status = 400;
       else if (code === 'EUNREACHABLE') status = 503;
       else if (code === 'ETIMEOUT') status = 504;

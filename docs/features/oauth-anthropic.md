@@ -2,6 +2,10 @@
 
 ## Overview
 
+**Disabled.** Use **Settings → Providers → Anthropic** and save an Anthropic Console API key instead. This preserves the connection ID. Claude subscription credentials are not used. See [Anthropic’s credential rules](https://code.claude.com/docs/en/legal-and-compliance).
+
+## Historical implementation (no longer available)
+
 `mouaif` runs the public Anthropic OAuth browser flow against `https://platform.claude.com`. The user signs in once; the resulting access and refresh tokens are stored in the app DB credential table under `mouaif/anthropic`, scoped to the signed-in email. Subsequent calls to the Messages API use `Authorization: Bearer <access_token>` with the `anthropic-beta: oauth-2025-04-20` header required by user_oauth credentials.
 
 The flow mirrors the official [`ant` CLI](https://github.com/anthropics/anthropic-cli) `auth login`, including the public `client_id`, the PKCE S256 challenge, the loopback callback, and the `state` validation on the token exchange.

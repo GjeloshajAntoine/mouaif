@@ -182,14 +182,39 @@ async function main() {
     assert.deepEqual(search.result.models.map((m) => m.providerId), ['openai-compatible-2']);
 
     // ---- OAuth: one account per connection ---------------------------------
-    await auth.setToken('anthropic', 'a@example.com', JSON.stringify({ accessToken: 'token-a' }));
-    await auth.setToken('anthropic', 'b@example.com', JSON.stringify({ accessToken: 'token-b' }));
-    r = await post({ type: 'anthropic', auth: 'oauth', oauthAccount: 'a@example.com' });
-    assert.equal(r.body.provider.id, 'anthropic');
-    r = await post({ type: 'anthropic', auth: 'oauth', oauthAccount: 'b@example.com', name: 'Work' });
-    assert.equal(r.body.provider.id, 'anthropic-2');
-    assert.equal(shared.credentialForProvider('anthropic'), 'token-a');
-    assert.equal(shared.credentialForProvider('anthropic-2'), 'token-b', 'the token namespace comes from the type');
+    for (const type of ['anthropic', 'codex', 'github-copilot']) {
+    r = await post({ type, auth: 'oauth', oauthAccount: 'a@example.com' });
+    assert.equal(r.status, 410);
+    assert.equal(r.body.code, 'EPROVIDER_DISABLED');
+    }
+    await auth.setToken('openrouter', 'a@example.com', JSON.stringify({ accessToken: 'token-a' }));
+    await auth.setToken('openrouter', 'b@example.com', JSON.stringify({ accessToken: 'token-b' }));
+    r = await post({ type: 'openrouter', auth: 'oauth', oauthAccount: 'a@example.com' });
+    assert.equal(r.body.provider.id, 'openrouter');
+    r = await post({ type: 'openrouter', auth: 'oauth', oauthAccount: 'b@example.com', name: 'Work' });
+    assert.equal(r.body.provider.id, 'openrouter-2');
+    assert.equal(shared.credentialForProvider('openrouter'), 'token-a');
+    assert.equal(shared.credentialForProvider('openrouter-2'), 'token-b', 'the token namespace comes from the type');
+
+    // Saved subscription records must be inert, including secondary connections.
+    const legacy = ['anthropic', 'github-copilot', 'codex'].map(type => ({
+    id: type + '-2', type, auth: 'oauth', oauthAccount: 'legacy'
+    }));
+    settings.setApp({ providers: legacy });
+    for (const { id, type } of legacy) {
+    await auth.setToken(type, 'legacy', JSON.stringify({ accessToken: 'legacy-secret' }));
+    assert.equal(shared.credentialForProvider(id), null);
+    assert.equal(auth.getExchange(type), null);
+    assert.equal(auth.getRefresher(type), null);
+    assert.equal((await request('GET', '/api/ai/models/live?provider=' + id)).status, 410);
+    assert.equal((await request('POST', '/api/auth/sign-in/' + type, {})).status, 410);
+    assert.equal((await request('POST', '/api/auth/device/' + type, {})).status, 410);
+    assert.equal((await shared.finishOAuth({ provider: type, state: 'old', code: 'old' })).status, 410);
+    assert.ok(auth.getToken(type, 'legacy'));
+    }
+    assert.equal((await post({ id: 'anthropic-2', auth: 'apikey', apiKey: 'replacement' })).status, 200);
+    assert.equal(shared.credentialForProvider('anthropic-2'), 'replacement');
+    assert.equal(stored('anthropic-2').oauthAccount, undefined);
 
     // ---- Records from before `type` ----------------------------------------
     settings.setApp({ providers: [{ id: 'ollama', baseUrl: 'http://127.0.0.1:1' }, { id: 'groq', apiKey: 'old-key' }] });

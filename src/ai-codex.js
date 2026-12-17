@@ -33,7 +33,7 @@ function clientVersionFor(version = require('../package.json').version) {
 
 function headersFor(token, accountId = accountIdFor(token)) {
   return { Authorization: 'Bearer ' + token, ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}),
-    originator: 'codex_cli_rs', 'User-Agent': 'mouaif/' + require('../package.json').version };
+    'User-Agent': 'mouaif/' + require('../package.json').version };
 }
 
 const endpoint = {
@@ -42,6 +42,7 @@ const endpoint = {
   oauthOnly: true,
   authHeader: headersFor,
   async listModels(cred, signal, baseUrl, fetchImpl = fetch) {
+    require('./providerPolicy.js').checkProvider('codex');
     if (!cred) throw Object.assign(new Error('Sign in with ChatGPT to list Codex models.'), { code: 'ENO_APIKEY' });
     let res;
     try {
@@ -80,6 +81,7 @@ function textOf(content) {
 }
 
 function buildRequest(model, messages, _stream, specs, requestOpts) {
+  require('./providerPolicy.js').checkProvider('codex');
   const input = [];
   const instructions = [];
   for (const message of messages) {

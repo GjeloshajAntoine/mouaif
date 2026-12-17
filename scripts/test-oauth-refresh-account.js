@@ -48,14 +48,15 @@ const ai = require('../src/ai.js');
 
 (async () => {
   const ACCOUNT = 'me@example.com';
-  await auth.setToken('anthropic', ACCOUNT, JSON.stringify({
+  // Use an enabled bearer provider with a synthetic rotating token.
+  await auth.setToken('openrouter', ACCOUNT, JSON.stringify({
     accessToken: 'OLD_TOKEN',
     refreshToken: 'OLD_REFRESH',
     expiresAt: Date.now() + 5 * 1000 // inside the refresh lead window
   }));
 
   let refreshCalls = 0;
-  auth.registerRefresher('anthropic', async () => {
+  auth.registerRefresher('openrouter', async () => {
     refreshCalls++;
     // No `account` in the result, as with a refresh response that does
     // not echo the account object.
@@ -71,7 +72,7 @@ const ai = require('../src/ai.js');
   };
 
   // No oauthAccount: relies on the single-account fallback.
-  const model = () => ({ id: 'claude-test', provider: 'anthropic', auth: 'oauth' });
+  const model = () => ({ id: 'test', provider: 'openrouter', auth: 'oauth' });
   const msgs = [{ role: 'user', content: 'hi' }];
 
   try {
@@ -80,12 +81,12 @@ const ai = require('../src/ai.js');
     assert.equal(refreshCalls, 1, 'near-expiry token is refreshed');
     assert.equal(seen[0], 'Bearer NEW_TOKEN', 'first request uses the refreshed token');
 
-    assert.deepEqual(auth.listAccounts().anthropic, [ACCOUNT],
+    assert.deepEqual(auth.listAccounts().openrouter, [ACCOUNT],
       'refresh must not add a second ("default") account to the index');
-    const blob = JSON.parse(auth.getToken('anthropic', ACCOUNT));
+    const blob = JSON.parse(auth.getToken('openrouter', ACCOUNT));
     assert.equal(blob.accessToken, 'NEW_TOKEN', 'refreshed blob replaces the original account entry');
     assert.equal(blob.refreshToken, 'NEW_REFRESH');
-    assert.equal(auth.getToken('anthropic', 'default'), null, 'no stray "default" keychain entry');
+    assert.equal(auth.getToken('openrouter', 'default'), null, 'no stray "default" keychain entry');
 
     const second = await ai.streamChat({ model: model(), messages: msgs, onEvent: () => {} });
     assert.equal(second.ok, true, 'second chat still resolves the account: ' + JSON.stringify(second.error));
