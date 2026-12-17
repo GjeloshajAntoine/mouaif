@@ -263,13 +263,7 @@ display: flex;
 align-items: center;
 gap: 4px;
 min-width: 0;
-/* Dense-header size (--tap-sm), like the two glyph buttons in the same row.
-  The title text is 16px, so this leaves 8px of padding above and below it
-  instead of the 14px a 44px box would: the head's first row is already 66px
-  tall (the stacked icon column), so a taller trigger adds no reachable
-  area — it only pushes the usage chips 12px further from the title and
-  leaves them 4px above the model selects, which reads as a collision. The
-  target is still 260x32 on a phone, not a 32px square. */
+/* Custom layouts can place the title beside other compact controls. */
 min-height: var(--tap-sm);
 flex: 1;
 font: inherit;
@@ -1138,6 +1132,36 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-view__head-slot--settings,
 .chat-view__head-slot--tools {
   flex: 0 0 auto;
+}
+
+/* The default icon rail can use the space beside the model picker. Its
+   two hit areas no longer push that picker down. Keep the actual row
+   boxes in edit mode, where they are drag targets. */
+.chat-view__head.is-default {
+  display: grid;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
+  align-items: start;
+  --badge-row: 1.25rem;
+}
+.is-default > .chat-view__head-row--top { display: contents; }
+.is-default .chat-view__head-col--title { gap: 0; }
+.is-default .chat-view__chat-switcher-trigger { min-height: var(--tap); }
+.is-default .chat-view__head-slot--usage { min-height: var(--badge-row); }
+.is-default .chat-view__head-icons {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+.is-default > .chat-view__head-row--model {
+  grid-column: 2;
+  grid-row: 2;
+}
+/* Align the wrench with the first badge line. Extend its hit area down
+   the reserved rail, not up into the gear or across the picker. */
+.is-default .chat-view__head-slot--tools .tool-popup__trigger {
+  height: var(--tap);
+  width: var(--tap);
+  margin: 0;
+  padding-bottom: calc(var(--tap) - var(--badge-row));
 }
 
 /* ---- Addable header elements ------------------------------------- */

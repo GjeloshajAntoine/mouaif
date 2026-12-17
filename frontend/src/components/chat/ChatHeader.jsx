@@ -6,6 +6,7 @@ import { ToolPopup } from './ToolPopup.jsx';
 import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
 import {
   loadHeaderLayout,
+  isDefaultHeaderLayout,
   saveHeaderLayout,
   resetHeaderLayout,
   elementVariant,
@@ -359,7 +360,7 @@ export function ChatHeader({
   return h('div', { class: 'chat-view__head-wrap', style: 'display:contents' },
     h('div', {
       ref: headerRef,
-      class: 'chat-view__head' + (headerEditOpen ? ' is-editing' : ''),
+      class: 'chat-view__head' + (headerEditOpen ? ' is-editing' : isDefaultHeaderLayout(headerLayout) ? ' is-default' : ''),
       onPointerDown: headerLongPress.onPointerDown,
       onContextMenu: (e) => { e.preventDefault(); },
     },
