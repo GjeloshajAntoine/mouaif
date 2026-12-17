@@ -64,6 +64,18 @@ function geminiModelsUrl(baseUrl) {
   return (baseUrl || ENDPOINTS.gemini.baseUrl).replace(/\/+$/, '') + '/v1beta/models?pageSize=200';
 }
 
+// Share header auth across all slices. Never log keys in URLs or forward
+// the custom credential header to a redirect target.
+async function geminiCatalog(cred, signal, baseUrl, slice) {
+  const headers = cred ? ENDPOINTS.gemini.authHeader(cred) : {};
+  let r;
+  try { r = await fetch(geminiModelsUrl(baseUrl), { headers, signal, redirect: 'error' }); }
+  catch (e) { throw unreachableError('gemini', e); }
+  if (!cred && (r.status === 401 || r.status === 403)) throw noApiKeyError('gemini');
+  if (!r.ok) throw httpError(r);
+  return parseGeminiModels(await r.json(), { slice });
+}
+
 // azureModelsUrl(baseUrl) — the Azure deployment catalog. Azure's base URL is
 // the *deployment* URL (`https://<res>.openai.azure.com/openai/deployments/…`)
 // while the catalog is served from the resource root (`/openai/models`), so
@@ -139,60 +151,16 @@ const ENDPOINTS = {
     // Gemini uses a per-model action path; see buildRequest.
     baseUrl: 'https://generativelanguage.googleapis.com',
     authHeader: (apiKey) => ({ 'x-goog-api-key': apiKey }),
-    // GET /v1beta/models?key=<key> — Gemini-shaped (no Bearer header;
-    // key is a query param). The unauthenticated call used to be
-    // public, but the public list endpoint now returns 403 without
-    // a key, so a missing cred is a typed ENO_APIKEY error rather
-    // than a generic upstream 403.
-    listModels: async (cred, signal, baseUrl) => {
-      const url = geminiModelsUrl(baseUrl)
-        + (cred ? '&key=' + encodeURIComponent(cred) : '');
-      let r;
-      try { r = await fetch(url, { signal }); }
-      catch (e) { throw unreachableError('gemini', e); }
-      if (r.status === 401 || r.status === 403) {
-        if (!cred) throw noApiKeyError('gemini');
-        throw httpError(r);
-      }
-      if (!r.ok) throw httpError(r);
-      const body = await r.json();
-      return parseGeminiModels(body);
-    },
+    listModels: (cred, signal, baseUrl) => geminiCatalog(cred, signal, baseUrl),
     // The same /v1beta/models response, read through the image slice: it keeps
     // the `predict`-only Imagen rows the chat list drops, so the agent
     // editor's model picker can offer them. There is no separate Gemini image
     // endpoint — the catalogue is one list, filtered by generation method.
-    listImageModels: async (cred, signal, baseUrl) => {
-      const url = geminiModelsUrl(baseUrl)
-        + (cred ? '&key=' + encodeURIComponent(cred) : '');
-      let r;
-      try { r = await fetch(url, { signal }); }
-      catch (e) { throw unreachableError('gemini', e); }
-      if (r.status === 401 || r.status === 403) {
-        if (!cred) throw noApiKeyError('gemini');
-        throw httpError(r);
-      }
-      if (!r.ok) throw httpError(r);
-      const body = await r.json();
-      return parseGeminiModels(body, { slice: 'image' });
-    },
+    listImageModels: (cred, signal, baseUrl) => geminiCatalog(cred, signal, baseUrl, 'image'),
     // The realtime slice: the same /v1beta/models response, read for the rows
     // that answer `bidiGenerateContent` — the models a Live voice session can
     // open (docs/features/live-voice.md).
-    listLiveModels: async (cred, signal, baseUrl) => {
-      const url = geminiModelsUrl(baseUrl)
-        + (cred ? '&key=' + encodeURIComponent(cred) : '');
-      let r;
-      try { r = await fetch(url, { signal }); }
-      catch (e) { throw unreachableError('gemini', e); }
-      if (r.status === 401 || r.status === 403) {
-        if (!cred) throw noApiKeyError('gemini');
-        throw httpError(r);
-      }
-      if (!r.ok) throw httpError(r);
-      const body = await r.json();
-      return parseGeminiModels(body, { slice: 'live' });
-    }
+    listLiveModels: (cred, signal, baseUrl) => geminiCatalog(cred, signal, baseUrl, 'live')
   },
   'ollama': {
     baseUrl: 'http://127.0.0.1:11434',

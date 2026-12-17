@@ -8,7 +8,7 @@ Ten providers ship today:
 
 - **OpenAI compatible** — any OpenAI-shaped endpoint (OpenAI, Together, Groq, LM Studio, llama.cpp's `llama-server`, Ollama's `/v1`, etc.). API key optional: a local server needs none (see [local-openai-servers.md](./local-openai-servers.md)).
 - **Anthropic** — Claude Messages API. API key, or OAuth for Claude Pro/Max accounts.
-- **Google Gemini** — Google AI Studio. API key.
+- **Google Gemini** — Google AI Studio. Chat, image and Live model lists send the key in `x-goog-api-key`, not the URL. Configure the final catalog host directly; redirects are refused.
 - **Ollama** — local server. No key.
 - **OpenRouter** — one API key, many models (Anthropic, OpenAI, Google, Meta, Mistral, etc.) over an OpenAI-shaped endpoint. API key, or PKCE sign-in (the server stores the issued key).
 - **GitHub Copilot** — OAuth-only (GitHub device-code sign-in), requires an active Copilot plan. See [GitHub Copilot](./github-copilot.md).

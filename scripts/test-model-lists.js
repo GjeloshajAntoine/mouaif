@@ -187,14 +187,21 @@ async function main() {
       out.find((m) => m.id === 'gemini-2.5-pro').contextWindow === 1048576);
   });
 
-  // 8) Gemini with key -> ?key= appended.
-  await withStubbedFetch(async (url) => {
+  // 8) Gemini credentials stay out of request URLs for all three slices.
+  await withStubbedFetch(async (url, opts) => {
     lastUrl = url;
+    lastHeaders = opts.headers;
+    check('gemini: refuses redirects', opts.redirect === 'error');
     return { ok: true, status: 200, statusText: 'OK', json: async () => ({ models: [] }) };
   }, async () => {
-    await ai.listModels('gemini', 'AIza-test');
-    check('gemini: ?key= appended when cred present',
-      /key=AIza-test/.test(lastUrl), 'url=' + lastUrl);
+    for (const list of ['listModels', 'listImageModels', 'listLiveModels']) {
+      lastUrl = lastHeaders = null;
+      await ai[list]('gemini', 'AIza-test');
+      check('gemini: ' + list + ' uses header only', lastHeaders['x-goog-api-key'] === 'AIza-test'
+        && !lastUrl.includes('AIza-test') && !new URL(lastUrl).searchParams.has('key'));
+      await ai[list]('gemini', null);
+      check('gemini: ' + list + ' omits missing key', !('x-goog-api-key' in lastHeaders));
+    }
   });
 
   // 8b) Gemini honors the connection's base URL, and does not double the path
@@ -205,11 +212,11 @@ async function main() {
   }, async () => {
     await ai.listModels('gemini', 'k', undefined, 'https://gemini-proxy.internal/');
     check('gemini: configured base URL used, trailing slash collapsed',
-      lastUrl === 'https://gemini-proxy.internal/v1beta/models?pageSize=200&key=k',
+      lastUrl === 'https://gemini-proxy.internal/v1beta/models?pageSize=200',
       'url=' + lastUrl);
     await ai.listImageModels('gemini', 'k', undefined, 'https://gemini-proxy.internal/');
     check('gemini image slice: same configured base URL',
-      lastUrl === 'https://gemini-proxy.internal/v1beta/models?pageSize=200&key=k',
+      lastUrl === 'https://gemini-proxy.internal/v1beta/models?pageSize=200',
       'url=' + lastUrl);
   });
 
