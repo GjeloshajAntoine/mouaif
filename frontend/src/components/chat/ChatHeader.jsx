@@ -169,6 +169,7 @@ export function ChatHeader({
         models: picker.models,
         value: picker.value,
         variant: 'chat',
+        preferenceContext: state.props,
         open: picker.open,
         onOpenChange: onPickerOpenChange,
         noProviders: !state.providers.length,

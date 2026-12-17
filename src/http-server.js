@@ -295,7 +295,7 @@ function dispatchRequest(req, res, activePort = DEFAULT_PORT, sessionToken = '',
   }
 
   // Settings API
-  if (urlPath.startsWith('/api/settings')) {
+  if (urlPath === '/api/model-preferences' || urlPath.startsWith('/api/settings')) {
     return handleSettings(req, res, parsed);
   }
 

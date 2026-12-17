@@ -829,7 +829,8 @@ await sendTurn(state, refs, {
     setPickerOpen(false);
     if (state.chat && state.chat.providerId === providerId && state.chat.modelId === modelId) return;
     touchRecent(state, providerId, modelId);
-    const next = Object.assign({}, state.chat, { providerId, modelId });
+    const patch = { providerId, modelId, thinkingLevel: '' };
+    const next = Object.assign({}, state.chat, patch);
     state.chat = next;
     setPicker((current) => ({
       ...current,
@@ -839,7 +840,7 @@ await sendTurn(state, refs, {
     }));
     syncThinkingSelect(refs, state);
     refreshProviderCredit(state, refs);
-    updateChatBound({ providerId, modelId });
+    updateChatBound(patch);
   }, [updateChatBound]);
   state._onPickerPick = onPickerPickBound;
   state._updateChat = updateChatBound;

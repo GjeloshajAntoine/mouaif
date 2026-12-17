@@ -77,7 +77,7 @@ let activeToolArgs = [];    // arg names already filled by the user
 let projectIdCache = null;
 let projectDirForId = '';
 
-async function resolveProjectId(projectDir) {
+export async function resolveProjectId(projectDir) {
   if (!projectDir) return null;
   if (projectDir === projectDirForId && projectIdCache) return projectIdCache;
   try {

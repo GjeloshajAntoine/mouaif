@@ -20,6 +20,7 @@ import { h } from 'preact';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'preact/hooks';
 import { useBackClose } from '../hooks/useBackClose.js';
 import { loadApp, providerLabel } from '../api.js';
+import { ModelPreferences } from './ModelPreferences.jsx';
 
 // modelsForField(list) — normalize a flat model list into
 // { id, provider, label, ghost } rows, dropping falsy entries and
@@ -144,6 +145,7 @@ export function ModelPickerField(props) {
     onOpenChange,
     pinned,
     onTogglePin,
+    preferenceContext,
     recent,
     recommended,
     extraProviders,
@@ -204,7 +206,20 @@ export function ModelPickerField(props) {
     setEffectiveOpen(false);
     if (triggerRef.current) triggerRef.current.focus({ preventScroll: true });
   }, [setEffectiveOpen, isSheet]);
+  const [editing, setEditing] = useState(null);
+  useEffect(() => { setEditing(null); }, [effectiveOpen, preferenceContext?.chatId, preferenceContext?.projectDir]);
   useBackClose(effectiveOpen, closeAndRestoreFocus);
+
+  function preferencesButton(m) {
+    if (!preferenceContext || !m.provider || m.ghost) return null;
+    return h('button', {
+      type: 'button', class: 'mp__pin mp__preferences',
+      'aria-label': 'Preferences for ' + m.id + ' · ' + providerLabel(m.provider),
+      onClick: () => setEditing(m)
+    }, h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'aria-hidden': 'true' },
+      h('path', { d: 'M2 7h5m5 0h10M2 17h10m5 0h5' }),
+      h('circle', { cx: 9.5, cy: 7, r: 2.5 }), h('circle', { cx: 14.5, cy: 17, r: 2.5 })));
+  }
 
   // Outside taps must not steal focus from the control being tapped.
   useEffect(() => {
@@ -425,6 +440,9 @@ export function ModelPickerField(props) {
         if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) closeAndRestoreFocus();
       } : undefined
     },
+      editing && preferenceContext ? h(ModelPreferences, {
+      ...preferenceContext, model: editing, onDismiss: () => setEditing(null)
+      }) : null,
       h('div', { class: 'mp__head' },
         h('input', {
           ref: searchRef,
@@ -547,6 +565,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
               m.label && m.label !== m.id ? h('span', { class: 'mp__row-label' }, m.label) : null,
               h('span', { class: 'mp__row-meta' }, m.ghost ? 'unavailable' : providerLabel(m.provider || ''))
               ),
+              preferencesButton(m),
               !m.ghost && onTogglePin ? h('button', {
               type: 'button',
               class: 'mp__pin',
@@ -585,6 +604,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
         m.label && m.label !== m.id ? h('span', { class: 'mp__row-label' }, m.label) : null,
         h('span', { class: 'mp__row-meta' }, providerLabel(m.provider || ''))
         ),
+        preferencesButton(m),
         onTogglePin ? h('button', {
         type: 'button',
         class: 'mp__pin',

@@ -10,6 +10,9 @@ const {
   sendJSON,
   qs,
   readJsonOr400,
+  readJsonBody,
+  projects,
+  chats,
   settingsForClient,
   projectForClient,
   connectionForClient,
@@ -18,7 +21,7 @@ const {
   settings,
   ai
 } = require('./server-shared.js');
-const { connectionType, nextConnectionId } = require('./providerConnections.js');
+const { connectionType, findConnection, nextConnectionId } = require('./providerConnections.js');
 const content = require('./content/service.js');
 const collection = require('./content/collection.js');
 
@@ -32,6 +35,38 @@ async function handleSettings(req, res, parsed) {
   const urlPath = parsed.pathname;
   const method = req.method;
   const q = parsed.query || {};
+
+  if (urlPath === '/api/model-preferences' && (method === 'GET' || method === 'PUT')) {
+    // The response includes app-wide defaults, so never expose it to share callers.
+    if (actorOf() === 'share') return sendJSON(res, 403, { error: 'Local access required' });
+    const { projectId, chatId, providerId, modelId } = q;
+    if (![projectId, providerId, modelId].every(id => typeof id === 'string' && id.trim()) ||
+        (chatId !== undefined && typeof chatId !== 'string') || (chatId && !projectId)) {
+      return sendJSON(res, 400, { error: 'Invalid project, chat, provider or model id' });
+    }
+    let body;
+    if (method === 'PUT') {
+      try { body = await readJsonBody(req); }
+      catch (e) { return sendJSON(res, 400, { error: e.message }); }
+      if (!body) return sendJSON(res, 400, { error: 'Expected preferences object' });
+    }
+    const dir = projects.listProjects().find(p => p.id === projectId || p.path === projectId)?.path;
+    if (!dir) return sendJSON(res, 404, { error: 'Project not registered' });
+    if (chatId && !chats.getChat(dir, chatId)) return sendJSON(res, 404, { error: 'Chat not found' });
+    const preferences = require('./model-preferences');
+    if (!findConnection(providerId)) return sendJSON(res, 404, { error: 'Provider not found' });
+    const modelFields = require('./model-fields');
+    await modelFields.warm(providerId);
+    const fields = modelFields.fields(providerId, modelId);
+    if (body) {
+      try { preferences.replace(dir, chatId, providerId, modelId, body.scope, body.values, fields); }
+      catch (e) {
+        if (!(e instanceof TypeError)) throw e;
+        return sendJSON(res, 400, { error: e.message });
+      }
+    }
+    return sendJSON(res, 200, { ...preferences.read(dir, chatId, providerId, modelId), fields });
+  }
 
   // GET /api/settings -> { app, defaults, home }
   if (urlPath === '/api/settings' && method === 'GET') {

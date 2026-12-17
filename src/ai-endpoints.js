@@ -1423,6 +1423,10 @@ function buildOpenAIRequest(model, messages, stream, specs, requestOpts) {
       effectiveUrl = effectiveUrl + separator + 'api-version=' + encodeURIComponent(apiVersion);
     }
   }
+  if (model.provider === 'openrouter') {
+    if (model.verbosity) body.verbosity = model.verbosity;
+    if (model.temperature) body.temperature = Number(model.temperature);
+  }
   // Inject thinking level (reasoning_effort) for OpenAI-compatible
   // providers. Empty string means off/default. Any non-empty value is
   // passed through verbatim — the valid set comes from the provider

@@ -62,6 +62,9 @@ const endpoint = {
     }
     return rows.map((m) => ({
       id: m.slug, label: m.display_name || m.slug,
+      ...(m.support_verbosity === true ? { supportsVerbosity: true } : {}),
+      ...(m.supports_reasoning_summary_parameter && m.supports_reasoning_summaries
+      ? { supportsSummary: true } : {}),
       ...(Number(m.context_window) > 0 ? { contextWindow: Number(m.context_window) } : {}),
       inputModalities: Array.isArray(m.input_modalities) ? m.input_modalities : ['text'],
       outputModalities: ['text'],
@@ -110,7 +113,11 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
     body.tool_choice = 'auto';
     body.parallel_tool_calls = true;
   }
-  if (model.thinkingLevel) body.reasoning = { effort: String(model.thinkingLevel).trim(), summary: 'auto' };
+  if (model.verbosity) body.text = { verbosity: model.verbosity };
+  if (model.thinkingLevel || model.summary) {
+    body.reasoning = { summary: model.summary || 'auto' };
+    if (model.thinkingLevel) body.reasoning.effort = String(model.thinkingLevel).trim();
+  }
   if (requestOpts?.promptCacheKey) body.prompt_cache_key = String(requestOpts.promptCacheKey);
   // Codex rejects max_output_tokens and temperature. Do not forward the
   // Chat Completions output cap or stream_options to this endpoint.

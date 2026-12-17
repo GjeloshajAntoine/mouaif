@@ -1240,6 +1240,25 @@ const skillSpec = require('./agentSkills.js').buildSpec(opts && opts.projectDir,
   return { toolSpecs, visibleToolSpecs, toolOverrides };
 }
 
+// Resolve against the hydrated connection, not its adapter type. Keep the
+// result separate from the catalog model and from a parent's effective values.
+async function requestPreferences(projectDir, chatId, model, agent) {
+  const providerId = require('./providerConnections.js').connectionIdOf(model);
+  const { app, project, chat } = require('./model-preferences').read(projectDir, chatId, providerId, model.id);
+  const agentOptions = {};
+  for (const key of ['verbosity', 'summary', 'temperature']) {
+    if (agent?.[key]) agentOptions[key] = agent[key];
+  }
+  // Legacy thinking is a manual control, not a catalog preset. It also
+  // accepts custom budgets and must not trigger a catalog fetch by itself.
+  const manual = agent?.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {};
+  if (![app, project, agentOptions, chat].some(layer => Object.keys(layer).length)) return manual;
+  const fields = require('./model-fields');
+  await fields.warm(providerId);
+  const filter = layer => fields.filter(providerId, model.id, layer);
+  return { ...filter(app), ...filter(project), ...filter(agentOptions), ...manual, ...filter(chat) };
+}
+
 async function streamChatInScope(opts) {
   const { messages, signal, onEvent, onRoundUsage, onRoundCommit, thinkingLevel, maxOutputTokens } = opts || {};
   // The request builders read per-run fields (thinkingLevel,
@@ -1262,8 +1281,14 @@ async function streamChatInScope(opts) {
   // Pass thinking level and max output tokens down to the request builders
   // so they can inject provider-specific fields (reasoning_effort, thinking
   // budget, max_completion_tokens, max_tokens, etc.).
-  if (typeof thinkingLevel === 'string' && thinkingLevel) {
-    model.thinkingLevel = thinkingLevel;
+  const preferences = opts.requestPreferences || await requestPreferences(opts.projectDir, opts.chatId, model, opts.preferenceAgent);
+  const manualThinking = thinkingLevel || model.thinkingLevel;
+  Object.assign(model, preferences);
+  if (manualThinking && !opts.preferenceAgent?.thinkingLevel) model.thinkingLevel = manualThinking;
+  // Approval overrides even chat preferences; empty means provider default.
+  if (typeof opts.approvedThinking === 'string') {
+    if (opts.approvedThinking) model.thinkingLevel = opts.approvedThinking;
+    else delete model.thinkingLevel;
   }
   if (typeof maxOutputTokens === 'string' && maxOutputTokens) {
     model.maxOutputTokens = maxOutputTokens;
@@ -2603,14 +2628,9 @@ async function streamChatInScope(opts) {
       // instead of silently delegating to a generic subagent.
       let agentTools = null;
       let agentToolModes = opts.agentToolModes;
-      // Default: inherit the chat's model. A copy, because the thinking
-      // level below is written onto it and must not reach the parent run
-      // or a sibling subagent.
-      let nestedModel = Object.assign({}, model);
-      // Default: inherit the chat's thinking level (null → inherit). An
-      // explicit per-run override (authorization card) wins; otherwise an
-      // agent's thinkingLevel applies. Empty string = "No thinking".
-      let nestedThinkingLevel = null;
+      // Inherit the original identity, never a parent's resolved preferences.
+      let nestedModel = Object.assign({}, opts.model);
+      let preferenceAgent = null;
       const nestedMessages = [];
       // Per-call model override chosen on the authorization card.
       // { providerId, modelId } — the user explicitly picked a model
@@ -2661,11 +2681,7 @@ async function streamChatInScope(opts) {
         nestedMessages.push({ role: 'system', content: onTheFly.instructions || (agent.isDefault ? agent.effectiveContent : agent.content) });
         agentTools = Array.isArray(agent.tools) && agent.tools.length ? agent.tools : null;
         if (agent.toolModes) agentToolModes = { ...agentToolModes, ...agent.toolModes };
-        // Per-agent thinking level (optional). Applies only when no
-        // explicit per-run override was chosen on the approval card.
-        if (typeof agent.thinkingLevel === 'string' && agent.thinkingLevel.trim()) {
-          nestedThinkingLevel = agent.thinkingLevel;
-        }
+        preferenceAgent = agent;
       } else {
         nestedMessages.push({ role: 'system', content: onTheFly.instructions || require('./agents.js').DEFAULT_CONTENT });
       }
@@ -2731,18 +2747,11 @@ async function streamChatInScope(opts) {
       ...inputImages.map((image) => ({ type: 'image_url', image_url: { url: image.dataUrl } }))
       ] : (context ? ('Task:\n' + task + '\n\nContext:\n' + context) : task)
       });
-      // Per-run thinking level from the authorization card wins over an
-      // agent's pin. An empty string clears both so the nested call uses
-      // the provider default (the user explicitly chose "No thinking").
-      if (callOpts && typeof callOpts.thinkingLevel === 'string') {
-        nestedThinkingLevel = callOpts.thinkingLevel;
-      }
-      // Apply the resolved level directly onto the nested model. `streamChat`
-      // only assigns a truthy `thinkingLevel` opt, so an explicit "" (clear)
-      // must delete the inherited value rather than ride through it.
-      if (nestedThinkingLevel !== null) {
-        if (nestedThinkingLevel === '') delete nestedModel.thinkingLevel;
-        else nestedModel.thinkingLevel = nestedThinkingLevel;
+      const { connectionIdOf } = require('./providerConnections.js');
+      const sameModel = nestedModel.id === model.id && connectionIdOf(nestedModel) === connectionIdOf(model);
+      if (preferenceAgent && ((preferenceAgent.modelId && preferenceAgent.modelId !== nestedModel.id) ||
+          (preferenceAgent.providerId && preferenceAgent.providerId !== connectionIdOf(nestedModel)))) {
+        preferenceAgent = null;
       }
       // ---- live delegated billing ---------------------------------------
       // A delegated run is several separate billed upstream calls. Billing
@@ -2853,8 +2862,7 @@ async function streamChatInScope(opts) {
       // model, or a named agent whose pin (or the chat/project subagent default
       // it falls back to) selects another model: that needs the user's
       // explicit choice on the approval card.
-      const { connectionIdOf } = require('./providerConnections.js');
-      if (opts.nestedSubagent && !chosenModel && (nestedModel.id !== model.id || connectionIdOf(nestedModel) !== connectionIdOf(model))) {
+      if (opts.nestedSubagent && !chosenModel && !sameModel) {
         const r = { error: { code: 'EDENIED', message: 'a subagent launched by a subagent cannot switch to a different model (requested or agent pin); explicit user override on the approval card required' } };
         return { ok: false, result: r, content: JSON.stringify(r) };
       }
@@ -2915,6 +2923,9 @@ async function streamChatInScope(opts) {
       try {
         nested = await streamChat({
       model: nestedModel,
+      preferenceAgent,
+      thinkingLevel: sameModel ? manualThinking : undefined,
+      approvedThinking: callOpts && callOpts.thinkingLevel,
       messages: nestedMessages,
       signal,
       projectDir: callOpts && callOpts.projectDir,
@@ -3353,6 +3364,7 @@ return { ok: !!out.ok, content: JSON.stringify(result), result };
 } // end streamChat
 
 module.exports = {
+  requestPreferences,
   streamChat,
   // the advertised tool list; also read by the chat tool preview
   collectToolSpecs,

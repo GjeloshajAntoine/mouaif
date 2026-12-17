@@ -1020,7 +1020,8 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     // Inherit the chat's thinking level so a delegated run (agent pin or
     // generic) matches what a normal chat turn would send. An agent's own
     // thinkingLevel still wins inside the dispatcher.
-    if (typeof chat.thinkingLevel === 'string' && chat.thinkingLevel) model.thinkingLevel = chat.thinkingLevel;
+    if ((!requested || (requested.modelId === chat.modelId && requested.providerId === chat.providerId)) &&
+        typeof chat.thinkingLevel === 'string' && chat.thinkingLevel) model.thinkingLevel = chat.thinkingLevel;
 
     let appSettings;
     try { appSettings = settings.getApp(); } catch { /* defaults apply */ }

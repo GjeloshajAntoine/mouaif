@@ -892,7 +892,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   const providerId = body && typeof body.providerId === 'string' ? body.providerId : '';
   const content = body && typeof body.content === 'string' ? body.content : '';
   const attachments = messages.normalizeAttachments(body && body.attachments);
-  const thinkingLevel = body && typeof body.thinkingLevel === 'string' ? body.thinkingLevel : '';
+  const thinkingLevel = body && typeof body.thinkingLevel === 'string' ? body.thinkingLevel : undefined;
   const maxOutputTokens = body && typeof body.maxOutputTokens === 'string' ? body.maxOutputTokens : '';
   if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
   if (!modelId) return sendJSON(res, 400, { error: 'modelId is required' });
@@ -960,6 +960,10 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
       promptHooks.context = promptHooks.context ? promptHooks.context + '\n' + app.context : app.context;
     }
   } catch { /* app context is best-effort */ }
+  const sameModel = (!chat.modelId || chat.modelId === model.id) &&
+    (!chat.providerId || chat.providerId === (model.providerId || model.provider));
+  const manualThinking = thinkingLevel ?? (sameModel && chat.thinkingLevel || '');
+  const requestPreferences = await require('./ai-stream').requestPreferences(projectDir, chatId, model);
   // A hook can take seconds; another request may have started a run meanwhile.
   if (runningChats.has(runKey)) {
     return sendJSON(res, 409, { error: 'A response is already streaming for this chat', code: 'EALREADY_RUNNING', id: chatId });
@@ -1039,7 +1043,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   }
   hookTurns.fireModelChange(Object.assign({ from: previousModel, to: model.id, provider: model.providerId || providerId }, turnHookBase));
   hookTurns.fireTurnStart(Object.assign({ model: model.id, provider: model.providerId || providerId,
-    thinkingLevel: thinkingLevel || chat.thinkingLevel || '' }, turnHookBase));
+    thinkingLevel: manualThinking || requestPreferences.thinkingLevel || '' }, turnHookBase));
   let turnToolCount = 0;
 
   // Open SSE.
@@ -1694,7 +1698,8 @@ lifecycle,
 promptSize: resolvedProfileId,
 
     toolOutput: resolvedToolOutput,
-    thinkingLevel: thinkingLevel || chat.thinkingLevel || '',
+    thinkingLevel: manualThinking,
+    requestPreferences,
     maxOutputTokens: maxOutputTokens || chat.maxOutputTokens || '',
     signal: runController.signal,
     // Chat-scoped orchestration: background subagents of this chat keep

@@ -851,6 +851,28 @@ transition: color var(--dur-fast) ease, background var(--dur-fast) ease, transfo
   .mp__pin:hover { color: var(--accent); background: var(--surface-3); }
 }
 .mp__pin[aria-pressed="true"] { color: var(--accent-hi); }
+.mp__preferences { width: 40px; height: 40px; }
+.mp-prefs {
+  width: min(390px, 92vw);
+  max-height: 85dvh;
+  margin: auto;
+  padding: 18px;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.mp-prefs::backdrop { background: rgb(0 0 0 / 45%); }
+.mp-prefs small { display: block; color: var(--muted); }
+.mp-prefs__fields, .mp-prefs__actions { display: flex; gap: 12px; margin-top: 16px; }
+.mp-prefs__fields { flex-direction: column; }
+.mp-prefs__actions { justify-content: flex-end; }
+.mp-prefs select { display: block; width: 100%; margin-top: 4px; font-size: 16px; }
+.mp-prefs select, .mp-prefs button { min-height: 44px; }
 .mp__pin:active { transform: scale(0.92); }
 /* Ghost row (active model that is no longer in the catalog) */
 .mp__row.is-ghost .mp__row-id { color: var(--warning); }
