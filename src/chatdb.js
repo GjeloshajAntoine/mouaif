@@ -84,8 +84,10 @@ const CREATE_MESSAGE_TABLE = `
 const INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_chat_store_recent
     ON chat_store (project_dir, COALESCE(last_opened_at, created_at) DESC, id DESC);
-  CREATE INDEX IF NOT EXISTS idx_message_store_lookup
-    ON message_store (project_dir, chat_id, seq);
+  -- The primary key already indexes (project_dir, chat_id, seq).
+  DROP INDEX IF EXISTS idx_message_store_lookup;
+  CREATE INDEX IF NOT EXISTS idx_message_store_client_id
+    ON message_store (project_dir, chat_id, client_id) WHERE client_id IS NOT NULL;
   CREATE INDEX IF NOT EXISTS idx_message_store_cost
     ON message_store (project_dir, chat_id)
     WHERE role = 'assistant' AND cost IS NOT NULL;
@@ -1184,9 +1186,7 @@ function replaceMessages(projectDir, chatId, list) {
   });
   tx();
   require('./app-events.js').chatRowsChanged(projectDir, chatId);
-  return list.map((m, i) => rowToMessage(
-    d.prepare('SELECT * FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq = ?').get(projectDir, chatId, i)
-  ));
+  return listMessages(projectDir, chatId);
 }
 
 function clearMessages(projectDir, chatId) {

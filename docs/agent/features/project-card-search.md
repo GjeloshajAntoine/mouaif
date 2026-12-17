@@ -55,7 +55,7 @@ SELECT content FROM message_store WHERE project_dir = ? AND chat_id = ? AND seq 
 
 `EXISTS` is a semi-join, so it cannot multiply a chat row: "one row per chat"
 is structural here rather than a `GROUP BY` fold. Statements 2 and 3 ride
-`idx_message_store_lookup (project_dir, chat_id, seq)`.
+the primary key `(project_dir, chat_id, seq)`.
 
 ### Why this shape, and not the fold-first one
 

@@ -2,6 +2,8 @@
 
 ## Overview
 mouaif stores chat metadata and messages in the app-level SQLite database (`~/.mouaif/store.sqlite`), the same SQLite store used for app settings. There is no file-based chat storage backend: legacy `.mouaif.messages.*.json` transcripts were removed. To keep a chat's history as a project file you can commit, use the per-chat trace-to-file export (see [trace.md](./trace.md)).
+SQLite uses the message primary key for ordered reads and a partial index for non-null client IDs. Chat storage initialization automatically replaces the redundant sequence index. Bulk replacements read back the conversation in one ordered query.
+
 ## Usage
 
 ### Default behavior
