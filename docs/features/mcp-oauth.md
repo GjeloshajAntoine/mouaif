@@ -34,7 +34,7 @@ When the token expires or the server returns `401`, mouaif requests a new one au
 
 - The secret is write-only. The editor shows only that a secret is stored, and the API returns `secretConfigured: true|false`.
 - Leave the field blank to keep the stored secret. Type a new one to replace it, or tap **Remove stored secret**.
-- The secret lives in a dedicated app DB credential table, never in `.mcp.json` or settings responses. Disconnect keeps it; turning OAuth off or deleting the server removes it. See [Credential storage](./credential-storage.md) for migration and backup security.
+- The secret is encrypted in a dedicated app DB credential table, never in `.mcp.json` or settings responses. Disconnect keeps it; turning OAuth off or deleting the server removes it. See [Credential storage](./credential-storage.md) for encryption, migration, and backing up the separate key.
 
 ### Disconnect and revocation
 

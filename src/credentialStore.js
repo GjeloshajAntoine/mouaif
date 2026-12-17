@@ -1,10 +1,20 @@
 'use strict';
 
 // Credentials share the app SQLite connection, but never the settings JSON
-// exposed by REST/native tools. Null values are sign-out tombstones: preserved
+// exposed by REST/native tools. Values are encrypted by credentialCrypto.
+// Null values are sign-out tombstones: preserved
 // legacy keychain entries must not resurrect a disconnected account.
 const settings = require('./settings.js');
+const cryptoStore = require('./credentialCrypto.js');
 let legacyKeyring;
+
+function protect(db, service, account, value) {
+  return value === null ? null : cryptoStore.encrypt(db, settings.MOUAIF_HOME, service, account, value);
+}
+
+function reveal(db, service, account, value) {
+  return cryptoStore.decrypt(db, settings.MOUAIF_HOME, service, account, value);
+}
 
 function storageError(cause) {
   return Object.assign(new Error('Could not access credentials in the app database.'), {
@@ -14,19 +24,22 @@ function storageError(cause) {
 
 function write(service, account, value) {
   try {
-    settings.getDb().prepare(`INSERT INTO credentials (service, account, value)
+    const db = settings.getDb();
+    const stored = protect(db, service, account, value);
+    db.prepare(`INSERT INTO credentials (service, account, value)
       VALUES (?, ?, ?) ON CONFLICT(service, account) DO UPDATE SET value = excluded.value`)
-      .run(service, account, value);
-  } catch (e) { throw storageError(e); }
+      .run(service, account, stored);
+  } catch (e) { throw e.code === 'ECREDENTIALS' ? e : storageError(e); }
 }
 
 function read(service, account) {
   let row;
+  const db = settings.getDb();
   try {
-    row = settings.getDb().prepare('SELECT value FROM credentials WHERE service = ? AND account = ?')
+    row = db.prepare('SELECT value FROM credentials WHERE service = ? AND account = ?')
       .get(service, account);
-  } catch (e) { throw storageError(e); }
-  if (row) return row.value;
+    if (row) return reveal(db, service, account, row.value);
+  } catch (e) { throw e.code === 'ECREDENTIALS' ? e : storageError(e); }
   // Best-effort, copy-on-read migration. Never require a working keychain for
   // new sign-ins; never delete the old entry. An unavailable legacy credential
   // is treated as absent so the user can sign in again using SQLite.
@@ -41,10 +54,10 @@ function read(service, account) {
     // Never overwrite its newer DB value or sign-out tombstone.
     const db = settings.getDb();
     db.prepare('INSERT OR IGNORE INTO credentials (service, account, value) VALUES (?, ?, ?)')
-      .run(service, account, value);
-    return db.prepare('SELECT value FROM credentials WHERE service = ? AND account = ?')
-      .get(service, account).value;
-  } catch (e) { throw storageError(e); }
+      .run(service, account, protect(db, service, account, value));
+    const row = db.prepare('SELECT value FROM credentials WHERE service = ? AND account = ?').get(service, account);
+    return reveal(db, service, account, row.value);
+  } catch (e) { throw e.code === 'ECREDENTIALS' ? e : storageError(e); }
 }
 
 function remove(service, account) {

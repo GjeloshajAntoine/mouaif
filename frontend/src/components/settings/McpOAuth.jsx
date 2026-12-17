@@ -120,8 +120,8 @@ export function McpOAuth({ id, projectDir, saved, value, onChange }) {
       h('label', { class: 'label', for: 'mcp-oauth-scope' }, 'OAuth scopes (optional)'),
       h('input', { class: 'input', id: 'mcp-oauth-scope', value: value.scope, placeholder: 'Server-discovered scopes', onInput: (e) => set({ scope: e.target.value }) }),
       h('p', { class: 'hint hint--compact' }, isCC
-        ? 'mouaif requests a token directly from the authorization server with the client ID and secret, and gets a new one when it expires. Tokens and the secret stay in the app database, not project files. Protect DB backups; credentials are not encrypted.'
-        : 'Uses authorization-code OAuth with PKCE. Tokens stay in the app database, not project files. Protect DB backups; credentials are not encrypted. OAuth replaces any manual Authorization header. Servers without automatic client registration need a pre-registered client ID (plus its secret for a confidential client).'),
+        ? 'mouaif requests a token directly from the authorization server with the client ID and secret, and gets a new one when it expires. Tokens and the secret are encrypted in the app database, not project files. Back up the database and its separate credential key together.'
+        : 'Uses authorization-code OAuth with PKCE. Tokens are encrypted in the app database, not project files. Back up the database and its separate credential key together. OAuth replaces any manual Authorization header. Servers without automatic client registration need a pre-registered client ID (plus its secret for a confidential client).'),
       !isCC ? h('p', { class: 'hint hint--compact', style: 'overflow-wrap:anywhere' }, 'Register this callback URL if needed: ', status?.redirectUrl || (window.location.origin + '/oauth/mcp/callback')) : null,
       !canSignIn ? h('p', { class: 'hint' }, 'Save the URL and OAuth settings to ' + (isCC ? 'connect.' : 'sign in.')) : h('div', { class: 'row' },
         h('span', { class: 'hint' }, status?.connected ? (isCC ? 'Connected' : 'Signed in') : status?.pending ? 'Waiting for sign-in' : (isCC ? 'Not connected' : 'Not signed in')),

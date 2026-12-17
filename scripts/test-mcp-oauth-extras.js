@@ -22,6 +22,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { SSEServerTransport } = require('@modelcontextprotocol/sdk/server/sse.js');
 const settings = require('../src/settings.js');
+const oauth = require('../src/oauth-mcp.js');
 
 const CC_ID = 'machine-client';
 const CC_SECRET = 'machine-secret-' + crypto.randomBytes(4).toString('hex');
@@ -153,7 +154,11 @@ async function main() {
   assert.equal(cc.oauth.secretConfigured, true);
   assert.ok(!JSON.stringify(created.data).includes(CC_SECRET), 'secret never returned');
   assert.ok(!fs.readFileSync(path.join(project, '.mcp.json'), 'utf8').includes(CC_SECRET), 'secret never in .mcp.json');
-  assert.ok(settings.getDb().prepare('SELECT value FROM credentials WHERE value IS NOT NULL').all().some(row => row.value.includes(CC_SECRET)), 'secret stored in app DB');
+  const ccContext = mcp.getOAuthContext(project, cc.id);
+  assert.equal(oauth.hasSecret(ccContext), true, 'secret remains readable through the credential API');
+  const rawSecret = settings.getDb().prepare('SELECT value, typeof(value) AS kind FROM credentials WHERE service = ? AND account = ?').get('mouaif/mcp-oauth', oauth.secretKey(ccContext));
+  assert.equal(rawSecret.kind, 'blob');
+  assert.ok(Buffer.isBuffer(rawSecret.value) && !rawSecret.value.includes(CC_SECRET), 'secret is encrypted in app DB');
 
   const route = '/api/mcp/servers/' + cc.id + '/oauth';
   const st0 = await request(route + qs);
@@ -216,7 +221,8 @@ async function main() {
   assert.equal(cleared.data.server.oauth.secretConfigured, false);
   // CC server removal drops its secret.
   assert.equal((await request('/api/mcp/servers/' + cc.id + qs, 'DELETE')).status, 200);
-  assert.ok(!settings.getDb().prepare('SELECT value FROM credentials WHERE value IS NOT NULL').all().some(row => row.value.includes(CC_SECRET)), 'removing the server removes its secret');
+  assert.equal(oauth.hasSecret(ccContext), false, 'removing the server removes its secret');
+  assert.equal(settings.getDb().prepare('SELECT value FROM credentials WHERE service = ? AND account = ?').get('mouaif/mcp-oauth', oauth.secretKey(ccContext)).value, null, 'secret row is a tombstone');
 
   // ---- legacy SSE transport ------------------------------------------------
   const sse = (await request('/api/mcp/servers', 'POST', { projectDir: project, scope: 'project', name: 'Legacy', transport: 'sse', url: origin + '/sse',

@@ -115,8 +115,12 @@ async function main() {
   const refreshed = await mcp.callTool(project, entry.slug, 'hello', {});
   assert.equal(refreshed.content[0].text, 'OAuth works');
   assert.equal(refreshes, 1);
-  const stored = JSON.stringify(settings.getDb().prepare('SELECT value FROM credentials WHERE value IS NOT NULL').all());
-  assert.ok(stored.includes('refresh-secret'), 'refresh token survives a refresh response without rotation');
+  const stored = settings.getDb().prepare('SELECT value, typeof(value) AS kind FROM credentials WHERE value IS NOT NULL').all();
+  assert.ok(stored.length > 0 && stored.every(row => row.kind === 'blob' && Buffer.isBuffer(row.value)), 'OAuth credentials are encrypted BLOBs');
+  assert.ok(!stored.some(row => row.value.includes('refresh-secret')), 'raw storage does not expose the refresh token');
+  const savedContext = mcp.getOAuthContext(project, entry.id);
+  const savedTokens = oauth.provider(savedContext).tokens();
+  assert.equal(savedTokens.refresh_token, 'refresh-secret', 'refresh token survives a refresh response without rotation');
   const config = fs.readFileSync(path.join(project, '.mcp.json'), 'utf8');
   assert.ok(!config.includes('access_token') && !config.includes('refresh-secret'));
   assert.ok(!JSON.stringify((await request('/api/mcp/servers' + qs)).data).includes('refreshed-access'));

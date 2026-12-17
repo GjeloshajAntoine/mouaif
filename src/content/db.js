@@ -187,7 +187,15 @@ function openDb(home) {
        created_at TEXT NOT NULL
      );`
   );
-  return db;
+  // Encrypt legacy OAuth credentials before this handle is shared. A key or
+  // ciphertext failure must stop startup rather than silently expose plaintext.
+  try {
+    require('../credentialCrypto.js').migrate(db, home);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 // tableExists(d, name) — does this store carry the table yet? Migrations run
