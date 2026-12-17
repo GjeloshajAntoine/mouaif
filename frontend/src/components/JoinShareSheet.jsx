@@ -60,9 +60,21 @@ export function InviteNumberField({ value, onValue, disabled, id = 'join-number'
       hint || (digits ? (digits.length === 9 ? 'Ready' : digits.length + ' of 9 digits') : 'Shown under the QR code on the other mouaif')));
 }
 
-// ReviewCard — what is about to be added, in full, before it is added.
-export function ReviewCard({ offer, disabled, error, onAccept, onCancel }) {
-  const incoming = (shareState.value.incoming || []).find((s) => s.id === offer.shareId) || {};
+function pendingOffer(offer) {
+  return (shareState.value.incoming || []).find((s) =>
+    offer?.shareId && s.id === offer.shareId && s.status === 'pending' && s.projectDir &&
+    (s.access === 'files' || s.access === 'full'));
+}
+
+// A lookup consumes the number. Refresh missing details by ID, never by
+// replaying the number or guessing an access level.
+export function ReviewCard({ offer, disabled, error, onAccept, onCancel, onRefresh }) {
+  const incoming = pendingOffer(offer);
+  if (!incoming) return h('div', { class: 'join__review' },
+    h('p', { class: 'join__error', role: 'alert' }, 'Could not verify the project and its access. Refresh before adding it.'),
+    h('div', { class: 'join__actions' },
+      h('button', { type: 'button', class: 'btn btn--primary join__btn', disabled, onClick: onRefresh }, 'Refresh details'),
+      h('button', { type: 'button', class: 'btn join__btn', disabled, onClick: onCancel }, 'Not now')));
   const name = incoming.projectName || String(incoming.projectDir || '').split(/[\\/]/).filter(Boolean).pop() || 'this project';
   return h('div', { class: 'join__review' },
     h('p', { class: 'join__review-lead' }, 'Add this project?'),
@@ -79,7 +91,7 @@ export function ReviewCard({ offer, disabled, error, onAccept, onCancel }) {
     incoming.needsCode === false ? h('p', { class: 'join__review-note' }, 'These two mouaifs already trust each other.') : null,
     error ? h('p', { class: 'join__error', role: 'alert' }, error) : null,
     h('div', { class: 'join__actions' },
-      h('button', { class: 'btn btn--primary join__btn', type: 'button', disabled, onClick: onAccept },
+      h('button', { class: 'btn btn--primary join__btn', type: 'button', disabled: disabled || !incoming.online, onClick: onAccept },
         disabled ? 'Adding…' : 'Add project'),
       h('button', { class: 'btn join__btn', type: 'button', disabled, onClick: onCancel }, 'Not now')));
 }
@@ -106,11 +118,12 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
   const [offer, setOffer] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
-  // join(number, { retry }) — look the number up; on success go to the review.
+  // Look the number up; on success go to the review.
   // On failure the number stays in the field with the server's own wording.
   function join(rawNumber) {
     const digits = normalizeInviteNumber(rawNumber);
     if (digits.length !== 9) { setJoinError('Type the nine digits shown on the other mouaif.'); return; }
+    foundRef.current = true;
     stopRef.current();
     setNumber(digits);
     setBusy('Looking up the code…');
@@ -142,7 +155,7 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
     let stream = null;
     // The decoder, bound by `start()` once its chunk is in.
     let decode = null;
-    if (initialNumber) {
+    if (initialNumber && attempt === 0) {
       setPhase('failed');
       joinRef.current(initialNumber);
       stopRef.current = () => {};
@@ -150,7 +163,8 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
     }
 
     function stop() {
-      if (lastScanRef.current) lastScanRef.current = 0;
+      clearTimeout(slowTimer);
+      lastScanRef.current = 0;
       if (stream) { try { stream.getTracks().forEach((t) => t.stop()); } catch { /* gone */ } }
       stream = null;
     }
@@ -209,7 +223,7 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
     }
 
     function tick() {
-      if (!alive || foundRef.current) return;
+      if (!alive || !stream || foundRef.current) return;
       requestAnimationFrame(tick);
       const now = Date.now();
       if (now - lastScanRef.current < SCAN_EVERY_MS) return;
@@ -223,14 +237,13 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== hgt) canvas.height = hgt;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) { setPhase('failed'); setError('The camera frame could not be read. Type the number instead.'); return; }
+      if (!ctx) { fail('The camera frame could not be read. Type the number instead.'); return; }
       ctx.drawImage(video, 0, 0, w, hgt);
       let pixels = null;
       try { pixels = ctx.getImageData(0, 0, w, hgt); } catch { return; }
       const found = decode ? decode(pixels.data, w, hgt) : null;
       const scanned = found && numberFromScan(found.data);
       if (!scanned) return;
-      foundRef.current = true;
       joinRef.current(scanned);
     }
 
@@ -241,10 +254,10 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
       stop();
       if (stopRef.current === stop) stopRef.current = () => {};
     };
-  }, [attempt]);
+  }, [attempt, initialNumber]);
 
   function acceptOffer() {
-    if (!offer) return;
+    if (busy || !pendingOffer(offer)?.online) return;
     setBusy('Adding…');
     setJoinError('');
     Promise.resolve()
@@ -258,8 +271,6 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
       .catch((err) => {
         setBusy('');
         setJoinError((err && err.message) || 'The project could not be added.');
-        setPhase('failed');
-        setOffer(null);
       });
   }
 
@@ -269,7 +280,7 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
   }
 
   const manual = phase === 'failed';
-  const showManual = manual || !!joinError;
+  const showManual = manual || (phase === 'scanning' && slow) || !!joinError;
   const reviewing = phase === 'review' && !!offer;
 
   const stage = h('div', { class: 'join__stage', 'data-phase': phase },
@@ -299,8 +310,8 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
       class: 'btn btn--primary join__btn', type: 'submit',
       disabled: !!busy || normalizeInviteNumber(number).length !== 9
     }, busy ? 'Looking up…' : 'Use this number'),
-    h('button', {
-      class: 'btn join__btn', type: 'button', disabled: !!busy || phase === 'review',
+    !manual ? null : h('button', {
+      class: 'btn join__btn', type: 'button', disabled: !!busy,
       onClick: () => { setJoinError(''); setError(''); setSlow(false); setAttempt((n) => n + 1); }
     }, 'Scan with the camera instead'),
     h('p', { class: 'join__foot' }, 'A code expires 15 minutes after it is shown, and works once.')) : null;
@@ -308,7 +319,12 @@ export function JoinShareSheet({ onClose, onAdded, initialNumber = '' }) {
   const review = reviewing ? h(ReviewCard, {
     offer, disabled: !!busy, error: joinError,
     onAccept: acceptOffer,
-    onCancel: () => { setJoinError(''); setOffer(null); setPhase('starting'); setAttempt((n) => n + 1); }
+    onRefresh: async () => {
+      setBusy('Refreshing details…');
+      setJoinError('');
+      try { await loadShareState(); } finally { setBusy(''); }
+    },
+    onCancel: () => closeRef.current()
   }) : null;
 
   const scan = reviewing ? null : h('div', { class: 'join__scan' },

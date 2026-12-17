@@ -463,8 +463,10 @@ export function shareInvite(projectDir, access) {
 
 // shareCancelInvite(number) — withdraw an invite that has not been used, so a
 // number shown on screen stops working the moment it leaves it.
-export function shareCancelInvite(number) {
-  return shareApi('POST', '/api/share/cancel', { number });
+export async function shareCancelInvite(number) {
+  const result = await shareApi('POST', '/api/share/cancel', { number });
+  if (result?.ok !== true) throw new Error('Invitation withdrawal was not confirmed.');
+  return result;
 }
 
 // shareJoin(number) -> { shareId, code } — the incoming pending offer the

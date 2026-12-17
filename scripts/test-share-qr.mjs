@@ -56,6 +56,7 @@ function renderSheets() {
     import { h } from 'preact';
     import { ShareSheet, CurrentInvite } from '${path.join(COMPONENTS, 'ShareSheet.jsx')}';
     import { JoinShareSheet, ReviewCard } from '${path.join(COMPONENTS, 'JoinShareSheet.jsx')}';
+    import { shareState } from './frontend/src/api.js';
     export function renderShare() {
       return h(ShareSheet, { project: { name: 'Site', path: '/home/alice/site' }, onClose() {} });
     }
@@ -68,8 +69,10 @@ function renderSheets() {
     export function renderJoin() {
       return h(JoinShareSheet, { onClose() {}, onAdded() {} });
     }
-    export function renderReview() {
-      return h(ReviewCard, { offer: { shareId: 'sha_12345678', code: 'ABCD-2345' }, onAccept() {}, onCancel() {} });
+    export function renderReview(access) {
+      const id = 'sha_12345678';
+      shareState.value = { incoming: [{ id, status: 'pending', online: true, projectDir: '/home/alice/site', access }] };
+      return h(ReviewCard, { offer: { shareId: id, code: 'ABCD-2345' }, onAccept() {}, onCancel() {} });
     }
   `;
   const runner = `
@@ -79,7 +82,8 @@ function renderSheets() {
       share: render(renderShare()),
       invite: render(renderInvite()),
       joinScan: render(renderJoin()),
-      review: render(renderReview())
+      review: render(renderReview('full')),
+      unverified: render(renderReview('unknown'))
     }));
   `;
   try {
@@ -220,7 +224,11 @@ function renderSheets() {
   });
 
   await testAsync('the review step names the project before anything is added', () => {
-    const { review } = renderSheets();
+    const { review, unverified } = renderSheets();
+    assert.match(review, /Files and shell/);
+    assert.match(review, /\/home\/alice\/site/);
+    assert.doesNotMatch(unverified, /Add project|Files only/);
+    assert.match(unverified, /Refresh details/);
     assert.match(review, /Add this project/, 'it asks first');
     assert.match(review, /Add project/, 'and the action is explicit');
     assert.match(review, /Not now/, 'cancelling is offered beside it');

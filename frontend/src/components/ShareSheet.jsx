@@ -73,10 +73,14 @@ export function CurrentInvite({ invite, now, busy, onNew, onCancel }) {
       h('button', { class: 'btn share-invite__btn', type: 'button', disabled: busy, onClick: onCancel }, 'Stop showing')));
 }
 
-function ShareRow({ share, onChanged, onError }) {
+function ShareRow({ share, pairing, onPairing, onChanged, onError }) {
   const [busy, setBusy] = useState(false);
   const peer = share.peer || {};
   const where = peer.machine ? peer.machine + ' · ' + peer.address : peer.address;
+  const needsCode = share.status === 'pending' && !peer.paired && peer.address !== 'WebRTC';
+  const now = useNow(needsCode && !!pairing);
+  const showCode = pairing && pairing.expiresAt > now &&
+    (peer.codeExpires === undefined || pairing.expiresAt === peer.codeExpires);
   async function run(fn) {
     setBusy(true);
     try { await fn(); await onChanged(); }
@@ -89,8 +93,17 @@ function ShareRow({ share, onChanged, onError }) {
       h('span', { class: 'share-sheet__where' }, where || 'another mouaif'),
       h('span', { class: 'share-sheet__state' }, share.status === 'active' ? 'Added' : 'Waiting to be added')),
     !peer.online ? h('p', { class: 'share-sheet__note' }, 'Not connected right now. It reconnects on its own.') : null,
-    share.status !== 'active' && !peer.paired
-      ? h('p', { class: 'share-sheet__note' }, 'Not added yet: show the code above and scan it there.') : null,
+    needsCode ? h('div', { class: 'share-sheet__code' },
+      showCode ? h('p', { class: 'share-sheet__code-lead' }, 'Enter this pairing code under Join shared project on the other mouaif:') : null,
+      showCode ? h('p', { class: 'share-sheet__code-value', role: 'status' }, pairing.code) : null,
+      showCode ? h('p', { class: 'share-sheet__code-meta' }, 'Expires in ' + inviteCountdown(pairing.expiresAt, now)) : null,
+      h('button', {
+        class: 'btn share-sheet__btn', type: 'button', disabled: busy,
+        onClick: () => run(async () => {
+          const { code } = await shareApi('POST', '/api/share/shares/' + share.id + '/code');
+          onPairing(share, code);
+        })
+      }, 'New pairing code')) : null,
     h(AccessChoice, {
       name: 'share-access-' + share.id, value: share.access, disabled: busy,
       onChange: (access) => run(() => shareApi('PATCH', '/api/share/shares/' + share.id, { access }))
@@ -112,9 +125,9 @@ function AddressShare({ projectDir, access, disabled, onError, onShared }) {
     if (!address.trim()) { onError('Enter the address of the other mouaif.'); return; }
     setBusy(true);
     try {
-      await shareApi('POST', '/api/share/shares', { address: address.trim(), projectDir, access });
+      const out = await shareApi('POST', '/api/share/shares', { address: address.trim(), projectDir, access });
       setAddress('');
-      await onShared();
+      await onShared(out.share, out.code);
     } catch (err) { onError(err.message); }
     setBusy(false);
   }
@@ -123,7 +136,7 @@ function AddressShare({ projectDir, access, disabled, onError, onShared }) {
     h('form', { class: 'share-sheet__form', onSubmit: submit },
       h('label', { class: 'share-sheet__label', for: 'share-address' }, 'Address of the other mouaif'),
       h('input', {
-        id: 'share-address', class: 'input share-sheet__input', type: 'url', inputmode: 'url',
+        id: 'share-address', class: 'input share-sheet__input', type: 'text', inputmode: 'url',
         placeholder: 'mouaif.example.com or 192.168.1.20:5732', value: address,
         list: 'share-addresses', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false',
         disabled: disabled || busy, onInput: (e) => setAddress(e.currentTarget.value)
@@ -138,7 +151,7 @@ function AddressShare({ projectDir, access, disabled, onError, onShared }) {
       h('button', { class: 'btn share-sheet__btn', type: 'submit', disabled: disabled || busy },
         busy ? 'Sharing…' : 'Share by address'),
       h('p', { class: 'share-sheet__note' },
-        'The old way: the other mouaif must be reachable, and it types the code this shows.')));
+        'The other mouaif must be reachable. For a first connection, send the pairing code below privately.')));
 }
 
 export function ShareSheet({ project, onClose }) {
@@ -150,25 +163,50 @@ export function ShareSheet({ project, onClose }) {
   const [busy, setBusy] = useState(true);
   const [status, setStatus] = useState('');
   const [failed, setFailed] = useState('');
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const [pairings, setPairings] = useState({});
+  const [cancelError, setCancelError] = useState('');
+  function rememberPairing(share, code) {
+    setStatus('');
+    setPairings((prev) => ({ ...prev, [share.peerId]: code }));
+  }
   // The number currently on screen, so changing the level or closing the
   // sheet can withdraw it.
   const shownRef = useRef('');
   const aliveRef = useRef(true);
-  const sheetRef = useModal({ onClose: () => closeRef.current() });
+  const sheetRef = useModal({ onClose: closeSheet });
   const state = shareState.value;
   const mine = (state.outgoing || []).filter((s) => s.projectDir === project.path);
   const now = useNow(!!invite && !busy);
-  const disabled = state.loaded && !state.enabled;
+  const disabled = state.loaded && !state.enabled && !invite;
 
-  // Ask for an invite and show it. `previous` is the number to withdraw first
-  // (a level change, or a fresh code over an old one).
-  async function requestInvite(level, previous) {
+  // Keep the old level and number until the server confirms cancellation.
+  async function withdraw() {
+    if (!shownRef.current) return true;
     setBusy(true);
     setStatus('');
-    if (previous) { try { await shareCancelInvite(previous); } catch { /* expired or used */ } }
+    try {
+      await shareCancelInvite(shownRef.current);
+    } catch {
+      setCancelError('Could not confirm withdrawal. The old code may still work. Retry Stop showing.');
+      setBusy(false);
+      return false;
+    }
     shownRef.current = '';
+    setCancelError('');
+    setInvite(null);
+    return true;
+  }
+
+  async function closeSheet() {
+    if (!shownRef.current) return onClose();
+    if (!busy && await withdraw()) onClose();
+  }
+
+  async function requestInvite(level) {
+    setBusy(true);
+    setStatus('');
+    if (!await withdraw() || !aliveRef.current) return;
+    setAccess(level);
     try {
       const out = await shareInvite(project.path, level);
       if (!aliveRef.current) {
@@ -189,22 +227,14 @@ export function ShareSheet({ project, onClose }) {
     if (aliveRef.current) setBusy(false);
   }
 
-  async function withdraw() {
-    const number = shownRef.current;
-    shownRef.current = '';
-    setInvite(null);
-    if (number) { try { await shareCancelInvite(number); } catch { /* expired or used */ } }
-  }
-
   useEffect(() => {
     aliveRef.current = true;
     loadShareState();
     const unsubscribe = subscribeChanges({ app: ['share'], onChange: () => loadShareState() });
     // This sheet *is* the QR-first way to share, so a code is on screen as
     // soon as it opens rather than behind a tap.
-    requestInvite('files', '');
-    // Closing withdraws the number on screen (a code the other side already
-    // used is gone server-side, and that failure is ignored).
+    requestInvite('files');
+    // Normal dismissal awaits withdrawal. A forced unmount can only retry.
     return () => {
       aliveRef.current = false;
       unsubscribe();
@@ -214,42 +244,46 @@ export function ShareSheet({ project, onClose }) {
     };
   }, []);
 
-  function changeAccess(level) {
-    setAccess(level);
-    requestInvite(level, shownRef.current);
-  }
-
   const inviteCard = invite
     ? h(CurrentInvite, {
       invite, now, busy,
-      onNew: () => requestInvite(access, shownRef.current),
-      onCancel: () => { withdraw(); setStatus('Code withdrawn.'); }
+      onNew: () => requestInvite(access),
+      onCancel: async () => {
+        if (!await withdraw()) return;
+        setStatus('Code withdrawn.');
+        setBusy(false);
+      }
     })
     : h('div', { class: 'share-invite share-invite--empty' },
       h('p', { class: 'share-invite__lead', role: 'status' },
         busy ? 'Making a code…' : (failed ? failed : 'No code on screen.')),
       busy || disabled ? null : h('button', {
         class: 'btn btn--primary share-sheet__btn', type: 'button',
-        onClick: () => requestInvite(access, '')
+        onClick: () => requestInvite(access)
       }, 'Show a code'));
 
-  return h('div', { class: 'share-sheet__overlay', onClick: (e) => { if (e.target === e.currentTarget) onClose(); } },
+  return h('div', { class: 'share-sheet__overlay', onClick: (e) => { if (e.target === e.currentTarget) closeSheet(); } },
     h('section', { class: 'share-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'share-sheet-title', ref: sheetRef },
       h('div', { class: 'share-sheet__handle', 'aria-hidden': 'true' }),
       h('div', { class: 'share-sheet__head' },
         h('div', null,
           h('h2', { id: 'share-sheet-title', class: 'share-sheet__title' }, 'Share project'),
           h('p', { class: 'share-sheet__sub' }, project.name || project.path)),
-        h('button', { class: 'share-sheet__close', type: 'button', 'aria-label': 'Close', onClick: onClose }, '×')),
+        h('button', { class: 'share-sheet__close', type: 'button', 'aria-label': 'Close', onClick: closeSheet }, '×')),
       disabled ? h('p', { class: 'share-sheet__warn' },
         'Sharing needs app access. Start mouaif with --auth and set up an account, on this mouaif and on the other one.') : null,
-      disabled ? null : h(AccessChoice, { name: 'share-access-new', value: access, onChange: changeAccess, disabled: busy }),
+      disabled ? null : h(AccessChoice, { name: 'share-access-new', value: access, onChange: requestInvite, disabled: busy }),
+      cancelError ? h('div', { class: 'share-sheet__warn', role: 'alert' }, cancelError,
+        h('button', { type: 'button', class: 'btn share-sheet__btn', disabled: busy, onClick: onClose }, 'Close without confirmation')) : null,
       disabled ? null : inviteCard,
       !disabled && failed ? h(AddressShare, {
         projectDir: project.path, access, disabled: busy,
-        onError: setStatus, onShared: loadShareState
+        onError: setStatus, onShared: (share, code) => { rememberPairing(share, code); return loadShareState(); }
       }) : null,
       mine.length ? h('ul', { class: 'share-sheet__list', 'aria-label': 'Shares of this project' },
-        mine.map((s) => h(ShareRow, { key: s.id, share: s, onChanged: loadShareState, onError: setStatus }))) : null,
+        mine.map((s) => h(ShareRow, {
+          key: s.id, share: s, pairing: pairings[s.peerId], onPairing: rememberPairing,
+          onChanged: loadShareState, onError: setStatus
+        }))) : null,
       h('p', { class: 'share-sheet__status', 'aria-live': 'polite' }, status)));
 }

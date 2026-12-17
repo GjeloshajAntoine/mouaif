@@ -19,17 +19,19 @@ Share a project from the mouaif that has its folder, and add it on another mouai
 3. Choose what the share allows:
    - **Files only**: chats, files and git history. The shell, the terminal, project commands, MCP servers, hooks and scheduled or webhook turns are off.
    - **Files and shell**: also the shell, the terminal and project commands, within the project's own tool settings.
-4. Tap **Create invitation**. Show the QR or send the nine-digit number privately. Anyone who redeems it can accept the selected access, including shell if enabled. Invitations last 15 minutes, can be cancelled and are consumed on the first connection attempt.
+4. The sheet creates an invitation automatically. Show the QR or send the nine-digit number privately. Anyone who redeems it can accept the selected access, including shell if enabled. Invitations last 15 minutes and are consumed on the first connection attempt.
+
+Changing access or requesting a new code waits for withdrawal of the previous invitation. If withdrawal fails, the old code may still work at its original access level. Retry **Stop showing** before closing.
 
 The same sheet lists the project's shares with their state (**Waiting to be added** or **Added**), lets you change what a share allows, and has **Stop sharing**.
 
 ### Add the shared project (on the other mouaif)
 
 1. Tap **+** (Add project), then **Join shared project**.
-2. Scan the QR (camera permission and HTTPS or localhost required) or enter the invitation number.
-3. Review the project before accepting. It appears with a **Shared from &lt;machine&gt;** label.
+2. Scan the QR (camera permission and HTTPS or localhost required) or enter the invitation number. The scanner also offers number entry after 15 seconds.
+3. Review the project and access level before accepting. If details are missing, tap **Refresh details** without reusing the invitation. **Not now** closes the review. Added projects appear with a **Shared from &lt;machine&gt;** label.
 
-If automatic connection fails, use manual sharing on the owner side. Enter the recipient address and share the first-time pairing code with the recipient. Accept that pending offer under **Join shared project**.
+If an invitation cannot be created, choose **Share by address instead** on the owner side. Enter a reachable recipient address, such as `mouaif.example.com` or `192.168.1.20:5732`. Send the first-time pairing code privately. The recipient enters it on the pending offer under **Join shared project**, not in the nine-digit field. If the code expires or the sheet is reopened, use **New pairing code** on the pending share. This replaces the previous code for that machine.
 
 ### After that
 
