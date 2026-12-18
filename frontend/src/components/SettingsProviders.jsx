@@ -2,7 +2,7 @@
 import { h, Fragment } from 'preact';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { fetchJson, loadApp, saveApp, appProviders, loadAccounts, checkConnection, providerDef, connectionType, authNsForProvider } from '../api.js';
+import { fetchJson, loadApp, saveApp, appProviders, loadAccounts, loadCodexRuntime, codexAccountStatus, codexTransferEligible, codexLocalRuntime, checkConnection, providerDef, connectionType, authNsForProvider } from '../api.js';
 import { baseUrlProblem, keyIsRequired, providerChoice, uniqueName } from '../providerChoices.js';
 import { back, replace } from '../router.js';
 import { SettingsProviderPicker } from './SettingsProviderPicker.jsx';
@@ -102,6 +102,7 @@ export function SettingsProviderEditView(props) {
     return known ? connectionType(known) : id;
   };
   const startingUrl = (pid) => {
+    if (pid === 'codex') return providerDef('codex').defaultBaseUrl;
     if (choice && choice.baseUrl !== undefined) return choice.baseUrl;
     const d = providerDef(pid);
     return (d && d.defaultBaseUrl) || '';
@@ -136,6 +137,14 @@ export function SettingsProviderEditView(props) {
   const [copilotStatusType, setCopilotStatusType] = useState('');
 
   const [accountsMap, setAccountsMap] = useState({});
+  const [codexRuntime, setCodexRuntime] = useState(null);
+  const [codexRuntimeError, setCodexRuntimeError] = useState('');
+  const [transferPassphrase, setTransferPassphrase] = useState('');
+  const [transferFile, setTransferFile] = useState(null);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferStatus, setTransferStatus] = useState('');
+  const [transferStatusType, setTransferStatusType] = useState('');
+  const transferFileRef = useRef(null);
   const [health, setHealth] = useState(null);
   const [isChecking, setIsChecking] = useState(false);
 
@@ -146,7 +155,12 @@ export function SettingsProviderEditView(props) {
   latest.current = { name: nameVal, baseUrl: baseUrlVal, key: apiKeyValue };
   useEffect(() => {
     alive.current = true;
-    return () => { alive.current = false; };
+    return () => {
+      alive.current = false;
+      // Do not retain credential-transfer material after leaving the form.
+      setTransferPassphrase('');
+      setTransferFile(null);
+    };
   }, []);
 
   async function runCheck(connection, { force = false } = {}) {
@@ -165,6 +179,17 @@ export function SettingsProviderEditView(props) {
       app = await loadApp({ force: true });
       nextAccounts = await loadAccounts({ force: true });
       setAccountsMap(nextAccounts);
+      if ((id ? connectionType(appProviders().find(p => p && p.id === id)) : currentId) === 'codex' || (!id && choice && choice.type === 'codex')) {
+      try {
+      setCodexRuntime(await loadCodexRuntime({ force: true }));
+      setCodexRuntimeError('');
+      } catch (e) {
+      // Unknown deployment capabilities fail closed to protected transfer,
+      // never to a callback on the browser's own loopback interface.
+      setCodexRuntime(null);
+      setCodexRuntimeError('Local sign-in availability could not be confirmed. Use protected transfer or try again.');
+      }
+      }
     } catch (e) {
       setStatusMsg('Couldn\'t load this provider: ' + e.message);
       setStatusType('error');
@@ -188,13 +213,17 @@ export function SettingsProviderEditView(props) {
     }
 
     setAuthMode(choice ? choice.auth : resolveAuthMode(pid, found));
-    setBaseUrlVal((found && found.baseUrl) || startingUrl(pid));
+    setBaseUrlVal(pid === 'codex' ? startingUrl(pid) : ((found && found.baseUrl) || startingUrl(pid)));
 
     syncOauthAccount(pid, nextAccounts, found);
     setApiKeyValue('');
 
     setStatusMsg('');
     setStatusType('');
+    setTransferPassphrase('');
+    setTransferFile(null);
+    setTransferStatus('');
+    setTransferStatusType('');
     if (found) runCheck(found);
   }
 
@@ -209,13 +238,32 @@ export function SettingsProviderEditView(props) {
   function syncOauthAccount(pid = currentId, accs = accountsMap, record = current) {
     const list = accs[authNsForProvider(pid)] || [];
     const saved = (record && record.oauthAccount) || '';
+    if (pid === 'codex') {
+      // Legacy and consent-declined accounts stay visible below, but neither
+      // is silently selected as an inference-ready account.
+      const official = list.filter((account) => {
+        const status = codexAccountStatus(account, accs);
+        return status.detail && status.state !== 'legacy';
+      });
+      const ready = official.filter((account) => codexAccountStatus(account, accs).usable);
+      if (saved && codexAccountStatus(saved, accs).usable) setOauthAccountVal(saved);
+      else setOauthAccountVal(ready.length === 1 ? ready[0] : '');
+      return;
+    }
     if (saved && list.includes(saved)) setOauthAccountVal(saved);
     else setOauthAccountVal(list.length === 1 ? list[0] : '');
   }
 
   // Signing in when adding is the whole job, so it creates the connection. When
   // editing, the rest of the form may have unsaved changes, so Save stays yours.
-  function finishSignIn(account) {
+  // A consent-declined Codex sign-in never reaches either path: retain the
+  // validated account in the status list without changing connection selection.
+  function finishSignIn(account, planEnabled) {
+    if (currentId === 'codex' && planEnabled !== true) {
+      setSignInStatusMsg('Signed in as ' + account + ', but ChatGPT plan usage is disabled. The sign-in is saved; this connection was not changed. Enable plan usage to use it for inference, or add a separate OpenAI API key.');
+      setSignInStatusType('error');
+      return;
+    }
     if (id) {
       setSignInStatusMsg('Signed in as ' + account + '. Tap Save to use this account.');
       setSignInStatusType('success');
@@ -226,7 +274,10 @@ export function SettingsProviderEditView(props) {
     save({ account });
   }
 
-  async function startSignIn() {
+  async function startSignIn(options = {}) {
+    // Preact also supplies the click event; only an explicit options object
+    // may alter the ordinary OAuth request.
+    const enablePlan = options && options.enablePlan === true;
     const provider = currentId;
     const def = providerDef(provider);
     if (!def) { setSignInStatusMsg('Unknown provider.'); setSignInStatusType('error'); return; }
@@ -235,6 +286,7 @@ export function SettingsProviderEditView(props) {
       setSignInStatusType('error');
       return;
     }
+    if (provider === 'codex') return startCodexSignIn({ enablePlan, account: options.account || '' });
     setSignInStatusMsg('Starting sign-in…');
     setSignInStatusType('busy');
     let r;
@@ -295,102 +347,270 @@ export function SettingsProviderEditView(props) {
     setSignInStatusType('error');
   }
 
-  // Device sign-in works on a phone without a loopback callback.
-  const [deviceFlow, setDeviceFlow] = useState(null);
-  const [deviceStarting, setDeviceStarting] = useState(false);
-  const deviceIdRef = useRef(null);
-  const deviceEndpoint = '/api/auth/device/' + encodeURIComponent(currentId);
-  const deviceService = currentId === 'codex' ? 'ChatGPT' : 'GitHub';
-  useEffect(() => {
-    setDeviceFlow(null);
-    setDeviceStarting(false);
-    return () => {
-      const flow = deviceIdRef.current;
-      deviceIdRef.current = null;
-      if (flow?.id) fetchJson(flow.endpoint + '?id=' + encodeURIComponent(flow.id), { method: 'DELETE' }).catch(() => {});
-    };
+  // Official Sign in with ChatGPT uses a short-lived loopback listener owned
+  // by the server. The browser must be on that same machine: a remote VM's
+  // 127.0.0.1 is not the browser user's 127.0.0.1.
+  const [codexFlow, setCodexFlow] = useState(null);
+  const [codexStarting, setCodexStarting] = useState(false);
+  const codexFlowRef = useRef(null);
+  useEffect(() => () => {
+    const flow = codexFlowRef.current;
+    codexFlowRef.current = null;
+    if (flow && flow.flowId) fetchJson('/api/auth/sign-in/codex?flowId=' + encodeURIComponent(flow.flowId), { method: 'DELETE' }).catch(() => {});
   }, [currentId]);
 
-  async function startDeviceSignIn() {
-    if (deviceIdRef.current) return;
-    const request = { id: null, endpoint: deviceEndpoint };
-    deviceIdRef.current = request;
-    setDeviceStarting(true);
-    setSignInStatusMsg('Asking ' + deviceService + ' for a code…');
-    setSignInStatusType('busy');
-    let r;
-    try { r = await fetchJson(deviceEndpoint, { method: 'POST' }); }
-    catch (err) {
-      if (deviceIdRef.current !== request) return;
-      deviceIdRef.current = null;
-      setSignInStatusMsg('Network error. Try again.'); setSignInStatusType('error'); return;
-    } finally { if (deviceIdRef.current === request || deviceIdRef.current === null) setDeviceStarting(false); }
-    if (deviceIdRef.current !== request) {
-      if (r.status === 200 && r.body?.id) fetchJson(deviceEndpoint + '?id=' + encodeURIComponent(r.body.id), { method: 'DELETE' }).catch(() => {});
+  async function startCodexSignIn({ enablePlan = false, account = '' } = {}) {
+    if (codexFlowRef.current || codexStarting) return;
+    if (!codexLocalRuntime(codexRuntime)) {
+      setSignInStatusMsg('This is a remote VM or an unknown deployment. Local browser sign-in cannot reach its loopback callback. Use the protected export/import workflow below.');
+      setSignInStatusType('error');
       return;
     }
-    if (r.status !== 200) {
-      deviceIdRef.current = null;
-      setSignInStatusMsg((r.body && r.body.error) || ('Sign-in failed (HTTP ' + r.status + ').')); setSignInStatusType('error'); return;
+    if (enablePlan && !account) {
+      setSignInStatusMsg('Choose the ChatGPT account for which to enable plan usage.');
+      setSignInStatusType('error');
+      return;
     }
-    const flow = r.body;
-    deviceIdRef.current = { id: flow.id, endpoint: deviceEndpoint };
-    setDeviceFlow(flow);
-    setSignInStatusMsg('Enter the code on ' + deviceService + ', then come back here.');
+    setCodexStarting(true);
+    setSignInStatusMsg(enablePlan ? 'Starting ChatGPT plan authorization…' : 'Starting ChatGPT sign-in…');
     setSignInStatusType('busy');
-    while (deviceIdRef.current?.id === flow.id && Date.now() < flow.expiresAt + 5000) {
-      await new Promise((res) => setTimeout(res, 2000));
-      if (deviceIdRef.current?.id !== flow.id) return;
+    let r;
+    const requestBody = enablePlan
+      ? { confirmPlanUsage: true, enablePlanUsage: true, account }
+      : (account ? { account } : {});
+    try {
+      r = await fetchJson('/api/auth/sign-in/codex', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestBody)
+      });
+    } catch (_) {
+      setSignInStatusMsg('Network error. Try again.'); setSignInStatusType('error'); setCodexStarting(false); return;
+    }
+    requestBody.confirmPlanUsage = false;
+    requestBody.enablePlanUsage = false;
+    if (r.status !== 200 || !r.body || !r.body.flowId || typeof r.body.authorizeUrl !== 'string') {
+      if (r.status === 409 || (r.body && r.body.transferRequired)) setCodexRuntime((r.body && r.body.runtime) || { mode: 'remote', localLoopback: false });
+      setSignInStatusMsg((r.body && r.body.error) || ('Sign-in failed (HTTP ' + r.status + ').'));
+      setSignInStatusType('error');
+      setCodexStarting(false);
+      return;
+    }
+    const flow = { flowId: r.body.flowId, authorizeUrl: r.body.authorizeUrl, expiresAt: Number(r.body.expiresAt) || Date.now() + 10 * 60 * 1000 };
+    codexFlowRef.current = flow;
+    setCodexFlow(flow);
+    setCodexStarting(false);
+    let win = null;
+    // flowId polling is the only completion channel; no postMessage dependency.
+    try { win = window.open(flow.authorizeUrl, '_blank', 'noopener,noreferrer'); } catch (_) { /* the explicit link below remains available */ }
+    setSignInStatusMsg(win ? 'Finish sign-in with ChatGPT, then return here.' : 'Open the ChatGPT sign-in link, then return here.');
+    setSignInStatusType('busy');
+
+    while (codexFlowRef.current === flow && Date.now() < flow.expiresAt) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (!alive.current || codexFlowRef.current !== flow) return;
       let st;
-      try { st = await fetchJson(deviceEndpoint + '?id=' + encodeURIComponent(flow.id)); } catch { continue; }
-      if (deviceIdRef.current?.id !== flow.id) return;
-      // A lost flow or expired app session will not recover by polling.
-      // Keep retrying transient network/server failures, but expose 4xx errors.
-      if (st.status >= 400 && st.status < 500 && st.status !== 408 && st.status !== 429) {
-        cancelDeviceSignIn();
-        setSignInStatusMsg(st.status === 404
-          ? 'The sign-in session was lost. Start sign-in again.'
-          : (st.body?.error || ('Sign-in status check failed (HTTP ' + st.status + ').')));
+      try { st = await fetchJson('/api/auth/sign-in/codex?flowId=' + encodeURIComponent(flow.flowId)); } catch { continue; }
+      if (!alive.current || codexFlowRef.current !== flow) return;
+      if (st.status === 408 || st.status === 429 || st.status >= 500) continue;
+      if (st.status !== 200 || !st.body) {
+        cancelCodexSignIn();
+        setSignInStatusMsg((st.body && st.body.error) || 'The sign-in session was lost. Start again.');
         setSignInStatusType('error');
         return;
       }
-      if (st.status !== 200 || !st.body) continue;
       if (st.body.status === 'pending') continue;
-      deviceIdRef.current = null;
-      setDeviceFlow(null);
-      if (st.body.status === 'ok') {
+      codexFlowRef.current = null;
+      setCodexFlow(null);
+      if (st.body.status === 'ok' && st.body.account) {
         try {
           const next = await loadAccounts({ force: true });
-          setAccountsMap(next);
-        } catch { /* the list refreshes on the next load */ }
-        setOauthAccountVal(st.body.account);
-        finishSignIn(st.body.account);
+          if (alive.current) setAccountsMap(next);
+        } catch { /* the status response still says whether plan usage was granted */ }
+        if (!alive.current) return;
+        const enabled = st.body.planEnabled === true;
+        if (enabled) setOauthAccountVal(st.body.account);
+        finishSignIn(st.body.account, enabled);
       } else {
-        setSignInStatusMsg(st.body.error || ('Sign-in ' + st.body.status + '.'));
+        setSignInStatusMsg(st.body.error || ('ChatGPT sign-in ' + (st.body.status || 'failed') + '. Start again.'));
         setSignInStatusType('error');
       }
       return;
     }
-    if (deviceIdRef.current?.id === flow.id) {
-      cancelDeviceSignIn();
-      setSignInStatusMsg('The code expired. Start sign-in again.');
+    if (codexFlowRef.current === flow) {
+      cancelCodexSignIn();
+      setSignInStatusMsg('Sign-in timed out. Start it again.');
       setSignInStatusType('error');
     }
   }
 
-  function cancelDeviceSignIn() {
-    const flow = deviceIdRef.current;
-    deviceIdRef.current = null;
-    setDeviceFlow(null);
+  function cancelCodexSignIn() {
+    const flow = codexFlowRef.current;
+    codexFlowRef.current = null;
+    setCodexFlow(null);
+    setCodexStarting(false);
     setSignInStatusMsg('');
     setSignInStatusType('');
-    if (flow?.id) fetchJson(flow.endpoint + '?id=' + encodeURIComponent(flow.id), { method: 'DELETE' }).catch(() => {});
+    if (flow && flow.flowId) fetchJson('/api/auth/sign-in/codex?flowId=' + encodeURIComponent(flow.flowId), { method: 'DELETE' }).catch(() => {});
   }
 
-  async function copyDeviceCode() {
-    if (!deviceFlow) return;
-    try { await navigator.clipboard.writeText(deviceFlow.userCode); setSignInStatusMsg('Code copied. Paste it on ' + deviceService + '.'); }
-    catch { /* clipboard blocked; the code is on screen */ }
+  async function enableCodexPlan(accountOverride = '') {
+    const account = typeof accountOverride === 'string' && accountOverride ? accountOverride : oauthAccountVal;
+    if (!account || !await confirmAction('Enable ChatGPT plan usage', 'Authorize mouaif to use the ChatGPT plan for ' + account + '? This repeats official ChatGPT sign-in with the complete plan-usage scopes. It does not enable API billing.')) return;
+    return startCodexSignIn({ enablePlan: true, account });
+  }
+
+  function transferSay(message, kind = '') {
+    setTransferStatus(message);
+    setTransferStatusType(kind);
+  }
+
+  async function exportCodexCredentials() {
+    const account = oauthAccountVal;
+    const status = codexAccountStatus(account, accountsMap);
+    if (!account || status.detail?.signedOut === true || !codexTransferEligible(account, accountsMap)) {
+    transferSay('Choose an official ChatGPT account with active credentials to export. Legacy or signed-out accounts require reauthentication.', 'error'); return;
+    }
+    if (transferPassphrase.length < 12 || transferPassphrase.length > 256) {
+      transferSay('Use a passphrase between 12 and 256 characters.', 'error'); return;
+    }
+    if (!await confirmAction('Export ChatGPT credentials', 'Create a protected .mouaif-chatgpt file for ' + account + '? Anyone with the file and its passphrase can use these credentials. The passphrase is not included in the file.')) return;
+    setTransferBusy(true);
+    transferSay('Creating protected export…', 'busy');
+    const body = { account, passphrase: transferPassphrase, confirmation: 'EXPORT CHATGPT CREDENTIALS' };
+    let r;
+    try {
+      r = await fetchJson('/api/auth/codex/export', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      if (r.status !== 200 || !r.body || !r.body.transfer) throw new Error((r.body && r.body.error) || 'Export failed (HTTP ' + r.status + ').');
+      let protectedText = JSON.stringify(r.body.transfer, null, 2);
+      const blob = new Blob([protectedText], { type: r.body.contentType || 'application/vnd.mouaif-chatgpt+json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = (/\.mouaif-chatgpt$/.test(r.body.filename || '') ? r.body.filename : 'chatgpt-credentials.mouaif-chatgpt');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      protectedText = '';
+      transferSay('Protected export downloaded. Transfer it securely; the passphrase is not in the file.', 'success');
+    } catch (e) {
+      transferSay(e.message || 'Export failed.', 'error');
+    } finally {
+      body.passphrase = '';
+      body.account = '';
+      if (r && r.body && typeof r.body === 'object') r.body.transfer = null;
+      setTransferPassphrase('');
+      setTransferFile(null);
+      setTransferBusy(false);
+    }
+  }
+
+  async function chooseCodexTransferFile(event) {
+    const input = event.currentTarget;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    setTransferFile(null);
+    if (!/\.mouaif-chatgpt$/i.test(file.name)) {
+      transferSay('Choose a protected .mouaif-chatgpt file.', 'error'); return;
+    }
+    // Match the server's 128 KiB request ceiling before allocating a second
+    // large string. The server still independently enforces its own limit.
+    if (!Number.isFinite(file.size) || file.size <= 0 || file.size > 128 * 1024) {
+      transferSay('The protected file is empty or larger than 128 KiB. Choose the original export file.', 'error'); return;
+    }
+    try {
+      const text = await file.text();
+      if (text.length > 128 * 1024) throw new Error('The protected file is larger than 128 KiB.');
+      const transfer = JSON.parse(text);
+      if (!transfer || transfer.format !== 'mouaif-chatgpt' || transfer.version !== 1) throw new Error('This is not a supported protected ChatGPT transfer file.');
+      setTransferFile({ name: file.name, transfer });
+      transferSay('Protected file selected. Enter its passphrase and confirm the import.');
+    } catch (e) {
+      transferSay(e instanceof SyntaxError ? 'The selected file is not valid protected transfer JSON.' : e.message, 'error');
+    }
+  }
+
+  async function importCodexCredentials() {
+    if (!transferFile || !transferFile.transfer) { transferSay('Choose a protected .mouaif-chatgpt file first.', 'error'); return; }
+    if (transferPassphrase.length < 12 || transferPassphrase.length > 256) {
+      transferSay('Use the file passphrase (12 to 256 characters).', 'error'); return;
+    }
+    const selectedAccount = oauthAccountVal;
+    if (selectedAccount && !codexTransferEligible(selectedAccount, accountsMap)) {
+    transferSay('Choose the exact official account named in the protected file before replacing its credential, or clear the selection to import a new account.', 'error'); return;
+    }
+    if (!await confirmAction('Import ChatGPT credentials', selectedAccount
+    ? 'Decrypt and import ' + transferFile.name + ' into this mouaif server, replacing credentials only if the file is for ' + selectedAccount + '? This does not change provider billing.'
+    : 'Decrypt and import ' + transferFile.name + ' as a new ChatGPT account on this mouaif server? Existing accounts are not replaced and provider billing does not change.')) return;
+    setTransferBusy(true);
+    transferSay('Decrypting and importing…', 'busy');
+    const body = { transfer: transferFile.transfer, passphrase: transferPassphrase, confirmation: 'IMPORT CHATGPT CREDENTIALS' };
+    // The server requires the exact account label to authorize replacement.
+    // It validates this against the decrypted file; a mismatch is refused.
+    if (selectedAccount) body.account = selectedAccount;
+    try {
+      const r = await fetchJson('/api/auth/codex/import', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      if (r.status !== 200) throw new Error((r.body && r.body.error) || 'Import failed (HTTP ' + r.status + ').');
+      const next = await loadAccounts({ force: true });
+      if (alive.current) {
+        setAccountsMap(next);
+        if (r.body.planEnabled === true) setOauthAccountVal(r.body.account || '');
+      }
+      transferSay('Imported ' + (r.body.account || 'ChatGPT account') + '. ChatGPT plan usage is ' + (r.body.planEnabled ? 'enabled.' : 'disabled; enable it before inference.'), r.body.planEnabled ? 'success' : 'error');
+    } catch (e) {
+      transferSay(e.message || 'Import failed.', 'error');
+    } finally {
+      body.passphrase = '';
+      body.transfer = null;
+      setTransferPassphrase('');
+      setTransferFile(null);
+      if (transferFileRef.current) transferFileRef.current.value = '';
+      setTransferBusy(false);
+    }
+  }
+
+  async function revokeCodexCredentials() {
+    const account = oauthAccountVal;
+    if (!account || !await confirmAction('Revoke ChatGPT access', 'Revoke mouaif’s access for ' + account + ' at ChatGPT and remove its local tokens? The non-secret account mapping is retained. This does not delete the provider connection or switch billing.')) return;
+    setTransferBusy(true);
+    transferSay('Revoking ChatGPT access…', 'busy');
+    let r = null;
+    let requestFailed = false;
+    try {
+      r = await fetchJson('/api/auth/codex/revoke', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account, confirmation: 'REVOKE CHATGPT ACCESS' })
+      });
+    } catch (_) {
+      requestFailed = true;
+    }
+    // Refresh even after a network error or a remote-revocation failure: the
+    // server may already have removed local tokens, and the UI must not claim
+    // that remote revocation succeeded when its outcome is unknown.
+    try {
+      const next = await loadAccounts({ force: true });
+      if (alive.current) {
+        setAccountsMap(next);
+        // A network failure may mean local sign-out never happened. Keep the
+        // account selected if the refreshed server status says it is still ready.
+        setOauthAccountVal(codexAccountStatus(account, next).usable ? account : '');
+      }
+      } catch { /* retain the last non-secret account snapshot */ }
+    if (requestFailed) {
+      transferSay('Could not confirm revocation. Network failed before a response; remote access may still be active. Check ChatGPT connected apps and try again.', 'error');
+    } else if (r.status !== 200) {
+      const localSignedOut = r.body && r.body.localSignedOut === true;
+      transferSay((r.body && r.body.error ? r.body.error + ' ' : '') + (localSignedOut
+        ? 'Local tokens were removed, but ChatGPT did not confirm remote revocation. Revoke mouaif in ChatGPT connected apps.'
+        : 'Remote and local revocation could not be confirmed. Check ChatGPT connected apps and try again.'), 'error');
+    } else {
+      transferSay('ChatGPT access revoked and local tokens removed.', 'success');
+    }
+    setTransferBusy(false);
   }
 
   async function saveCopilotClientId() {
@@ -430,9 +650,17 @@ export function SettingsProviderEditView(props) {
       if (problem) return refuse(problem);
     }
     // Clearing the URL returns it to the provider's own address.
-    const base = typed || (def && def.defaultBaseUrl) || '';
+    const base = providerId === 'codex' ? def.defaultBaseUrl : (typed || (def && def.defaultBaseUrl) || '');
 
-    if (auth === 'oauth' && !signedInAccount) {
+    if (auth === 'oauth' && providerId === 'codex') {
+      let accs = accountsMap;
+      try { accs = await loadAccounts({ force: true }); if (alive.current) setAccountsMap(accs); }
+      catch { return refuse('Couldn\'t confirm the ChatGPT account status. Try again.'); }
+      const status = codexAccountStatus(account, accs);
+      if (!account) return refuse('Choose an official ChatGPT account with plan usage enabled, or sign in first.');
+      if (status.state === 'legacy') return refuse('This legacy ChatGPT account requires reauthentication or a protected import. It is preserved but not used.');
+      if (!status.planEnabled) return refuse('ChatGPT plan usage is disabled for this account. Enable plan usage first, or add a separate OpenAI API key.');
+    } else if (auth === 'oauth' && !signedInAccount) {
       let accs = accountsMap;
       try {
         accs = await loadAccounts({ force: true });
@@ -497,7 +725,7 @@ export function SettingsProviderEditView(props) {
     back('settings/providers');
   }
 
-  useEffect(() => { load(); }, [id]);
+  useEffect(() => { load(); }, [id, props.type]);
   useEffect(() => {
     setCurrentId(initialType());
     setCurrent(null);
@@ -510,14 +738,18 @@ export function SettingsProviderEditView(props) {
   const canOAuth = oauthCapable(currentId);
   const effAuth = reserved ? 'oauth' : (canOAuth ? authMode : 'apikey');
   const accounts = accountsMap[authNsForProvider(currentId)] || [];
-  const hasAccounts = accounts.length > 0;
+  const selectableAccounts = currentId === 'codex' ? accounts.filter((account) =>
+    codexTransferEligible(account, accountsMap)) : accounts;
+  const codexAccounts = currentId === 'codex' ? accounts.map((account) => codexAccountStatus(account, accountsMap)) : [];
+  const selectedCodexAccount = currentId === 'codex' ? codexAccountStatus(oauthAccountVal, accountsMap) : null;
+  const hasAccounts = selectableAccounts.length > 0;
   const hintText = (choice && choice.hint) || (def && def.hint) || '';
   // An empty address falls back to the default, unless this choice has you give one.
   const keyRequired = keyIsRequired(currentId, baseUrlVal || (choice && choice.urlRequired ? '' : (def && def.defaultBaseUrl)));
   const signInButtonClass = hasAccounts ? 'btn' : 'btn btn--primary';
   // Nothing to submit until there is an account: signing in is the action.
   const disabled = !!def?.disabled;
-  const showSubmit = !disabled && (!!id || effAuth !== 'oauth' || hasAccounts);
+  const showSubmit = !disabled && (!!id || effAuth !== 'oauth' || hasAccounts) && !(currentId === 'codex' && !selectedCodexAccount?.usable);
 
   const nameRow = h('div', { class: 'row' },
     h('label', { class: 'label', for: 'sp-name' }, 'Name (optional)'),
@@ -550,38 +782,77 @@ export function SettingsProviderEditView(props) {
       h('option', { value: 'oauth' }, 'Sign in')
     )
   ) : null;
-  const accountRow = hasAccounts ? h('div', { class: 'row row--oauth' },
+  const accountRow = hasAccounts || currentId === 'codex' ? h('div', { class: 'row row--oauth' },
     h('label', { class: 'label', for: 'sp-account' }, 'Account'),
     h('select', { class: 'input', id: 'sp-account', value: oauthAccountVal, onChange: (e) => setOauthAccountVal(e.target.value) },
-      accounts.length > 1 ? h('option', { value: '', disabled: true }, 'Choose an account') : null,
-      accounts.map((account) => h('option', { key: account, value: account }, account))
+      currentId === 'codex' || selectableAccounts.length > 1 ? h('option', { value: '', disabled: currentId !== 'codex' },
+      currentId === 'codex' ? 'No account selected (import as new)' : 'Choose an account') : null,
+      selectableAccounts.map((account) => h('option', { key: account, value: account },
+        currentId === 'codex' && !codexAccountStatus(account, accountsMap).planEnabled ? account + ' — plan usage disabled' : account))
     )
   ) : null;
   const signInStatus = h('span', { class: 'status', 'data-state': signInStatusType || undefined, 'aria-live': 'polite' }, signInStatusMsg);
-  const signInRow = def && def.deviceAuth
-    ? h('div', { class: 'row row--oauth' },
-        deviceFlow
-          ? h('div', { class: 'copilot-device' },
-              h('button', { class: 'copilot-device__code', type: 'button', onClick: copyDeviceCode, 'aria-label': 'Copy code ' + deviceFlow.userCode, title: 'Copy code' }, deviceFlow.userCode),
-              h('div', { class: 'provider-form__actions' },
-                h('a', { class: 'btn btn--primary', href: deviceFlow.verificationUri, target: '_blank', rel: 'noopener noreferrer' }, currentId === 'codex' ? 'Open ChatGPT sign-in' : 'Open github.com/login/device'),
-                h('button', { class: 'btn', type: 'button', onClick: cancelDeviceSignIn }, 'Cancel')
-              ),
-              h('p', { class: 'hint hint--compact' }, 'Only approve a code you asked for here.')
-            )
-          : h('div', { class: 'provider-form__actions' },
-              h('button', { class: signInButtonClass, type: 'button', onClick: startDeviceSignIn, disabled: deviceStarting },
-                (hasAccounts ? 'Sign in with another ' + deviceService + ' account' : 'Sign in with ' + deviceService + ' code'))
-            ),
-        signInStatus
-      )
-    : h('div', { class: 'row row--oauth' },
-        h('div', { class: 'provider-form__actions' },
-          h('button', { class: signInButtonClass, type: 'button', onClick: startSignIn },
-            hasAccounts ? 'Sign in with another account' : 'Sign in with ' + ((def && def.signInWith) || (def && def.label) || 'this provider'))
-        ),
-        signInStatus
-      );
+  const codexLocal = currentId === 'codex' && codexLocalRuntime(codexRuntime);
+  const codexAccountList = currentId === 'codex' && codexAccounts.length ? h('div', { class: 'row row--oauth', 'data-testid': 'codex-account-status' },
+    h('span', { class: 'label' }, 'Saved ChatGPT accounts'),
+    h('ul', { class: 'providers__list' }, codexAccounts.map((status) => h('li', { key: status.account, class: 'provider-row__meta' },
+      h('span', null, status.account || 'Unknown account'), ' · ',
+      h('strong', null, status.label),
+      status.state === 'legacy' ? h('span', { class: 'hint hint--compact' }, status.detail && status.detail.status === 'valid'
+      ? ' Signed out or expired; reauthentication is required.'
+      : ' Preserved for history; not used for inference.') : null,
+      status.state === 'consent' ? h('button', { class: 'btn', type: 'button', disabled: codexStarting || transferBusy || !codexLocal,
+      onClick: () => enableCodexPlan(status.account) }, 'Enable ChatGPT plan usage') : null,
+      status.detail && status.detail.status === 'valid' && status.detail.version === 2 && status.detail.needsReauthentication
+      ? h('button', { class: 'btn', type: 'button', disabled: codexStarting || transferBusy || !codexLocal,
+      onClick: () => startCodexSignIn({ account: status.account }) }, 'Reauthenticate ChatGPT') : null
+    )))
+  ) : null;
+  const codexSignInRow = currentId === 'codex' ? h(Fragment, null,
+    h('div', { class: 'row row--oauth' },
+      h('p', { class: 'hint hint--compact' }, codexLocal
+        ? 'Local sign-in opens official ChatGPT authorization and uses a temporary callback on this computer. Signing in does not itself enable plan usage or API billing.'
+        : 'Remote VM / protected transfer: this browser cannot use the VM’s loopback callback. On the local computer, export a protected .mouaif-chatgpt file, transfer it securely, then import it here with its passphrase. No billing setting changes automatically.'),
+      codexRuntimeError ? h('p', { class: 'status', 'data-state': 'error' }, codexRuntimeError) : null,
+      codexFlow ? h('div', { class: 'provider-form__actions' },
+        h('a', { class: 'btn btn--primary', href: codexFlow.authorizeUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open ChatGPT sign-in'),
+        h('button', { class: 'btn', type: 'button', onClick: cancelCodexSignIn }, 'Cancel')
+      ) : h('div', { class: 'provider-form__actions' },
+        h('button', { class: signInButtonClass, type: 'button', onClick: () => startCodexSignIn({}), disabled: codexStarting || !codexLocal },
+          hasAccounts ? 'Sign in with another ChatGPT account' : 'Sign in with ChatGPT'),
+        selectedCodexAccount && selectedCodexAccount.state === 'consent' ? h('button', { class: 'btn', type: 'button', onClick: () => enableCodexPlan(), disabled: codexStarting || !codexLocal }, 'Enable ChatGPT plan usage') : null,
+        h('a', { class: 'btn', href: '#/settings/providers/new/openai' }, 'Use a separate API key')
+      ),
+      signInStatus
+    ),
+    codexAccountList,
+    h('details', { class: 'provider-form__more', open: !codexLocal ? true : undefined },
+      h('summary', { class: 'label' }, 'Protected credential transfer for a remote VM'),
+      h('p', { class: 'hint hint--compact' }, 'Export on the local computer and import on the remote VM. Files are encrypted with scrypt + AES-256-GCM. The passphrase stays in memory only, is sent only in the request body, and is cleared after use. The server enforces the import size limit.'),
+      h('div', { class: 'row' },
+        h('label', { class: 'label', for: 'sp-codex-passphrase' }, 'Transfer passphrase (12–256 characters)'),
+        h('input', { class: 'input', id: 'sp-codex-passphrase', type: 'password', minLength: 12, maxLength: 256,
+          autocomplete: 'new-password', value: transferPassphrase, disabled: transferBusy,
+          onInput: (e) => setTransferPassphrase(e.target.value) })
+      ),
+      h('div', { class: 'provider-form__actions' },
+        h('button', { class: 'btn', type: 'button', onClick: exportCodexCredentials, disabled: transferBusy || !oauthAccountVal }, 'Export protected file'),
+        h('button', { class: 'btn', type: 'button', onClick: () => transferFileRef.current && transferFileRef.current.click(), disabled: transferBusy }, 'Choose protected import file'),
+        h('button', { class: 'btn btn--primary', type: 'button', onClick: importCodexCredentials, disabled: transferBusy || !transferFile }, 'Import protected file'),
+        selectedCodexAccount && selectedCodexAccount.state !== 'legacy' ? h('button', { class: 'btn btn--danger', type: 'button', onClick: revokeCodexCredentials, disabled: transferBusy }, 'Revoke ChatGPT access') : null
+      ),
+      h('input', { ref: transferFileRef, type: 'file', accept: '.mouaif-chatgpt,application/vnd.mouaif-chatgpt+json', hidden: true, onChange: chooseCodexTransferFile }),
+      transferFile ? h('p', { class: 'hint hint--compact' }, 'Selected: ' + transferFile.name) : null,
+      h('p', { class: 'status', 'data-state': transferStatusType || undefined, 'aria-live': 'polite' }, transferStatus)
+    )
+  ) : null;
+  const signInRow = codexSignInRow || h('div', { class: 'row row--oauth' },
+    h('div', { class: 'provider-form__actions' },
+      h('button', { class: signInButtonClass, type: 'button', onClick: startSignIn },
+        hasAccounts ? 'Sign in with another account' : 'Sign in with ' + ((def && def.signInWith) || (def && def.label) || 'this provider'))
+    ),
+    signInStatus
+  );
   const copilotOptions = currentId === 'github-copilot' ? h('div', { class: 'row' },
     h('label', { class: 'label', for: 'sp-copilot-id' }, 'GitHub OAuth app client ID'),
     h('p', { class: 'hint hint--compact' }, 'Optional. Leave empty to use the built-in app. Your own app must have Device Flow turned on (Developer settings → OAuth Apps). For browser sign-in instead, register the callback ', h('code', null, new URL('/oauth/callback?provider=github-copilot', typeof window !== 'undefined' ? window.location.href : 'http://127.0.0.1:5732/').toString()), '.'),

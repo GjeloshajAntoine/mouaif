@@ -34,8 +34,8 @@ async function warm(providerId) {
 
 function fields(providerId, modelId) {
   const { providerTypeOf } = require('./providerConnections');
-  const { MODEL_LIST_CACHE, modelListCacheKey, credHashFor, baseUrlForProvider } = require('./server-shared');
-  const key = modelListCacheKey(providerId, credHashFor(providerId), 'chat', baseUrlForProvider(providerId));
+  const { MODEL_LIST_CACHE, modelCacheKeyFor } = require('./server-shared');
+  const key = modelCacheKeyFor(providerId, 'chat');
   const row = MODEL_LIST_CACHE.get(key)?.models.find(m => m.id === modelId);
   return describe(providerTypeOf(providerId), row);
 }

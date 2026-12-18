@@ -31,6 +31,8 @@ const accessAuth = require('./access-auth.js');
 const qr = require('./qr.js');
 const { providerProblem } = require('./providerPolicy.js');
 const oauthOpenRouter = require('./oauth-openrouter.js');
+const oauthCodex = require('./oauth-codex.js');
+const chatgptCredentials = require('./chatgptCredentials.js');
 
 // Register each per-provider exchange function with the auth skeleton.
 // Idempotent; safe to call from require-time side effects because
@@ -41,6 +43,7 @@ const oauthOpenRouter = require('./oauth-openrouter.js');
 // "<Provider> OAuth is not registered in this build". Without it the
 // OAuth sign-in button can never start a flow, loopback or domain-served.
 oauthOpenRouter.register();
+oauthCodex.register();
 const chats = require('./chats.js');
 const messages = require('./messages.js');
 const trace = require('./trace.js');
@@ -131,7 +134,7 @@ function runningKey(projectDir, chatId) {
 const store = { message: 'Hello from mouaif!', timestamp: new Date().toISOString() };
 
 function sendJSON(res, status, data) {
-  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.writeHead(status, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' });
   res.end(JSON.stringify(data));
 }
 
@@ -316,16 +319,46 @@ function authorizeAccessRequest(req, res, authEnabled) {
   return false;
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, options = {}) {
+  // No implicit cap: existing chat attachments and dictation have their own
+  // larger format-specific limits. New credential routes opt into small caps.
+  const maxBytes = Number.isSafeInteger(options.maxBytes) && options.maxBytes > 0
+    ? options.maxBytes : null;
   return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', chunk => { body += chunk; });
-    req.on('end', () => {
-      if (!body) return resolve({});
-      try { resolve(JSON.parse(body)); }
-      catch (e) { reject(Object.assign(new Error('Invalid JSON'), { status: 400 })); }
+    let size = 0;
+    let chunks = [];
+    let finished = false;
+    const fail = (error) => {
+      if (finished) return;
+      finished = true;
+      chunks = [];
+      reject(error);
+    };
+    req.on('data', chunk => {
+      if (finished) return;
+      size += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk);
+      if (maxBytes !== null && size > maxBytes) {
+        fail(Object.assign(new Error('JSON body is too large'), { status: 413, code: 'ETOOLARGE', maxBytes }));
+        return;
+      }
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     });
-    req.on('error', reject);
+    req.on('end', () => {
+      if (finished) return;
+      finished = true;
+      const body = Buffer.concat(chunks, size).toString('utf8');
+      chunks = [];
+      if (!body) return resolve({});
+      try {
+      // Preserve the existing endpoint contract: JSON arrays/scalars were
+      // accepted before credential routes added their own object checks.
+      resolve(JSON.parse(body));
+      } catch (e) {
+        reject(Object.assign(new Error('Invalid JSON'), { status: 400, code: 'EBADINPUT' }));
+      }
+    });
+    req.on('error', fail);
+    req.on('aborted', () => fail(Object.assign(new Error('Request was aborted'), { status: 400, code: 'EBADINPUT' })));
   });
 }
 
@@ -335,11 +368,11 @@ function readJsonBody(req) {
 //   catch (e) { return sendJSON(res, e.status || 400, { error: e.message }); }
 // Returns the parsed body, or null after it has already sent a 400
 // response. Callers can `const body = await readJsonOr400(req, res); if (!body) return;`
-async function readJsonOr400(req, res) {
+async function readJsonOr400(req, res, options) {
   try {
-    return await readJsonBody(req);
+    return await readJsonBody(req, options);
   } catch (e) {
-    sendJSON(res, e.status || 400, { error: e.message });
+    sendJSON(res, e.status || 400, { error: e.message, code: e.code || 'EBADINPUT', ...(e.maxBytes ? { maxBytes: e.maxBytes } : {}) });
     return null;
   }
 }
@@ -394,7 +427,7 @@ function resolveModel(modelId, projectDir, providerId) {
   // best-effort built-in table. Project-level records keep their own
   // `pricing` (most specific) — only the live path is enriched here.
   if (liveCatalogModel && !m.pricing) {
-    const cached = MODEL_LIST_CACHE.get(modelListCacheKey(m.provider, credHashFor(m.provider), 'chat', baseUrlForProvider(m.provider)));
+    const cached = MODEL_LIST_CACHE.get(modelCacheKeyFor(m.provider, 'chat'));
     if (cached && Array.isArray(cached.models)) {
       const live = cached.models.find((x) => x && x.id === modelId);
       if (live && live.pricing && typeof live.pricing === 'object') {
@@ -435,10 +468,17 @@ function baseUrlForProvider(provider) {
 
 function credentialForProvider(provider) {
   const conn = findConnection(provider);
-  if (!conn || providerProblem(connectionType(conn), conn.auth)) return null;
+  const type = connectionType(conn);
+  if (!conn || (type !== 'codex' && providerProblem(type, conn.auth))) return null;
+  // Codex has no API-key fallback in this connection: a saved legacy key must
+  // never reroute ChatGPT plan usage to separate API billing. Model listing
+  // uses codexSession(), which performs v2 parsing, plan-scope enforcement and
+  // refresh before any fetch. This synchronous helper is only a cache/legacy
+  // introspection path and therefore fails closed for Codex.
+  if (type === 'codex') return null;
   if (conn.apiKey) return conn.apiKey;
   if (conn.auth === 'oauth') {
-    const token = auth.tokenForModel({ provider: connectionType(conn), auth: 'oauth', oauthAccount: conn.oauthAccount });
+    const token = auth.tokenForModel({ provider: type, auth: 'oauth', oauthAccount: conn.oauthAccount });
     const parsedToken = token ? JSON.parse(token) : null;
     return parsedToken && parsedToken.accessToken ? parsedToken.accessToken : null;
   }
@@ -483,11 +523,42 @@ const p = purpose && purpose !== 'chat' ? ':' + purpose : '';
 const b = baseUrl ? ':' + baseUrl : '';
 return provider + ':' + credHash + b + p;
 }
+
+function codexCacheIdentity(provider, session) {
+  if (session) return session.cacheKey + ':' + session.token;
+  // Synchronous readers (model fields, pricing and transcription) cannot run
+  // the async refresh path. Read the latest persisted v2 record instead; the
+  // writer uses the same record after its locked refresh commits.
+  try {
+    const connection = findConnection(provider);
+    if (!connection) return '-';
+    const account = connection.oauthAccount || auth.resolveAccount({
+      provider: 'codex', auth: 'oauth', oauthAccount: connection.oauthAccount
+    });
+    if (!account) return '-';
+    const inspected = chatgptCredentials.inspectCredential(auth.getToken('codex', account));
+    if (inspected.kind !== 'active') return '-';
+    const credential = inspected.credential;
+    return credential.accountId + ':' + credential.clientId + ':' + credential.accessToken;
+  } catch { return '-'; }
+}
+
+// Single cache-key computation for catalog writers and every reader. Codex
+// uses the full official account/client/access-token identity and no saved
+// private base URL; other providers retain their historical credential key.
+function modelCacheKeyFor(provider, purpose = 'chat', session = null) {
+  const type = providerTypeOf(provider);
+  if (type === 'codex') {
+    const identity = codexCacheIdentity(provider, session);
+    return modelListCacheKey(provider, identity && identity !== '-' ? hashShort(String(identity)) : '-', purpose, null);
+  }
+  return modelListCacheKey(provider, credHashFor(provider), purpose, baseUrlForProvider(provider));
+}
 // seedModelListCache(provider, models) — test-only hook: pre-fill the
 // in-memory live model cache so resolveModel can pick up per-model
 // pricing without a live upstream call.
 function seedModelListCache(provider, models) {
-if (provider) MODEL_LIST_CACHE.set(modelListCacheKey(provider, credHashFor(provider), 'chat', baseUrlForProvider(provider)), { models, fetchedAt: Date.now() });
+if (provider) MODEL_LIST_CACHE.set(modelCacheKeyFor(provider, 'chat'), { models, fetchedAt: Date.now() });
 }
 
 // ---- App access authentication helpers ----------------------------------
@@ -593,6 +664,9 @@ async function finishOAuth({ provider, state, code, errorParam, format }) {
   if (!provider || !auth.SUPPORTED_PROVIDERS.includes(provider)) {
     return { status: 400, error: 'Unknown or missing provider', code: 'EBADPROVIDER' };
   }
+  if (provider === 'codex') {
+    return { status: 410, error: 'ChatGPT device sign-in has been retired. Use official Sign in with ChatGPT.', code: 'EDEVICE_RETIRED' };
+  }
   if (errorParam) {
     return { status: 400, error: errorParam, code: 'EPROVIDER_ERROR' };
   }
@@ -664,6 +738,7 @@ module.exports = {
   store,
   MODEL_LIST_CACHE,
   modelListCacheKey,
+  modelCacheKeyFor,
   // domain modules (re-exported so handlers + http-server share one instance)
   settings,
   projects,
@@ -672,6 +747,8 @@ module.exports = {
   accessAuth,
   qr,
   oauthOpenRouter,
+  oauthCodex,
+  chatgptCredentials,
   chats,
   messages,
   trace,

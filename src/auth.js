@@ -66,7 +66,9 @@ function validateAccount(provider, account) {
 
 // ---- Token CRUD --------------------------------------------------------
 
-async function setToken(provider, account, blob, expected) {
+const NO_EXPECTATION = Symbol('no expectation');
+
+async function setToken(provider, account, blob, expected = NO_EXPECTATION, options = {}) {
   validateAccount(provider, account);
   if (typeof blob !== 'string') {
     const e = new Error('Token blob must be a string');
@@ -74,13 +76,17 @@ async function setToken(provider, account, blob, expected) {
     throw e;
   }
   // A refresh may finish after sign-out or a new sign-in. Compare and
-  // replace in one transaction so it cannot undo either change.
+  // replace in one IMMEDIATE transaction so it cannot undo either change.
+  // Explicit null expects an absent row; undefined preserves the legacy
+  // no-CAS behavior for older callers. beforeCommit is synchronous and runs
+  // in the same transaction for Codex registration metadata.
   return settings.getDb().transaction(() => {
-    if (expected !== undefined && getToken(provider, account) !== expected) return false;
+    if (expected !== NO_EXPECTATION && expected !== undefined && getToken(provider, account) !== expected) return false;
     credentials.write(serviceName(provider), account, blob);
     indexAdd(provider, account);
+    if (typeof options.beforeCommit === 'function') options.beforeCommit();
     return { provider, account };
-  })();
+  }).immediate();
 }
 
 function getToken(provider, account) {
@@ -95,7 +101,7 @@ function deleteToken(provider, account) {
   settings.getDb().transaction(() => {
     credentials.remove(service, account);
     indexRemove(provider, account);
-  })();
+  }).immediate();
   return { provider, account, deleted };
 }
 
@@ -117,6 +123,9 @@ function readIndex() {
 }
 
 function writeIndex(idx) {
+  // setToken/deleteToken wrap this in an IMMEDIATE transaction. Nested
+  // settings transactions become savepoints, preserving the existing settings
+  // write path and its error/rollback behavior while sharing the outer commit.
   settings.setApp({ authAccounts: idx });
 }
 
@@ -200,6 +209,13 @@ function resolveAccount(model) {
 }
 
 function tokenForModel(model) {
+  if (model?.provider === 'codex') {
+    // The official adapter validates the complete v2 record and granted plan
+    // scope. Do not hide it behind the retired device-flow policy or reduce
+    // it to an unverified JWT/account claim here.
+    const account = resolveAccount(model);
+    return account ? getToken('codex', account) : null;
+  }
   if (require('./providerPolicy.js').providerProblem(model?.provider, model?.auth)) return null;
   const account = resolveAccount(model);
   if (!account) return null;
@@ -265,6 +281,8 @@ module.exports = {
   SERVICE_PREFIX,
   // token CRUD
   setToken,
+  setTokenWithMetadata: (provider, account, blob, expected, beforeCommit) =>
+    setToken(provider, account, blob, expected, { beforeCommit }),
   getToken,
   deleteToken,
   // index

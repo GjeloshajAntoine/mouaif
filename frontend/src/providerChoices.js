@@ -18,8 +18,8 @@ export const PROVIDER_CHOICE_GROUPS = [
   {
     title: 'Sign in with an account',
     choices: [
-
-      { key: 'openrouter-sign-in', type: 'openrouter', auth: 'oauth', label: 'OpenRouter', detail: 'One account, many models', hint: 'Sign in with OpenRouter. It creates a key for mouaif, so there is nothing to paste.' }
+    { key: 'codex-sign-in', type: 'codex', auth: 'oauth', label: 'ChatGPT', detail: 'GPT models with your ChatGPT plan', hint: 'Official Sign in with ChatGPT. Plan usage requires your explicit consent; API billing is never enabled automatically.' },
+    { key: 'openrouter-sign-in', type: 'openrouter', auth: 'oauth', label: 'OpenRouter', detail: 'One account, many models', hint: 'Sign in with OpenRouter. It creates a key for mouaif, so there is nothing to paste.' }
     ]
   },
   {
@@ -60,7 +60,7 @@ export function providerChoice(key) {
 // OpenAI-compatible connection only needs one for OpenAI itself: another address
 // may be a local server, and if it does want a key the connection check says so.
 export function keyIsRequired(type, baseUrl) {
-  if (type === 'ollama') return false;
+  if (type === 'ollama' || type === 'codex') return false;
   if (type !== 'openai-compatible') return true;
   try { return new URL(baseUrl).hostname === 'api.openai.com'; } catch { return false; }
 }
@@ -87,8 +87,19 @@ const LIST_IGNORES_THE_KEY = new Set(['anthropic', 'openrouter']);
 export function healthWithoutAsking(connection) {
   const type = connection.type || connection.id;
   const usesKey = connection.auth !== 'oauth';
-  if (type === 'codex' || type === 'github-copilot') {
+  if (type === 'github-copilot') {
     return { state: 'error', text: 'Sign-in disabled', detail: 'Saved accounts are not used. Choose another provider for your chats.' };
+  }
+  if (type === 'codex') {
+    // checkConnection() supplements this with the server's codexAccounts
+    // status. Never infer official v2 validity or plan consent from a name.
+    if (connection.codexStatus) {
+      const status = connection.codexStatus;
+      return status.usable ? null : { state: 'error', text: status.label, detail: status.state === 'consent'
+        ? 'Enable ChatGPT plan usage, or use a separately billed OpenAI API key.'
+        : 'Reauthenticate with ChatGPT or import a protected credential file. This legacy account is not used.' };
+    }
+    return null;
   }
   if (!usesKey && type === 'anthropic') {
     return { state: 'error', text: 'Needs an API key', detail: 'Replace Claude sign-in with a separately billed Anthropic API key.' };

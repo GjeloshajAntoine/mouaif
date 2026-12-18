@@ -286,6 +286,18 @@ const TYPES = [
     label: 'Sign-ins in progress', description: 'In-flight OAuth flows (server only).',
     approval: true, internal: true, writers: NO_WRITERS
   },
+  {
+    id: 'codexHostId', shape: 'value', scopes: ['app'], doc: 'settings', path: 'codexHostId',
+    field: { type: 'string' },
+    label: 'ChatGPT host identity', description: 'Stable opaque host ID for official ChatGPT registration (server only).',
+    internal: true, writers: NO_WRITERS
+  },
+  {
+    id: 'codexRegistrations', shape: 'value', scopes: ['app'], doc: 'settings', path: 'codexRegistrations',
+    field: { type: 'object' },
+    label: 'ChatGPT registrations', description: 'Non-secret official ChatGPT account/client metadata (server only).',
+    internal: true, writers: NO_WRITERS
+  },
 
   // ---- Tools --------------------------------------------------------------
   {

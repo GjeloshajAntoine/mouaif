@@ -100,6 +100,23 @@ const oauth = require('../src/oauth-mcp.js');
     await assert.rejects(auth.setToken('codex', 'rollback', 'NOT_COMMITTED'));
     settings.setApp = originalSetApp;
     assert.equal(store.accounts('mouaif/codex').includes('rollback'), false, 'credential/index write is atomic');
+    assert.equal(await auth.setToken('codex', 'absent-cas', 'FIRST', 'unexpected'), false, 'CAS refuses an unexpected existing value');
+    assert.equal(store.read('mouaif/codex', 'absent-cas'), null);
+    assert.equal((await auth.setToken('codex', 'absent-cas', 'FIRST', null)).account, 'absent-cas', 'explicit null CAS permits first write');
+    assert.equal(await auth.setToken('codex', 'absent-cas', 'SECOND', null), false, 'explicit null CAS refuses an existing row');
+    assert.equal(store.read('mouaif/codex', 'absent-cas'), 'FIRST');
+    const chatgptCredentials = require('../src/chatgptCredentials.js');
+    const registration = {
+    version: 2, clientId: 'oaiapp_rollback', hostId: 'urn:uuid:123e4567-e89b-42d3-a456-426614174000',
+    account: 'rollback-metadata', accountId: 'subject-rollback', accessToken: 'secret',
+    refreshToken: null, expiresAt: Date.now() + 3600000, scope: 'openid'
+    };
+    settings.setApp = () => { throw new Error('simulated registration failure'); };
+    await assert.rejects(chatgptCredentials.saveCredentialAndRegistration(registration, JSON.stringify(registration), null));
+    settings.setApp = originalSetApp;
+    assert.equal(store.read('mouaif/codex', 'rollback-metadata'), null, 'registration failure rolls back credential');
+    assert.equal(store.accounts('mouaif/codex').includes('rollback-metadata'), false, 'registration failure rolls back account index');
+    assert.equal(settings.getApp().codexRegistrations?.['rollback-metadata'], undefined, 'registration failure leaves no metadata');
     assert.throws(() => store.write('mouaif/codex', 'bad', {}), { code: 'ECREDENTIALS' });
 
     // Ciphertext is bound to its record and authenticated before use.

@@ -1,4 +1,5 @@
-// Isolated real-provider editor, mocked device sign-in, mobile tap coverage.
+// Offline browser coverage for official Sign in with ChatGPT. All routes are
+// strict mocks of the approved contract; no real credentials leave the fixture.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,41 +10,144 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 const require = createRequire(import.meta.url);
 const { findChrome, createCdp, freePort } = require('./lib/capture-fixture.js');
+
 const contents = `
 import { h, render } from 'preact';
-import { SettingsProviderEditView } from './frontend/src/components/SettingsProviders.jsx';
+import { SettingsProviderEditView, SettingsProvidersView } from './frontend/src/components/SettingsProviders.jsx';
+import { ActionConfirmation } from './frontend/src/components/ActionConfirmation.jsx';
 import './frontend/src/style.css';
+
 window.errors = [];
 window.requests = [];
-window.signedIn = false;
-window.saved = null;
-window.pollStatus = 'pending';
-window.pollHttpStatus = 200;
+window.saved = [];
+window.mode = 'local';
+window.runtimeMode = 'local';
+window.flowStatus = 'pending';
+window.flowPlanEnabled = true;
+window.flowAccount = 'new@example.com';
+window.revokeStatus = 200;
+window.revokeBody = { ok: true, account: 'ready@example.com', revoked: true, localSignedOut: true };
+window.revokeNetworkFailure = false;
+window.downloads = [];
+window.popupCalls = [];
+window.confirmations = [];
+window.fileReads = 0;
+window.accountDetails = [
+  { account: 'ready@example.com', accountId: 'ready-id', clientId: 'oaiapp_ready', version: 2, status: 'valid', planEnabled: true, needsReauthentication: false },
+  { account: 'declined@example.com', accountId: 'declined-id', clientId: 'oaiapp_declined', version: 2, status: 'valid', planEnabled: false, needsReauthentication: false },
+  { account: 'legacy@example.com', version: 1, status: 'legacy', planEnabled: false, needsReauthentication: true }
+];
+window.accountNames = ['ready@example.com', 'declined@example.com', 'legacy@example.com'];
 window.addEventListener('error', e => errors.push(e.message));
 window.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 window.fetch = async (url, init = {}) => {
-  requests.push({ url, method: init.method || 'GET' });
-  let body = {};
-  let status = 200;
-  if (url === '/api/settings') body = { app: { providers: [{ id: 'codex', type: 'codex', auth: 'oauth' }] } };
-  if (url === '/api/auth/accounts') body = { accounts: { codex: signedIn ? ['me@example.com (workspace)'] : [] } };
-  if (url === '/api/auth/device/codex' && init.method === 'POST') body = { id: 'fixture-flow', userCode: 'ABCD-EFGH', verificationUri: 'https://auth.openai.com/codex/device', expiresAt: Date.now() + 900000, status: 'pending' };
-  if (url.startsWith('/api/auth/device/codex?id=') && !init.method) {
-    if (pollStatus === 'ok') window.signedIn = true;
-    status = pollHttpStatus;
-    body = status === 200 ? { status: pollStatus, account: 'me@example.com (workspace)' }
-      : { error: status === 404 ? 'device sign-in not found' : 'Sign in is required' };
+  const method = init.method || 'GET';
+  // Record route/method only. Request bodies can contain passphrases or
+  // protected credential material and must not be retained by this fixture.
+  requests.push({ url: String(url), method });
+  if (url === '/api/settings') return json({ app: { providers: [
+    { id: 'codex', type: 'codex', auth: 'oauth', oauthAccount: 'ready@example.com', baseUrl: 'https://chatgpt.com/backend-api/codex' }
+  ] } });
+  if (url === '/api/auth/accounts') return json({ accounts: { codex: accountNames }, codexAccounts: accountDetails });
+  if (url === '/api/auth/codex/runtime') return json({ mode: runtimeMode, localLoopback: runtimeMode === 'local', hostId: 'fixture-host', transferFormat: 'mouaif-chatgpt', transferVersion: 1 });
+  if (url === '/api/auth/sign-in/codex' && method === 'POST') {
+    const body = JSON.parse(init.body || '{}');
+    // Boolean assertions are recorded without persisting authorization URLs.
+    window.lastSignInShape = { keys: Object.keys(body).sort(), confirmPlanUsage: body.confirmPlanUsage === true,
+      enablePlanUsage: body.enablePlanUsage === true, account: body.account || '' };
+    if (runtimeMode === 'remote') return json({ error: 'Remote VM requires protected transfer', code: 'EREMOTE_CALLBACK', transferRequired: true,
+      runtime: { mode: 'remote', localLoopback: false } }, 409);
+    return json({ mode: 'local', flowId: 'fixture-flow', authorizeUrl: 'https://auth.openai.com/api/accounts/authorize?fixture=1',
+      redirectUri: 'http://127.0.0.1:49152/auth/callback', expiresAt: Date.now() + 60000 });
   }
-  if (url === '/api/settings/app/providers' && init.method === 'POST') {
-    window.saved = JSON.parse(init.body);
-    body = { provider: { id: 'codex', type: 'codex', auth: 'oauth' } };
+  if (String(url).startsWith('/api/auth/sign-in/codex?flowId=')) {
+    if (method === 'DELETE') return json({ ok: true });
+    if (flowStatus === 'ok') {
+      if (!accountNames.includes(flowAccount)) accountNames.push(flowAccount);
+      const existing = accountDetails.find(entry => entry.account === flowAccount);
+      if (existing) { existing.status = 'valid'; existing.version = 2; existing.planEnabled = flowPlanEnabled; existing.needsReauthentication = false; }
+      else accountDetails.push({ account: flowAccount, accountId: 'new-id', clientId: 'oaiapp_new', version: 2, status: 'valid', planEnabled: flowPlanEnabled, needsReauthentication: false });
+    }
+    return json({ flowId: 'fixture-flow', status: flowStatus, account: flowStatus === 'ok' ? flowAccount : undefined,
+      planEnabled: flowStatus === 'ok' ? flowPlanEnabled : undefined, error: flowStatus === 'error' ? 'ChatGPT sign-in failed' : undefined });
   }
-  if (url.startsWith('/api/ai/models/live?')) body = { models: [{ id: 'gpt-fixture' }] };
-  return new Response(JSON.stringify(body), { status });
+  if (url === '/api/auth/codex/export' && method === 'POST') {
+    const body = JSON.parse(init.body || '{}');
+    window.exportShape = { account: body.account, confirmation: body.confirmation, passphraseLength: String(body.passphrase || '').length };
+    return json({ ok: true, filename: 'fixture.mouaif-chatgpt', contentType: 'application/vnd.mouaif-chatgpt+json',
+      transfer: { format: 'mouaif-chatgpt', version: 1, kdf: { name: 'scrypt', N: 32768, r: 8, p: 1, salt: 'c2FsdA' },
+        cipher: { name: 'aes-256-gcm', iv: 'aXY', tag: 'dGFn' }, ciphertext: 'Y2lwaGVydGV4dA' } });
+  }
+  if (url === '/api/auth/codex/import' && method === 'POST') {
+    const body = JSON.parse(init.body || '{}');
+    window.importShape = { confirmation: body.confirmation, passphraseLength: String(body.passphrase || '').length,
+    format: body.transfer && body.transfer.format, version: body.transfer && body.transfer.version, account: body.account || '' };
+    if (!accountNames.includes('imported@example.com')) accountNames.push('imported@example.com');
+    accountDetails.push({ account: 'imported@example.com', accountId: 'imported-id', clientId: 'oaiapp_imported', version: 2, status: 'valid', planEnabled: true, needsReauthentication: false });
+    return json({ ok: true, account: 'imported@example.com', accountId: 'imported-id', email: 'imported@example.com', version: 2,
+      hostId: 'destination-host', planEnabled: true, replaced: false });
+  }
+  if (url === '/api/auth/codex/revoke' && method === 'POST') {
+    if (revokeNetworkFailure) throw new Error('fixture network failure');
+    const body = JSON.parse(init.body || '{}');
+    const entry = accountDetails.find(item => item.account === body.account);
+    if (entry && (revokeStatus === 200 || revokeBody.localSignedOut === true)) {
+    entry.signedOut = true;
+    entry.planEnabled = false;
+    entry.needsReauthentication = true;
+    entry.remoteRevocationConfirmed = revokeBody.revoked === true;
+    }
+    return json(revokeBody, revokeStatus);
+  }
+  if (url === '/api/settings/app/providers' && method === 'POST') {
+    const body = JSON.parse(init.body || '{}');
+    saved.push({ type: body.type, id: body.id, auth: body.auth, baseUrl: body.baseUrl, oauthAccount: body.oauthAccount });
+    return json({ provider: { id: body.id || 'codex', type: body.type || 'codex', auth: body.auth || 'oauth', oauthAccount: body.oauthAccount, baseUrl: body.baseUrl } });
+  }
+  if (String(url).startsWith('/api/ai/models/live?')) return json({ models: [{ id: 'gpt-fixture' }] });
+  return json({ error: 'Unexpected fixture route: ' + method + ' ' + url }, 500);
 };
-render(h(SettingsProviderEditView, { id: 'codex' }), document.getElementById('fixture'));
+window.open = (url, target, features) => { popupCalls.push({ target, features: features || '', hasFixtureUrl: String(url).includes('fixture=1') }); return null; };
+URL.createObjectURL = (blob) => { downloads.push({ size: blob.size, type: blob.type }); return 'blob:fixture-protected-export'; };
+URL.revokeObjectURL = () => {};
+window.mountEditor = (refreshKey = '') => {
+  render(null, document.getElementById('fixture'));
+  render(h('div', null, h(ActionConfirmation), h(SettingsProviderEditView, { id: 'codex', type: refreshKey })), document.getElementById('fixture'));
+};
+window.mountList = () => {
+  render(null, document.getElementById('fixture'));
+  render(h(SettingsProvidersView), document.getElementById('fixture'));
+};
+window.clickButton = (label) => {
+  const button = Array.from(document.querySelectorAll('button')).find(el => el.textContent === label && !el.disabled);
+  if (!button) throw new Error('Button not found or disabled: ' + label);
+  button.click();
+};
+window.confirmDialog = () => {
+  const dialog = document.querySelector('[role="alertdialog"]');
+  if (!dialog) throw new Error('Confirmation not shown');
+  confirmations.push(dialog.querySelector('strong').textContent);
+  Array.from(dialog.querySelectorAll('button')).find(el => el.textContent !== 'Cancel').click();
+};
+window.setInput = (selector, value) => {
+  const input = document.querySelector(selector);
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+window.chooseFile = async (name, text, size) => {
+  const input = document.querySelector('input[type="file"]');
+  const file = new File([text], name, { type: 'application/vnd.mouaif-chatgpt+json' });
+  Object.defineProperty(file, 'size', { value: size === undefined ? file.size : size });
+  const originalText = file.text.bind(file);
+  file.text = () => { fileReads++; return originalText(); };
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+};
+window.mountEditor();
 window.ready = true;
 `;
+
 const bundle = await build({ stdin: { contents, resolveDir: process.cwd(), loader: 'jsx' },
   bundle: true, write: false, outdir: '/tmp/mouaif-codex-ui', format: 'esm',
   loader: { '.woff2': 'dataurl', '.woff': 'dataurl' } });
@@ -58,7 +162,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 let chrome, cdp, profile;
 try {
   const binary = findChrome();
-  assert.ok(binary, 'Chrome required for mobile Codex coverage');
+  assert.ok(binary, 'Chrome required for offline Codex UI coverage');
   const port = await freePort();
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-codex-ui-'));
   chrome = spawn(binary, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage',
@@ -77,78 +181,164 @@ try {
   };
   const settle = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
   const waitFor = async expression => {
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 160; i++) {
       if (await evaluate(expression)) return;
       await new Promise(resolve => setTimeout(resolve, 50));
     }
-    throw new Error('UI timed out: ' + expression);
+    throw new Error('UI timed out: ' + expression + '\n' + await evaluate('document.body.textContent'));
+  };
+  const clickButton = label => evaluate(`clickButton(${JSON.stringify(label)})`);
+  const confirmDialog = () => evaluate('confirmDialog()');
+  const assertMobile = async label => {
+    for (const width of [360, 390, 430]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
+      await settle();
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${label} fits ${width}px`);
+      const small = await evaluate(`Array.from(document.querySelectorAll('#fixture button, #fixture a.btn, #fixture summary, .confirm-sheet__actions button')).filter(el => !!(el.offsetWidth || el.offsetHeight)).map(el => { const r = el.getBoundingClientRect(); return { text: el.textContent, width: r.width, height: r.height, right: r.right }; }).filter(r => r.width < 44 || r.height < 44 || r.right > innerWidth)`);
+      assert.deepEqual(small, [], `${label} touch targets at ${width}px`);
+    }
   };
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 844, deviceScaleFactor: 1, mobile: true });
   await cdp.send('Page.enable');
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
-  await waitFor('!!window.ready && !!document.querySelector(".copilot-device, .provider-form__actions")');
+  await waitFor('!!window.ready && document.body.textContent.includes("Saved ChatGPT accounts")');
   await settle();
-  await waitFor(`document.body.textContent.includes('Sign-in disabled')`);
-  for (const width of [360, 390, 430]) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
-    await settle();
-    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-    assert.equal(await evaluate(`!!document.querySelector('.copilot-device, #sp-key, #sp-account')`), false);
-    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('button'), el => el.textContent)`), ['Delete']);
-    assert.equal(await evaluate(`!!document.querySelector('a[href="#/settings/providers/new"]')`), true);
-  }
-  assert.equal(await evaluate(`requests.some(r => r.url.includes('/device/') || r.url.includes('/sign-in/'))`), false);
-  assert.deepEqual(await evaluate('errors'), []);
-  console.log('PASS disabled Codex connection: migration and removal only');
-  // Old device-flow assertions are retained for reference, not executed.
-  async function retiredDeviceUI() {
-  const visible = `el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length)`;
-  assert.equal(await evaluate(`!!document.querySelector('#sp-key')`), false, 'no key field on a sign-in-only provider');
-  assert.equal(await evaluate(`!!document.querySelector('#sp-account')`), false, 'no account list before there is an account');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(el => el.textContent === 'Add provider')`), false, 'signing in is the only action until there is an account');
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).filter(${visible}).some(el => el.textContent === 'Sign in with ChatGPT code')`), true);
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).filter(${visible}).some(el => el.textContent === 'Sign in')`), false);
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Sign in with ChatGPT code').click()`);
-  await waitFor(`!!document.querySelector('.copilot-device__code')`);
-  for (const width of [360, 390, 430]) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
-    await settle();
-    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `fits ${width}px`);
-    const targets = await evaluate(`Array.from(document.querySelectorAll('.copilot-device button, .copilot-device a')).map(el => { const r = el.getBoundingClientRect(); return { width: r.width, height: r.height, right: r.right }; })`);
-    assert.ok(targets.every(r => r.width >= 44 && r.height >= 44 && r.right <= width), `touch targets at ${width}px: ${JSON.stringify(targets)}`);
-  }
-  assert.equal(await evaluate(`document.querySelector('.copilot-device a').href`), 'https://auth.openai.com/codex/device');
-  await evaluate(`Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Cancel').click()`);
+
+  // Existing legacy accounts remain visible, but only the valid v2 rows can be
+  // selected. The retired private backend URL is replaced on any eventual save.
+  assert.equal(await evaluate(`document.body.textContent.includes('legacy@example.com') && document.body.textContent.includes('Reauthentication required')`), true);
+  assert.equal(await evaluate(`document.body.textContent.includes('Preserved for history; not used for inference.')`), true);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelector('#sp-account').options).map(o => o.value).filter(Boolean)`), ['ready@example.com', 'declined@example.com']);
+  assert.equal(await evaluate(`document.querySelector('#sp-account').value`), 'ready@example.com');
+  assert.equal(await evaluate(`requests.some(r => r.url.includes('/device/'))`), false);
+  await assertMobile('local account statuses');
+  console.log('PASS official account status: ready, consent-declined, and preserved legacy rows');
+
+  // Ordinary sign-in sends no consent fields. Declined consent retains the
+  // validated account but does not change selection or save a provider.
+  await evaluate(`flowAccount = 'declined@example.com'; flowPlanEnabled = false; flowStatus = 'ok'; clickButton('Sign in with another ChatGPT account')`);
+  await waitFor(`document.body.textContent.includes('The sign-in is saved; this connection was not changed')`);
+  assert.deepEqual(await evaluate('lastSignInShape'), { keys: [], confirmPlanUsage: false, enablePlanUsage: false, account: '' });
+  assert.equal(await evaluate('saved.length'), 0, 'declined consent never auto-saves');
+  assert.equal(await evaluate(`document.querySelector('#sp-account').value`), 'ready@example.com', 'selection remains unchanged');
+  assert.deepEqual(await evaluate('popupCalls'), [{ target: '_blank', features: 'noopener,noreferrer', hasFixtureUrl: true }]);
+  assert.equal(await evaluate(`requests.some(r => r.url.includes('state=') || r.url.includes('code='))`), false);
+  console.log('PASS ordinary OAuth uses {}, noopener, flowId polling, and no auto-save on consent decline');
+
+  // Explicit enable confirmation repeats OAuth with complete-scope intent.
+  await evaluate(`flowAccount = 'declined@example.com'; flowPlanEnabled = true; flowStatus = 'ok'; clickButton('Enable ChatGPT plan usage')`);
+  await waitFor(`!!document.querySelector('[role="alertdialog"]')`);
+  await confirmDialog();
+  await waitFor(`lastSignInShape && lastSignInShape.confirmPlanUsage && document.body.textContent.includes('Tap Save to use this account')`);
+  assert.deepEqual(await evaluate('lastSignInShape'), { keys: ['account', 'confirmPlanUsage', 'enablePlanUsage'], confirmPlanUsage: true, enablePlanUsage: true, account: 'declined@example.com' });
+  assert.deepEqual(await evaluate('confirmations'), ['Enable ChatGPT plan usage']);
+  assert.equal(await evaluate('saved.length'), 0, 'editing still leaves Save to the user');
+  await clickButton('Save');
+  await waitFor('saved.length === 1');
+  assert.deepEqual(await evaluate('saved[0]'), { id: 'codex', auth: 'oauth', baseUrl: 'https://api.openai.com/v1', oauthAccount: 'declined@example.com' });
+  console.log('PASS explicit plan enable confirms, repeats OAuth with exact fields, and saves only public API base');
+
+  // Cancellation closes the server flow using only its opaque flowId.
+  await evaluate(`flowStatus = 'pending'; clickButton('Sign in with another ChatGPT account')`);
+  await waitFor(`!!document.querySelector('a[href*="fixture=1"]')`);
+  await clickButton('Cancel');
+  await waitFor(`requests.some(r => r.url === '/api/auth/sign-in/codex?flowId=fixture-flow' && r.method === 'DELETE')`);
+  assert.equal(await evaluate(`requests.some(r => /passphrase|ciphertext|accessToken|refreshToken/i.test(r.url))`), false);
+  console.log('PASS flow cancellation and secret-free URLs');
+
+  // A signed-out v2 registration can reauthenticate its issued client without
+  // implicitly requesting plan consent. Preserved legacy rows get no such button.
+  await evaluate(`accountDetails = accountDetails.map(entry => entry.account === 'legacy@example.com' ? { ...entry, accountId: 'legacy-id', clientId: 'oaiapp_legacy', version: 2, status: 'valid', signedOut: true, needsReauthentication: true, remoteRevocationConfirmed: false } : entry); mountEditor('reauth')`);
+  await waitFor(`Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Reauthenticate ChatGPT')`);
+  await evaluate(`flowStatus = 'pending'; clickButton('Reauthenticate ChatGPT')`);
+  await waitFor(`lastSignInShape && lastSignInShape.account === 'legacy@example.com'`);
+  assert.deepEqual(await evaluate('lastSignInShape'), { keys: ['account'], confirmPlanUsage: false, enablePlanUsage: false, account: 'legacy@example.com' });
+  await waitFor(`!!document.querySelector('a[href*="fixture=1"]')`);
+  await clickButton('Cancel');
   await settle();
-  assert.equal(await evaluate(`requests.some(r => r.url === '/api/auth/device/codex?id=fixture-flow' && r.method === 'DELETE')`), true);
-  for (const [status, message] of [[404, 'The sign-in session was lost. Start sign-in again.'], [401, 'Sign in is required']]) {
-    await evaluate(`window.pollHttpStatus = ${status}; Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Sign in with ChatGPT code').click()`);
-    await waitFor(`!!document.querySelector('.copilot-device__code')`);
-    await waitFor(`document.body.textContent.includes(${JSON.stringify(message)})`);
-    assert.equal(await evaluate(`!!document.querySelector('.copilot-device__code')`), false, 'failed polling clears the pending code');
-    assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Sign in with ChatGPT code').disabled`), false, 'failed polling allows a new attempt');
-    const count = await evaluate(`requests.filter(r => r.url.includes('/api/auth/device/codex?id=') && r.method === 'GET').length`);
-    await evaluate('new Promise(resolve => setTimeout(resolve, 2100))');
-    assert.equal(await evaluate(`requests.filter(r => r.url.includes('/api/auth/device/codex?id=') && r.method === 'GET').length`), count, 'failed flow stops polling');
-  }
-  for (const status of [408, 429, 503]) {
-    const count = await evaluate(`requests.filter(r => r.url.includes('/api/auth/device/codex?id=') && r.method === 'GET').length`);
-    await evaluate(`window.pollHttpStatus = ${status}; Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Sign in with ChatGPT code').click()`);
-    await waitFor(`requests.filter(r => r.url.includes('/api/auth/device/codex?id=') && r.method === 'GET').length > ${count}`);
-    await settle();
-    assert.equal(await evaluate(`!!document.querySelector('.copilot-device__code')`), true, `HTTP ${status} keeps the flow pending for retry`);
-    await evaluate(`Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Cancel').click()`);
-    await settle();
-  }
-  await evaluate(`window.pollHttpStatus = 200; window.pollStatus = 'ok'; Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Sign in with ChatGPT code').click()`);
-  // Signing in is enough: the connection is added, and then checked, without another tap.
-  await waitFor('!!window.saved');
-  assert.deepEqual(await evaluate('saved'), { type: 'codex', auth: 'oauth', name: '', baseUrl: 'https://chatgpt.com/backend-api/codex', oauthAccount: 'me@example.com (workspace)' });
-  await waitFor(`requests.some(r => r.url === '/api/ai/models/live?provider=codex&_bust=1')`);
-  assert.equal(await evaluate(`requests.some(r => r.url.startsWith('/api/auth/sign-in/codex'))`), false);
+  console.log('PASS signed-out v2 reauthentication uses account only; legacy rows remain preserved');
+
+  // Protected export requires confirmation and clears the passphrase input.
+  await evaluate(`setInput('#sp-codex-passphrase', 'correct horse battery')`);
+  await clickButton('Export protected file');
+  await waitFor(`!!document.querySelector('[role="alertdialog"]')`);
+  await confirmDialog();
+  await waitFor('downloads.length === 1');
+  assert.deepEqual(await evaluate('exportShape'), { account: 'ready@example.com', confirmation: 'EXPORT CHATGPT CREDENTIALS', passphraseLength: 21 });
+  assert.equal(await evaluate(`document.querySelector('#sp-codex-passphrase').value`), '');
+  assert.equal(await evaluate('downloads[0].type'), 'application/vnd.mouaif-chatgpt+json');
+  assert.equal(await evaluate('confirmations.includes("Export ChatGPT credentials")'), true);
+  console.log('PASS protected export confirmation, structured download, and passphrase cleanup');
+
+  // Oversize and wrong-type files are refused before file.text().
+  const protectedText = JSON.stringify({ format: 'mouaif-chatgpt', version: 1, kdf: { name: 'scrypt' }, cipher: { name: 'aes-256-gcm' }, ciphertext: 'Y2lwaGVydGV4dA' });
+  await evaluate(`chooseFile('large.mouaif-chatgpt', '${protectedText}', ${128 * 1024 + 1})`);
+  await waitFor(`document.body.textContent.includes('larger than 128 KiB')`);
+  assert.equal(await evaluate('fileReads'), 0, 'oversize file is not read');
+  await evaluate(`chooseFile('credentials.json', '${protectedText}')`);
+  await waitFor(`document.body.textContent.includes('Choose a protected .mouaif-chatgpt file.')`);
+  assert.equal(await evaluate('fileReads'), 0, 'wrong extension is not read');
+
+  await evaluate(`chooseFile('fixture.mouaif-chatgpt', ${JSON.stringify(protectedText)})`);
+  await waitFor(`document.body.textContent.includes('Protected file selected.')`);
+  assert.equal(await evaluate('fileReads'), 1);
+  await evaluate(`document.querySelector('#sp-account').value = ''; document.querySelector('#sp-account').dispatchEvent(new Event('change', { bubbles: true })); setInput('#sp-codex-passphrase', 'correct horse battery')`);
+  await settle();
+  await clickButton('Import protected file');
+  await waitFor(`!!document.querySelector('[role="alertdialog"]')`);
+  await confirmDialog();
+  await waitFor(`document.body.textContent.includes('Imported imported@example.com')`);
+  assert.deepEqual(await evaluate('importShape'), { confirmation: 'IMPORT CHATGPT CREDENTIALS', passphraseLength: 21, format: 'mouaif-chatgpt', version: 1, account: '' });
+  assert.equal(await evaluate(`document.querySelector('#sp-codex-passphrase').value`), '');
+  assert.equal(await evaluate(`document.body.textContent.includes('Selected: fixture.mouaif-chatgpt')`), false, 'protected file selection is cleared');
+  await assertMobile('protected transfer controls');
+  console.log('PASS protected import validation, exact body shape, size guard, and sensitive-state cleanup');
+
+  // Remote failure is reported honestly, including local-only sign-out.
+  await evaluate(`document.querySelector('#sp-account').value = 'declined@example.com'; document.querySelector('#sp-account').dispatchEvent(new Event('change', { bubbles: true }))`);
+  await settle();
+  await waitFor(`Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Revoke ChatGPT access' && !b.disabled)`);
+  await evaluate(`revokeStatus = 502; revokeBody = { error: 'ChatGPT revocation was not confirmed', code: 'EREVOKE', localSignedOut: true, account: 'declined@example.com' }; clickButton('Revoke ChatGPT access')`);
+  await waitFor(`!!document.querySelector('[role="alertdialog"]')`);
+  await confirmDialog();
+  await waitFor(`document.body.textContent.includes('Local tokens were removed, but ChatGPT did not confirm remote revocation')`);
+  assert.equal(await evaluate(`accountDetails.find(entry => entry.account === 'declined@example.com').signedOut`), true,
+    'failed remote revocation still marks the local account signed out');
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Revoke ChatGPT access')`), false,
+    'signed-out account cannot report a second remote revocation as a fresh action');
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Reauthenticate ChatGPT')`), true,
+    'signed-out account offers reauthentication instead');
+  await evaluate(`accountDetails = accountDetails.map(entry => entry.account === 'declined@example.com' ? { ...entry, signedOut: false, planEnabled: true, needsReauthentication: false } : entry); mountEditor('network-revoke')`);
+  await waitFor(`Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Revoke ChatGPT access' && !b.disabled)`);
+  await evaluate(`document.querySelector('#sp-account').value = 'declined@example.com'; document.querySelector('#sp-account').dispatchEvent(new Event('change', { bubbles: true }))`);
+  await settle();
+  await evaluate(`revokeNetworkFailure = true; clickButton('Revoke ChatGPT access')`);
+  await waitFor(`!!document.querySelector('[role="alertdialog"]')`);
+  await confirmDialog();
+  await waitFor(`document.body.textContent.includes('remote access may still be active')`);
+  console.log('PASS revoke distinguishes remote failure, local sign-out, and unknown network outcome');
+
+  // Remote runtime fails closed: no sign-in request and transfer is explained.
+  await evaluate(`runtimeMode = 'remote'; revokeNetworkFailure = false; mountEditor('remote')`);
+  await waitFor(`document.body.textContent.includes('Remote VM / protected transfer')`);
+  await settle();
+  const signInCount = await evaluate(`requests.filter(r => r.url === '/api/auth/sign-in/codex' && r.method === 'POST').length`);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Sign in with') && b.textContent.includes('ChatGPT')).disabled`), true);
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Sign in with') && b.textContent.includes('ChatGPT')).click()`);
+  await settle();
+  assert.equal(await evaluate(`requests.filter(r => r.url === '/api/auth/sign-in/codex' && r.method === 'POST').length`), signInCount);
+  assert.equal(await evaluate(`document.body.textContent.includes('Remote VM / protected transfer') && document.body.textContent.includes('No billing setting changes automatically')`), true);
+  await assertMobile('remote VM transfer');
+  console.log('PASS remote VM fails closed to protected transfer with no local sign-in attempt');
+
+  // Provider list health never calls the model endpoint for a legacy row.
+  const modelRequestCount = await evaluate(`requests.filter(r => r.url.startsWith('/api/ai/models/live?')).length`);
+  await evaluate(`accountNames = ['legacy@example.com']; accountDetails = [{ account: 'legacy@example.com', version: 1, status: 'legacy', planEnabled: false, needsReauthentication: true }]; mountList()`);
+  await waitFor(`document.body.textContent.includes('Reauthentication required')`);
+  assert.equal(await evaluate(`requests.filter(r => r.url.startsWith('/api/ai/models/live?')).length`), modelRequestCount, 'legacy row adds no model request');
+  await assertMobile('provider list legacy status');
   assert.deepEqual(await evaluate('errors'), []);
-  console.log('PASS Codex mobile UI: sign-in only, device link/cancel, sign-in adds and checks the connection at 360/390/430px');
-  }
+  console.log('PASS provider list preserves and labels legacy account without testing it as usable');
 } finally {
   if (cdp) cdp.close();
   if (chrome && chrome.exitCode === null) {

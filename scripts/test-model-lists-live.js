@@ -36,11 +36,13 @@ async function main() {
   check('unknown provider -> 400', r400.status === 400);
   check('unknown provider -> { error, provider }', r400.body && r400.body.error && r400.body.provider === 'does-not-exist');
 
-  // 2) Disabled subscriptions cannot use a cached catalog.
-  for (const provider of ['github-copilot', 'codex']) {
-    const result = await get('/api/ai/models/live?provider=' + provider);
-    check(provider + ': disabled', result.status === 410 && result.body.code === 'EPROVIDER_DISABLED');
-  }
+  // 2) Disabled subscriptions cannot use a cached catalog. Codex without an
+  // official v2 credential also fails closed, but its status is validation-
+  // dependent rather than the retired blanket device-flow response.
+  const copilot = await get('/api/ai/models/live?provider=github-copilot');
+  check('github-copilot: disabled', copilot.status === 410 && copilot.body.code === 'EPROVIDER_DISABLED');
+  const codex = await get('/api/ai/models/live?provider=codex');
+  check('codex: missing official credential fails closed', codex.status !== 200 && codex.status !== 404);
   // 3) Retain cache coverage using the API-key provider's curated list.
   const catalog = await get('/api/ai/models/live?provider=anthropic&_bust=1');
   check('anthropic: curated catalog', catalog.status === 200 && catalog.body.models.length > 0);

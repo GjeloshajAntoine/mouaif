@@ -2,61 +2,98 @@
 
 ## Overview
 
-**Disabled.** The device flow and stored ChatGPT credentials are no longer used. Add an OpenAI API key under **Settings → Providers** and select that connection explicitly. API billing is separate from ChatGPT. The [official open-source sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source) is not implemented.
+The **ChatGPT (Codex)** connection uses [OpenAI's official Sign in with ChatGPT flow](https://developers.openai.com/siwc/token-sharing-open-source) and the public OpenAI Responses API with the user's ChatGPT plan. It does not require a local Codex CLI or a separately billed OpenAI API key. API billing and ChatGPT plan usage are separate and mouaif never switches between them automatically.
 
-## Historical implementation (no longer available)
+This replaces the old device-authorization and `chatgpt.com/backend-api` integration. Legacy credentials are preserved but are not valid for the official flow. Claude subscription OAuth and GitHub Copilot remain disabled.
 
-Use Codex through your ChatGPT plan, without an OpenAI API key or a local Codex CLI. The **OpenAI Codex** provider uses ChatGPT device authorization and the Codex Responses API, including streamed text, reasoning, images as input, and mouaif tool calls.
+## Local sign-in
 
-## Usage
+1. Open **Settings → Providers → + Add provider**, choose **ChatGPT**, and start **Sign in with ChatGPT**.
+2. For a first-time registration, mouaif uses `client_id=dynamic_agent_client`, `agent_name_hint=mouaif`, and a stable host identifier sent as `ext_agent_host_id`. The identifier is a persistent `urn:uuid` value created before the first sign-in. `dynamic_agent_client` is only the registration entrypoint, not the client ID saved for token exchange.
+3. Before opening the browser, mouaif starts a temporary callback listener bound only to `127.0.0.1`, on an ephemeral port, with path `/auth/callback`. It creates fresh `state`, OIDC `nonce`, and PKCE values and retains the exact callback URI. The listener closes after callback, timeout, or cancellation.
+4. The browser opens `https://auth.openai.com/api/accounts/authorize` with PKCE S256, `resource=https://api.openai.com/v1`, and the scopes `openid profile email offline_access resource.invoke chatgpt.tokens.use.direct`. Returning sign-in reuses the issued client ID and retained account hints instead of registering again.
+5. The callback's state, parameters, and issued client ID are validated. The code is exchanged at `https://auth.openai.com/api/accounts/oauth/token` using the issued client ID, PKCE verifier, the same redirect URI, and resource. No client secret is required.
+6. mouaif verifies the ID token's RS256 signature against OpenAI's JWKS, then checks issuer, audience, expiry/not-before, and the attempt's nonce. The validated subject identifies the account. Returning sign-in must match both the selected subject and issued client ID before replacing credentials.
 
-The compact **Codex** chip beside Context and Total shows the plan and the share **used** in each available main window, for example `Codex Plus 5h 62% · 7d 28%`. Usage refreshes after a turn finishes in the open chat.
+Only the loopback port may vary between attempts. The scheme, host, and path remain `http://127.0.0.1` and `/auth/callback`; `localhost` and the generic `/oauth/callback` route are not substitutes. OpenRouter's existing routes are unchanged.
 
-If the account reports only a weekly quota, the chip shows just that window unless a recent chat response explicitly reports a 300-minute quota. This sample is scoped to the current credential, workspace and server and expires after five minutes or at reset, whichever comes first. Weekly usage is never converted into a five-hour estimate.
+Local sign-in is offered only when the server request is loopback, no non-loopback public origin is configured, and the browser itself is on a loopback hostname. Otherwise mouaif fails closed to the protected-transfer workflow rather than opening an unreachable callback.
 
-1. Enable **Device code authorization** in ChatGPT **Settings → Security**, if your account requires it. A ChatGPT account with Codex access is required; workspace policy may restrict device sign-in.
-2. Open mouaif **Settings → Providers → + Add provider** and choose **ChatGPT (Codex)**.
-3. Tap **Sign in with ChatGPT code**, copy the displayed code, and open the ChatGPT sign-in link. Only approve a code you requested yourself.
-4. Return to mouaif. The provider is added as soon as you approve. When editing an existing connection, tap **Save**.
-5. Choose a model from the provider's live catalog in a chat, or configure a project model referencing the `codex` provider.
+### Plan consent
 
-Device sign-in works from a phone, LAN connection, or reverse proxy: it does not redirect to localhost. Codes expire after 15 minutes. Cancel stops the pending sign-in; leaving the provider editor cancels it too.
+Plan inference requires the exact granted scope `chatgpt.tokens.use.direct`. A valid ID token alone is not plan consent. If consent is declined, mouaif retains the validated sign-in but marks plan usage disabled; the account cannot list models or run inference. **Enable ChatGPT plan usage** repeats OAuth for that account with the complete scopes. Ordinary sign-in does not force consent every time. **Use a separate API key** opens the distinct OpenAI API-key provider without changing this connection or its billing.
 
-If ChatGPT approves the code but mouaif has lost the sign-in session (for example, after a server restart), the editor shows **The sign-in session was lost. Start sign-in again.** instead of staying pending. Start a new attempt and approve the new code. An expired mouaif app login is also reported; temporary network errors, rate limits, and server errors are retried until the code expires.
+## Remote VM: protected export and import
 
-### Model picker
+A browser's loopback address on a remote deployment refers to the browser user's machine, not the VM running mouaif. The remote UI therefore offers protected credential transfer instead of pretending the browser can reach the VM's listener.
 
-The model list comes from the Codex catalog endpoint, which answers according to the client version the request advertises — it lists the models that release knows about, rather than the ones your account may use. A version that is too old returns no usable rows, or fewer than the account can reach, so mouaif asks for the newer of its own version and a floor it keeps current (`0.200.0` today). If the catalog still comes back empty the picker reports a model-list failure (`Codex returned no available models for client_version …`) rather than an empty list, which is what a stale version used to look like.
+OpenAI's documented remote-VM procedure is to complete OAuth locally with the same tool, account, and workspace, then transfer the protected credential record over a secure channel. mouaif implements that procedure as follows:
 
-A model typed by hand into a project still works even when the picker is empty, because chat does not read the catalog. Chattable models the catalog marks hidden are not offered.
+1. On the local installation, choose the official account, enter a passphrase of 12–256 characters, and confirm **Export protected file**.
+2. `POST /api/auth/codex/export` requires the normal app session and same-origin protections plus confirmation text `EXPORT CHATGPT CREDENTIALS`. It returns a structured `.mouaif-chatgpt` file encrypted with scrypt (N=32768, r=8, p=1) and AES-256-GCM. The passphrase is not included. Transfer KDF work runs asynchronously with bounded concurrency.
+3. Copy the file to the remote VM over a secure channel such as SSH. Do not post it to a chat, log, issue tracker, or untrusted storage.
+4. On the remote VM, choose the file, enter its passphrase, and confirm **Import protected file**. `POST /api/auth/codex/import` requires confirmation text `IMPORT CHATGPT CREDENTIALS`, enforces a 128 KiB request ceiling and 64 KiB ciphertext ceiling, and authenticates the envelope before parsing it.
+5. Import always replaces the source host ID with the destination's persistent host ID. A new account may be imported without replacing an existing one. Replacing an existing registration requires selecting its exact account label and matching both validated subject and issued client ID. Legacy rows and different registrations are never overwritten.
 
-For API-key access to OpenAI models, use **OpenAI compatible** instead. Codex is OAuth-only. ChatGPT plan limits and model availability are controlled by OpenAI. The generic maximum-output-token setting is not forwarded because the Codex endpoint does not support that field.
+The transfer is a credential-migration mechanism, not a general mouaif backup. It does not include projects, API keys, MCP secrets, or `credentials.key`, and it does not revoke or erase the source credential.
 
-## Behavior
+## Models and public Responses inference
 
-- Access and refresh tokens stay in the app SQLite credential table, not the settings JSON returned to clients. Chat, model discovery and plan usage share workspace-aware authentication. Expiring tokens refresh automatically. On HTTP 401, a request can retry once with a replacement token, never after streaming begins. A pending refresh cannot overwrite a new sign-in or restore a signed-out account. See [Credential storage](./credential-storage.md).
-- While waiting for device approval, HTTP 408, 429 and server failures back off within the code lifetime. A failed token exchange requires a new sign-in.
-- The live catalog excludes hidden models and preserves context windows and reasoning levels when provided. It is read from the Codex catalog endpoint, which selects the model set by the `client_version` the caller advertises, so a pinned version goes stale: releases below roughly `0.150` are answered with the hidden `codex-auto-review` row alone, and `0.150` already omits the newest models the account can chat with. mouaif therefore requests the newer of its own version and a floor that is kept current, and an empty answer is reported as an upstream error instead of "no models".
-- Tool calls use mouaif's normal authorization and multi-turn behavior. Cached input tokens are reported separately.
-- The plan-window figure is informational and read-only: it never blocks a turn, and a failure to read it hides the chip rather than failing the chat. The percentage is the *used* share, so a growing number means a filling window.
-- The ChatGPT backend is distinct from the public OpenAI API; endpoint and sign-in behavior may change upstream. Real-account sign-in and model access depend on your plan and workspace policy.
+For a valid version-2 credential with the plan grant, mouaif uses only:
 
-## Sign-in diagnostics
+- `GET https://api.openai.com/v1/models` with `Authorization: Bearer <access token>`. It reads the `models` array, offers rows with `visibility: "list"`, displays `display_name`, uses `slug` as the model ID, and preserves server ordering. Cache identity includes account, issued client, and access token.
+- `POST https://api.openai.com/v1/responses` with the same bearer token, `store: false`, and `stream: true`.
 
-The server writes a bounded snapshot of the most recent sign-in activity to `<mouaif app home>/codex-sign-in.json` (normally `~/.mouaif/codex-sign-in.json`, or under `MOUAIF_HOME` when overridden). It is overwritten at each stage and created with owner-only permissions. Diagnostic write failures do not interrupt sign-in.
+Saved private base URLs cannot redirect these credentials. Requests do not include `ChatGPT-Account-Id`, Codex `client_version`, `originator`, or private-backend headers. Native public Responses fields for instructions, input, tools, reasoning, and prompt-cache routing are retained; Chat-Completions-only sampling/output fields are not added. Structured `subscription_sharing_*` errors preserve the provider code, parameter, HTTP status, and request ID where available. Unsupported capabilities are not retried with the same body, and usage-limit errors link to [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage).
 
-The snapshot contains only the timestamp, local flow ID, status, stage, poll count, HTTP status when available, and a fixed error category or network-failure flag. It never records device codes, upstream device IDs, authorization codes, PKCE verifiers, tokens, account details, headers, upstream response bodies, or raw error messages.
+A stream succeeds only after `response.completed`. `response.failed`, `response.incomplete`, explicit errors, and EOF before completion are failures. Tool calls continue through mouaif's existing multi-turn loop and return as `function_call_output` on the next public Responses request.
 
-Use it during a fresh attempt to distinguish waiting for approval (`poll_approval_response`, HTTP 403/404), token exchange, account validation, database storage (`store_credentials`), and completion. In-progress requests show their stage before the response arrives. A snapshot survives restart, but the pending sign-in session itself does not; another attempt overwrites the snapshot.
+**There is no supported private quota endpoint in this flow.** The former `/backend-api/wham/usage` integration and plan-window chip are removed. Public Responses token usage may be displayed, but it is not a plan-percentage reading or a separately billed API dollar cost.
 
-## REST endpoints
+## Credential versioning, refresh, and sign-out
 
-`GET /api/ai/provider-credit?provider=<connection-id>` reads `GET https://chatgpt.com/backend-api/wham/usage` for the selected workspace. A successful Codex result includes `label`, `value` and `subscription` (`plan`, `windows`, `limited`, `credits`). Each window includes `group`, `label`, `used` (percent) and `resetAt` (Unix milliseconds or null). A missing primary window hides the indicator.
+Official credentials are stored in mouaif's encrypted credential table as:
 
-These endpoints expose only the public flow status, never access/refresh tokens or the private device authorization ID:
+```json
+{
+  "version": 2,
+  "clientId": "<issued client ID>",
+  "hostId": "<stable host ID>",
+  "account": "<distinct account label>",
+  "accountId": "<validated subject>",
+  "accessToken": "<access token>",
+  "refreshToken": "<refresh token or null>",
+  "expiresAt": 0,
+  "scope": "<granted scopes>",
+  "idToken": "<optional retained ID token>",
+  "email": "<optional validated email>"
+}
+```
 
-- `POST /api/auth/device/codex` starts sign-in and returns `{ id, status, userCode, verificationUri, expiresAt, account, error }`.
-- `GET /api/auth/device/codex?id=<id>` returns the same shape. Status is `pending`, `ok`, `expired`, `cancelled`, or `error`.
-- `DELETE /api/auth/device/codex?id=<id>` cancels a flow and returns `{ ok }`.
+Rows without `version: 2` are legacy: preserve them, do not refresh or send them, and require official reauthentication or a validated protected import. Signed-out v2 rows retain only non-secret registration metadata and also require reauthentication. Account labels include the subject and issued client ID so equal email addresses do not merge registrations.
 
-Account listing and local sign-out use the existing `/api/auth/accounts` endpoints. Local sign-out clears the app DB credential; it does not revoke authorization at OpenAI. Live model discovery uses the existing `/api/ai/models/live?provider=codex` endpoint.
+Access tokens are documented as valid for one hour and refresh tokens for 30 days. Each successful refresh returns a replacement refresh token. Refresh is serialized across processes with a SQLite account lock and compare-and-swap persistence; credential, account index, and registration metadata commit in one immediate transaction. Terminal refresh errors clear tokens but retain the client/host registration for reauthentication. Temporary network failures do not erase credentials.
+
+**Revoke ChatGPT access** asks OpenAI's discovered revocation endpoint to revoke the refresh token, with bounded retries. Local tokens are cleared even if remote revocation cannot be confirmed; the UI then says so explicitly and points to ChatGPT Settings. The non-secret account/client mapping and host ID remain for later sign-in. Existing account DELETE is local-only and does not claim remote revocation.
+
+See [Credential storage](./credential-storage.md) for database encryption, backup requirements, and erasure limitations.
+
+## HTTP routes
+
+All routes use the existing app authentication and same-origin protections. Responses containing account or transfer data use `Cache-Control: no-store`.
+
+- `GET /api/auth/codex/runtime` — local/remote capability and public host/transfer metadata.
+- `POST /api/auth/sign-in/codex` — start official local OAuth; remote deployments return `409 EREMOTE_CALLBACK`.
+- `GET /api/auth/sign-in/codex?flowId=…` — secret-free flow status.
+- `DELETE /api/auth/sign-in/codex?flowId=…` — cancel and close the temporary listener.
+- `GET /api/auth/accounts` — existing account names plus non-secret `codexAccounts` status.
+- `POST /api/auth/codex/export` and `/import` — confirmed, passphrase-protected transfer.
+- `POST /api/auth/codex/revoke` — confirmed remote revocation and local sign-out.
+
+The retired `/api/auth/device/codex` and generic Codex `/oauth/callback` paths return `410 EDEVICE_RETIRED`.
+
+## Verification limits
+
+Offline suites cover dynamic registration parameters, real loopback callbacks, generated-JWKS identity validation, consent decline, callback replay, refresh rotation and cross-process exclusion, revocation, encrypted transfer, replacement rules, public request/catalog shapes, structured errors, and terminal stream handling through the real `streamChat()` path. Offline browser tests cover local/remote UI, consent, transfer cleanup, and legacy/signed-out account states.
+
+These tests do **not** prove real ChatGPT authorization, plan eligibility, hosted remote-transfer acceptance, or inference. Validate those with an eligible ChatGPT account before release. Docker/mobile runtime verification was not run because the host lacked disk space and the Buildx endpoint was not accessible; no production server was restarted for this change.

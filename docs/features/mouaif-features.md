@@ -43,7 +43,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [OpenRouter](openrouter.md) — one key for many upstream models, with browser sign-in.
 - [Anthropic sign-in](oauth-anthropic.md) — sign in with an Anthropic account instead of an API key.
 - [GitHub Copilot](github-copilot.md) — chat with your Copilot plan's models after a one-time-code GitHub sign-in.
-- [OpenAI Codex](codex.md) — use your ChatGPT plan with device sign-in, Responses streaming, and tool calls.
+- [OpenAI Codex](codex.md) — use your ChatGPT plan with official Sign in with ChatGPT, Responses streaming, and tool calls.
 - [Model picker](model-picker.md) — search, filter by provider, and switch the chat's model.
 - [Model bookmarks](model-bookmarks.md) — pinned and recently used models at the top of the picker.
 - [Thinking level](thinking-level.md) — choose how much the model reasons, when the provider supports it.

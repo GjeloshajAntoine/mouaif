@@ -62,9 +62,64 @@ export async function loadAccounts({ force = false } = {}) {
   if (!force && _accountsCache && (now - _accountsCacheAt) < ACCOUNTS_CACHE_TTL_MS) return _accountsCache;
   const r = await fetchJson('/api/auth/accounts');
   if (r.status !== 200) throw new Error('HTTP ' + r.status);
-  _accountsCache = (r.body && r.body.accounts) || {};
+  // Preserve the original { provider: [account] } return shape. Non-secret
+  // Codex status is non-enumerable metadata on the same snapshot, so a slow
+  // response cannot pair one request's names with another request's status.
+  const accounts = (r.body && r.body.accounts) || {};
+  Object.defineProperty(accounts, 'codexAccounts', {
+    value: (r.body && Array.isArray(r.body.codexAccounts)) ? r.body.codexAccounts : [],
+    enumerable: false, configurable: true
+  });
+  _accountsCache = accounts;
   _accountsCacheAt = now;
   return _accountsCache;
+}
+
+export function codexAccountStatus(account, accounts = _accountsCache) {
+  const name = typeof account === 'string' ? account : (account && account.account) || '';
+  const listed = Array.isArray(accounts && accounts.codex) && accounts.codex.includes(name);
+  const details = accounts && Array.isArray(accounts.codexAccounts) ? accounts.codexAccounts : [];
+  const detail = details.find((entry) => entry && entry.account === name) || null;
+  // Account names alone cannot prove an official credential or plan consent.
+  // Fail closed when the additive status projection is absent or stale.
+  if (name && listed && detail && detail.signedOut === true) {
+    return { account: name, state: 'legacy', label: 'Reauthentication required', planEnabled: false, usable: false, detail };
+  }
+  if (!name || !listed || !detail || detail.status !== 'valid' || detail.version !== 2 || detail.needsReauthentication) {
+    return { account: name, state: 'legacy', label: 'Reauthentication required', planEnabled: false, usable: false, detail };
+  }
+  const planEnabled = detail.planEnabled === true;
+  return {
+    account: name, state: planEnabled ? 'ready' : 'consent', planEnabled, usable: planEnabled, detail,
+    label: planEnabled ? 'ChatGPT plan usage enabled' : 'ChatGPT plan usage disabled'
+  };
+}
+
+export function codexTransferEligible(account, accounts = _accountsCache) {
+  const status = codexAccountStatus(account, accounts);
+  // Transfer eligibility is distinct from inference eligibility: a validated
+  // v2 registration may replace/reauthorize itself even when plan consent was
+  // declined or its tokens were signed out. True legacy rows are excluded.
+  return !!(status.detail && status.detail.version === 2 && status.detail.status === 'valid'
+    && status.detail.legacy !== true && status.detail.accountId && status.detail.clientId);
+}
+
+export async function loadCodexRuntime({ force = false } = {}) {
+  const r = await fetchJson('/api/auth/codex/runtime', { headers: { Accept: 'application/json' }, cache: force ? 'no-store' : undefined });
+  if (r.status !== 200) throw new Error((r.body && r.body.error) || 'HTTP ' + r.status);
+  return r.body || {};
+}
+
+export function browserIsLoopback(locationObject = typeof window !== 'undefined' ? window.location : null) {
+  const hostname = String(locationObject && locationObject.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  const octets = hostname.split('.');
+  const ipv4Loopback = octets.length === 4 && octets[0] === '127'
+    && octets.every((part) => /^\d{1,3}$/.test(part) && Number(part) >= 0 && Number(part) <= 255);
+  return hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '::1' || ipv4Loopback;
+}
+
+export function codexLocalRuntime(runtime, locationObject) {
+  return !!(runtime && runtime.mode === 'local' && runtime.localLoopback === true && browserIsLoopback(locationObject));
 }
 
 // checkConnection(connection, { force }) — does this saved connection work?
@@ -74,6 +129,20 @@ export async function loadAccounts({ force = false } = {}) {
 export async function checkConnection(connection, { force = false } = {}) {
   const known = healthWithoutAsking(connection);
   if (known) return known;
+  if ((connection.type || connection.id) === 'codex') {
+    // A model-list success cannot turn a legacy or consent-declined account
+    // into an inference-ready one. The server remains the policy authority.
+    let accounts;
+    try { accounts = await loadAccounts({ force: true }); }
+    catch { return { state: 'unknown', text: 'Couldn\'t check account status', detail: '' }; }
+    const status = codexAccountStatus(connection.oauthAccount, accounts);
+    if (!status.usable) return {
+      state: 'error', text: status.label,
+      detail: status.state === 'consent'
+        ? 'Sign-in is saved, but ChatGPT plan usage is disabled. Enable plan usage or choose a separately billed API key.'
+        : 'This saved legacy account is preserved but not used. Sign in again with ChatGPT or import a protected credential file.'
+    };
+  }
   const query = 'provider=' + encodeURIComponent(connection.id) + (force ? '&_bust=1' : '');
   try {
     const r = await fetchJson('/api/ai/models/live?' + query);
@@ -129,7 +198,7 @@ export const SETTINGS_PROVIDERS = [
   { id: 'openai-compatible', label: 'OpenAI compatible',  defaultBaseUrl: 'https://api.openai.com/v1',                hint: 'Any OpenAI-shaped API, hosted or on your own server. A local server may not need a key.' },
   { id: 'anthropic',         label: 'Anthropic',          defaultBaseUrl: 'https://api.anthropic.com',                hint: 'Paste an Anthropic Console API key. Claude subscriptions cannot be used here.' },
   { id: 'gemini',            label: 'Google Gemini',      defaultBaseUrl: 'https://generativelanguage.googleapis.com', hint: 'Paste an API key from Google AI Studio.' },
-  { id: 'codex',             label: 'OpenAI Codex',       disabled: true, hint: 'ChatGPT device sign-in is disabled. Add OpenAI with a separately billed API key instead.' },
+  { id: 'codex',             label: 'ChatGPT (Codex)',    defaultBaseUrl: 'https://api.openai.com/v1', oauth: true, reserved: true, signInWith: 'ChatGPT', hint: 'Use your ChatGPT plan through OpenAI’s official sign-in and public API. Plan usage is separate from API billing and must be enabled explicitly.' },
   { id: 'ollama',            label: 'Ollama',             defaultBaseUrl: 'http://127.0.0.1:11434',                   hint: 'An Ollama server you run. No API key needed.' },
   { id: 'openrouter',        label: 'OpenRouter',         defaultBaseUrl: 'https://openrouter.ai/api/v1',             hint: 'One account, many models. Paste an API key, or sign in and OpenRouter creates a key for mouaif.', oauth: true, signInWith: 'OpenRouter' },
   { id: 'github-copilot',    label: 'GitHub Copilot',     disabled: true, hint: 'GitHub Copilot sign-in is disabled. Choose a different provider.' },

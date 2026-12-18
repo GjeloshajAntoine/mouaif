@@ -182,11 +182,15 @@ async function main() {
     assert.deepEqual(search.result.models.map((m) => m.providerId), ['openai-compatible-2']);
 
     // ---- OAuth: one account per connection ---------------------------------
-    for (const type of ['anthropic', 'codex', 'github-copilot']) {
+    for (const type of ['anthropic', 'github-copilot']) {
     r = await post({ type, auth: 'oauth', oauthAccount: 'a@example.com' });
     assert.equal(r.status, 410);
     assert.equal(r.body.code, 'EPROVIDER_DISABLED');
     }
+    r = await post({ type: 'codex', auth: 'oauth', oauthAccount: 'a@example.com' });
+    assert.equal(r.status, 200, 'official ChatGPT connections may be configured; credentials are validated separately');
+    r = await post({ type: 'codex', auth: 'apikey', apiKey: 'not-chatgpt' });
+    assert.equal(r.status, 410, 'ChatGPT plan credentials cannot be replaced silently by an API key');
     await auth.setToken('openrouter', 'a@example.com', JSON.stringify({ accessToken: 'token-a' }));
     await auth.setToken('openrouter', 'b@example.com', JSON.stringify({ accessToken: 'token-b' }));
     r = await post({ type: 'openrouter', auth: 'oauth', oauthAccount: 'a@example.com' });
@@ -203,14 +207,28 @@ async function main() {
     settings.setApp({ providers: legacy });
     for (const { id, type } of legacy) {
     await auth.setToken(type, 'legacy', JSON.stringify({ accessToken: 'legacy-secret' }));
-    assert.equal(shared.credentialForProvider(id), null);
     assert.equal(auth.getExchange(type), null);
+    assert.equal((await request('POST', '/api/auth/device/' + type, {})).status, 410);
+    assert.equal((await shared.finishOAuth({ provider: type, state: 'old', code: 'old' })).status, 410);
+    assert.ok(auth.getToken(type, 'legacy'), 'legacy bytes remain preserved');
+    if (type === 'codex') {
+    assert.equal(auth.getRefresher(type) !== null, true, 'official refresher is registered');
+    const result = await request('GET', '/api/ai/models/live?provider=' + id);
+    assert.equal(result.status, 409, 'legacy Codex row fails validation, not with a catalog');
+    assert.equal(result.body.code, 'ENOAUTH');
+    assert.notEqual(result.status, 200);
+    const signIn = await request('POST', '/api/auth/sign-in/' + type, {});
+    assert.equal(signIn.status, 200, 'loopback fixture starts official local OAuth');
+    assert.equal(signIn.body.mode, 'local');
+    assert.ok(signIn.body.flowId && signIn.body.authorizeUrl);
+    assert.equal((await request('DELETE', '/api/auth/sign-in/' + type + '?flowId=' + encodeURIComponent(signIn.body.flowId))).status, 200);
+    assert.ok(auth.getToken(type, 'legacy'), 'starting official OAuth does not replace the preserved legacy row');
+    } else {
+    assert.equal(shared.credentialForProvider(id), null);
     assert.equal(auth.getRefresher(type), null);
     assert.equal((await request('GET', '/api/ai/models/live?provider=' + id)).status, 410);
     assert.equal((await request('POST', '/api/auth/sign-in/' + type, {})).status, 410);
-    assert.equal((await request('POST', '/api/auth/device/' + type, {})).status, 410);
-    assert.equal((await shared.finishOAuth({ provider: type, state: 'old', code: 'old' })).status, 410);
-    assert.ok(auth.getToken(type, 'legacy'));
+    }
     }
     assert.equal((await post({ id: 'anthropic-2', auth: 'apikey', apiKey: 'replacement' })).status, 200);
     assert.equal(shared.credentialForProvider('anthropic-2'), 'replacement');

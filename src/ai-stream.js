@@ -8,7 +8,7 @@
 // Provider definitions, request builders and event parsers live in
 // src/ai-endpoints.js; the public facade is src/ai.js.
 
-const { providerFor, requireApiKey, fetchWithAuth, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
+const { providerFor, requireApiKey, fetchWithAuth, createParser, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
 const { supportsOpenAIToolLoop, isOpenAIShaped } = require('./providerShapes.js');
 const { projectModelRecord } = require('./util.js');
 const toolFeedback = require('./toolFeedback.js');
@@ -1604,6 +1604,11 @@ async function streamChatInScope(opts) {
   // or { ok: false, error }. `done` is NOT emitted here — the caller
   // decides when the whole exchange is finished.
   async function runUpstreamTurn(convoMessages, specs) {
+  // Terminal parser state belongs to one upstream response, not the whole
+  // multi-round tool loop. A completed tool round must not make a later
+  // truncated response look successful.
+  const turnParser = createParser(model.provider);
+  const finishParser = typeof turnParser.finish === 'function' ? turnParser.finish : null;
   // A borrowed model's request is built on the adding mouaif, with its own
   // credentials, from the same provider-neutral inputs (src/share.js).
   // `req` is then filled from the response head: the parsing below only
@@ -1621,7 +1626,7 @@ async function streamChatInScope(opts) {
   const anthropicToolAcc = model.provider === 'anthropic' ? new Map() : null;
   const parseTurn = (eventName, data) => anthropicToolAcc
     ? parse(eventName, data, anthropicToolAcc)
-    : parse(eventName, data);
+    : turnParser(eventName, data);
   // Idle watchdog on the upstream request. The provider can accept the
   // socket and then go silent (dead gateway, stalled network, overloaded
   // model): without a deadline the server waits forever, the chat shows
@@ -1839,6 +1844,16 @@ async function streamChatInScope(opts) {
   commitRoundUsage();
 
   if (sawError) return { ok: false, error: sawError };
+  // Some providers (official ChatGPT Responses) define success only by an
+  // explicit terminal event. Ask their per-turn parser after EOF; other
+  // providers retain the existing EOF behavior.
+  if (finishParser) {
+    const terminalError = finishParser();
+    if (terminalError) {
+      onEvent('error', terminalError);
+      return { ok: false, error: terminalError };
+    }
+  }
   // A reply cut at the output limit while writing a tool call carries
   // half-written arguments. Dispatching it would run the tool with
   // `{ __raw: … }` (or `{}` once replayed to Anthropic), so the round

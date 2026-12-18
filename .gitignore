@@ -37,5 +37,10 @@ perf/runs/
 # rename; a crash can leave one behind.
 .mouaif*.tmp-*
 
+# Local credential stores accidentally created at the repository root.
+/store.sqlite*
+/credentials.key
+/codex-lock-*.sqlite*
+
 # Claude Code worktrees and local agent state.
 .claude/

@@ -818,10 +818,12 @@ function parseCuratedModels(catalog, thinkingFor) {
 // normalizeModelList(out) — stable, friendly order (by id ascending) and
 // deduped. Both model-list entry points go through it so a caller cannot tell
 // the chat catalog from the speech-to-text one by shape alone.
-function normalizeModelList(out) {
+function normalizeModelList(out, preserveOrder = false) {
 const seen = new Set();
 const dedup = [];
-for (const m of (Array.isArray(out) ? out : []).sort((a, b) => a.id.localeCompare(b.id))) {
+const rows = Array.isArray(out) ? out.slice() : [];
+if (!preserveOrder) rows.sort((a, b) => a.id.localeCompare(b.id));
+for (const m of rows) {
 if (!m || !m.id || seen.has(m.id)) continue;
 seen.add(m.id);
 dedup.push(m);
@@ -843,7 +845,8 @@ const e = new Error('no listModels for provider: ' + provider);
 e.code = 'ENO_LIST';
 throw e;
 }
-return normalizeModelList(await def.listModels(cred, signal, baseUrl, fetchImpl));
+const models = await def.listModels(cred, signal, baseUrl, fetchImpl);
+  return def.preserveOrder ? normalizeModelList(models, true) : normalizeModelList(models);
 }
 // listTranscriptionModels(provider, cred, signal)
 //   -> Promise<[...] | null>
@@ -911,9 +914,11 @@ function providerFor(model) {
 // expiring access token (and persist the new blob) before the chat
 // hits the wire. The API-key path is sync-fast and does not await.
 async function requireApiKey(model, def, rejectedToken) {
+  // Official v2 credentials are validated after the parent-owned shared
+  // loader resolves them. Never fall back to a bare token or an API key.
   checkProvider(model.provider, model.auth);
   if (def && def.oauthOnly && model.auth !== 'oauth') {
-    throw Object.assign(new Error('Codex requires ChatGPT sign-in. Use OpenAI compatible for API keys.'), { code: 'ENOAUTH' });
+    throw Object.assign(new Error('ChatGPT requires official Sign in with ChatGPT. Use OpenAI compatible for API keys.'), { code: 'ENOAUTH' });
   }
   if (model.auth === 'oauth') {
     // OAuth path: the access token comes from the OS keychain via
@@ -951,6 +956,11 @@ async function requireApiKey(model, def, rejectedToken) {
       throw e;
     }
     let parsed;
+    if (model.provider === 'codex') {
+    // Fail closed before refresh or network: legacy rows and v2 identities
+    // without the direct-plan grant are retained but never sent upstream.
+    parsed = codex.requirePlanCredential(token);
+    } else {
     try { parsed = JSON.parse(token); }
     catch {
       const e = new Error('Stored OAuth token for "' + authProvider + '" is not valid JSON');
@@ -961,6 +971,7 @@ async function requireApiKey(model, def, rejectedToken) {
       const e = new Error('Stored OAuth token for "' + authProvider + '" has no accessToken');
       e.code = 'EOAUTH_BLOB';
       throw e;
+    }
     }
     // Proactive refresh. If the stored access_token expires within
     // OAUTH_REFRESH_LEAD_MS (or is already past), and the provider
@@ -989,37 +1000,50 @@ async function requireApiKey(model, def, rejectedToken) {
             account,
             refreshToken: parsed.refreshToken,
             scope: parsed.scope || null,
+            // Official refresh uses this to recognize an already-completed
+            // rotation without replacing newer identity/client fields.
+            ...(model.provider === 'codex' ? { credential: parsed } : {}),
             baseUrl
           });
-          if (next && next.accessToken) {
-            parsed = Object.assign({}, parsed, {
-              accessToken: next.accessToken,
-              refreshToken: next.refreshToken || parsed.refreshToken,
-              expiresAt: typeof next.expiresAt === 'number' ? next.expiresAt : parsed.expiresAt,
-              scope: next.scope || parsed.scope
-            });
-            const blob = JSON.stringify(parsed);
-            const saved = await authMod.setToken(authProvider, account || 'default', blob, token);
-            // Two requests can share one rotation. A different replacement
-            // (including deletion) must invalidate this request instead.
-            if (saved === false && authMod.getToken(authProvider, account) !== blob) {
-            throw Object.assign(new Error('OAuth account changed during refresh.'), { code: 'EAUTH_CHANGED' });
-            }
+          const refreshed = next && (next.credential || next);
+          if (refreshed && refreshed.accessToken) {
+          parsed = model.provider === 'codex' && next.credential
+          ? codex.requirePlanCredential(next.credential)
+          : Object.assign({}, parsed, {
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken || parsed.refreshToken,
+          expiresAt: typeof refreshed.expiresAt === 'number' ? refreshed.expiresAt : parsed.expiresAt,
+          scope: model.provider === 'codex' && typeof refreshed.scope === 'string'
+          ? refreshed.scope
+          : next.scope || parsed.scope
+          });
+          if (model.provider === 'codex') parsed = codex.requirePlanCredential(parsed);
+          // The official Codex refresher owns atomic persistence and may
+          // return the complete stored v2 record. Never overwrite it with a
+          // generic partial blob after it reports persisted:true.
+          if (model.provider !== 'codex' || !next.persisted) {
+          const blob = JSON.stringify(parsed);
+          const saved = await authMod.setToken(authProvider, account || 'default', blob, token);
+          // Two requests can share one rotation. A different replacement
+          // (including deletion) must invalidate this request instead.
+          if (saved === false && authMod.getToken(authProvider, account) !== blob) {
+          throw Object.assign(new Error('OAuth account changed during refresh.'), { code: 'EAUTH_CHANGED' });
+          }
+          }
           }
           } catch (e) {
-          if (e.code === 'EAUTH_CHANGED') throw e;
+          if (e.code === 'EAUTH_CHANGED' || model.provider === 'codex') throw e;
           // Best effort: use the in-memory token if persistence failed.
           }
           }
         }
         model.__accessToken = parsed.accessToken;
         if (model.provider === 'codex') {
-          model.oauthAccount = resolvedAccount || model.oauthAccount;
-      model.__chatgptAccountId = parsed.chatgptAccountId || require('./oauth-codex.js').accountIdFor(parsed.accessToken);
-      if (!model.__chatgptAccountId) {
-        throw Object.assign(new Error('ChatGPT account ID is missing. Sign in to Codex again.'), { code: 'ENOAUTH' });
-      }
-    }
+        model.oauthAccount = resolvedAccount || model.oauthAccount || parsed.account;
+        // Keep the complete v2 record local to this resolved model. No
+        // account ID, JWT claim, or legacy OAuth helper enters headers.
+        model.__credential = parsed;
+        }
     // Per-request Copilot token exchange. The keychain holds a
     // long-lived GitHub OAuth token; api.githubcopilot.com expects
     // a short-lived Copilot API token in the Authorization header.
@@ -1074,39 +1098,63 @@ async function requireApiKey(model, def, rejectedToken) {
 // chat hostage for long.
 const OAUTH_REFRESH_LEAD_MS = 60 * 1000;
 
-// Catalog and plan lookups must use the same token and workspace as chat,
-// including when a rotation succeeds but persisting it fails.
+// Catalog lookups use the same resolved v2 credential as chat, including
+// when a rotation succeeds. Account/client identity also scopes the cache.
 async function codexSession(connection) {
-  const model = { ...connection, provider: 'codex' };
+  const model = { ...connection, provider: 'codex', type: 'codex' };
   await requireApiKey(model, codex.endpoint);
   return {
     get token() { return model.__accessToken; },
-    get workspace() { return model.__chatgptAccountId; },
+    get credential() { return model.__credential; },
+    get accountId() { return model.__credential.accountId; },
+    get cacheKey() { return model.__credential.accountId + ':' + model.__credential.clientId; },
     fetch: (url, init) => fetchWithAuth(model, url, init)
   };
 }
 
 // Only retry a rejected HTTP request, never a partial or failed stream.
 // A concurrent refresh may already have replaced the rejected credential.
-async function fetchWithAuth(model, url, init) {
+async function fetchWithAuth(model, url, init = {}) {
   checkProvider(model.provider, model.auth);
   if (model.provider !== 'codex') return fetch(url, init);
+  // Pin both catalog and inference to the official public origins. A saved
+  // legacy base URL, borrowed request URL, or caller header cannot redirect
+  // the user's ChatGPT token to another service.
+  const target = String(url || '');
+  if (target !== codex.MODELS_URL && target !== codex.RESPONSES_URL) {
+    throw Object.assign(new Error('ChatGPT credentials may only be sent to the official public API.'), { code: 'EPROVIDER_DISABLED' });
+  }
+  const method = String(init.method || (target === codex.MODELS_URL ? 'GET' : 'POST')).toUpperCase();
+  const expectedMethod = target === codex.MODELS_URL ? 'GET' : 'POST';
+  if (method !== expectedMethod) {
+    throw Object.assign(new Error('ChatGPT official API requires ' + expectedMethod + ' ' + target + '.'), { code: 'EPROVIDER_DISABLED' });
+  }
   const send = async () => {
-    const token = model.__accessToken;
-    const workspace = model.__chatgptAccountId;
-    const res = await fetch(url, { ...init, headers: { ...init.headers,
-      ...codex.endpoint.authHeader(token, workspace) } });
-    if (init.method === 'POST' && (res.ok || res.status === 429)) {
-      require('./providerCredit.js').rememberCodexSession(res.headers, token, workspace, url);
+    const credential = codex.requirePlanCredential(model.__credential);
+    const headers = codex.headersFor(credential, init.headers);
+    if (target === codex.RESPONSES_URL) {
+      headers['Content-Type'] = 'application/json';
+      headers.Accept = 'text/event-stream';
+    } else {
+      headers.Accept = 'application/json';
     }
-    return res;
+    return fetch(target, { ...init, method, headers, redirect: 'error' });
   };
-  const token = model.__accessToken;
+  const credential = codex.requirePlanCredential(model.__credential);
   const response = await send();
+  // Retry only an authentication rejection, once, after the shared OAuth
+  // loader actually rotated the credential. Structured 401 errors from a
+  // Responses stream are handled by the parser and are not retried here.
   if (response.status !== 401 || init.signal?.aborted) return response;
-  try { await requireApiKey(model, codex.endpoint, token); }
-  catch { return response; }
-  if (token === model.__accessToken || init.signal?.aborted) return response;
+  const previous = credential.accessToken;
+  try { await requireApiKey(model, codex.endpoint, previous); }
+  catch (cause) {
+    // A terminal refresh/revocation or account race must not be hidden by
+    // replaying the rejected response as though it were the final diagnosis.
+    if (cause?.code === 'EAUTH_CHANGED' || cause?.code === 'EREAUTH_REQUIRED') throw cause;
+    return response;
+  }
+  if (previous === model.__accessToken || init.signal?.aborted) return response;
   await response.body?.cancel?.().catch(() => {});
   return send();
 }
@@ -1945,6 +1993,8 @@ const BUILDERS = {
 // the UI can render it for debugging.
 
 const PARSERS = {
+  // Parent integration: use codex.createParser() per upstream turn and call
+  // finish() after EOF. A module-level stateful parser would mix chats.
   'codex': codex.parseEvent,
   'openai-compatible': parseOpenAISSE,
   'github-copilot':   parseOpenAISSE,
@@ -2365,7 +2415,8 @@ listImageModels,
 listLiveModels,
 providerFor,
 endpointFor: (model) => providerFor(model).endpoint,
-  requireApiKey,
+createParser: (provider) => provider === 'codex' ? codex.createParser() : PARSERS[provider],
+requireApiKey,
   fetchWithAuth,
   codexSession,
   BUILDERS,

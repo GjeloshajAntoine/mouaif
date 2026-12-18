@@ -2,7 +2,7 @@
 // names a real provider, nothing pre-fills an address that can't work, and an
 // answer from the model list reads as the right connection status.
 import assert from 'node:assert/strict';
-import { SETTINGS_PROVIDERS } from '../frontend/src/api.js';
+import { SETTINGS_PROVIDERS, browserIsLoopback, codexLocalRuntime, codexAccountStatus, codexTransferEligible, loadAccounts } from '../frontend/src/api.js';
 import {
   PROVIDER_CHOICE_GROUPS, baseUrlProblem, connectionHealth, healthWithoutAsking, keyIsRequired, providerChoice, uniqueName
 } from '../frontend/src/providerChoices.js';
@@ -81,11 +81,60 @@ assert.equal(healthWithoutAsking({ id: 'groq', type: 'groq', auth: 'apikey', has
 assert.equal(healthWithoutAsking({ id: 'ollama', type: 'ollama', auth: 'apikey', hasApiKey: false }), null, 'Ollama needs no key');
 assert.equal(healthWithoutAsking({ id: 'openai-compatible-2', type: 'openai-compatible', baseUrl: 'http://127.0.0.1:1234/v1' }), null, 'a local server needs no key');
 assert.equal(healthWithoutAsking({ id: 'openai-compatible', type: 'openai-compatible', baseUrl: 'https://api.openai.com/v1' }).state, 'error', 'OpenAI itself does');
-assert.deepEqual(choices.filter(c => c.auth === 'oauth').map(c => c.type), ['openrouter']);
-assert.ok(!def('anthropic').oauth);
-for (const type of ['github-copilot', 'codex']) {
-  assert.equal(def(type).disabled, true);
-  assert.equal(healthWithoutAsking({ id: type + '-2', type, auth: 'oauth' }).state, 'error');
+assert.deepEqual(choices.filter(c => c.auth === 'oauth').map(c => c.type), ['codex', 'openrouter']);
+assert.equal(providerChoice('codex-sign-in').type, 'codex');
+assert.match(providerChoice('codex-sign-in').hint, /explicit consent/);
+assert.match(providerChoice('codex-sign-in').hint, /never enabled automatically/);
+assert.equal(def('codex').reserved, true);
+assert.equal(def('codex').defaultBaseUrl, 'https://api.openai.com/v1');
+assert.equal(keyIsRequired('codex', def('codex').defaultBaseUrl), false);
+assert.ok(!def('anthropic').oauth, 'Anthropic subscription remains unsupported');
+assert.equal(def('github-copilot').disabled, true, 'Copilot remains disabled');
+assert.equal(healthWithoutAsking({ id: 'github-copilot-2', type: 'github-copilot', auth: 'oauth' }).state, 'error');
+assert.equal(healthWithoutAsking({ id: 'anthropic-2', type: 'anthropic', auth: 'oauth' }).text, 'Needs an API key');
+assert.equal(healthWithoutAsking({ id: 'codex', type: 'codex', auth: 'oauth' }), null, 'Codex status comes from codexAccounts');
+
+// ---- Official ChatGPT deployment and account status -------------------
+
+for (const hostname of ['127.0.0.1', '127.0.0.2', 'localhost', 'foo.localhost', '[::1]']) {
+  assert.equal(browserIsLoopback({ hostname }), true, hostname);
+}
+for (const hostname of ['192.168.1.20', 'vm.example.com', '127.0.0.1.example.com', '']) {
+  assert.equal(browserIsLoopback({ hostname }), false, hostname);
+}
+const localRuntime = { mode: 'local', localLoopback: true };
+assert.equal(codexLocalRuntime(localRuntime, { hostname: '127.0.0.1' }), true);
+assert.equal(codexLocalRuntime(localRuntime, { hostname: 'vm.example.com' }), false, 'browser and server must share loopback');
+assert.equal(codexLocalRuntime({ mode: 'remote', localLoopback: false }, { hostname: '127.0.0.1' }), false);
+assert.equal(codexLocalRuntime(null, { hostname: '127.0.0.1' }), false, 'unknown runtime fails closed');
+
+const accountSnapshot = (codexAccounts) => {
+  const value = { codex: codexAccounts.map((entry) => entry.account) };
+  Object.defineProperty(value, 'codexAccounts', { value: codexAccounts, enumerable: false });
+  return value;
+};
+const valid = (planEnabled) => ({ account: 'me@example.com', accountId: 'subject-1', clientId: 'oaiapp_test', version: 2, status: 'valid', planEnabled, needsReauthentication: false });
+assert.equal(codexAccountStatus('me@example.com', accountSnapshot([valid(true)])).usable, true);
+assert.equal(codexAccountStatus('me@example.com', accountSnapshot([valid(false)])).state, 'consent');
+assert.equal(codexAccountStatus('me@example.com', accountSnapshot([valid(false)])).usable, false, 'declined consent is not inference-ready');
+assert.equal(codexTransferEligible('me@example.com', accountSnapshot([valid(false)])), true, 'declined consent can reauthenticate/replace its registration');
+assert.equal(codexTransferEligible('me@example.com', accountSnapshot([{ ...valid(false), signedOut: true, needsReauthentication: true }])), true, 'signed-out v2 registration remains transfer-eligible');
+assert.equal(codexTransferEligible('me@example.com', accountSnapshot([{ account: 'me@example.com', version: 1, status: 'legacy' }])), false, 'true legacy rows are not transfer-eligible');
+assert.equal(codexAccountStatus('me@example.com', accountSnapshot([{ account: 'me@example.com', version: 1, status: 'legacy', planEnabled: true, needsReauthentication: true }])).label, 'Reauthentication required');
+assert.equal(codexAccountStatus('me@example.com', accountSnapshot([{ account: 'me@example.com', version: 2, status: 'valid', planEnabled: false, needsReauthentication: true, signedOut: true }])).state, 'legacy', 'signed-out v2 registration still needs reauthentication');
+assert.equal(codexAccountStatus('me@example.com', accountSnapshot([])).state, 'legacy', 'missing metadata fails closed');
+assert.equal(codexAccountStatus('other@example.com', accountSnapshot([valid(true)])).state, 'legacy', 'unlisted account fails closed');
+
+const realFetch = globalThis.fetch;
+try {
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    accounts: { codex: ['me@example.com'] }, codexAccounts: [valid(true)]
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const snapshot = await loadAccounts({ force: true });
+  assert.deepEqual({ ...snapshot }, { codex: ['me@example.com'] }, 'legacy caller shape is preserved');
+  assert.equal(codexAccountStatus('me@example.com', snapshot).planEnabled, true);
+} finally {
+  globalThis.fetch = realFetch;
 }
 
 // ---- Names -------------------------------------------------------------
@@ -94,4 +143,4 @@ assert.equal(uniqueName('LM Studio', []), 'LM Studio');
 assert.equal(uniqueName('LM Studio', ['LM Studio']), 'LM Studio 2');
 assert.equal(uniqueName('LM Studio', ['LM Studio', 'LM Studio 2']), 'LM Studio 3');
 
-console.log('PASS provider choices: catalog, key rule, addresses, connection status, names');
+console.log('PASS provider choices: official ChatGPT catalog, consent/legacy status, local-vs-remote runtime, key rule, addresses, connection status, names');

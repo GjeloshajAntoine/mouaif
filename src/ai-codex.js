@@ -1,39 +1,129 @@
 'use strict';
 
-// Codex speaks the Responses API, not Chat Completions. Normalize its
-// events to the existing multi-turn loop so authorization/tools stay shared.
-const { joinUrl } = require('./util.js');
-const { accountIdFor } = require('./oauth-codex.js');
-const BASE_URL = 'https://chatgpt.com/backend-api/codex';
-// The catalog endpoint is gated by `client_version`: it answers with the
-// model set the named CLI release knows about, so a pinned version goes stale
-// and silently empties (or truncates) the picker — the bug that made Codex
-// models disappear while chat against an already-known model id kept working.
-// Below ~0.150 only the hidden `codex-auto-review` row comes back, and at
-// 0.150 the catalog already omits the newest models the account can chat with.
-// There is no "latest" keyword (it is rejected with HTTP 400), so the request
-// asks for the floor, kept ahead of the oldest release that still lists the
-// current model set.
-const CLIENT_VERSION_FLOOR = [0, 200, 0];
+// Official Sign in with ChatGPT uses the public OpenAI Responses API. Keep
+// this adapter independent of the retired device/private-backend OAuth module:
+// only a complete v2 credential with the explicitly granted plan scope may
+// reach either public endpoint.
+const BASE_URL = 'https://api.openai.com/v1';
+const MODELS_URL = BASE_URL + '/models';
+const RESPONSES_URL = BASE_URL + '/responses';
+const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
+const USAGE_URL = 'https://chatgpt.com/settings/usage';
 
-// clientVersionFor(version) — the `client_version` query the catalog is asked
-// for. A released mouaif version is reported verbatim, so the request states
-// which release is really asking; anything below the floor (an older published
-// mouaif, or a prerelease) is reported as the floor instead, because a lower
-// number is answered with a shorter catalog rather than refused. Accepts a
-// dotted numeric string, whatever it carries after a `-`.
-function clientVersionFor(version = require('../package.json').version) {
-  const parts = String(version).split('-')[0].split('.').map((n) => parseInt(n, 10));
-  const num = [parts[0] || 0, parts[1] || 0, parts[2] || 0];
-  const below = num[0] < CLIENT_VERSION_FLOOR[0]
-    || (num[0] === CLIENT_VERSION_FLOOR[0] && num[1] < CLIENT_VERSION_FLOOR[1])
-    || (num[0] === CLIENT_VERSION_FLOOR[0] && num[1] === CLIENT_VERSION_FLOOR[1] && num[2] < CLIENT_VERSION_FLOOR[2]);
-  return (below ? CLIENT_VERSION_FLOOR : num).join('.');
+// Canonical storage/transfer validation lives with the OAuth credential
+// owner. Re-export it rather than maintaining a second, drifting definition.
+// This module does not import oauth-codex.js (the retired device flow).
+const credentials = require('./chatgptCredentials.js');
+
+function authError(message, code = 'ENOAUTH') {
+  return Object.assign(new Error(message), { code });
 }
 
-function headersFor(token, accountId = accountIdFor(token)) {
-  return { Authorization: 'Bearer ' + token, ...(accountId ? { 'ChatGPT-Account-Id': accountId } : {}),
-    'User-Agent': 'mouaif/' + require('../package.json').version };
+const parseCredential = credentials.parseCredential;
+
+function hasPlanScope(credentialOrScope) {
+  const scope = credentialOrScope && typeof credentialOrScope === 'object'
+    ? credentialOrScope.scope : credentialOrScope;
+  return credentials.planEnabled(scope);
+}
+
+function requirePlanCredential(input) {
+  let credential;
+  try { credential = parseCredential(input); }
+  catch (cause) {
+    // Keep the canonical validator's code and safe message. Callers can map
+    // ENOAUTH/EINVALID_CREDENTIAL to reauthentication without losing detail.
+    if (cause?.code === 'ENOAUTH' || cause?.code === 'EINVALID_CREDENTIAL') throw cause;
+    throw authError('This ChatGPT credential is invalid or uses the retired sign-in format. Sign in with ChatGPT again.', 'EPROVIDER_DISABLED');
+  }
+  if (!hasPlanScope(credential)) {
+    throw authError('ChatGPT plan usage was not granted. Enable ChatGPT plan usage in Settings, then sign in again.');
+  }
+  return credential;
+}
+
+// Only authentication and content negotiation headers belong on this flow.
+// In particular, never derive or forward account/originator/private headers.
+function headersFor(credential, extra) {
+  const { accessToken } = requirePlanCredential(credential);
+  const headers = { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' };
+  // Official documentation specifies bearer authorization and JSON/SSE
+  // content negotiation. Do not forward arbitrary caller/private headers.
+  for (const [name, value] of Object.entries(extra || {})) {
+    if (/^(content-type|accept)$/i.test(name)) headers[name] = value;
+  }
+  return headers;
+}
+
+function requestIdFrom(res) {
+  const headers = res && res.headers;
+  if (!headers || typeof headers.get !== 'function') return null;
+  return headers.get('x-request-id') || headers.get('request-id') || null;
+}
+
+const ERROR_STATUS = Object.freeze({
+  subscription_sharing_user_not_eligible: 403,
+  subscription_sharing_usage_limit_exceeded: 429,
+  subscription_sharing_usage_unavailable: 503,
+  subscription_sharing_unsupported_capability: 400,
+  subscription_sharing_route_not_supported: 403,
+  subscription_sharing_invalid_user: 401,
+  chatpass_v2_scope_not_authorized: 403,
+  chatpass_v2_invalid_authorization_context: 403,
+  subscription_sharing_user_unavailable: 503
+});
+const RETRYABLE_SHARING_ERRORS = new Set([
+  'subscription_sharing_usage_unavailable',
+  'subscription_sharing_user_unavailable'
+]);
+
+// Keep the app-level category stable for the existing SSE UI while retaining
+// the provider's exact code, param, HTTP status and request ID for recovery.
+function upstreamError({ error, response, status, requestId, fallback } = {}) {
+  const providerError = error || response?.error || null;
+  const providerCode = typeof response?.error?.code === 'string' ? response.error.code
+    : typeof error?.code === 'string' && /^(subscription_sharing_|chatpass_v2_)/.test(error.code) ? error.code
+      : typeof providerError?.code === 'string' ? providerError.code : null;
+  const actualStatus = Number.isInteger(status) ? status
+    : Number.isInteger(response?.status) && response.status >= 100 ? response.status
+      : providerCode && ERROR_STATUS[providerCode] ? ERROR_STATUS[providerCode] : null;
+  const detail = response?.error?.message || providerError?.message
+    || (typeof error?.message === 'string' ? error.message : null)
+    || (typeof error?.detail === 'string' ? error.detail : null)
+    || fallback || 'ChatGPT response failed.';
+  const message = providerCode ? providerCode + ': ' + detail : detail;
+  const data = {
+    code: 'EUPSTREAM',
+    message: message + (providerCode === 'subscription_sharing_usage_limit_exceeded' ? ' Check ChatGPT usage: ' + USAGE_URL : ''),
+    ...(actualStatus != null ? { status: actualStatus, upstreamStatus: actualStatus } : {}),
+    ...(providerCode ? { providerCode, upstreamCode: providerCode } : {}),
+    ...((response?.error?.param ?? providerError?.param) != null
+    ? { param: response?.error?.param ?? providerError?.param, upstreamParam: response?.error?.param ?? providerError?.param } : {}),
+    ...(requestId || response?.id ? { requestId: requestId || response.id } : {}),
+    retryable: providerCode ? RETRYABLE_SHARING_ERRORS.has(providerCode) : actualStatus != null && actualStatus >= 500,
+    beforeStream: false
+  };
+  return data;
+}
+
+async function responseError(res, fallback) {
+  const requestId = requestIdFrom(res);
+  let body = null;
+  let text = '';
+  try { text = await res.text(); } catch { /* retain the HTTP error */ }
+  try { body = text ? JSON.parse(text) : null; }
+  catch { body = null; }
+  const detail = body?.error || body?.response?.error || (body?.detail ? { message: body.detail } : null);
+  const data = upstreamError({
+    error: detail || (text ? { message: text.slice(0, 2000) } : null),
+    status: res.status,
+    requestId,
+    fallback
+  });
+  data.beforeStream = true;
+  if (text) data.detail = text.slice(0, 2000);
+  if (body && typeof body === 'object') data.upstreamBody = body;
+  return Object.assign(new Error(data.message), data);
 }
 
 const endpoint = {
@@ -41,39 +131,50 @@ const endpoint = {
   chatPath: '/responses',
   oauthOnly: true,
   authHeader: headersFor,
-  async listModels(cred, signal, baseUrl, fetchImpl = fetch) {
-    require('./providerPolicy.js').checkProvider('codex');
-    if (!cred) throw Object.assign(new Error('Sign in with ChatGPT to list Codex models.'), { code: 'ENO_APIKEY' });
+  async listModels(cred, signal, _baseUrl, fetchImpl = fetch) {
+    require('./providerPolicy.js').checkProvider('codex', 'oauth');
+    // `cred` may be a v2 object/blob from the shared session. A bare legacy
+    // access token is intentionally not accepted as an official credential.
+    const credential = requirePlanCredential(cred?.__credential || cred);
     let res;
     try {
-      res = await fetchImpl(joinUrl(baseUrl || BASE_URL, '/models') + '?client_version=' + clientVersionFor(),
-        { headers: headersFor(cred), signal });
+      res = await fetchImpl(MODELS_URL, {
+      method: 'GET', headers: headersFor(credential), signal, redirect: 'error'
+      });
     } catch (e) {
       if (signal?.aborted) throw e;
-      throw Object.assign(new Error('Cannot reach the Codex model catalog.'), { code: 'EUNREACHABLE' });
+      throw Object.assign(new Error('Cannot reach the ChatGPT model catalog.'), { code: 'EUNREACHABLE', cause: e });
     }
-    if (!res.ok) throw Object.assign(new Error('Codex model list failed (HTTP ' + res.status + ').'), { code: 'EUPSTREAM', status: res.status });
-    const json = await res.json();
-    const rows = (Array.isArray(json.models) ? json.models : []).filter((m) => m && m.slug && m.visibility !== 'hide');
-    // An empty catalog must not look like success. The picker shows a 200 with
-    // nothing as "no models", which reads as an account problem rather than
-    // the version gate it usually is.
-    if (!rows.length) {
-      throw Object.assign(new Error('Codex returned no available models for client_version ' + clientVersionFor() + '.'), { code: 'EUPSTREAM' });
-    }
-    return rows.map((m) => ({
-      id: m.slug, label: m.display_name || m.slug,
-      ...(m.support_verbosity === true ? { supportsVerbosity: true } : {}),
-      ...(m.supports_reasoning_summary_parameter && m.supports_reasoning_summaries
-      ? { supportsSummary: true } : {}),
-      ...(Number(m.context_window) > 0 ? { contextWindow: Number(m.context_window) } : {}),
-      inputModalities: Array.isArray(m.input_modalities) ? m.input_modalities : ['text'],
-      outputModalities: ['text'],
-      thinking: Array.isArray(m.supported_reasoning_levels) && m.supported_reasoning_levels.length
-        ? { kind: 'levels', levels: m.supported_reasoning_levels.map((r) => r.effort).filter(Boolean) } : null
-    }));
-  }
+    if (!res.ok) throw await responseError(res, 'ChatGPT model list failed (HTTP ' + res.status + ').');
+    let json;
+    try { json = await res.json(); }
+    catch (e) { throw Object.assign(new Error('ChatGPT model catalog returned invalid JSON.'), { code: 'EUPSTREAM', status: res.status, cause: e }); }
+    // The official contract is visibility == "list", not merely != "hide".
+    // endpoint.listModels preserves server order; the generic facade may sort
+    // for its historical normalized view, so expose the ordered parser too.
+    return parseCatalog(json);
+  },
+  // Used by the public facade for this account-specific catalog, whose
+  // server ordering is part of the official contract.
+  preserveOrder: true
 };
+
+function parseCatalog(json) {
+  const rows = (Array.isArray(json?.models) ? json.models : [])
+    .filter((m) => m && typeof m.slug === 'string' && m.slug && m.visibility === 'list');
+  return rows.map((m) => ({
+    id: m.slug,
+    label: typeof m.display_name === 'string' && m.display_name ? m.display_name : m.slug,
+    ...(m.support_verbosity === true ? { supportsVerbosity: true } : {}),
+    ...(m.supports_reasoning_summary_parameter && m.supports_reasoning_summaries
+      ? { supportsSummary: true } : {}),
+    ...(Number(m.context_window) > 0 ? { contextWindow: Number(m.context_window) } : {}),
+    inputModalities: Array.isArray(m.input_modalities) ? m.input_modalities : ['text'],
+    outputModalities: ['text'],
+    thinking: Array.isArray(m.supported_reasoning_levels) && m.supported_reasoning_levels.length
+      ? { kind: 'levels', levels: m.supported_reasoning_levels.map((r) => r?.effort).filter((v) => typeof v === 'string' && v) } : null
+  }));
+}
 
 function textOf(content) {
   return typeof content === 'string' ? content : Array.isArray(content)
@@ -81,7 +182,11 @@ function textOf(content) {
 }
 
 function buildRequest(model, messages, _stream, specs, requestOpts) {
-  require('./providerPolicy.js').checkProvider('codex');
+  require('./providerPolicy.js').checkProvider('codex', model?.auth);
+  if (model?.provider && model.provider !== 'codex') {
+    throw authError('ChatGPT credentials can only be used by the ChatGPT provider.');
+  }
+  const credential = requirePlanCredential(model?.__credential);
   const input = [];
   const instructions = [];
   for (const message of messages) {
@@ -98,6 +203,7 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
       ? (message.content ? [{ type: assistant ? 'output_text' : 'input_text', text: message.content }] : [])
       : (Array.isArray(message.content) ? message.content.flatMap((p) => {
         if (p?.type === 'text') return [{ type: assistant ? 'output_text' : 'input_text', text: p.text || '' }];
+        if (!assistant && p?.type === 'input_text') return [{ type: 'input_text', text: p.text || '' }];
         if (!assistant && p?.type === 'image_url' && p.image_url?.url) return [{ type: 'input_image', image_url: p.image_url.url,
           ...(p.image_url.detail ? { detail: p.image_url.detail } : {}) }];
         return [];
@@ -107,32 +213,46 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
       input.push({ type: 'function_call', call_id: call.id, name: call.function.name, arguments: call.function.arguments });
     }
   }
-  const body = { model: model.id, instructions: instructions.filter(Boolean).join('\n\n'), input,
-    stream: true, store: false };
+  // These are native public Responses fields. Do not add private Codex
+  // options or Chat-Completions-only sampling/output fields to this flow.
+  const body = { model: model.id, input, stream: true, store: false };
+  const instructionText = instructions.filter(Boolean).join('\n\n');
+  if (instructionText) body.instructions = instructionText;
   if (Array.isArray(specs) && specs.length) {
-    body.tools = specs.filter((s) => s.type === 'function' && s.function).map((s) => ({ type: 'function',
-      name: s.function.name, description: s.function.description, parameters: s.function.parameters, strict: false }));
-    body.tool_choice = 'auto';
-    body.parallel_tool_calls = true;
+    const tools = specs.filter((s) => s.type === 'function' && s.function).map((s) => ({
+      type: 'function', name: s.function.name,
+      ...(s.function.description != null ? { description: s.function.description } : {}),
+      ...(s.function.parameters != null ? { parameters: s.function.parameters } : {}),
+      strict: false
+    }));
+    if (tools.length) {
+      body.tools = tools;
+      body.tool_choice = 'auto';
+      body.parallel_tool_calls = true;
+    }
   }
   if (model.verbosity) body.text = { verbosity: model.verbosity };
   if (model.thinkingLevel || model.summary) {
     body.reasoning = { summary: model.summary || 'auto' };
     if (model.thinkingLevel) body.reasoning.effort = String(model.thinkingLevel).trim();
   }
+  // prompt_cache_key is a public Responses field and preserves the existing
+  // session-affinity behavior. Cache retention/options and service-tier
+  // overrides are not added to the ChatGPT plan flow.
   if (requestOpts?.promptCacheKey) body.prompt_cache_key = String(requestOpts.promptCacheKey);
-  // Codex rejects max_output_tokens and temperature. Do not forward the
-  // Chat Completions output cap or stream_options to this endpoint.
-  return { url: joinUrl(model.baseUrl || BASE_URL, '/responses'),
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream',
-      ...headersFor(model.__accessToken, model.__chatgptAccountId), ...(model.headers || {}) }, body };
+  return {
+    url: RESPONSES_URL,
+    method: 'POST',
+    headers: headersFor(credential, { 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
+    body
+  };
 }
 
 function* parseEvent(eventName, data) {
   if (!data || data.trim() === '[DONE]') return;
   let obj;
   try { obj = JSON.parse(data); }
-  catch { yield { name: 'error', data: { code: 'EPARSE', message: 'Invalid Codex stream event.' } }; return; }
+  catch { yield { name: 'error', data: { code: 'EPARSE', message: 'Invalid ChatGPT stream event.', retryable: false } }; return; }
   const type = obj.type || eventName;
   if (type === 'response.output_text.delta' || type === 'response.refusal.delta') {
     yield { name: 'message', data: { delta: obj.delta || '' } };
@@ -141,17 +261,73 @@ function* parseEvent(eventName, data) {
   } else if (type === 'response.output_item.done' && obj.item?.type === 'function_call') {
     // The completed item is authoritative. Emitting once avoids duplicate
     // arguments from both argument deltas and the final output item.
-    yield { name: 'tool_call_delta', data: { index: obj.output_index || 0, id: obj.item.call_id,
-      function: { name: obj.item.name, arguments: obj.item.arguments || '{}' } } };
+    yield { name: 'tool_call_delta', data: { index: Number.isInteger(obj.output_index) ? obj.output_index : 0,
+      id: obj.item.call_id, function: { name: obj.item.name, arguments: obj.item.arguments || '{}' } } };
   } else if (type === 'response.completed') {
     const usage = obj.response?.usage || {};
     yield { name: 'done', data: { usage: { promptTokens: usage.input_tokens || 0,
       completionTokens: usage.output_tokens || 0, cacheReadTokens: usage.input_tokens_details?.cached_tokens || 0,
-      reasoningTokens: usage.output_tokens_details?.reasoning_tokens || 0 } } };
+      reasoningTokens: usage.output_tokens_details?.reasoning_tokens || 0 } }, terminal: 'completed' };
   } else if (type === 'error' || type === 'response.failed' || type === 'response.incomplete' || obj.error) {
-    yield { name: 'error', data: { code: 'EUPSTREAM', message: obj.error?.message || obj.response?.error?.message
-      || ('Codex response ' + (obj.response?.status || 'failed') + '.') } };
+    const error = upstreamError({ error: obj.error || (type === 'error' ? obj : null), response: obj.response, requestId: obj.request_id,
+    fallback: type === 'response.incomplete' ? 'ChatGPT response ended incomplete.' : 'ChatGPT response failed.' });
+    if (type === 'response.incomplete') {
+      error.message = 'ChatGPT response ended incomplete'
+        + (obj.response?.incomplete_details?.reason ? ': ' + obj.response.incomplete_details.reason : '.')
+        + (error.providerCode ? ' (' + error.providerCode + ')' : '');
+      error.code = 'EINCOMPLETE';
+    }
+    yield { name: 'error', data: error, terminal: type };
   }
 }
 
-module.exports = { endpoint, buildRequest, parseEvent, clientVersionFor };
+// Parser instances carry terminal state for the shared stream loop. The loop
+// can ask finish() after EOF; no provider adapter global state is shared
+// between concurrent chats. parseEvent remains exported for compatibility and
+// direct normalization tests.
+function createParser() {
+  let terminal = null;
+  function* parse(eventName, data) {
+    for (const event of parseEvent(eventName, data)) {
+      if (event.terminal) terminal = event.terminal;
+      yield event;
+    }
+  }
+  parse.finish = () => {
+    if (terminal === 'completed') return null;
+    // Fail closed even if the shared loop did not forward a terminal error.
+    // The loop should prefer its already-captured structured error when one
+    // exists; this is the fallback for EOF/interrupted streams.
+    return {
+      code: terminal === 'response.incomplete' ? 'EINCOMPLETE' : 'EINCOMPLETE_STREAM',
+      message: terminal
+        ? 'ChatGPT stream ended with ' + terminal + ' before response.completed.'
+        : 'ChatGPT stream ended before response.completed.',
+      retryable: terminal ? false : true,
+      beforeStream: false
+    };
+  };
+  parse.terminal = () => terminal;
+  return parse;
+}
+
+module.exports = {
+  BASE_URL,
+  MODELS_URL,
+  RESPONSES_URL,
+  PLAN_SCOPE,
+  USAGE_URL,
+  ERROR_STATUS,
+  RETRYABLE_SHARING_ERRORS,
+  endpoint,
+  buildRequest,
+  parseEvent,
+  createParser,
+  parseCatalog,
+  parseCredential,
+  hasPlanScope,
+  requirePlanCredential,
+  headersFor,
+  upstreamError,
+  responseError
+};

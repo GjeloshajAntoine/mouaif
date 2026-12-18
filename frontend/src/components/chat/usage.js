@@ -75,10 +75,9 @@ export async function refreshProviderCredit(state, refs) {
     if (!current()) return;
     if (r.status !== 200 || !r.body || !r.body.supported) return updateProviderCredit(state, null, refs);
     const label = r.body.label || 'Balance';
-    // Two shapes: a money balance (`remaining`, formatted here) and a figure the
-    // server already formatted (`value`) — Codex has no dollar balance at all
-    // and reports its ChatGPT plan's rate-limit window as "62%". Never run a
-    // percentage through the currency formatter.
+    // Two shapes: a money balance (`remaining`, formatted here) and a
+    // server-formatted figure (`value`) for a non-monetary quota. Never run
+    // a preformatted figure through the currency formatter.
     if (typeof r.body.remaining === 'number') {
       return updateProviderCredit(state, label + ' ' + formatCost(r.body.remaining), refs);
     }

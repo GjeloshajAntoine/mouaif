@@ -12,9 +12,10 @@ Connections live at app level, not per project: you add a provider once and ever
 
 1. Open **Settings → Providers** and tap **+ Add provider**.
 2. Choose how you want to connect:
-   - **Sign in with an account** — OpenRouter.
+   - **Sign in with an account** — ChatGPT or OpenRouter.
    - **Paste an API key** — OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, DeepSeek, Azure OpenAI, or another OpenAI-compatible service.
    - **Run on your own server** — Ollama, LM Studio, or llama.cpp.
+   - **Continue with ChatGPT** — official ChatGPT (Codex) sign-in for local use; see [OpenAI Codex](./codex.md). Remote VMs use protected credential transfer instead.
 3. Fill in what the next screen asks for. A name and a custom address are under **Advanced** when you don't need them.
 4. Tap **Add provider**. If you signed in, the provider is added as soon as sign-in finishes.
 
@@ -44,6 +45,7 @@ The built-in providers are:
 - **Ollama** — local server, no API key required. The connection's base URL is used for both chat and its model catalog, so a server on another host (or a non-default port) lists *its* models.
 - **OpenRouter** — one key for many upstream models, or browser sign-in, see [OpenRouter](./openrouter.md).
 - **Azure OpenAI**, **Mistral**, **Groq**, **DeepSeek** — API key, see [Cloud model providers](./cloud-providers.md).
+- **ChatGPT (Codex)** — official ChatGPT sign-in with dynamic client registration and a loopback callback on the local installation, followed by the public OpenAI model catalog and Responses API. A remote VM uses authenticated, passphrase-protected credential export/import instead of the browser's loopback; the destination host ID is replaced. Only valid version-2 credentials with the granted plan scope are eligible. Real-account behavior still requires validation with an eligible ChatGPT account; see [OpenAI Codex](./codex.md).
 
 ### Connect the same provider more than once
 
@@ -61,16 +63,18 @@ Open a project's settings, then its **Models** editor, and add an entry that nam
 
 OpenRouter opens in your browser. You authorize mouaif and the issued key is stored on your computer. Finishing sign-in adds the provider. If you've already signed in, choose the account and tap **Add provider**, or tap **Sign in with another account**. To use two accounts at once, add a connection for each.
 
-### Disabled subscription sign-ins
+### Disabled subscription sign-ins and legacy ChatGPT credentials
 
-Legacy Claude, [ChatGPT](./codex.md) and [Copilot](./github-copilot.md) sign-ins cannot start, refresh, list models or send messages. Disabled sign-in and catalog routes return HTTP 410 (`EPROVIDER_DISABLED`). Existing connections remain visible for removal. For Claude, edit the connection and save a separately billed API key. For the others, add a supported provider and explicitly select it in your chats and agents. No automatic billing switch or deletion occurs. Revoke old grants at the provider if no longer needed.
+Legacy Claude and [Copilot](./github-copilot.md) sign-ins cannot start, refresh, list models or send messages. Disabled sign-in and catalog routes return HTTP 410 (`EPROVIDER_DISABLED`). Existing connections remain visible for removal. For Claude, edit the connection and save a separately billed API key. For Copilot, add a supported provider and explicitly select it in chats and agents. No automatic billing switch or deletion occurs. Revoke old grants at the provider if no longer needed.
+
+The old [ChatGPT device flow](./codex.md) and private backend are also retired. Existing legacy ChatGPT rows are preserved but cannot be refreshed, listed, or used for inference as official credentials. They require official Sign in with ChatGPT reauthentication or a validated protected import and must be stored as version 2 before use. Valid v2 credentials are evaluated separately; a validated identity without the plan-usage grant remains saved but cannot run inference.
 
 ## Where credentials are kept
 
 - **API keys** are saved in the app's own settings store on the computer that runs mouaif (`~/.mouaif/store.sqlite`), never in a project folder. The web UI only learns whether a key is set; it never receives the key itself.
 - **Sign-in tokens and MCP OAuth secrets** are encrypted in a dedicated credential table in the same app SQLite DB, not in settings responses. New sign-ins do not require a keychain.
 - **API keys remain unencrypted in app settings.** Protect the DB, its separate credential key, and backups like password files. See [Credential storage](./credential-storage.md).
-- Credentials never leave that computer except in requests to the provider they belong to.
+- Credentials normally leave that computer only in requests to the provider they belong to. The official ChatGPT remote-VM exception is an explicitly confirmed, authenticated, same-origin-protected transfer encrypted with a user-supplied passphrase (scrypt + AES-256-GCM). It is not an unprotected settings export or a full backup; the destination host ID is replaced. See [Credential storage](./credential-storage.md).
 - **Delete** in the provider form removes a connection. Project models that use it stop working until you add it again.
 
 ## Related

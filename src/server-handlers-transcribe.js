@@ -69,7 +69,7 @@ function cachedModelRecord(provider, modelId) {
   if (!provider || !modelId) return null;
   for (const purpose of ['transcription', 'chat']) {
     const entry = serverShared.MODEL_LIST_CACHE.get(
-      serverShared.modelListCacheKey(provider, serverShared.credHashFor(provider), purpose, serverShared.baseUrlForProvider(provider))
+      serverShared.modelCacheKeyFor(provider, purpose)
     );
     if (!entry || !Array.isArray(entry.models)) continue;
     const hit = entry.models.find((m) => m && m.id === modelId);

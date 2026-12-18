@@ -80,6 +80,8 @@ async function handleAI(req, res, parsed) {
       if (code === 'EPROVIDER_DISABLED') status = 410;
       else if (code === 'ENO_LIST') status = 400;
       else if (code === 'ENO_APIKEY') status = 400;
+      else if (code === 'ENOAUTH') status = 409;
+      else if (code === 'EINVALID_CREDENTIAL') status = 422;
       else if (code === 'EUNREACHABLE') status = 503;
       else if (code === 'ETIMEOUT') status = 504;
       else if (code === 'EUPSTREAM' && typeof err.status === 'number') status = err.status;
@@ -93,10 +95,8 @@ async function handleAI(req, res, parsed) {
   // GET /api/ai/provider-credit?provider=<id> -> { supported, remaining? , label?, value? }
   // Provider-specific account balance lookup. OpenRouter exposes a simple
   // key-scoped credits endpoint; DeepSeek answers its own /user/balance;
-  // Mistral's Admin API answers /v1/admin/spend-limit (Admin key only); Codex
-  // has no money balance at all and reports its ChatGPT plan's rate-limit
-  // window instead, as an already-formatted `value` ("62%") rather than a
-  // number of dollars; and OpenAI compatible reaches the OpenAI dashboard
+  // Mistral's Admin API answers /v1/admin/spend-limit (Admin key only);
+  // and OpenAI compatible reaches the OpenAI dashboard
   // billing routes — credit grants first, then the subscription limit minus
   // usage — in src/providerCredit.js. Groq publishes no balance API, so it
   // reports { supported: false } rather than firing a request that can only
@@ -109,13 +109,9 @@ async function handleAI(req, res, parsed) {
     if (type !== 'openrouter' && !balances) {
       return sendJSON(res, 200, { provider, supported: false });
     }
-    let cred, session;
+    let cred;
     const baseUrl = baseUrlForProvider(provider) || ai.ENDPOINTS[type].baseUrl;
-    if (type === 'codex') {
-    try { session = await require('./ai-endpoints.js').codexSession(findConnection(provider)); }
-    catch { return sendJSON(res, 200, { provider, supported: false }); }
-    }
-    try { cred = session ? session.token : credentialForProvider(provider); }
+    try { cred = credentialForProvider(provider); }
     catch (e) { return sendJSON(res, 400, { provider, supported: true, error: e.message, code: e.code || 'ENO_APIKEY' }); }
     if (!cred) {
       // A local OpenAI-shaped server needs no key at all, so it simply has no
@@ -124,7 +120,7 @@ async function handleAI(req, res, parsed) {
       return sendJSON(res, 400, { provider, supported: true, error: 'OpenRouter API key required', code: 'ENO_APIKEY' });
     }
     if (balances) {
-      const result = await providerCredit.lookupBalance({ provider: type, baseUrl, cred, session });
+      const result = await providerCredit.lookupBalance({ provider: type, baseUrl, cred });
       if (!result.ok) {
         if (result.code === 'EUNREACHABLE') {
           return sendJSON(res, 503, { provider, supported: true, error: 'Provider unreachable', code: 'EUNREACHABLE' });
@@ -137,13 +133,7 @@ async function handleAI(req, res, parsed) {
       const okBody = { provider, supported: true, label: result.label || 'Balance' };
       if (isFinite(result.totalCredits)) okBody.totalCredits = result.totalCredits;
       if (isFinite(result.totalUsage)) okBody.totalUsage = result.totalUsage;
-      // Codex reports its ChatGPT plan's rate-limit window, which is not a
-      // number of dollars: `remaining` stays absent and the already-formatted
-      // `value` carries the figure, so the client can never render a percentage
-      // through the currency formatter.
-      if (type === 'codex' && result.subscription) okBody.subscription = result.subscription;
       if (typeof result.remaining === 'number') okBody.remaining = result.remaining;
-      else if (typeof result.value === 'string' && result.value) okBody.value = result.value;
       return sendJSON(res, 200, okBody);
     }
     let r;

@@ -14,7 +14,7 @@
 // catalog treats a provider that cannot answer as "no extra models" — one
 // unreachable provider must not empty the whole picker.
 
-const { ai, credentialForProvider, baseUrlForProvider, hashShort, modelListCacheKey, MODEL_LIST_CACHE, MODEL_LIST_TTL_MS, MODEL_LIST_TIMEOUT_MS } = require('./server-shared.js');
+const { ai, credentialForProvider, baseUrlForProvider, modelCacheKeyFor, MODEL_LIST_CACHE, MODEL_LIST_TTL_MS, MODEL_LIST_TIMEOUT_MS } = require('./server-shared.js');
 const { findConnection, providerTypeOf } = require('./providerConnections.js');
 
 // liveModelsFor(provider, opts) -> { models, fetchedAt, cached }
@@ -69,11 +69,17 @@ async function liveModelsFor(provider, opts) {
   // the user happened to send a chat (or signed in again). Hydrate the same
   // provider connection through the shared auth path before reading it.
   const connection = findConnection(provider);
-  require('./providerPolicy.js').checkProvider(type, connection?.auth);
+  if (type !== 'codex') require('./providerPolicy.js').checkProvider(type, connection?.auth);
+  // Resolve the complete v2 record, not just its bearer token. This keeps
+  // scope/legacy validation in force and lets the cache follow account/client
+  // changes as well as token rotation.
   const session = type === 'codex' && connection ? await require('./ai-endpoints.js').codexSession(connection) : null;
   let cred = null;
-  try { cred = session ? session.token : credentialForProvider(provider); }
-  catch { /* the adapter surfaces ENO_APIKEY when a credential is required */ }
+  if (session) cred = session.credential;
+  else {
+    try { cred = credentialForProvider(provider); }
+    catch { /* the adapter surfaces ENO_APIKEY when a credential is required */ }
+  }
 
   // The configured base URL matters for the openai-compatible family: a
   // connection pointed at a local llama.cpp / LM Studio server must list that
@@ -81,12 +87,12 @@ async function liveModelsFor(provider, opts) {
   // folded into the cache key so switching the connection to a different
   // server cannot serve the previous server's catalog (a keyless local
   // endpoint has no credential to vary the key instead).
-  const baseUrl = (() => { try { return baseUrlForProvider(provider); } catch { return null; } })();
+  const baseUrl = session ? null : (() => { try { return baseUrlForProvider(provider); } catch { return null; } })();
 
   // Keyed by provider + credential hash + base URL + slice so rotating a key
   // cannot serve the previous account's list, so two local servers cannot
   // cross over, and so the two slices cannot cross over.
-  const cacheKey = modelListCacheKey(provider, cred ? hashShort(cred) : '-', purpose, baseUrl);
+  const cacheKey = modelCacheKeyFor(provider, purpose, session);
   const now = Date.now();
   if (opts && opts.force) MODEL_LIST_CACHE.delete(cacheKey);
   const cached = MODEL_LIST_CACHE.get(cacheKey);
@@ -119,8 +125,7 @@ async function liveModelsFor(provider, opts) {
       throw e;
     }
     const fetchedAt = Date.now();
-    const key = session ? modelListCacheKey(provider, hashShort(session.token), purpose, baseUrl) : cacheKey;
-    MODEL_LIST_CACHE.set(key, { models, fetchedAt });
+    MODEL_LIST_CACHE.set(cacheKey, { models, fetchedAt });
     return { models, fetchedAt, cached: false };
   } catch (err) {
     clearTimeout(timer);

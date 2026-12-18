@@ -54,8 +54,7 @@ async function main() {
     credit.supportsBalance('openai-compatible'));
   check('deepseek has its own balance route', credit.supportsBalance('deepseek'));
   check('mistral has an Admin API spend-limit route', credit.supportsBalance('mistral'));
-  check('codex reports its ChatGPT plan window instead of a balance',
-    credit.supportsBalance('codex'));
+    check('codex has no public plan-window balance route', !credit.supportsBalance('codex'));
   check('groq is NOT routed through any balance lookup', !credit.supportsBalance('groq'));
   check('openrouter is NOT routed through the OpenAI billing shape',
     !credit.supportsBalance('openrouter'));
@@ -294,63 +293,18 @@ async function main() {
       (await credit.balanceFromMistral({ total_available: 7.5 })) === null);
   }
 
-  // ---- Codex reports plan windows, not a money balance ------------------
-  //
-  // Codex is the one subscription connection: there are no dollars to report,
-  // so the pill carries the ChatGPT plan's rate-limit *used* percentage and no
-  // currency symbol. The route is the backend's /backend-api/wham/usage, which
-  // hangs off the origin (the connection's base URL is already
-  // /backend-api/codex).
+  // ---- Official ChatGPT plan usage has no public quota endpoint ---------
   {
     const f = fakeFetch({
-      '/backend-api/wham/usage': jsonResponse({
-        plan_type: 'plus',
-        rate_limit: {
-          primary_window: { used_percent: 61.5, window_minutes: 300 },
-          secondary_window: { used_percent: 12, window_minutes: 10080 }
-        }
-      })
+      '/backend-api/wham/usage': jsonResponse({ plan_type: 'plus', rate_limit: { primary_window: { used_percent: 61.5 } } })
     });
     const r = await credit.lookupBalance({
       provider: 'codex', baseUrl: 'https://chatgpt.com/backend-api/codex', cred: 'tok', fetchImpl: f
     });
-    check('codex: no plan request is sent', !r.ok && r.code === 'EPROVIDER_DISABLED' && f.calls.length === 0);
-
-    const quota = credit.balanceFromCodexUsage({
-    plan_type: 'pro', email: 'account-private', credits: { balance: '3.50' },
-    rate_limit: { limit_reached: true,
-      primary_window: { used_percent: 100, limit_window_seconds: 604800, reset_at: 1700000123 },
-      secondary_window: { used_percent: 90, window_minutes: 90, reset_after_seconds: 60 } },
-    additional_rate_limits: [{ limit_name: 'Extra', rate_limit: { primary_window: { used_percent: 10 } } }],
-    code_review_rate_limit: { primary_window: { used_percent: 0 } }
-    }, 1700000000000);
-    check('codex: duration comes from the window, not its position', quota.value === 'Pro 7d 100% · 90m 90%');
-    const { windows, credits, limited } = quota.subscription;
-    check('codex: reset times in milliseconds', windows[0].resetAt === 1700000123000 && windows[1].resetAt === 1700000060000);
-    check('codex: separate supplemental quotas and credits', limited && credits === 3.5 && windows[2].group === 'Extra' && windows[3].used === 0);
-    check('codex: omits private metadata', !JSON.stringify(quota).includes('account-private'));
-
-    // The weekly window does not substitute for the session window.
-    const weeklyOnly = credit.balanceFromCodexUsage({
-      plan_type: 'pro', rate_limit: { secondary_window: { used_percent: 12 } }
-    });
-    check('codex: a payload with only the weekly window is not a number', weeklyOnly === null,
-      JSON.stringify(weeklyOnly));
-
-    // An unknown plan still yields the window, under a bare "Plan" label.
-    const noPlan = credit.balanceFromCodexUsage({ rate_limit: { primary_window: { used_percent: 100.4 } } });
-    check('codex: no plan type still reports the window, clamped at 100%',
-      noPlan && noPlan.label === 'Codex' && noPlan.value === '5h 100%', JSON.stringify(noPlan));
-
-    // A flat rate_limit.primary_window (no nested object) is the other
-    // plausible spelling; a bare number is accepted there too.
-    const flat = credit.balanceFromCodexUsage({ rate_limit: { primary_window: 5 } });
-    check('codex: accepts a bare number for the window', flat && flat.value === '5h 5%', JSON.stringify(flat));
-
-    // No window at all is "unsupported", never a guessed 0%.
-    check('codex: a body with no window is not a number',
-      credit.balanceFromCodexUsage({ plan_type: 'plus', rate_limit: {} }) === null);
-    check('codex: a non-object body is not a number', credit.balanceFromCodexUsage(null) === null);
+    check('codex: no private plan request is sent', !r.ok && r.code === 'EPROVIDER_DISABLED' && f.calls.length === 0);
+    check('codex: retired quota helpers are removed',
+      credit.balanceFromCodexUsage === undefined && credit.rememberCodexSession === undefined && credit.CODEX_USAGE_PATH === undefined);
+    check('codex: no balance pill is advertised', credit.supportsBalance('codex') === false);
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');
