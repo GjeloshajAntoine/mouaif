@@ -3,7 +3,7 @@ import { useRef, useState } from 'preact/hooks';
 
 // Resize just the navigator: the canvas, selection and live CSS fields stay mounted.
 export function CanvasDivider({ children, hint, blocked }) {
-  const [height, setHeight] = useState(120);
+  const [height, setHeight] = useState(72);
   const start = useRef(null);
   const pane = useRef(null);
   const resize = next => setHeight(Math.max(72, Math.min(480, Math.round(next))));
