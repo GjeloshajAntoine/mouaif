@@ -49,13 +49,36 @@ function loopbackOrigin(value) {
   } catch { return false; }
 }
 
+function loopbackHost(value) {
+  // A missing Host is only reachable from a direct loopback client (curl,
+  // tests); every browser and proxy sends one. A non-loopback Host means a
+  // same-host reverse proxy published mouaif under a public name, which is
+  // remote for the browser even though the socket is loopback.
+  if (value === undefined || value === null || value === '') return true;
+  if (typeof value !== 'string' || /[\r\n]/.test(value)) return false;
+  const host = value.trim().toLowerCase();
+  const hostname = host.startsWith('[') ? host.slice(1, host.indexOf(']')) : host.split(':')[0];
+  if (hostname === 'localhost' || hostname.endsWith('.localhost')) return true;
+  return isLoopbackAddress(hostname);
+}
+
+function hasForwardedHeaders(req) {
+  const headers = req.headers || {};
+  // A loopback proxy usually rewrites Host to the upstream, so also treat the
+  // standard forwarding headers as proof that the request came from outside.
+  return ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip']
+    .some((name) => headers[name] !== undefined);
+}
+
 function codexRuntime(req, serverConfig = {}) {
   // Socket address is not a spoofable Host/X-Forwarded-Host substitute. A
   // loopback reverse proxy plus a non-loopback public origin is still remote
   // from the browser's perspective and therefore fails closed to transfer.
   const localLoopback = isLoopbackAddress(req.socket && req.socket.remoteAddress)
     && isLoopbackAddress(req.socket && req.socket.localAddress)
-    && loopbackOrigin(serverConfig.publicOrigin || null);
+    && loopbackOrigin(serverConfig.publicOrigin || null)
+    && loopbackHost(req.headers && req.headers.host)
+    && !hasForwardedHeaders(req);
   return {
     mode: localLoopback ? 'local' : 'remote', localLoopback,
     hostId: credentials.getOrCreateHostId(),

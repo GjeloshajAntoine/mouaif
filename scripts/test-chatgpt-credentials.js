@@ -18,7 +18,7 @@ const credentials = require('../src/chatgptCredentials.js');
 const oauth = require('../src/oauth-codex.js');
 const auth = require('../src/auth.js');
 const settings = require('../src/settings.js');
-const { isLoopbackAddress, loopbackOrigin, authorizeCodexRequest } = require('../src/server-handlers-auth.js');
+const { isLoopbackAddress, loopbackOrigin, authorizeCodexRequest, codexRuntime } = require('../src/server-handlers-auth.js');
 
 const NOW = 1_800_000_000_000;
 const HOST_A = 'urn:uuid:11111111-1111-4111-8111-111111111111';
@@ -636,6 +636,25 @@ function testRuntimeClassification() {
   check('public origin classification fails closed for remote proxy',
     loopbackOrigin(null) && loopbackOrigin('http://127.0.0.1:5732')
     && !loopbackOrigin('https://codex.example.com') && !loopbackOrigin('not a URL'));
+  // A same-host reverse proxy publishes mouaif under a public name while the
+  // socket stays loopback. Without --public-origin it must still be remote,
+  // so the credential routes cannot skip authentication.
+  const runtimeOf = (headers, remoteAddress = '127.0.0.1', localAddress = '127.0.0.1') =>
+    codexRuntime({ headers, socket: { remoteAddress, localAddress } }, {});
+  check('loopback proxy with a public Host is classified remote',
+    runtimeOf({ host: 'mouaif.example.com' }).mode === 'remote'
+    && runtimeOf({ host: 'mouaif.example.com' }, '127.0.0.1', '127.0.0.1').localLoopback === false);
+  check('loopback proxy forwarding headers are classified remote even with a loopback Host',
+    runtimeOf({ host: '127.0.0.1:5732', 'x-forwarded-for': '203.0.113.5' }).mode === 'remote'
+    && runtimeOf({ host: '127.0.0.1:5732', forwarded: 'for=203.0.113.5' }).mode === 'remote');
+  check('direct localhost client, with or without Host, stays local',
+    runtimeOf({ host: '127.0.0.1:5732' }).mode === 'local'
+    && runtimeOf({ host: 'localhost:5732' }).mode === 'local'
+    && runtimeOf({}).mode === 'local'
+    && runtimeOf({ host: '[::1]:5732' }).mode === 'local');
+  check('public Host credential route requires access authentication',
+    authorizeCodexRequest({ headers: { host: 'mouaif.example.com' }, socket: { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' } },
+      res = response(), runtimeOf({ host: 'mouaif.example.com' })) === false && res.status === 401);
 }
 
 async function main() {
