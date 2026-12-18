@@ -6,6 +6,8 @@ The CLI modal's shell keeps running after you close the sheet. An `npm install`,
 
 ## Usage
 
+Both typing modes ask the keyboard to disable autocorrection. If double-tapping space still inserts a period, use the terminal’s extra **Space** key or disable the double-space shortcut in your keyboard settings.
+
 1. Open the composer's File button → **Cli** and start a command.
 2. Close the sheet (close button or **Escape**). The shell keeps running.
 3. While the shell or any background CLI command (`shell` / `group_cli` with `async: true`) runs, the **Cli** row in the File menu shows a green badge with the running count.

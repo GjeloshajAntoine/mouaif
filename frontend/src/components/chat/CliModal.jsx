@@ -1314,6 +1314,7 @@ return () => detachOut(outRef.current);
                 placeholder: 'Type a command — runs in the project folder',
                 'aria-label': 'Command line',
                 autocomplete: 'off',
+                autocorrect: 'off',
                 autocapitalize: 'off',
                 // Labels the phone's own action key with what it does here.
                 enterkeyhint: 'send',
