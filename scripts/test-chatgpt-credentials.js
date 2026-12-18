@@ -686,6 +686,22 @@ async function testRemotePastedCallback() {
   check('remote start reserves an ephemeral loopback redirect URI and requires a paste',
     started.mode === 'remote' && started.pasteRequired === true
     && /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/.test(started.redirectUri) && !flow.server);
+
+  // An ordinary sign-in must request the complete scope set. Reference clients
+  // (pi, opencode) send all six on first registration; identity-only scopes make
+  // OpenAI reject the new dynamic client with invalid_client.
+  const ordinary = await oauth.startAuthorizationFlow({
+    fetchImpl: async () => { throw new Error('no network expected'); },
+    authImpl: memoryAuth(), settingsImpl: memorySettings({ codexHostId: HOST_A }),
+    hostId: HOST_A, now: () => NOW, remote: true
+  });
+  const ordinaryUrl = new URL(ordinary.authorizeUrl);
+  check('ordinary first sign-in requests the complete scope set',
+    ordinaryUrl.searchParams.get('scope') === oauth.COMPLETE_SCOPES.join(' ')
+    && ordinaryUrl.searchParams.get('scope').split(' ').includes(credentials.PLAN_SCOPE)
+    && ordinaryUrl.searchParams.get('prompt') === null,
+    ordinaryUrl.searchParams.get('scope'));
+  oauth.cancelAuthorizationFlow(ordinary.flowId);
   check('remote flow exposes no local listener port and no secrets in its public form',
     oauth.getAuthorizationFlow(started.flowId).status === 'pending'
     && !('redirectUri' in oauth.getAuthorizationFlow(started.flowId)));

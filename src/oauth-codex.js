@@ -632,7 +632,13 @@ async function startAuthorizationFlow({
     clientId: selected ? selected.clientId : DYNAMIC_CLIENT_ID,
     idTokenHint: selected?.idToken || null, loginHint: selected?.email || null,
     enablePlanUsage: enablePlanUsage === true,
-    scopeRequest: (confirmPlanUsage === true || enablePlanUsage === true ? COMPLETE_SCOPES : IDENTITY_SCOPES).join(' '),
+    // OpenAI's OSS dynamic-registration flow grants the ChatGPT plan scopes
+    // at first registration. Both reference clients (pi, opencode) and our
+    // own docs send the complete set on every ordinary sign-in: requesting
+    // identity scopes alone makes the new client fail with invalid_client.
+    // Consent is still explicit: the browser asks the user to allow them,
+    // and a declined grant is retained with plan usage disabled.
+    scopeRequest: COMPLETE_SCOPES.join(' '),
     fetchImpl, now, callbackStarted: false, response: null,
     account: null, scope: '', error: null, server: null, timer: null
   };
