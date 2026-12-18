@@ -48,6 +48,7 @@ const CHROME_TESTS = new Set([
   'test-auth-model-picker.cjs',
   'test-model-picker.cjs',
   'test-model-picker-chat.cjs',
+  'test-share-ui.mjs',
 ]);
 
 // Manual browser harnesses — print a URL and wait for a human.
