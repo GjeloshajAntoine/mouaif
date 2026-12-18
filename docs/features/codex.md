@@ -17,7 +17,7 @@ This replaces the old device-authorization and `chatgpt.com/backend-api` integra
 
 Only the loopback port may vary between attempts. The scheme, host, and path remain `http://127.0.0.1` and `/auth/callback`; `localhost` and the generic `/oauth/callback` route are not substitutes. OpenRouter's existing routes are unchanged.
 
-Local sign-in is offered only when the server request is loopback, no non-loopback public origin is configured, and the browser itself is on a loopback hostname. Otherwise mouaif fails closed to the protected-transfer workflow rather than opening an unreachable callback.
+Local sign-in is offered only when the server request is loopback, no non-loopback public origin is configured, the request is not a same-host reverse proxy (a non-loopback `Host`, or standard forwarding headers), and the browser itself is on a loopback hostname. Otherwise mouaif fails closed to the protected-transfer workflow rather than opening an unreachable callback.
 
 ### Plan consent
 
