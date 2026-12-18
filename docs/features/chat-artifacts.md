@@ -1,8 +1,8 @@
-# Chat artifacts
+# Chat and project artifacts
 
 ## Overview
 
-Artifacts are files kept with one chat: what the agent produced and what you added. You manage them in a sheet, edit them in the Files editor, tag them in a message with `@`, and the agent can create, read and replace them. An MCP App can read an artifact through a small link in its HTML, so refreshing an app's data never means sending the whole app again.
+Artifacts are files kept with one chat by default. Choose **Project** to share a file across chats in the same project. You manage them in a sheet, edit them in the Files editor, tag them in a message with `@`, and the agent can create, read and replace them. An MCP App can read an artifact through a small link in its HTML, so refreshing an app's data never means sending the whole app again.
 
 Where artifacts are stored follows the project's own [settings storage](./project-settings-storage.md):
 
@@ -11,9 +11,25 @@ Where artifacts are stored follows the project's own [settings storage](./projec
 | **Store settings in app DB** on | The app database, `~/.mouaif/store.sqlite` | The project folder stays untouched. A command can't open an artifact directly, so the agent uses `export_artifact`. |
 | Off (`.mouaif.json`, the default) | Files at `.mouaif/artifacts/<chatId>/<name>` in the project | Shell and file tools can use them directly, and a file a command writes there is an artifact too, if its name has no spaces. |
 
-Everything else works the same either way. Flipping the switch in **Settings → Project → Technical details** moves the project's artifacts with it. Registering a project with that option on does the same. If a move fails, the switch stays where it was and nothing is lost. Deleting a chat deletes its artifacts.
+Everything else works the same either way. Flipping the switch in **Settings → Project → Technical details** moves the project's artifacts with it. Registering a project with that option on does the same. If a move fails, the switch stays where it was and nothing is lost. Deleting a chat deletes only its chat artifacts. Shared files survive, in the same database or in `.mouaif/artifacts/.project/`.
 
 ## Usage
+
+### Share a file between chats
+
+Open **File tools → Artifacts → Project**, then upload a file or choose **New text**. Enter just the filename. Switch to **This chat** for local files. The two scopes can have the same filename. Edits and deletions in **Project** affect every chat in the project.
+
+Use `@artifact:project/notes.md` in any chat to attach that file for one turn. Without `project/`, a mention only looks in the current chat. The agent gets no automatic list, count or contents of shared artifacts. To discover shared files or read just a section, use the existing tools:
+
+```js
+list_artifacts({ prefix: 'project/' })
+list_files({ pattern: 'artifact:project/*.md' })
+search_files({ path: 'artifact:project/', query: 'release' })
+read_artifact({ name: 'project/notes.md', offset: 0, limit: 500 })
+save_artifact({ name: 'project/notes.md', content: 'Release notes' })
+```
+
+The same prefix works for image attachments, exports, deletion and app links. Create a shared app with `filename: 'project/report.html'`. Use `artifact:project/data.json` in it for shared data; an unprefixed `artifact:data.json` resolves in the chat opening the app.
 
 ### Manage artifacts
 
@@ -23,7 +39,7 @@ Open **File tools → Artifacts** from the button beside the message box. The sh
 - Tap one to see its details. **Open in editor** opens text in the Files editor, and **Open** does the same for an image. Other files can be downloaded.
 - **Use in message** puts `@artifact:<name>` in the message box.
 - **Open as app** shows an `.html`, `.htm`, `.js` or `.mjs` artifact as an app in the chat, without a model turn. It waits for a running response to finish.
-- **Download**, **Rename** and **Delete** do what they say. Renaming also updates the links in this chat's apps. Deleting asks first, and an app linking that artifact shows why it stopped until the artifact is back.
+- **Download**, **Rename** and **Delete** do what they say. Renaming stays within a scope and updates links in artifact apps (across chats for shared data). Deleting asks first, and an app linking that artifact shows why it stopped until the artifact is back.
 
 ### Edit an artifact in the Files editor
 
@@ -31,7 +47,7 @@ Artifacts open in the same editor as project files, with highlighting, search an
 
 - **Open in editor** in the sheet.
 - The artifact's chip in the message box.
-- **File tools → Files**, then **Artifacts of this chat** at the top of the project folder. Typing `artifact:` as the folder path goes there too.
+- **File tools → Files**, then **Artifacts of this chat** (`artifact:`) or **Project artifacts** (`artifact:project/`) at the top of the project folder.
 
 An image, SVG included, opens as a preview, and **Edit** switches an SVG to its text. A file that is neither text nor an image opens its sheet instead. The editor opens files up to 1 MiB, so download anything larger.
 
@@ -49,11 +65,11 @@ On send, for that turn only:
 | Larger text | A note to read it with `read_artifact` |
 | PNG, JPEG, WebP or GIF up to 6 MiB | The image |
 | Anything else | A note saying how to reach it: its path, or `export_artifact` |
-| A name this chat does not have | A note saying so |
+| A name missing from the selected scope | A note saying so |
 
 ### What the agent can do
 
-These native tools are in the **Chats** family, so they follow its Off / Ask / Allow permission. They only reach the current chat.
+These native tools are in the **Chats** family, so they follow its Off / Ask / Allow permission. They reach the current chat and, with the explicit `project/` prefix, shared artifacts in its project.
 
 | Tool | What it does |
 | --- | --- |
@@ -98,7 +114,7 @@ The agent writes the app once, with a link to its data, and then only changes th
 { "path": "artifact:dash.html", "relink": { "sales.json": "sales-q2.json" } }
 ```
 
-A relink follows the tool's ordinary permission rather than the approval new source always needs, because it can only change a name. A target that isn't a valid artifact name, or isn't in this chat, is refused and nothing is written.
+A relink follows the tool's ordinary permission rather than the approval new source always needs, because it can only change a name. A target that isn't a valid artifact name, or is missing from its scope, is refused and nothing is written.
 
 Links work in HTML apps, in these forms:
 
@@ -116,10 +132,10 @@ A reload starts the app over, so state kept only in the page is lost. To tell a 
 
 ### Limits
 
-- An artifact can be at most 16 MiB, and a chat at most 200 artifacts and 256 MiB. In a DB-backed project all of it counts toward the size of `store.sqlite`, and the file doesn't shrink when artifacts are deleted: SQLite reuses that space for new data.
+- An artifact can be at most 16 MiB. Each chat and the shared project scope separately allow 200 artifacts and 256 MiB. In a DB-backed project all of it counts toward the size of `store.sqlite`, and the file doesn't shrink when artifacts are deleted: SQLite reuses that space for new data.
 - Names use letters, digits, `.`, `_` and `-`, with no spaces or folders. An uploaded file's name is adjusted to fit: `Mon fichier.txt` becomes `Mon-fichier.txt`.
 - An app's source stays limited to 512 KiB. With its linked data, an app can be at most 8 MiB.
-- Links are read from the current chat only.
+- Links cannot address another chat or a different project.
 
 ## Links and reloads
 
@@ -129,7 +145,7 @@ Every write gives an artifact a new `revision`: a random token in the DB, size a
 
 ## HTTP interface
 
-All routes take `?projectDir=` and sit behind the normal origin and access checks.
+All routes take `?projectDir=` and sit behind the normal origin and access checks. Encode the entire name as one URL segment (`project%2Fnotes.md`). For a shared rename, include `project/` on the new name too. List requests default to chat only; use `&prefix=project%2F` for shared metadata or `&prefix=all` for both (mention picker). A PUT with `If-None-Match: *` refuses to overwrite an existing name (409).
 
 | Method | Route | Purpose |
 | --- | --- | --- |

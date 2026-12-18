@@ -567,6 +567,62 @@ function persistCall(chatId, callId, args, result) {
         }
       });
 
+      await check('project artifacts: opt-in discovery, shared reads, isolated chat and project names', async () => {
+      const name = 'project/lines.txt';
+      const link = 'artifact:' + name;
+      const saved = await tool('save_artifact', { name, content: 'shared\nneedle' }, chat);
+      assert.equal(saved.result.artifact.link, link);
+      assert.equal(saved.result.artifact.path, mode === 'db' ? undefined : '.mouaif/artifacts/.project/lines.txt');
+      assert.equal((await tool('read_artifact', { name, limit: 6 }, other)).result.text, 'shared');
+      assert.equal((await tool('read_artifact', { name: 'lines.txt' }, other)).result.code, 'ENOTFOUND');
+      assert.deepEqual((await tool('list_artifacts', {}, other)).result.artifacts, []);
+      assert.deepEqual((await tool('list_artifacts', { prefix: 'project/' }, other)).result.artifacts.map(a => a.name), [name]);
+      assert.match(artifacts.mentionMessages(projectDir, other, '@' + link)[0].content, /shared\nneedle/);
+      fs.mkdirSync(path.join(projectDir, 'shared-worktree'));
+      const file = (toolName, args) => runFileTool(toolName, { projectDir: path.join(projectDir, 'shared-worktree'), settingsProjectDir: projectDir, chatId: other, args });
+      assert.deepEqual((await file('list_files', { pattern: 'artifact:project/*.txt' })).result.entries, [{ path: link }]);
+      assert.deepEqual((await file('list_files', { pattern: 'artifact:*' })).result.entries, []);
+      assert.equal((await file('read_file', { path: link, startLine: 2, endLine: 2 })).result.body, 'needle');
+      assert.equal((await file('search_files', { path: 'artifact:project/', query: 'needle', include: '*.txt' })).result.matches[0].path, link);
+      const unrelated = path.join(home, 'unrelated-' + mode);
+      fs.mkdirSync(unrelated);
+      if (mode === 'db') settings.setDbBacked(unrelated, true);
+      assert.throws(() => artifacts.get(unrelated, other, name), { code: 'ENOTFOUND' });
+      assert.throws(() => artifacts.list(projectDir, '.project'), { code: 'EBADINPUT' });
+      for (const bad of ['project/', 'project/../x', 'project/a/b', 'project/..', 'project/project/a', 'project/\\x']) {
+      assert.throws(() => artifacts.save(projectDir, chat, bad, 'x'), { code: 'EBADINPUT' });
+      }
+      });
+
+      await check('project HTTP and apps: edit, watch, rename across chats and delete', async () => {
+      const route = '/project%2Fvalues.json';
+      assert.equal((await api('PUT', route, chat, '[1]')).status, 200);
+      assert.equal((await api('PUT', route, other, '', { 'If-None-Match': '*' })).status, 409);
+      assert.equal((await api('GET', route + '?text=1', other)).json.text, '[1]');
+      assert.equal((await api('GET', '?prefix=project%2F', other)).json.artifacts.length, 2);
+      assert.ok((await api('GET', '?prefix=all', chat)).json.artifacts.length > 2);
+      const source = '<script type="application/json" src="artifact:project/values.json"></script>';
+      const created = await tool('show_chat_app', { filename: 'project/view.html', source }, chat);
+      assert.equal(created.result.path, 'artifact:project/view.html', created.content);
+      const args = { path: created.result.path };
+      const shown = await tool('show_chat_app', args, other);
+      const callId = 'shared-' + mode;
+      persistCall(other, callId, args, shown.result);
+      const mounted = await appApi('mount', { projectDir, chatId: other, callId });
+      assert.equal(mounted.status, 200, JSON.stringify(mounted.body));
+      assert.ok(mounted.body.html.includes('data-artifact="project/values.json">[1]'));
+      await api('PUT', route, chat, '[22]');
+      assert.notEqual((await appApi(mounted.body.id + '/status', {})).body.revision, mounted.body.revision);
+      await fetch(base + '/api/mcp/apps/' + mounted.body.id, { method: 'DELETE', body: '{}' });
+      artifacts.save(projectDir, chat, 'local.html', source);
+      const patch = body => api('PATCH', route, other, JSON.stringify(body), { 'Content-Type': 'application/json' });
+      assert.equal((await patch({ name: 'local.json' })).status, 400);
+      assert.equal((await patch({ name: 'project/new.json', description: 'Shared' })).json.artifact.description, 'Shared');
+      for (const name of ['local.html', 'project/view.html']) assert.ok(artifacts.readText(projectDir, chat, name).text.includes('artifact:project/new.json'));
+      assert.equal((await api('DELETE', '/project%2Fnew.json', chat)).status, 200);
+      assert.equal((await tool('delete_artifact', { name: 'project/view.html' }, other)).ok, true);
+      });
+
       await check('the agent is told what the chat holds', () => {
         const { buildFeatureSummary } = require('../src/agentFeatures.js');
         const summary = buildFeatureSummary({ chat: chats.getChat(projectDir, chat), projectDir, project: {}, authz: null, mcpServers: [] });
@@ -580,6 +636,7 @@ function persistCall(chatId, callId, args, result) {
         const response = await fetch(base + '/api/chats/' + chat + '?projectDir=' + encodeURIComponent(projectDir), { method: 'DELETE' });
         assert.equal(response.status, 200);
         assert.deepEqual(artifacts.list(projectDir, chat), []);
+        assert.equal(artifacts.readText(projectDir, other, 'project/lines.txt').text, 'shared\nneedle');
         const rowsFor = id => settings.getDb().prepare('SELECT COUNT(*) AS n FROM chat_artifact WHERE chat_id = ?').get(id).n;
         assert.equal(rowsFor(chat), 0, 'nothing is left in the DB');
         assert.equal(fs.existsSync(path.join(projectDir, '.mouaif/artifacts', chat)), false, 'nothing is left in the folder');
@@ -605,12 +662,14 @@ function persistCall(chatId, callId, args, result) {
       const id = chats.createChat(projectDir, { title: 'Switch' }).id;
       artifacts.save(projectDir, id, 'data.json', '{"a":1}', { description: 'Kept', createdBy: 'agent' });
       artifacts.save(projectDir, id, 'logo.png', PNG, { createdBy: 'user' });
+      artifacts.save(projectDir, id, 'project/data.json', '[42]');
       const before = artifacts.list(projectDir, id).map(item => [item.name, item.size, item.description, item.createdBy, item.createdAt, item.updatedAt]);
       assert.ok(fs.existsSync(path.join(projectDir, '.mouaif/artifacts', id, 'data.json')));
 
       assert.equal((await storageRoute(projectDir, true)).status, 200);
       assert.equal(settings.isDbBacked(projectDir), true);
       assert.equal(rowCount(id), 2, 'now rows');
+      assert.equal(artifacts.readText(projectDir, id, 'project/data.json').text, '[42]');
       assert.equal(fs.existsSync(path.join(projectDir, '.mouaif')), false, 'and the project folder is left clean');
       const same = () => artifacts.list(projectDir, id).map(item => [item.name, item.size, item.description, item.createdBy, item.createdAt, item.updatedAt]);
       assert.deepEqual(same(), before, 'nothing about them changed');
@@ -619,6 +678,7 @@ function persistCall(chatId, callId, args, result) {
       assert.equal((await storageRoute(projectDir, false)).status, 200);
       assert.equal(settings.isDbBacked(projectDir), false);
       assert.equal(rowCount(id), 0, 'back out of the DB');
+      assert.equal(artifacts.readText(projectDir, id, 'project/data.json').text, '[42]');
       assert.ok(fs.existsSync(path.join(projectDir, '.mouaif/artifacts', id, 'data.json')), 'and back in the folder');
       assert.deepEqual(same(), before, 'still unchanged');
       assert.deepEqual(artifacts.readBytes(projectDir, id, 'logo.png').bytes, PNG);

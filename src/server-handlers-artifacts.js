@@ -60,7 +60,7 @@ function sendFile(res, artifact, bytes, inline) {
   res.writeHead(200, {
     'Content-Type': canInline ? artifact.mimeType : 'application/octet-stream',
     'Content-Length': bytes.length,
-    'Content-Disposition': (canInline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(artifact.name),
+    'Content-Disposition': (canInline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(artifact.name.split('/').pop()),
     'Content-Security-Policy': "default-src 'none'; sandbox",
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': 'no-store'
@@ -96,7 +96,10 @@ async function handleArtifacts(req, res, parsed) {
     if (!chats.getChat(projectDir, chatId)) return sendJSON(res, 404, { error: 'Chat not found', code: 'ENOTFOUND' });
     if (!name) {
       if (method !== 'GET') return sendJSON(res, 405, { error: 'Method not allowed' });
-      return sendJSON(res, 200, { artifacts: artifacts.list(projectDir, chatId) });
+      const held = query.prefix === 'all'
+      ? [...artifacts.list(projectDir, chatId), ...artifacts.list(projectDir, chatId, artifacts.PROJECT_PREFIX)]
+      : artifacts.list(projectDir, chatId, query.prefix);
+      return sendJSON(res, 200, { artifacts: held });
     }
     if (opening) {
       if (method !== 'POST') return sendJSON(res, 405, { error: 'Method not allowed' });
@@ -112,6 +115,7 @@ async function handleArtifacts(req, res, parsed) {
     if (method === 'PUT') {
       const bytes = await readBytes(req, artifacts.MAX_ARTIFACT_BYTES);
       return sendJSON(res, 200, artifacts.save(projectDir, chatId, name, bytes, {
+        createOnly: req.headers['if-none-match'] === '*',
         createdBy: 'user', ...(typeof query.description === 'string' ? { description: query.description } : {})
       }));
     }

@@ -207,11 +207,13 @@ function readArtifactFile(opts) {
 
 function listArtifactFiles(opts, pattern, cap) {
   const { artifacts, owner, chatId } = artifactScope(opts);
-  const re = globToRegExp(pattern.slice(ARTIFACT_PREFIX.length) || '*');
+  const glob = pattern.slice(ARTIFACT_PREFIX.length);
+  const prefix = glob.startsWith(artifacts.PROJECT_PREFIX) ? artifacts.PROJECT_PREFIX : '';
+  const re = globToRegExp(glob.slice(prefix.length) || '*');
   const out = [];
   let skipped = 0;
-  for (const artifact of artifacts.list(owner, chatId)) {
-    if (!re.test(artifact.name)) continue;
+  for (const artifact of artifacts.list(owner, chatId, prefix)) {
+    if (!re.test(artifact.name.slice(prefix.length))) continue;
     const ext = path.extname(artifact.name).toLowerCase();
     const image = !TEXT_EXTS.has(ext) && isImageExt(ext);
     if (!image && artifact.kind !== 'text') { skipped++; continue; }
@@ -225,7 +227,7 @@ function searchArtifactFiles(opts) {
   const { artifacts, owner, chatId } = artifactScope(opts);
   const name = opts.args.path.trim().slice(ARTIFACT_PREFIX.length);
   const include = searchEngine.sanitizeInclude(opts.args.include);
-  const held = name ? [artifacts.get(owner, chatId, name)] : artifacts.list(owner, chatId);
+  const held = !name || name === artifacts.PROJECT_PREFIX ? artifacts.list(owner, chatId, name) : [artifacts.get(owner, chatId, name)];
   const entries = held
     .filter((artifact) => artifact.kind === 'text' && searchEngine.includeMatches(include, artifact.name))
     .map((artifact) => ({
@@ -1264,7 +1266,7 @@ const SINGLE_FILE_SPECS = Object.freeze({
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'Relative POSIX path or artifact:<name>. PNG, JPEG, GIF, WebP, BMP and ICO return pixels, not text.' },
+          path: { type: 'string', description: 'Relative path, artifact:<name> or artifact:project/<name>. PNG, JPEG, GIF, WebP, BMP and ICO return pixels, not text.' },
           startLine: { type: 'integer', description: 'First text line (1-based, inclusive). Requires endLine.' },
           endLine: { type: 'integer', description: 'Last text line (inclusive). Must be at least startLine.' }
         },
@@ -1281,7 +1283,7 @@ const SINGLE_FILE_SPECS = Object.freeze({
       parameters: {
         type: 'object',
         properties: {
-          pattern: { type: 'string', description: 'Relative folder or glob (e.g. src/**/*.js), or artifact:*.json. Omit for the whole working folder.' }
+          pattern: { type: 'string', description: 'Relative folder or glob (e.g. src/**/*.js), artifact:*.json (chat), or artifact:project/* (shared).' }
         },
         additionalProperties: false
       }
@@ -1296,7 +1298,7 @@ const SINGLE_FILE_SPECS = Object.freeze({
         type: 'object',
         properties: {
           query: { type: 'string', description: 'Single-line regex. Use (?i) for case-insensitive matching. No (?s), lookaround or backreferences.' },
-          path: { type: 'string', description: 'File or directory (default: working folder). Missing paths search the nearest existing ancestor. Use artifact:<name> for one artifact or artifact: for all.' },
+          path: { type: 'string', description: 'File or directory (default: working folder). Missing paths search the nearest existing ancestor. Use artifact:<name>, artifact: (chat) or artifact:project/ (shared).' },
           include: { type: 'string', description: 'File glob, e.g. *.{ts,tsx} or src/**/*.test.js.' }
         },
         required: ['query'],

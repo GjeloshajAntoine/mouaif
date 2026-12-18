@@ -111,6 +111,9 @@ test('removing an artifact chip removes its token',
 test('the Artifacts chip narrows a typed query to artifacts',
   filterAtMentionItems(artifactCatalog, 'sales', 'artifacts').every(item => item.category === 'artifacts')
   && filterAtMentionItems(artifactCatalog, 'sales', 'artifacts').length === 1);
+const shared = { category: 'artifacts', label: 'project/sales.json', insert: 'artifact:project/sales.json', size: 20 };
+const scopedChips = resolveMentionedFiles('@artifact:project/sales.json @artifact:sales.json', [...artifactCatalog, shared]);
+test('project and chat chips keep separate paths', scopedChips.length === 2 && scopedChips.some(c => c.path === shared.insert) && scopedChips.some(c => c.path === 'artifact:sales.json'), scopedChips);
 test('typing the prefix offers every artifact',
 filterAtMentionItems(artifactCatalog, 'artifact:', null).filter(item => item.category === 'artifacts').length === 3);
 

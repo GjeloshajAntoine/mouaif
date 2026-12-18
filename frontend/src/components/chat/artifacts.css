@@ -77,6 +77,8 @@
   overflow-wrap: anywhere;
 }
 .artifacts__empty { margin: 1rem 0.25rem; color: var(--muted); text-align: center; }
+.artifacts__scope .seg__item { flex: 1; }
+.artifacts__scope .seg__pill { width: 100%; min-height: var(--tap); }
 .artifacts__actions { display: flex; flex-direction: column; gap: 0.5rem; }
 .artifacts__actions .btn, .artifacts__link { min-height: var(--tap); }
 .artifacts__actions--two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

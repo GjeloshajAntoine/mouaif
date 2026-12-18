@@ -227,7 +227,8 @@ function createApp(projectDir, request, context = {}) {
     renderHtml(body.source, kind, title, linkOptions);
     links = artifacts.listLinks(body.source);
     if (chatId) {
-      const artifactName = artifacts.uniqueName(owner, chatId, path.basename(body.filename));
+      const requested = body.filename.startsWith(artifacts.PROJECT_PREFIX) ? body.filename : path.basename(body.filename);
+      const artifactName = artifacts.uniqueName(owner, chatId, requested);
       filename = artifacts.save(owner, chatId, artifactName, body.source, { createdBy: 'agent', description: title }).artifact.link;
     } else {
       filename = newSourcePath(root, kind);

@@ -42,8 +42,18 @@ function mimeOf(name, head) {
   return MIME[path.extname(name).toLowerCase()] || (isTextBuffer(head.subarray(0, 8192)) ? 'text/plain' : 'application/octet-stream');
 }
 
-function checkChatId(chatId) {
+// Only internal scope selection can address this bucket. A string supplied
+// as a chat ID (including to deleteChat) can never match it.
+const PROJECT = Symbol('project artifacts');
+const PROJECT_KEY = '.project';
+function bucketKey(chatId) {
+  if (chatId === PROJECT) return PROJECT_KEY;
   if (typeof chatId !== 'string' || !CHAT_ID_RE.test(chatId)) throw err('EBADINPUT', 'A chat id is required');
+  return chatId;
+}
+
+function bucketId(key) {
+  return key === PROJECT_KEY ? PROJECT : key;
 }
 
 // ---- App DB ---------------------------------------------------------------
@@ -86,8 +96,7 @@ function projectKey(projectDir) {
 }
 
 function keys(projectDir, chatId) {
-  checkChatId(chatId);
-  return [projectKey(projectDir), chatId];
+  return [projectKey(projectDir), bucketKey(chatId)];
 }
 
 function fromDbRow(row) {
@@ -146,7 +155,7 @@ const dbStore = {
     sql().prepare('DELETE FROM chat_artifact WHERE project_dir = ? AND chat_id = ?').run(...keys(projectDir, chatId));
   },
   chats(projectDir) {
-    return sql().prepare('SELECT DISTINCT chat_id FROM chat_artifact WHERE project_dir = ?').all(projectKey(projectDir)).map(row => row.chat_id);
+    return sql().prepare('SELECT DISTINCT chat_id FROM chat_artifact WHERE project_dir = ?').all(projectKey(projectDir)).map(row => bucketId(row.chat_id));
   },
   emptied() {}
 };
@@ -160,8 +169,8 @@ function isInside(root, target) {
 
 // The chat's folder, without following a symlink out of the project: `.mouaif`
 // is project-controlled, like the folder the on-the-fly app store guards.
-function locate(projectDir, chatId) {
-  checkChatId(chatId);
+function locate(projectDir, bucket) {
+  const chatId = bucketKey(bucket);
   if (typeof projectDir !== 'string' || !path.isAbsolute(projectDir)) throw err('EBADINPUT', 'projectDir must be an absolute path');
   const root = fs.realpathSync(projectDir);
   const dir = path.join(root, ...ROOT_DIR.split('/'), chatId);
@@ -283,7 +292,8 @@ const fileStore = {
     const root = path.join(fs.realpathSync(projectDir), ...ROOT_DIR.split('/'));
     let entries;
     try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return []; }
-    return entries.filter(entry => entry.isDirectory() && CHAT_ID_RE.test(entry.name)).map(entry => entry.name);
+    return entries.filter(entry => entry.isDirectory() && (entry.name === PROJECT_KEY || CHAT_ID_RE.test(entry.name)))
+    .map(entry => bucketId(entry.name));
   },
   // Leaves no empty folders behind in a project that was moved out of. Only ever
   // removes a folder that is empty: `.mouaif/` can also hold the project's config.
@@ -300,4 +310,4 @@ function storeFor(projectDir) {
   return require('./settings.js').isDbBacked(projectDir) ? dbStore : fileStore;
 }
 
-module.exports = { dbStore, fileStore, storeFor, NAME_RE };
+module.exports = { dbStore, fileStore, storeFor, NAME_RE, PROJECT };

@@ -1,6 +1,6 @@
 'use strict';
 
-// Chat artifacts: files kept with one chat (docs/features/chat-artifacts.md).
+// Chat and shared project artifacts (docs/features/chat-artifacts.md).
 //
 // Where they live follows the project's own configuration (src/artifactStores.js):
 // the app DB for a project that keeps its settings there, otherwise a folder in
@@ -14,9 +14,10 @@ const path = require('node:path');
 const { err } = require('./util.js');
 const hideFileContent = require('./hideFileContent.js');
 const { isTextBuffer } = require('./tags.js');
-const { dbStore, fileStore, storeFor } = require('./artifactStores.js');
+const { dbStore, fileStore, storeFor, PROJECT, NAME_RE } = require('./artifactStores.js');
 
 const LINK_PREFIX = 'artifact:';
+const PROJECT_PREFIX = 'project/';
 const MAX_ARTIFACT_BYTES = 16 * 1024 * 1024;
 const MAX_CHAT_BYTES = 256 * 1024 * 1024;
 const MAX_ARTIFACTS = 200;
@@ -29,8 +30,7 @@ const MAX_READ_CHARS = 200 * 1000;
 const MAX_EDITOR_BYTES = 1024 * 1024; // the same limit as a project file in the editor
 
 // No whitespace (an @-mention ends at whitespace), no separators, no leading dot.
-const NAME = '[\\p{L}\\p{N}_][\\p{L}\\p{N}._-]*';
-const NAME_RE = new RegExp('^' + NAME + '$', 'u');
+const NAME = '(?:project/)?[\\p{L}\\p{N}_][\\p{L}\\p{N}._-]*';
 // The name ends where the quote ends, so `artifact:a.json"` never reads `a.json"`.
 const SCRIPT_LINK = new RegExp('<script\\b([^>]*?)\\bsrc\\s*=\\s*(["\'])artifact:(' + NAME + ')\\2([^>]*)>\\s*</script\\s*>', 'giu');
 const ATTR_LINK = new RegExp('\\b(src|href|poster)\\s*=\\s*(["\'])artifact:(' + NAME + ')\\2', 'giu');
@@ -48,21 +48,28 @@ const APP_EXTENSIONS = new Set(['.html', '.htm', '.js', '.mjs']);
 
 // ---- Names and paths ------------------------------------------------------
 
+// Keep the prefix on public names; only a validated flat filename reaches a store.
+function splitName(chatId, name) {
+  return name.startsWith(PROJECT_PREFIX)
+    ? { bucket: PROJECT, file: name.slice(PROJECT_PREFIX.length) }
+    : { bucket: chatId, file: name };
+}
+
 function checkName(raw) {
-  const name = typeof raw === 'string' ? raw.normalize('NFC') : '';
-  if (name.startsWith(LINK_PREFIX)) return checkName(name.slice(LINK_PREFIX.length));
+  const value = typeof raw === 'string' ? raw.normalize('NFC').replace(/^artifact:/, '') : '';
+  const { file: name } = splitName(null, value);
   if (!name || name.length > MAX_NAME_CHARS || !NAME_RE.test(name) || name.endsWith('.')) {
     throw err('EBADINPUT', 'Artifact names are 1–' + MAX_NAME_CHARS + ' letters, digits, ".", "_" or "-", with no spaces or folders');
   }
-  return name;
+  return value;
 }
 
 // A person's filename becomes a valid name; a folder in it is still refused.
 function cleanName(raw) {
   if (typeof raw !== 'string') throw err('EBADINPUT', 'name is required');
-  const value = raw.startsWith(LINK_PREFIX) ? raw.slice(LINK_PREFIX.length) : raw;
+  const { bucket, file: value } = splitName(null, raw.replace(/^artifact:/, ''));
   if (/[\\/]/.test(value)) throw err('EBADINPUT', 'Artifact names cannot contain folders');
-  return checkName(value.normalize('NFC').trim()
+  return checkName((bucket === PROJECT ? PROJECT_PREFIX : '') + value.normalize('NFC').trim()
     .replace(/[^\p{L}\p{N}._-]+/gu, '-')
     .replace(/-+\./g, '.')
     .replace(/^[.-]+/, '')
@@ -78,10 +85,11 @@ function kindOf(mimeType) {
   return 'binary';
 }
 
-function present(row) {
+function present(row, bucket) {
+  const name = (bucket === PROJECT ? PROJECT_PREFIX : '') + row.name;
   return {
-    name: row.name,
-    link: LINK_PREFIX + row.name,
+    name,
+    link: LINK_PREFIX + name,
     // Only an artifact that is a real file has somewhere a command can open.
     ...(row.path ? { path: row.path, absolutePath: row.absolutePath } : {}),
     mimeType: row.mimeType,
@@ -95,15 +103,19 @@ function present(row) {
   };
 }
 
-function list(projectDir, chatId) {
-  return storeFor(projectDir).list(projectDir, chatId).map(present);
+// The automatic feature summary and unqualified tools never enumerate project data.
+function list(projectDir, chatId, prefix = '') {
+  if (prefix !== '' && prefix !== PROJECT_PREFIX) throw err('EBADINPUT', 'Use project/ for shared artifacts');
+  const bucket = prefix ? PROJECT : chatId;
+  return storeFor(projectDir).list(projectDir, bucket).map(row => present(row, bucket));
 }
 
 function get(projectDir, chatId, rawName) {
   const name = checkName(rawName);
-  const row = storeFor(projectDir).meta(projectDir, chatId, name);
-  if (!row) throw err('ENOTFOUND', 'No artifact named ' + name + ' in this chat');
-  return present(row);
+  const { bucket, file } = splitName(chatId, name);
+  const row = storeFor(projectDir).meta(projectDir, bucket, file);
+  if (!row) throw err('ENOTFOUND', 'No artifact named ' + name + (bucket === PROJECT ? ' in this project' : ' in this chat'));
+  return present(row, bucket);
 }
 
 function checkDescription(description) {
@@ -120,13 +132,16 @@ function save(projectDir, chatId, rawName, data, options = {}) {
   if (bytes.length > MAX_ARTIFACT_BYTES) throw err('ETOOLARGE', 'An artifact can be at most 16 MiB');
   if (options.description !== undefined) checkDescription(options.description);
   const store = storeFor(projectDir);
-  const held = store.list(projectDir, chatId);
-  const previous = held.find(row => row.name === name);
-  if (!previous && held.length >= MAX_ARTIFACTS) throw err('ETOOLARGE', 'A chat can hold at most ' + MAX_ARTIFACTS + ' artifacts');
+  const { bucket, file } = splitName(chatId, name);
+  const held = store.list(projectDir, bucket);
+  const previous = held.find(row => row.name === file);
+  if (previous && options.createOnly) throw err('EEXIST', 'An artifact already exists: ' + name);
+  const scope = bucket === PROJECT ? 'The project' : 'A chat';
+  if (!previous && held.length >= MAX_ARTIFACTS) throw err('ETOOLARGE', scope + ' can hold at most ' + MAX_ARTIFACTS + ' artifacts');
   const total = held.reduce((sum, row) => sum + row.size, 0) - (previous ? previous.size : 0) + bytes.length;
-  if (total > MAX_CHAT_BYTES) throw err('ETOOLARGE', 'A chat can hold at most 256 MiB of artifacts');
+  if (total > MAX_CHAT_BYTES) throw err('ETOOLARGE', scope + ' can hold at most 256 MiB of artifacts');
   const now = new Date().toISOString();
-  store.write(projectDir, chatId, name, bytes, {
+  store.write(projectDir, bucket, file, bytes, {
     description: options.description !== undefined ? options.description : (previous ? previous.description : ''),
     createdBy: previous ? previous.createdBy : (options.createdBy || null),
     createdAt: previous ? previous.createdAt : now,
@@ -138,48 +153,60 @@ function save(projectDir, chatId, rawName, data, options = {}) {
 function setDescription(projectDir, chatId, rawName, description) {
   checkDescription(description);
   const artifact = get(projectDir, chatId, rawName);
-  storeFor(projectDir).setDescription(projectDir, chatId, artifact.name, description);
+  const { bucket, file } = splitName(chatId, artifact.name);
+  storeFor(projectDir).setDescription(projectDir, bucket, file, description);
   return get(projectDir, chatId, artifact.name);
 }
 
 function remove(projectDir, chatId, rawName) {
   const artifact = get(projectDir, chatId, rawName);
-  storeFor(projectDir).remove(projectDir, chatId, artifact.name);
+  const { bucket, file } = splitName(chatId, artifact.name);
+  storeFor(projectDir).remove(projectDir, bucket, file);
   return artifact.name;
 }
 
-// Renaming keeps this chat's apps working: their links follow the artifact.
+// Project links can appear in any chat. Ordinary names stay local.
 function rename(projectDir, chatId, rawName, rawNext) {
   const store = storeFor(projectDir);
   const current = get(projectDir, chatId, rawName);
   const next = cleanName(rawNext);
   if (next === current.name) return current;
-  if (store.meta(projectDir, chatId, next)) throw err('EEXIST', 'This chat already has an artifact named ' + next);
-  store.rename(projectDir, chatId, current.name, next);
+  const { bucket, file } = splitName(chatId, current.name);
+  const target = splitName(chatId, next);
+  if (target.bucket !== bucket) throw err('EBADINPUT', 'Renaming cannot change artifact scope');
+  if (store.meta(projectDir, bucket, target.file)) throw err('EEXIST', 'An artifact already exists: ' + next);
+  store.rename(projectDir, bucket, file, target.file);
+  const scopes = bucket === PROJECT ? store.chats(projectDir) : [chatId];
+  for (const scope of scopes) updateAppLinks(store, projectDir, scope, current.name, next);
+  return get(projectDir, chatId, next);
+}
+
+function updateAppLinks(store, projectDir, chatId, from, next) {
   for (const row of store.list(projectDir, chatId)) {
     if (!present(row).app) continue;
-    const { source, count } = replaceLink(store.read(projectDir, chatId, row.name).toString('utf8'), current.name, next);
+    const { source, count } = replaceLink(store.read(projectDir, chatId, row.name).toString('utf8'), from, next);
     if (!count) continue;
     store.write(projectDir, chatId, row.name, Buffer.from(source, 'utf8'), {
       description: row.description, createdBy: row.createdBy, createdAt: row.createdAt, updatedAt: new Date().toISOString()
     });
   }
-  return get(projectDir, chatId, next);
 }
 
 function uniqueName(projectDir, chatId, rawName) {
   const store = storeFor(projectDir);
   const name = cleanName(rawName);
-  const extension = path.extname(name);
-  const base = name.slice(0, name.length - extension.length);
-  let candidate = name;
-  for (let n = 2; store.meta(projectDir, chatId, candidate); n++) candidate = base + '-' + n + extension;
-  return candidate;
+  const { bucket, file } = splitName(chatId, name);
+  const extension = path.extname(file);
+  const base = file.slice(0, file.length - extension.length);
+  let candidate = file;
+  for (let n = 2; store.meta(projectDir, bucket, candidate); n++) candidate = base + '-' + n + extension;
+  return (bucket === PROJECT ? PROJECT_PREFIX : '') + candidate;
 }
 
 function readBytes(projectDir, chatId, rawName) {
   const artifact = get(projectDir, chatId, rawName);
-  return { artifact, bytes: storeFor(projectDir).read(projectDir, chatId, artifact.name) };
+  const { bucket, file } = splitName(chatId, artifact.name);
+  return { artifact, bytes: storeFor(projectDir).read(projectDir, bucket, file) };
 }
 
 // The whole text. What reaches the model has the project's hidden lines hidden,
@@ -247,7 +274,7 @@ function listLinks(source) {
 
 function replaceLink(source, from, to) {
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pattern = new RegExp('artifact:' + escaped + '(?![\\p{L}\\p{N}._-])', 'gu');
+  const pattern = new RegExp('artifact:' + escaped + '(?![\\p{L}\\p{N}._/-])', 'gu');
   let count = 0;
   const updated = source.replace(pattern, () => { count++; return LINK_PREFIX + to; });
   return { source: updated, count };
@@ -306,8 +333,9 @@ function resolveLinks(projectDir, chatId, source) {
     if (!loaded.has(name)) {
       try { loaded.set(name, readBytes(projectDir, chatId, name)); }
       catch (e) {
-        if (e.code === 'ENOTFOUND') throw err('EARTIFACT_MISSING', 'This app links artifact:' + name + ', which is not in this chat');
-        throw e;
+        if (e.code !== 'ENOTFOUND') throw e;
+        const scope = name.startsWith(PROJECT_PREFIX) ? 'project' : 'chat';
+        throw err('EARTIFACT_MISSING', 'This app links artifact:' + name + ', which is not in this ' + scope);
       }
     }
     return loaded.get(name);
@@ -335,7 +363,8 @@ function resolveLinks(projectDir, chatId, source) {
 function revision(projectDir, chatId, names) {
   const store = storeFor(projectDir);
   return names.map(name => {
-    const row = store.meta(projectDir, chatId, name);
+    const { bucket, file } = splitName(chatId, checkName(name));
+    const row = store.meta(projectDir, bucket, file);
     return name + ':' + (row ? row.revision : 'gone');
   }).join('|');
 }
@@ -359,7 +388,8 @@ function mentionMessages(projectDir, chatId, text, options = {}) {
     let artifact;
     try { artifact = get(projectDir, chatId, raw); }
     catch {
-      out.push({ role: 'user', relPath: LINK_PREFIX + raw, content: '# Artifact: ' + raw + '\n# Not attached: this chat has no artifact with that name. Use list_artifacts.' });
+      const scope = raw.startsWith(PROJECT_PREFIX) ? 'project' : 'chat';
+      out.push({ role: 'user', relPath: LINK_PREFIX + raw, content: '# Artifact: ' + raw + '\n# Not attached: this ' + scope + ' has no artifact with that name. Use list_artifacts.' });
       continue;
     }
     const head = '# Artifact: ' + artifact.name + '\n# Type: ' + artifact.mimeType + ', ' + artifact.size + ' bytes'
@@ -382,7 +412,7 @@ function mentionMessages(projectDir, chatId, text, options = {}) {
 }
 
 module.exports = {
-  LINK_PREFIX, RASTER_IMAGES, MAX_ARTIFACT_BYTES,
+  LINK_PREFIX, PROJECT_PREFIX, RASTER_IMAGES, MAX_ARTIFACT_BYTES,
   checkName, cleanName, list, get, save, setDescription, remove, rename, uniqueName,
   readBytes, readWhole, readForEditor, readText, listLinks, relink, resolveLinks, revision, moveStorage, mentionedNames, mentionMessages
 };

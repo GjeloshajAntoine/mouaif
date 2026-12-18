@@ -2,6 +2,10 @@
 
 > Agent-facing reference for [`docs/features/chat-artifacts.md`](../../features/chat-artifacts.md). The human-facing surface, the HTTP interface and the link forms live in that file; this one records where the pieces are and why they are shaped this way.
 
+## Project scope
+
+`artifacts.js` keeps `project/` on public names and links, then splits it off before accessing either store. The internal `PROJECT` symbol maps to `.project` in the folder or SQLite chat key; that string is not a valid chat ID. Migration enumerates both kinds of buckets. Default lists (including the turn summary) must stay chat-only. Only explicit shared listings, reads, mentions or links should put shared data in model context.
+
 ## Files
 
 | Concern | File |

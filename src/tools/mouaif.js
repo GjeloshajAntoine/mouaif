@@ -136,8 +136,8 @@ const PARAMETERS = {
         },
         title: { type: 'string', description: 'Chat title (max 200 chars).' },
         name: { type: 'string', description: 'App name (1–100 characters; default On-the-fly app).' },
-        filename: { type: 'string', description: 'Required when creating a new app with source (creates a chat artifact, not a project file; omit when updating an existing path): .html/.htm or browser .js/.mjs filename.' },
-        source: { type: 'string', description: 'Self-contained HTML or browser JavaScript (max 512 KiB). Combine with filename to create a new chat-artifact app, or with path to update an existing app in place. Offline sandbox: no external assets, imports, Node APIs, or network. Host injects window.mouaifApp and window.mouaifAppReady (do not add another bridge); send text via window.mouaifApp.sendMessage({ role: "user", content: [{ type: "text", text: "..." }] }) and listen for agent messages via window.mouaifApp.addEventListener("toolresult", ...) or window.addEventListener("mouaif-app-message", ...). Link chat-artifact data via artifact:<name> in HTML/CSS/JS string literals (inlined on open; reloads when saved).' },
+        filename: { type: 'string', description: 'New app only: .html/.htm or browser .js/.mjs artifact. Prefix project/ to share.' },
+        source: { type: 'string', description: 'Self-contained HTML or browser JavaScript (max 512 KiB). Combine with filename to create a new chat-artifact app, or with path to update an existing app in place. Offline sandbox: no external assets, imports, Node APIs, or network. Host injects window.mouaifApp and window.mouaifAppReady (do not add another bridge); send text via window.mouaifApp.sendMessage({ role: "user", content: [{ type: "text", text: "..." }] }) and listen for agent messages via window.mouaifApp.addEventListener("toolresult", ...) or window.addEventListener("mouaif-app-message", ...). Link data via artifact:<name> or artifact:project/<name> in HTML/CSS/JS string literals (inlined on open; reloads when saved).' },
         message: { type: 'string', description: 'Text (1–16384 bytes) to send to the app mounted in this chat, delivered as "toolresult" and "mouaif-app-message" events.' },
         inline: { type: 'boolean', description: 'With source or path: true renders transparent and inline in the chat (no border/title strip; use a transparent page background); false restores the framed card.' },
         relink: { type: 'object', additionalProperties: { type: 'string' }, description: 'With path alone: map { "old-artifact": "new-artifact" } to swap linked artifact:<name> references and reload without resending source.' },
@@ -197,6 +197,7 @@ const PARAMETERS = {
           enum: ['app', 'project'],
           description: 'Settings store: "app" (every project) or "project" (this project’s .mouaif.json, which overrides app).'
         },
+        prefix: { type: 'string', enum: ['project/'] },
         keys: { type: 'array', items: { type: 'string' }, description: 'Only return these setting keys.' },
         patch: { type: 'object', description: 'Setting keys to merge into the chosen scope. Top-level keys merge; an array value (models, prompts, tags, agents, …) replaces the stored array, so read it, change it and write it back whole.' },
         unset: { type: 'array', items: { type: 'string' }, description: 'Project scope only: keys to remove, so the app value applies again.' },
@@ -220,10 +221,10 @@ const SPECS = Object.freeze(Object.fromEntries(TOOL_NAMES.map((name) => {
     properties.providerId = { type: 'string', description: 'Restrict results to this provider connection id; omit to search all configured providers.' };
   }
   if (name === 'show_chat_app') {
-    properties.path = { type: 'string', description: 'Existing HTML/browser-JS path relative to the original project folder (not the chat working folder), or artifact:<name> for one of this chat’s artifacts. Pass path alone to open/reload, path + source to update in place, or path + relink to swap linked artifacts.' };
+    properties.path = { type: 'string', description: 'Existing HTML/browser-JS path relative to the original project folder (not the chat working folder), or artifact:<name> (including artifact:project/<name>). Pass path alone to open/reload, path + source to update in place, or path + relink to swap linked artifacts.' };
   }
   if (name === 'read_artifact' || name === 'save_artifact' || name === 'delete_artifact' || name === 'export_artifact') {
-    properties.name = { type: 'string', description: 'Artifact file name with its extension, e.g. "sales.json": letters, digits, ".", "_" and "-", no folders.' };
+    properties.name = { type: 'string', description: 'Filename, e.g. notes.md (chat) or project/notes.md (shared).' };
   }
   if (name === 'get_chat') {
     properties.offset = { type: 'integer', minimum: 0, description: 'With seq: character offset to start from (default 0); pass nextOffset from the previous read.' };
@@ -905,7 +906,7 @@ function runArtifacts(args, opts) {
   const artifacts = require('../artifacts.js');
   const action = args.action;
   if (action === 'artifact_list') {
-    const list = artifacts.list(projectDir, chatId);
+    const list = artifacts.list(projectDir, chatId, args.prefix);
     return ok({ ok: true, chatId, returned: list.length, artifacts: list });
   }
   if (action === 'artifact_read') {

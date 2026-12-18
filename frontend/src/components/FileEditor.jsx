@@ -87,6 +87,7 @@ function langExtForPath(filePath) {
 // ---- API helpers -------------------------------------------------------
 
 const ARTIFACTS_DIR = 'artifact:';
+const PROJECT_ARTIFACTS_DIR = 'artifact:project/';
 const isArtifact = (p) => typeof p === 'string' && p.startsWith(ARTIFACTS_DIR);
 const shownPath = (p) => (isArtifact(p) ? p.slice(ARTIFACTS_DIR.length) : p);
 
@@ -97,9 +98,10 @@ function artifactUrl(projectDir, chatId, name) {
 
 // The chat's artifacts in the shape a folder listing has. An artifact that is
 // neither text nor an image can't open here, so its row opens the sheet instead.
-async function apiListArtifacts(projectDir, chatId) {
-  if (!chatId) return { error: 'Artifacts belong to a chat' };
-  const r = await fetchJson(artifactUrl(projectDir, chatId));
+async function apiListArtifacts(projectDir, chatId, link) {
+  if (!chatId) return { error: 'Open a chat to browse artifacts' };
+  const shared = link.startsWith(PROJECT_ARTIFACTS_DIR);
+  const r = await fetchJson(artifactUrl(projectDir, chatId) + (shared ? '&prefix=project%2F' : ''));
   if (r.status !== 200) return { error: (r.body && r.body.error) || ('HTTP ' + r.status) };
   const entries = r.body.artifacts.map((a) => ({
     type: 'file',
@@ -112,14 +114,14 @@ async function apiListArtifacts(projectDir, chatId) {
     image: a.kind === 'image' || a.mimeType === 'image/svg+xml',
     sheetOnly: a.kind === 'binary'
   }));
-  return { body: { dir: ARTIFACTS_DIR, entries } };
+  return { body: { dir: shared ? PROJECT_ARTIFACTS_DIR : ARTIFACTS_DIR, entries } };
 }
 
 async function apiFindArtifact(projectDir, chatId, link) {
-  const r = await apiListArtifacts(projectDir, chatId);
+  const r = await apiListArtifacts(projectDir, chatId, link);
   if (r.error) return r;
   const entry = r.body.entries.find((e) => e.relPath === link);
-  return entry ? { entry } : { error: 'This artifact is no longer in this chat.' };
+  return entry ? { entry } : { error: 'This artifact is no longer available.' };
 }
 
 async function apiReadArtifact(projectDir, chatId, link) {
@@ -269,7 +271,7 @@ export function FileEditorView(props) {
     const target = (typeof dir === 'string' && dir) ? dir : currentDir.current || projectDir;
     setLoading(true);
     setListStatus('loading…');
-    const r = isArtifact(target) ? await apiListArtifacts(projectDir, chatId) : await apiList(projectDir, target);
+    const r = isArtifact(target) ? await apiListArtifacts(projectDir, chatId, target) : await apiList(projectDir, target);
     if (r.error) {
       setListStatus(r.error);
       setEntries([]);
@@ -288,7 +290,11 @@ export function FileEditorView(props) {
     // The chat's artifacts are reached from the top of its project.
     const atProject = chatId && r.body.dir === r.body.projectDir;
     setEntries(atProject
-      ? [{ type: 'dir', name: 'Artifacts of this chat', path: ARTIFACTS_DIR, relPath: ARTIFACTS_DIR, hasChildren: true }, ...listed]
+      ? [
+      { type: 'dir', name: 'Artifacts of this chat', path: ARTIFACTS_DIR, relPath: ARTIFACTS_DIR, hasChildren: true },
+      { type: 'dir', name: 'Project artifacts', path: PROJECT_ARTIFACTS_DIR, relPath: PROJECT_ARTIFACTS_DIR, hasChildren: true },
+      ...listed
+      ]
       : listed);
     setLoading(false);
   }, [projectDir, chatId]);
@@ -426,7 +432,7 @@ export function FileEditorView(props) {
     const onChanged = async (event) => {
       const detail = (event && event.detail) || {};
       if (detail.chatId && detail.chatId !== chatId) return;
-      if (isArtifact(currentDir.current)) loadDir(ARTIFACTS_DIR);
+      if (isArtifact(currentDir.current)) loadDir(currentDir.current);
       if (openMedia && isArtifact(openMedia.relPath)) openMediaPath(openMedia.relPath);
       if (!openFile || !isArtifact(openFile.relPath) || dirty) return;
       const r = await apiRead(projectDir, openFile.relPath, chatId);
@@ -733,7 +739,7 @@ export function FileEditorView(props) {
       return h(Fragment, null,
         h('button', { key: 'root', type: 'button', class: 'fe__crumb fe__crumb--root', onClick: () => loadDir(projectDir) }, projectDir.split(/[\\/]+/).pop() || projectDir),
         h('span', { key: 'sep', class: 'fe__crumb-sep', 'aria-hidden': 'true' }, '/'),
-        h('span', { key: 'artifacts', class: 'fe__crumb' }, 'Artifacts of this chat'));
+        h('span', { key: 'artifacts', class: 'fe__crumb' }, cur === PROJECT_ARTIFACTS_DIR ? 'Project artifacts' : 'Artifacts of this chat'));
     }
     if (!base || cur === base) {
       return h(Fragment, null,

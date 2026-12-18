@@ -327,18 +327,18 @@ async function buildItems(projectDir, opts) {
     });
   }
 
-  // 2b. This chat's artifacts. `@artifact:<name>` can never be mistaken for a
+  // 2b. Chat and shared artifacts. `@artifact:<name>` can never be mistaken for a
   // project file of the same name, and attaches on send (src/artifacts.js).
   const artifactChatId = uiState && uiState.props && uiState.props.chatId;
   if (artifactChatId) {
     try {
-      const ar = await fetchJson('/api/chats/' + encodeURIComponent(artifactChatId) + '/artifacts?projectDir=' + encodeURIComponent(projectDir));
+      const ar = await fetchJson('/api/chats/' + encodeURIComponent(artifactChatId) + '/artifacts?prefix=all&projectDir=' + encodeURIComponent(projectDir));
       if (ar.status === 200 && Array.isArray(ar.body && ar.body.artifacts)) {
         for (const a of ar.body.artifacts) {
           out.push({
             id: 'artifact:' + a.name,
             label: a.name,
-            subtitle: a.description || 'Artifact of this chat',
+            subtitle: a.description || (a.name.startsWith('project/') ? 'Project artifact' : 'Artifact of this chat'),
             category: CATEGORY.ARTIFACTS, icon: 'artifact',
             insert: 'artifact:' + a.name,
             size: a.size,
