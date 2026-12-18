@@ -156,6 +156,7 @@ async function main() {
     } }];
     const request = codex.buildRequest(model({
       baseUrl: 'https://chatgpt.com/backend-api/codex',
+      supportsSummary: true, supportsVerbosity: true,
       thinkingLevel: 'high', summary: 'auto', verbosity: 'medium', maxOutputTokens: '123',
       temperature: 0.2, serviceTier: 'pro', headers: { originator: 'private' }
     }), [
@@ -194,6 +195,14 @@ async function main() {
     assert.equal(request.body.parallel_tool_calls, true);
     assert.deepEqual(request.body.reasoning, { summary: 'auto', effort: 'high' });
     assert.deepEqual(request.body.text, { verbosity: 'medium' });
+    for (const flags of [{}, { supports_reasoning_summary_parameter: false, supports_reasoning_summaries: true },
+    { supports_reasoning_summary_parameter: true, supports_reasoning_summaries: false }]) {
+    const [row] = codex.parseCatalog({ models: [{ slug: 'gpt-test', visibility: 'list', ...flags }] });
+    for (const summary of [undefined, 'detailed']) {
+      const { body } = codex.buildRequest(model({ ...row, thinkingLevel: 'high', summary }), [], true);
+      assert.deepEqual(body.reasoning, { effort: 'high' });
+    }
+    }
     assert.equal(request.body.prompt_cache_key, 'chat-stable');
     for (const forbidden of ['max_output_tokens', 'max_tokens', 'temperature', 'stream_options',
       'prompt_cache_retention', 'prompt_cache_options', 'service_tier', 'client_version', 'originator', 'prompt']) {
@@ -439,7 +448,7 @@ async function main() {
     assert.equal(rotated.cached, false);
     assert.equal(catalogCalls, 3, 'token rotation cannot reuse the previous token catalog');
     const fields = require('../src/model-fields.js').fields('codex', 'validated-subject');
-    assert.equal(fields.length, 0, 'plain catalog row has no unsupported fields');
+    assert.deepEqual(fields.map(f => f.key), ['parallelToolCalls'], 'plain row only exposes the public tools toggle');
     current = credential({ accessToken: 'reader-rotation' });
     settings.setApp({ providers: [connection(current)] });
     const originalTokenForModel = auth.tokenForModel;
@@ -453,6 +462,16 @@ async function main() {
     auth.setToken = originalSetToken;
     assert.equal(shared.MODEL_LIST_CACHE.has(shared.modelCacheKeyFor('codex', 'chat')), true,
     'field/pricing readers use the same rotated identity as the catalog writer');
+    const { buildUpstreamRequest } = require('../src/ai-stream');
+    const live = model({ thinkingLevel: 'high', verbosity: 'low' });
+    shared.seedModelListCache('codex', [{ id: live.id, supportsSummary: true, supportsVerbosity: true }]);
+    const supported = buildUpstreamRequest(live, [], []).body;
+    assert.deepEqual(supported.reasoning, { effort: 'high', summary: 'auto' });
+    assert.deepEqual(supported.text, { verbosity: 'low' });
+    shared.seedModelListCache('codex', [{ id: live.id }]);
+    const unsupported = buildUpstreamRequest(live, [], []).body;
+    assert.deepEqual(unsupported.reasoning, { effort: 'high' });
+    assert.equal(unsupported.text, undefined);
     auth.tokenForModel = () => JSON.stringify(current);
     auth.resolveAccount = () => current.account;
     shared.MODEL_LIST_CACHE.clear();

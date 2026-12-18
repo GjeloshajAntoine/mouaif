@@ -120,6 +120,25 @@ function toolModesOf(value, strict = false) {
   return Object.keys(modes).length ? modes : undefined;
 }
 
+// Only these additional per-agent fields have a requestPreferences reader.
+// Validate the envelope here and re-check model capabilities at dispatch.
+const optionKeys = ['temperature', 'verbosity', 'summary'];
+function agentOptions(raw, strict = false) {
+  const { verbosity, summaries, valid } = require('./model-fields');
+  const result = {};
+  for (const field of [
+    { key: 'temperature', type: 'number', min: 0, max: 2, step: 0.01 },
+    { key: 'verbosity', type: 'enum', values: verbosity },
+    { key: 'summary', type: 'enum', values: summaries }
+  ]) {
+    const value = raw[field.key];
+    if (value == null || value === '') continue;
+    if (valid(field, value)) result[field.key] = value;
+    else if (strict) throw Object.assign(new Error('Invalid agent ' + field.key), { code: 'EBADINPUT' });
+  }
+  return result;
+}
+
 function normalizeAgent(raw) {
   if (!raw || typeof raw !== 'object') return null;
   // Accept legacy { id, title, content, tools } entries: id becomes
@@ -141,6 +160,7 @@ function normalizeAgent(raw) {
     modelId,
     providerId,
     thinkingLevel,
+    ...agentOptions(raw),
     ...limitsPatch({}, raw),
     createdAt: raw.createdAt || new Date().toISOString(),
     updatedAt: raw.updatedAt || raw.createdAt || new Date().toISOString()
@@ -297,6 +317,7 @@ function create(projectDir, opts) {
     modelId: typeof opts.modelId === 'string' ? opts.modelId : undefined,
     providerId: typeof opts.providerId === 'string' ? opts.providerId : undefined,
     thinkingLevel: typeof opts.thinkingLevel === 'string' ? opts.thinkingLevel : undefined,
+    ...agentOptions(opts, true),
     ...limitsPatch({}, opts),
     createdAt: now,
     updatedAt: now
@@ -355,6 +376,7 @@ function update(projectDir, name, patch) {
     thinkingLevel: Object.prototype.hasOwnProperty.call(patch || {}, 'thinkingLevel')
       ? (typeof patch.thinkingLevel === 'string' && patch.thinkingLevel.trim() ? patch.thinkingLevel.trim() : undefined)
       : current.thinkingLevel,
+    ...agentOptions({ ...current, ...patch }, true),
     ...limitsPatch(current, patch),
     createdAt: current.createdAt,
     updatedAt: new Date().toISOString()
@@ -383,6 +405,7 @@ function getDefault(projectDir) {
     modelId: normalized.modelId,
     providerId: normalized.providerId,
     thinkingLevel: normalized.thinkingLevel,
+    ...agentOptions(normalized),
     maxNesting: normalized.maxNesting,
     maxRuns: normalized.maxRuns,
     updatedAt: raw.updatedAt || undefined
@@ -404,12 +427,13 @@ function updateDefault(projectDir, patch) {
     providerId: has('providerId') ? str(patch.providerId)
       : (has('modelId') && !patch.modelId ? undefined : current.providerId),
     thinkingLevel: has('thinkingLevel') ? str(patch.thinkingLevel) : current.thinkingLevel,
+    ...agentOptions({ ...current, ...patch }, true),
     ...limitsPatch(current, patch)
   };
   if (next.tools && !next.tools.length) next.tools = undefined;
   const stored = { updatedAt: new Date().toISOString() };
   if (next.content && next.content.trim()) stored.content = next.content;
-  for (const k of ['tools', 'toolModes', 'modelId', 'providerId', 'thinkingLevel', ...LIMIT_KEYS]) {
+  for (const k of ['tools', 'toolModes', 'modelId', 'providerId', 'thinkingLevel', ...optionKeys, ...LIMIT_KEYS]) {
     if (next[k] !== undefined) stored[k] = next[k];
   }
   // Everything back to built-in: drop the key so .mouaif.json stays clean.

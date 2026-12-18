@@ -146,7 +146,7 @@ function safeDecode(value) {
 const PROJECT_MODEL_FIELDS = [
   'id', 'provider', 'label', 'contextWindow', 'pricing',
   'inputModalities', 'outputModalities', 'supportedParameters', 'imageEndpoint', 'generationMethods',
-  'thinking', 'thinkingLevel', 'maxOutputTokens', 'maxTokens',
+  'thinking', 'thinkingLevel', 'reasoningMandatory', 'maxOutputTokens', 'maxTokens',
   // Dictation. A transcription model carries its own descriptor — the request
   // family, an optional non-conventional endpoint path, a language hint, a
   // prompt, or the plain `true` that marks it as a dictation choice. Without

@@ -3,6 +3,7 @@ import { resolveProjectId } from './chat/atMention.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, providerLabel } from '../api.js';
 import { useBackClose } from '../hooks/useBackClose.js';
+import './model-preferences.css';
 
 const scopes = { app: 'App', project: 'Project', chat: 'Chat' };
 
@@ -14,7 +15,72 @@ async function request(url, init) {
   return body;
 }
 
-export function ModelPreferences({ projectDir, chatId, model, onDismiss }) {
+const priority = ['chat', 'manual', 'project', 'app'];
+const sourceNames = { ...scopes, manual: 'Chat control' };
+const groups = {
+  Reasoning: ['thinkingLevel', 'summary'],
+  Output: ['maxOutputTokens', 'verbosity', 'stop'],
+  Sampling: [],
+  Tools: ['parallelToolCalls']
+};
+
+function display(value) {
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'boolean') return value ? 'On' : 'Off';
+  if (Array.isArray(value)) return value.map(s => JSON.stringify(s)).join(', ');
+  return String(value).replace(/[_-]/g, ' ').replace(/^./, c => c.toUpperCase());
+}
+
+function details({ contextWindow, maxContextWindow, knowledgeCutoff, expirationDate, pricing }) {
+  return [
+    contextWindow && `${contextWindow.toLocaleString()} context`,
+    maxContextWindow && maxContextWindow !== contextWindow && `${maxContextWindow.toLocaleString()} max context`,
+    knowledgeCutoff && `Cutoff ${knowledgeCutoff}`,
+    expirationDate && `Expires ${expirationDate}`,
+    pricing?.inputPer1K != null && `$${pricing.inputPer1K} input / 1K`,
+    pricing?.outputPer1K != null && `$${pricing.outputPer1K} output / 1K`
+  ].filter(Boolean).join(' · ');
+}
+
+function segments(label, choices, selected, disabled, choose) {
+  return h('div', { class: 'seg', role: 'group', 'aria-label': label },
+    choices.map(([key, text]) => h('button', {
+      key: String(key), type: 'button', disabled, 'aria-pressed': key === selected,
+      class: 'seg__item' + (key === selected ? ' seg__item--on' : ''),
+      onClick: () => choose(key)
+    }, h('span', { class: 'seg__pill' }, text)))
+  );
+}
+
+// Keep partial input as text until Save, including trailing newlines in stop lists.
+function typedValues(fields, draft) {
+  const values = {};
+  for (const { key, type } of fields) {
+    const value = draft[key];
+    if (value == null || value === '') continue;
+    if (type === 'number' || type === 'integer') values[key] = Number(value);
+    else if (type === 'list') {
+      const entries = value.split('\n').filter(Boolean).map(line => line.replace(/\\(\\|n|r)/g,
+        (_, escape) => escape === 'n' ? '\n' : escape === 'r' ? '\r' : '\\'));
+      if (entries.length) values[key] = entries;
+    }
+    else values[key] = type === 'enum' && value.startsWith('custom:') ? value.slice(7) : value;
+  }
+  return values;
+}
+
+function editable(fields, saved) {
+  const values = {};
+  for (const { key, type } of fields) {
+    const value = saved?.[key];
+    if (value == null) continue;
+    values[key] = type === 'list' ? value.map(line => line.replaceAll('\\', '\\\\')
+      .replaceAll('\n', '\\n').replaceAll('\r', '\\r')).join('\n') : type === 'boolean' ? value : String(value);
+  }
+  return values;
+}
+
+export function ModelPreferences({ projectDir, chatId, model, onDismiss, onSaved }) {
   const dialog = useRef(null);
   const [scope, setScope] = useState('chat');
   const [data, setData] = useState(null);
@@ -22,7 +88,30 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [url, setUrl] = useState('');
-  useBackClose(true, onDismiss);
+  const [retry, setRetry] = useState(0);
+  const fields = data?.fields ?? [];
+  const available = data?.scopes ?? (chatId ? priority.filter(s => s !== 'manual') : ['project', 'app']);
+  const saved = editable(fields, data?.[scope]);
+  const values = draft?.values ?? saved;
+  const hidden = data?.hiddenScopes?.includes(scope);
+  const canEdit = fields.length > 0 || data?.hiddenScopes?.length > 0;
+  const dirty = (hidden && draft?.reset) || fields.some(({ key }) => values[key] !== saved[key]);
+  const meta = data?.meta ?? model;
+  const info = details(meta);
+  const grouped = Object.fromEntries(Object.keys(groups).map(name => [name, []]));
+  for (const field of fields) {
+    const name = Object.keys(groups).find(name => groups[name].includes(field.key));
+    grouped[name ?? 'Sampling'].push(field);
+  }
+  const title = model.label || meta.label || model.id;
+
+  function canLeave() {
+    return !saving && (!dirty || window.confirm(`Discard unsaved ${scopes[scope]} options?`));
+  }
+  function dismiss() {
+    if (canLeave()) onDismiss();
+  }
+  useBackClose(true, dismiss);
   useLayoutEffect(() => {
     const el = dialog.current;
     el.showModal();
@@ -30,30 +119,49 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss }) {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    setError('');
+    setData(null);
+    setDraft(null);
     resolveProjectId(projectDir).then(async projectId => {
-    if (controller.signal.aborted) return;
-    if (!projectId) throw new Error('Could not resolve this project.');
-    const endpoint = '/api/model-preferences?' + new URLSearchParams({
-      projectId, chatId, providerId: model.provider, modelId: model.id
-    });
-    setUrl(endpoint);
-    setData(await request(endpoint, { signal: controller.signal }));
+      if (controller.signal.aborted) return;
+      if (!projectId && (projectDir || chatId)) throw new Error('Could not resolve this project.');
+      const query = new URLSearchParams({ providerId: model.provider, modelId: model.id });
+      if (projectId) query.set('projectId', projectId);
+      if (chatId) query.set('chatId', chatId);
+      const endpoint = '/api/model-preferences?' + query;
+      const result = await request(endpoint, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setUrl(endpoint);
+      setScope(result.scopes?.[0] ?? (chatId ? 'chat' : projectId ? 'project' : 'app'));
+      setData(result);
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
-  }, [projectDir, chatId, model.provider, model.id]);
+  }, [projectDir, chatId, model.provider, model.id, retry]);
 
-  const values = draft ?? data?.[scope] ?? {};
+  function edit(next, reset = draft?.reset) {
+    setError('');
+    setDraft(next === null ? null : { values: next, reset });
+  }
   async function save() {
+    // The picker can itself be inside a form. Validate only the sheet's inputs.
+    for (const input of dialog.current.querySelectorAll('input')) {
+      if (!input.reportValidity()) return;
+    }
     setSaving(true);
     setError('');
     try {
-      setData(await request(url, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope, values })
-      }));
+      const next = typedValues(fields, values);
+      const unset = Object.keys(saved).filter(key => !Object.hasOwn(next, key));
+      const removals = draft?.reset ? { reset: true } : { unset };
+      const result = await request(url, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope, values: next, ...removals })
+      });
+      setData(result);
       setDraft(null);
+      onSaved?.(result);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -61,41 +169,82 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss }) {
     }
   }
 
+  function row({ key, label, type, min, max, step, values: options, custom }) {
+    const value = values[key];
+    const level = priority.indexOf(scope);
+    const has = source => data[source]?.[key] != null;
+    const lower = priority.slice(level + 1).find(has);
+    const higher = priority.slice(0, level).find(has);
+    const describe = source => `${sourceNames[source]}: ${display(data[source][key])}`;
+    const provider = key === 'thinkingLevel' ? meta.defaultReasoningLevel : meta.defaultParameters?.[key];
+    const fallback = lower ? describe(lower) : provider == null ? 'Provider default' : `Provider: ${display(provider)}`;
+    const inherit = scope === 'app' ? fallback : `Inherit (${fallback})`;
+    const change = next => edit({ ...values, [key]: next });
+    const props = { class: 'input', disabled: saving, 'aria-label': label, value: value ?? '' };
+    const numeric = type === 'integer' || type === 'number';
+    const isCustom = custom && value != null && !options.includes(value);
+    const number = () => h('input', {
+      ...props, 'aria-label': isCustom ? 'Custom budget in tokens' : label, type: 'number', value: value?.replace(/^custom:/, '') ?? '', min, max, step: step ?? (type === 'number' ? 'any' : 1),
+      required: isCustom, placeholder: isCustom ? 'Tokens' : scope === 'app' ? 'Default' : 'Inherit',
+      onInput: e => change(isCustom ? 'custom:' + e.currentTarget.value : e.currentTarget.value || undefined)
+    });
+    let control;
+    if (type === 'boolean') {
+      control = segments(label, [[undefined, scope === 'app' ? 'Default' : 'Inherit'], [true, 'On'], [false, 'Off']], value, saving, change);
+    } else if (numeric) {
+      control = number();
+    } else if (type === 'list') {
+      control = h('textarea', { ...props, rows: 2, placeholder: 'One per line', spellcheck: false,
+        onInput: e => change(e.currentTarget.value || undefined) });
+    } else {
+      control = h('select', { ...props, value: isCustom ? 'custom' : value ?? '',
+        onChange: e => change(e.currentTarget.value === 'custom' ? 'custom:' : e.currentTarget.value || undefined)
+      }, h('option', { value: '' }, inherit),
+      options.map(v => h('option', { key: v, value: v }, display(v))),
+      custom && h('option', { value: 'custom' }, 'Custom…'));
+    }
+    return h('div', { key, class: 'mo__row' },
+      h('div', null, label,
+        h('small', null, higher ? `In use · ${describe(higher)}` : value == null ? fallback : `Inherit: ${fallback}`),
+        type === 'list' && h('small', null, 'Up to 4 × 128 characters. Use \\n for a newline.'),
+        (numeric || isCustom) && min != null && max != null && max < 2147483647 && h('small', null, `${min} to ${max}`)),
+      h('div', { class: 'mo__control' }, control, isCustom && number()));
+  }
+
   return h('dialog', {
-    ref: dialog, class: 'mp-prefs', 'aria-label': 'Model preferences',
-    onKeyDown: e => e.stopPropagation(),
-    onCancel: e => { e.preventDefault(); e.stopPropagation(); onDismiss(); }
+    ref: dialog, class: 'mo', 'aria-label': `Model options · ${title}`,
+    onKeyDown: e => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
+    },
+    onCancel: e => { e.preventDefault(); e.stopPropagation(); dismiss(); }
   },
-    h('strong', null, 'Model preferences'),
-    h('small', null, providerLabel(model.provider), ' · ', model.id),
-    error && h('p', { role: 'alert' }, error),
-    !data && !error && h('p', { role: 'status' }, 'Loading…'),
-    data && !data.fields.length && h('p', null, 'No preferences available for this model.'),
-    data && data.fields.length > 0 && h('div', { class: 'mp-prefs__fields' },
-      h('label', null, 'Scope', h('select', {
-        class: 'input', value: scope, disabled: saving || draft !== null,
-        onChange: e => setScope(e.currentTarget.value)
-      }, Object.entries(scopes).map(([key, label]) => h('option', { key, value: key }, label)))),
-      data.fields.map(field => {
-        const key = field.key;
-        const inherited = scope === 'chat' ? data.project?.[key] ?? data.app?.[key] : data.app?.[key];
-        return h('label', { key }, field.label, h('select', {
-          class: 'input', value: values[key] ?? '', disabled: saving,
-          onChange: e => {
-            const next = { ...values };
-            if (e.currentTarget.value) next[key] = e.currentTarget.value;
-            else delete next[key];
-            setDraft(next);
-          }
-        }, h('option', { value: '' }, scope === 'app' ? 'Provider default' : 'Inherit · ' + (inherited ?? 'Provider default')),
-        field.values.map(value => h('option', { key: value, value }, value))));
-      }),
-      h('button', { type: 'button', class: 'btn', disabled: saving || !Object.keys(values).length,
-        onClick: () => setDraft({}) }, 'Reset ', scopes[scope], ' preferences')
-    ),
-    h('div', { class: 'mp-prefs__actions' },
-      h('button', { type: 'button', class: 'btn', onClick: onDismiss }, draft ? 'Cancel' : 'Done'),
-      draft && h('button', { type: 'button', class: 'btn btn--primary', disabled: saving, onClick: save }, saving ? 'Saving…' : 'Save')
-    )
+    h('div', { class: 'mo__head' },
+      h('div', null, h('small', null, 'Model options · ', providerLabel(model.provider)),
+        h('strong', null, title), title !== model.id && h('small', null, model.id)),
+      h('button', { type: 'button', class: 'btn btn--ghost', disabled: saving, 'aria-label': 'Close model options', onClick: dismiss }, '✕')),
+    canEdit && segments('Scope', available.map(s => [s, scopes[s]]), scope, saving, next => {
+      if (next !== scope && canLeave()) { setScope(next); edit(null); }
+    }),
+    h('div', { class: 'mo__body', key: scope },
+      meta.description && h('p', { class: 'mo__description' }, meta.description),
+      info && h('small', null, info),
+      !data && !error && h('p', { role: 'status' }, 'Loading options…'),
+      data && fields.length > 0 && meta.catalogLoaded === false && h('small', null, 'Showing adapter defaults only. Refresh the model list for catalog options.'),
+      data && !fields.length && h('p', null, 'No options available. This model may not support overrides, or its catalog may not have loaded yet.'),
+      hidden && h('small', { role: 'status' }, draft?.reset
+      ? 'Saving will also clear unavailable options.' : 'Unavailable options stay saved unless you reset this scope.'),
+      !fields.length && (data || error) && h('button', { type: 'button', class: 'btn', disabled: saving,
+      onClick: () => { if (canLeave()) setRetry(retry + 1); } }, 'Retry'),
+      Object.entries(grouped).map(([name, rows]) => {
+        return rows.length ? h('section', { key: name }, h('h3', null, name), rows.map(row)) : null;
+      })),
+    error && h('small', { role: 'alert' }, error),
+    canEdit && h('div', { class: 'mo__actions' },
+    h('button', { type: 'button', class: 'btn btn--ghost',
+      disabled: saving || (!(hidden && !draft?.reset) && !Object.values(values).some(v => v != null)),
+      onClick: () => edit({}, true) }, 'Reset ', scopes[scope]),
+      h('button', { type: 'button', class: 'btn', disabled: saving, onClick: dismiss }, dirty ? 'Cancel' : 'Done'),
+      h('button', { type: 'button', class: 'btn btn--primary', 'data-dirty': dirty ? 'true' : undefined, disabled: saving || !dirty, onClick: save }, saving ? 'Saving…' : 'Save'))
   );
 }

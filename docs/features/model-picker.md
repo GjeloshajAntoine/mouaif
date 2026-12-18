@@ -17,6 +17,8 @@ The same model picker is also used in subagent authorization cards, the agent ed
 5. Tap the model's **Select model** button to choose it for the current conversation. Each model row has a native button, and the optional pin control is a separate button, so keyboard and screen-reader users can activate either action without nested interactive elements.
 6. Tap the ↻ refresh button to fetch live model catalogs directly from connected providers. This bypasses the server's 1-hour cache (via a `_bust` cache-buster) so it re-hits the upstream rather than returning the previously fetched list.
 
+Use the **sliders** on a model row for [Model options](./model-preferences.md). A dot marks saved overrides. The **gear** beside chat search sets the [chat-wide fallback cap](./max-output-tokens.md); a saved Chat cap for a particular model wins.
+
 Pressing `Escape` or tapping outside closes the popover.
 
 ## Behavior

@@ -95,18 +95,15 @@ flex: 1 1 100%;
 width: 100%;
 display: flex;
 /* Keep the model field and thinking control on the same row. A wrapped
-   model field makes the head consume a third row on a phone, leaving a
-   short empty chat with no visible composer context. The picker is allowed
-   to shrink; its trigger truncates the model label instead of wrapping the
-   whole row. */
+  model field makes the head consume a third row on a phone, leaving a
+  short empty chat with no visible composer context. The picker is allowed
+  to shrink; its trigger truncates the model label instead of wrapping the
+  whole row. */
 flex-wrap: nowrap;
 align-items: center;
-/* Centered horizontally, no negative margin: the model row used to be
-   pulled 6px up into the row above (and 6px added below) to "tuck" it under
-   the usage chips, which overlapped the chips and the icon column instead of
-   just tightening the rhythm. The head's own padding owns that spacing now. */
-justify-content: center;
-gap: 2px 6px;
+justify-content: flex-start;
+padding-left: var(--tap);
+gap: 4px 6px;
 min-width: 96px;
 }
 /* Each header slot reserves its own full hit area. */
@@ -216,15 +213,21 @@ padding: 0.5rem;
    were deleted in the same refactor. */
 .chat-view__picker-maxout {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  white-space: normal;
+  text-align: left;
+  font-size: 0.85rem;
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
   flex: 0 0 auto;
   gap: 6px;
 }
+.chat-view__picker-maxout small { color: var(--muted); line-height: 1.4; }
 .chat-view__picker-maxout-input {
-  flex: 1 1 auto;
+  display: block;
+  width: 100%;
+  margin-top: 4px;
   min-width: 0;
   height: var(--tap);
   padding: 0 10px;
@@ -851,28 +854,17 @@ transition: color var(--dur-fast) ease, background var(--dur-fast) ease, transfo
   .mp__pin:hover { color: var(--accent); background: var(--surface-3); }
 }
 .mp__pin[aria-pressed="true"] { color: var(--accent-hi); }
-.mp__preferences { width: 40px; height: 40px; }
-.mp-prefs {
-  width: min(390px, 92vw);
-  max-height: 85dvh;
-  margin: auto;
-  padding: 18px;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-lg);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  text-align: left;
+.mp__preferences { position: relative; width: 44px; height: 44px; }
+.mp__preferences.is-configured::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-hi);
 }
-.mp-prefs::backdrop { background: rgb(0 0 0 / 45%); }
-.mp-prefs small { display: block; color: var(--muted); }
-.mp-prefs__fields, .mp-prefs__actions { display: flex; gap: 12px; margin-top: 16px; }
-.mp-prefs__fields { flex-direction: column; }
-.mp-prefs__actions { justify-content: flex-end; }
-.mp-prefs select { display: block; width: 100%; margin-top: 4px; font-size: 16px; }
-.mp-prefs select, .mp-prefs button { min-height: 44px; }
 .mp__pin:active { transform: scale(0.92); }
 /* Ghost row (active model that is no longer in the catalog) */
 .mp__row.is-ghost .mp__row-id { color: var(--warning); }

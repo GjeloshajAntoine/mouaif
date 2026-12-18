@@ -165,8 +165,13 @@ function parseCatalog(json) {
   return rows.map((m) => ({
     id: m.slug,
     label: typeof m.display_name === 'string' && m.display_name ? m.display_name : m.slug,
+    ...(typeof m.description === 'string' && m.description ? { description: m.description.slice(0, 4096) } : {}),
+    ...(typeof m.default_reasoning_level === 'string' ? { defaultReasoningLevel: m.default_reasoning_level } : {}),
+    ...(typeof m.supports_search_tool === 'boolean' ? { supportsSearchTool: m.supports_search_tool } : {}),
+    ...(Number.isSafeInteger(Number(m.max_context_window)) && Number(m.max_context_window) > 0
+      ? { maxContextWindow: Number(m.max_context_window) } : {}),
     ...(m.support_verbosity === true ? { supportsVerbosity: true } : {}),
-    ...(m.supports_reasoning_summary_parameter && m.supports_reasoning_summaries
+    ...(m.supports_reasoning_summary_parameter === true && m.supports_reasoning_summaries === true
       ? { supportsSummary: true } : {}),
     ...(Number(m.context_window) > 0 ? { contextWindow: Number(m.context_window) } : {}),
     inputModalities: Array.isArray(m.input_modalities) ? m.input_modalities : ['text'],
@@ -228,14 +233,21 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
     if (tools.length) {
       body.tools = tools;
       body.tool_choice = 'auto';
-      body.parallel_tool_calls = true;
+      body.parallel_tool_calls = model.parallelToolCalls !== false;
     }
   }
-  if (model.verbosity) body.text = { verbosity: model.verbosity };
-  if (model.thinkingLevel || model.summary) {
-    body.reasoning = { summary: model.summary || 'auto' };
-    if (model.thinkingLevel) body.reasoning.effort = String(model.thinkingLevel).trim();
+  if (model.supportsVerbosity === true && ['low', 'medium', 'high'].includes(model.verbosity)) {
+    body.text = { verbosity: model.verbosity };
   }
+  const effort = String(model.thinkingLevel || '').trim();
+  const reasoning = {};
+  if (/^[a-z_-]{1,32}$/i.test(effort)) reasoning.effort = effort === 'off' ? 'none' : effort;
+  // Responses disables summaries by omission, not a literal "none".
+  if (model.supportsSummary === true && model.summary !== 'none') {
+    if (['auto', 'concise', 'detailed'].includes(model.summary)) reasoning.summary = model.summary;
+    else if (reasoning.effort && reasoning.effort !== 'none') reasoning.summary = 'auto';
+  }
+  if (Object.keys(reasoning).length) body.reasoning = reasoning;
   // prompt_cache_key is a public Responses field and preserves the existing
   // session-affinity behavior. Cache retention/options and service-tier
   // overrides are not added to the ChatGPT plan flow.

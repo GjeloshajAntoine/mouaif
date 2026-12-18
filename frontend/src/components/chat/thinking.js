@@ -34,7 +34,7 @@ export function thinkingDescriptorFor(state) {
 // sent as-is, so a value valid for one provider can be wrong for the next
 // (OpenAI-shaped providers pass it verbatim as `reasoning_effort`). A level
 // the new model offers is kept; otherwise the nearest one it has is used.
-// An unknown model (no descriptor) and "No thinking" keep the value.
+// An unknown model (no descriptor) and "Inherit" keep the value.
 const LEVEL_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 function levelRank(level) {
   const v = String(level || '').trim().toLowerCase();
@@ -49,6 +49,11 @@ function levelRank(level) {
 export function reconcileThinkingLevel(level, descriptor) {
   const v = String(level || '').trim();
   if (!v || !descriptor) return v;
+  if (v === 'off' || v === 'none') {
+    if (descriptor.kind === 'toggle') return 'off';
+    if (descriptor.levels?.includes(v)) return v;
+    return descriptor.levels?.find(lv => lv === 'off' || lv === 'none') || '';
+  }
   if (descriptor.kind === 'toggle') return 'on';
   if (descriptor.kind === 'budget') {
     if (/^\d+$/.test(v) || FALLBACK_LEVELS.includes(v)) return v;
@@ -73,13 +78,13 @@ export function reconcileThinkingLevel(level, descriptor) {
 
 // thinkingOptionsFor(descriptor) -> [{ value, label }]
 //
-// The "" value is always "No thinking". A '__custom__' sentinel
+// The "" value is always "Inherit". A '__custom__' sentinel
 // option is appended when the control should offer free-form input
 // (numeric budgets or levels beyond the reported set).
 export function thinkingOptionsFor(descriptor) {
-  const opts = [{ value: '', label: 'No thinking' }];
+  const opts = [{ value: '', label: 'Inherit' }];
   if (descriptor && descriptor.kind === 'toggle') {
-    opts.push({ value: 'on', label: 'Thinking' });
+    opts.push({ value: 'on', label: 'On' }, { value: 'off', label: 'Off' });
     return opts;
   }
   if (descriptor && descriptor.kind === 'levels'
@@ -187,7 +192,7 @@ export function saveRunSettings(state, patch, updateChat) {
 // The same options as thinkingOptionsFor but without the __custom__
 // sentinel. Used by consumers that do not render the free-form custom
 // input (the Agents editor and the subagent authorization card), which
-// surface a plain <select> of presets + "No thinking".
+// surface a plain <select> of presets + "Inherit".
 export function thinkingOptionsForSelect(descriptor) {
   return thinkingOptionsFor(descriptor).filter((o) => o.value !== "__custom__");
 }
@@ -201,12 +206,15 @@ export function syncThinkingSelect(refs, state) {
   // Rebuild options in place. The select is a plain DOM node managed
   // outside Preact's render cycle, so replaceChildren is safe here.
   sel.replaceChildren();
+  const group = document.createElement('optgroup');
+  group.label = 'Chat fallback · model Chat settings win';
+  sel.appendChild(group);
   for (const o of opts) {
     const el = document.createElement('option');
     el.value = o.value;
     el.textContent = o.label;
     if (o.value === '__custom__') el.style.fontStyle = 'italic';
-    sel.appendChild(el);
+    group.appendChild(el);
   }
 
   const custom = refs.thinkingLevelCustom && refs.thinkingLevelCustom.current;
@@ -229,8 +237,8 @@ export function syncThinkingSelect(refs, state) {
       if (custom) { custom.value = tlVal; custom.hidden = false; }
     } else {
       // No custom escape hatch (toggle kind) — the stored value can't
-      // be represented; show "No thinking" and leave state untouched
-      // so the next send uses the provider default.
+      // be represented; show "Inherit" and leave state untouched
+      // until the user picks a supported fallback.
       sel.value = '';
       if (custom) custom.hidden = true;
     }

@@ -963,7 +963,9 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   const sameModel = (!chat.modelId || chat.modelId === model.id) &&
     (!chat.providerId || chat.providerId === (model.providerId || model.provider));
   const manualThinking = thinkingLevel ?? (sameModel && chat.thinkingLevel || '');
-  const requestPreferences = await require('./ai-stream').requestPreferences(projectDir, chatId, model);
+  const requestPreferences = await require('./ai-stream').requestPreferences(projectDir, chatId, model, null, {
+    thinkingLevel: manualThinking, maxOutputTokens: maxOutputTokens || chat.maxOutputTokens
+  });
   // A hook can take seconds; another request may have started a run meanwhile.
   if (runningChats.has(runKey)) {
     return sendJSON(res, 409, { error: 'A response is already streaming for this chat', code: 'EALREADY_RUNNING', id: chatId });
@@ -1043,7 +1045,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   }
   hookTurns.fireModelChange(Object.assign({ from: previousModel, to: model.id, provider: model.providerId || providerId }, turnHookBase));
   hookTurns.fireTurnStart(Object.assign({ model: model.id, provider: model.providerId || providerId,
-    thinkingLevel: manualThinking || requestPreferences.thinkingLevel || '' }, turnHookBase));
+    thinkingLevel: requestPreferences.thinkingLevel || '' }, turnHookBase));
   let turnToolCount = 0;
 
   // Open SSE.

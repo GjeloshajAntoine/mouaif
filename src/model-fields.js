@@ -1,51 +1,144 @@
 'use strict';
 
-// Only offer fields our request builders know how to serialize. Never pass
-// provider-defined parameter names straight through from a catalog.
-function describe(type, row) {
-  if (!row) return [];
+// Catalogs can narrow this list, never introduce new request keys.
+const compatible = ['openai-compatible', 'azure', 'mistral', 'groq', 'deepseek', 'github-copilot'];
+const budgets = ['1024', '2048', '4096', '8192', '16384', '32768'];
+const verbosity = ['low', 'medium', 'high'];
+const summaries = ['none', 'auto', 'concise', 'detailed'];
+
+function describe(type, row = {}) {
+  row ??= {};
+  const router = type === 'openrouter';
+  const openai = compatible.includes(type);
+  const claude = type === 'anthropic';
+  const gemini = type === 'gemini';
+  const ollama = type === 'ollama';
+  const codex = type === 'codex';
+  if (!(openai || router || claude || gemini || ollama || codex)) return [];
+  const params = row.supportedParameters;
+  const supports = key => Array.isArray(params) ? params.includes(key)
+    : Object.hasOwn(params || {}, key) && params[key] !== false;
+  const allowed = key => (router || (openai && params)) ? supports(key) : true;
   const fields = [];
-  const add = (key, label, values) => fields.push({ key, label, values });
-  const thinking = row.thinking;
-  if (thinking?.kind === 'levels' && Array.isArray(thinking.levels)) {
-    const levels = thinking.levels.filter(v => typeof v === 'string' && /^[a-z0-9_-]{1,32}$/i.test(v));
-    if (levels.length) add('thinkingLevel', 'Reasoning', levels);
-  } else if (thinking?.kind === 'budget') {
-    add('thinkingLevel', 'Thinking budget (tokens)', ['1024', '2048', '4096', '8192']);
-  } else if (type === 'ollama') {
-    add('thinkingLevel', 'Thinking', ['on']);
+  const choice = (key, label, values, extra) => fields.push({ key, label, type: 'enum', values, ...extra });
+  function number(key, label, min, max, step = 0.01) {
+    if (allowed(key)) fields.push({ key, label, type: step === 1 ? 'integer' : 'number', min, max, step });
   }
-  const supports = key => type === 'openrouter' && Object.hasOwn(row.supportedParameters || {}, key);
-  if ((type === 'codex' && row.supportsVerbosity) || supports('verbosity')) {
-    add('verbosity', 'Verbosity', ['low', 'medium', 'high']);
+  const traits = claude && row.id && require('./ai-endpoints').anthropicModelTraits(row.id);
+  let thinking = row.thinking;
+  if (!thinking && traits?.thinking === 'budget') thinking = { kind: 'budget' };
+  if (!thinking && traits?.thinking === 'adaptive') thinking = { kind: 'levels', levels: traits.efforts };
+  const disable = claude || (router && !row.reasoningMandatory) || (gemini && /^gemini-2\.5-flash/.test(row.id));
+  if (ollama) choice('thinkingLevel', 'Thinking', ['on', 'off']);
+  else if (thinking?.kind === 'levels' && Array.isArray(thinking.levels)) {
+    const levels = thinking.levels.filter(v => typeof v === 'string' && /^[a-z_-]{1,32}$/i.test(v) &&
+      !(row.reasoningMandatory && ['off', 'none'].includes(v)));
+    if (disable && !levels.includes('off')) levels.unshift('off');
+    if (levels.length) choice('thinkingLevel', 'Reasoning', levels);
+  } else if (thinking?.kind === 'budget' && (claude || router || gemini)) {
+    const min = gemini ? (/2\.5-pro/.test(row.id) ? 128 : 1) : 1024;
+    const max = traits ? traits.maxOutput - 4096 : gemini ? (/2\.5-flash/.test(row.id) ? 24576 : 32768) : 128000;
+    choice('thinkingLevel', 'Thinking budget (tokens)', [
+      ...(disable ? ['off'] : []), ...budgets.filter(v => Number(v) <= max)
+    ], { custom: true, min, max, step: 1 });
   }
-  if (type === 'codex' && row.supportsSummary) {
-    add('summary', 'Reasoning summary', ['auto', 'concise', 'detailed']);
+  if ((codex && row.supportsVerbosity) || (router && supports('verbosity'))) choice('verbosity', 'Verbosity', verbosity);
+  if (codex && row.supportsSummary) choice('summary', 'Reasoning summary', summaries);
+  if (codex || ((openai || router) && allowed('parallel_tool_calls') && (type !== 'deepseek' || supports('parallel_tool_calls')))) {
+    fields.push({ key: 'parallelToolCalls', label: 'Parallel tool calls', type: 'boolean' });
   }
-  if (supports('temperature')) add('temperature', 'Temperature', ['0', '0.2', '0.5', '0.7', '1']);
+  if (codex) return fields;
+  if (allowed('max_tokens') || allowed('max_completion_tokens')) {
+    fields.push({ key: 'maxOutputTokens', label: 'Max output tokens', type: 'integer', min: 1,
+      max: traits?.maxOutput || 2147483647, step: 1 });
+  }
+  number('temperature', 'Temperature', 0, claude || type === 'mistral' ? 1 : 2);
+  number('top_p', 'Top P', 0, 1);
+  if (!openai) number('top_k', 'Top K', 0, 2147483647, 1);
+  if (openai || router || gemini) {
+    number('frequency_penalty', 'Frequency penalty', -2, 2);
+    number('presence_penalty', 'Presence penalty', -2, 2);
+  }
+  if (router || ollama) {
+    number('repetition_penalty', 'Repetition penalty', 0.01, 2);
+    number('min_p', 'Min P', 0, 1);
+  }
+  if (!claude && (type !== 'deepseek' || supports('seed'))) number('seed', 'Seed', 0, 2147483647, 1);
+  if (allowed('stop')) fields.push({ key: 'stop', label: 'Stop sequences', type: 'list', maxItems: 4, maxLength: 128 });
   return fields;
 }
 
+function valid(field, value) {
+  switch (field.type) {
+    case 'boolean': return typeof value === 'boolean';
+    case 'integer':
+    case 'number': {
+      if (!Number.isFinite(value) || value < field.min || value > field.max) return false;
+      if (field.type === 'integer' && !Number.isSafeInteger(value)) return false;
+      const steps = (value - field.min) / field.step;
+      return Math.abs(steps - Math.round(steps)) < 1e-9;
+    }
+    case 'list': return Array.isArray(value) && value.length > 0 && value.length <= field.maxItems &&
+      value.every(s => typeof s === 'string' && s.length > 0 && s.length <= field.maxLength);
+    case undefined: // previous enum descriptors
+    case 'enum': return typeof value === 'string' && (field.values.includes(value) ||
+      !!field.custom && /^[1-9]\d{0,8}$/.test(value) && Number(value) >= field.min && Number(value) <= field.max);
+    default: return false;
+  }
+}
+
 async function warm(providerId) {
-  // Use the same credential-aware, TTL-limited cache as the picker.
   try { await require('./modelList').liveModelsFor(providerId); }
-  catch { /* A missing catalog must not stop chat. */ }
+  catch { /* Missing catalog must not stop chat. */ }
+}
+
+function cachedModel(providerId, modelId) {
+  const { MODEL_LIST_CACHE, modelCacheKeyFor } = require('./server-shared');
+  const key = modelCacheKeyFor(providerId, 'chat');
+  return MODEL_LIST_CACHE.get(key)?.models.find(m => m.id === modelId);
+}
+
+function capabilities(providerId, modelId) {
+  const { providerTypeOf } = require('./providerConnections');
+  const row = cachedModel(providerId, modelId);
+  const meta = { catalogLoaded: !!row };
+  for (const name of ['label', 'description', 'contextWindow', 'maxContextWindow', 'pricing', 'knowledgeCutoff',
+    'expirationDate', 'defaultReasoningLevel', 'defaultParameters', 'supportsSearchTool']) {
+    if (row?.[name] != null) meta[name] = row[name];
+  }
+  return { fields: describe(providerTypeOf(providerId), row || { id: modelId }), meta };
 }
 
 function fields(providerId, modelId) {
-  const { providerTypeOf } = require('./providerConnections');
-  const { MODEL_LIST_CACHE, modelCacheKeyFor } = require('./server-shared');
-  const key = modelCacheKeyFor(providerId, 'chat');
-  const row = MODEL_LIST_CACHE.get(key)?.models.find(m => m.id === modelId);
-  return describe(providerTypeOf(providerId), row);
+  return capabilities(providerId, modelId).fields;
 }
 
-function filter(providerId, modelId, values) {
+function select(descriptors, values) {
   const result = {};
-  for (const field of fields(providerId, modelId)) {
-    if (field.values.includes(values?.[field.key])) result[field.key] = values[field.key];
+  for (const field of descriptors) {
+    let value = values?.[field.key];
+    // Old temperature selects stored a string. Never coerce new writes.
+    if (field.key === 'temperature' && typeof value === 'string' && /^\d+(\.\d+)?$/.test(value)) value = Number(value);
+    if (valid(field, value)) result[field.key] = value;
   }
   return result;
 }
 
-module.exports = { fields, filter, warm, describe };
+function filter(providerId, modelId, values) {
+  return select(fields(providerId, modelId), values);
+}
+
+// Read only the connection's cached flags, even for manual/approval-only
+// requests. Do not fetch a catalog or copy transport fields from the row.
+function withRequestCapabilities(model) {
+  if (model.provider !== 'codex' && model.provider !== 'openrouter') return model;
+  const { connectionIdOf } = require('./providerConnections');
+  const row = cachedModel(connectionIdOf(model), model.id);
+  if (!row) return model;
+  if (model.provider === 'openrouter') {
+    return row.reasoningMandatory ? { ...model, reasoningMandatory: true } : model;
+  }
+  return { ...model, supportsSummary: row.supportsSummary === true, supportsVerbosity: row.supportsVerbosity === true };
+}
+
+module.exports = { fields, filter, warm, describe, valid, capabilities, select, verbosity, summaries, withRequestCapabilities };

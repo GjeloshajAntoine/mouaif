@@ -41,32 +41,45 @@ async function handleSettings(req, res, parsed) {
     // The response includes app-wide defaults, so never expose it to share callers.
     if (actorOf() === 'share') return sendJSON(res, 403, { error: 'Local access required' });
     const { projectId, chatId, providerId, modelId } = q;
-    if (![projectId, providerId, modelId].every(id => typeof id === 'string' && id.trim()) ||
+    const badges = method === 'GET' && q.configured === '1';
+    const validId = id => typeof id === 'string' && id.trim() && id.length <= 4096;
+    if ((!badges && ![providerId, modelId].every(validId)) ||
+        (projectId !== undefined && !validId(projectId)) ||
         (chatId !== undefined && typeof chatId !== 'string') || (chatId && !projectId)) {
       return sendJSON(res, 400, { error: 'Invalid project, chat, provider or model id' });
     }
+    const dir = projectId && projects.listProjects().find(p => p.id === projectId || p.path === projectId)?.path;
+    if (projectId && !dir) return sendJSON(res, 404, { error: 'Project not registered' });
+    const chat = chatId && chats.getChat(dir, chatId);
+    if (chatId && !chat) return sendJSON(res, 404, { error: 'Chat not found' });
+    const preferences = require('./model-preferences');
+    if (badges) return sendJSON(res, 200, { configured: preferences.configured(dir, chatId) });
     let body;
     if (method === 'PUT') {
-      try { body = await readJsonBody(req); }
+      try { body = await readJsonBody(req, { maxBytes: 16384 }); }
       catch (e) { return sendJSON(res, 400, { error: e.message }); }
       if (!body) return sendJSON(res, 400, { error: 'Expected preferences object' });
     }
-    const dir = projects.listProjects().find(p => p.id === projectId || p.path === projectId)?.path;
-    if (!dir) return sendJSON(res, 404, { error: 'Project not registered' });
-    if (chatId && !chats.getChat(dir, chatId)) return sendJSON(res, 404, { error: 'Chat not found' });
-    const preferences = require('./model-preferences');
     if (!findConnection(providerId)) return sendJSON(res, 404, { error: 'Provider not found' });
     const modelFields = require('./model-fields');
     await modelFields.warm(providerId);
-    const fields = modelFields.fields(providerId, modelId);
+    const { fields, meta } = modelFields.capabilities(providerId, modelId);
     if (body) {
-      try { preferences.replace(dir, chatId, providerId, modelId, body.scope, body.values, fields); }
-      catch (e) {
+      try {
+      const { scope, values, unset, reset } = body;
+      preferences.replace(dir, chatId, providerId, modelId, scope, values, fields, { unset, reset });
+      } catch (e) {
         if (!(e instanceof TypeError)) throw e;
         return sendJSON(res, 400, { error: e.message });
       }
     }
-    return sendJSON(res, 200, { ...preferences.read(dir, chatId, providerId, modelId), fields });
+    const scopes = [chat && 'chat', dir && 'project', 'app'].filter(Boolean);
+    const saved = preferences.read(dir, chatId, providerId, modelId);
+    const sameModel = chat && (!chat.modelId || chat.modelId === modelId) && (!chat.providerId || chat.providerId === providerId);
+    const manual = { thinkingLevel: sameModel && chat.thinkingLevel, maxOutputTokens: chat?.maxOutputTokens };
+    const resolved = preferences.resolve(fields, saved, manual);
+    const hiddenScopes = scopes.filter(scope => Object.keys(saved[scope]).length > Object.keys(resolved[scope]).length);
+    return sendJSON(res, 200, { ...resolved, fields, meta, scopes, hiddenScopes });
   }
 
   // GET /api/settings -> { app, defaults, home }

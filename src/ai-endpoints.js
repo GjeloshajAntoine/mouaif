@@ -198,9 +198,8 @@ const ENDPOINTS = {
     // a small curated list of the model ids the Copilot API actually
     // serves today. Kept in sync with the public Copilot docs; the
     // `contextWindow` field is the upstream maximum. Thinking support
-    // is inferred per family: OpenAI reasoning models take effort
-    // levels, Claude models take a token budget, Gemini 2.5+ takes a
-    // thinking budget.
+    // is limited to effort levels: the Chat Completions adapter has
+    // no native Claude or Gemini budget field.
     // With a signed-in GitHub token the live <api>/models list is used (it
     // reflects the account's plan and org policy); without one, or if that
     // call fails, the curated catalog below keeps the picker usable.
@@ -208,8 +207,6 @@ const ENDPOINTS = {
       const thinkingFor = (m) => {
         const id = String(m.id || '');
         if (/^(gpt-5|o\d)/.test(id)) return { kind: 'levels', levels: OPENAI_THINKING_LEVELS.slice() };
-        if (/^claude-/.test(id)) return { kind: 'budget' };
-        if (/^gemini-(2\.5|[3-9])/.test(id)) return { kind: 'budget' };
         return undefined;
       };
       if (cred) {
@@ -520,15 +517,15 @@ function thinkingForOpenAIModel(id) {
 // `supported_parameters` (and on some revisions a `reasoning` block)
 // on GET /api/v1/models. Map that onto our descriptor.
 function thinkingForOpenRouterModel(m) {
-  const sp = Array.isArray(m && m.supported_parameters) ? m.supported_parameters : [];
-  const supportsReasoning = sp.indexOf('reasoning') >= 0
-    || sp.indexOf('reasoning_effort') >= 0
-    || sp.indexOf('include_reasoning') >= 0;
-  if (!supportsReasoning) return undefined;
-  // Anthropic-family models behind OpenRouter take a token budget;
-  // everything else takes effort levels. OpenRouter accepts either
-  // shape on its /chat/completions, so levels are a safe default.
-  if (/^anthropic\//.test(String(m.id || ''))) return { kind: 'budget' };
+  const sp = supportedParameters(m);
+  if (!sp || !['reasoning', 'reasoning_effort', 'include_reasoning'].some(key => Object.hasOwn(sp, key) && sp[key] !== false)) return undefined;
+  const reasoning = m.reasoning;
+  if (reasoning?.supports_max_tokens === true) return { kind: 'budget' };
+  if (Array.isArray(reasoning?.supported_efforts)) {
+    const levels = reasoning.supported_efforts.filter(v => typeof v === 'string' && /^[a-z_-]{1,32}$/i.test(v));
+    if (levels.length) return { kind: 'levels', levels };
+  }
+  if (/^~?anthropic\//i.test(m.id)) return { kind: 'budget' };
   return { kind: 'levels', levels: OPENAI_THINKING_LEVELS.slice() };
 }
 
@@ -608,6 +605,16 @@ function parseOpenAIShapedModels(body, thinkingFor) {
     // Absent stays absent — unknown is never "no".
     const supported = supportedParameters(m);
     if (supported) rec.supportedParameters = supported;
+    if (typeof m.description === 'string' && m.description) rec.description = m.description.slice(0, 4096);
+    if (typeof m.knowledge_cutoff === 'string') rec.knowledgeCutoff = m.knowledge_cutoff;
+    if (typeof m.expiration_date === 'string') rec.expirationDate = m.expiration_date;
+    if (typeof m.reasoning?.default_effort === 'string') rec.defaultReasoningLevel = m.reasoning.default_effort;
+    if (typeof m.reasoning?.mandatory === 'boolean') rec.reasoningMandatory = m.reasoning.mandatory;
+    if (m.default_parameters && typeof m.default_parameters === 'object' && !Array.isArray(m.default_parameters)) {
+      // Informational only: never merge upstream defaults into a request.
+      rec.defaultParameters = Object.fromEntries(Object.entries(m.default_parameters).filter(([key, value]) =>
+        /^[a-z][a-z0-9_]{0,63}$/.test(key) && (value === null || ['number', 'boolean', 'string'].includes(typeof value))));
+    }
     const thinking = typeof thinkingFor === 'function' ? thinkingFor(m) : undefined;
     if (thinking) rec.thinking = thinking;
     out.push(rec);
@@ -765,6 +772,7 @@ function parseGeminiModels(body, opts) {
     label: m.displayName || id,
     contextWindow: typeof m.inputTokenLimit === 'number' ? m.inputTokenLimit : undefined
     };
+    if (typeof m.description === 'string' && m.description) rec.description = m.description.slice(0, 4096);
     if (methods.length) rec.generationMethods = methods;
     if (methods.includes('bidiGenerateContent')) {
     rec.live = true;
@@ -1323,6 +1331,32 @@ function generatedImageEvent(data, mimeType = 'image/png') {
   return { name: 'image', data: { type: 'image', data, mimeType } };
 }
 
+// Scoped options arrive validated and typed. Keep legacy decimal strings for
+// temperature and output caps; never spread the model or catalog onto the wire.
+function positiveInteger(value) {
+  const n = typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+}
+
+function samplingOptions(model, names, supports = () => true) {
+  const options = {};
+  for (const [key, wire] of Object.entries(names)) {
+    if (!supports(key)) continue;
+    let value = model[key];
+    if (key === 'stop') {
+      if (Array.isArray(value) && value.length && value.length <= 4 &&
+          value.every(v => typeof v === 'string' && v.length && v.length <= 128)) options[wire] = value;
+      continue;
+    }
+    if (key === 'temperature' && typeof value === 'string' && value.trim()) value = Number(value);
+    if (key === 'top_k' || key === 'seed') {
+      if (!Number.isSafeInteger(value) || (key === 'top_k' && value < 0)) continue;
+    }
+    if (Number.isFinite(value)) options[wire] = value;
+  }
+  return options;
+}
+
 function buildOpenAIRequest(model, messages, stream, specs, requestOpts) {
   checkProvider(model.provider, model.auth);
   const def = ENDPOINTS[model.provider] || ENDPOINTS['openai-compatible'];
@@ -1424,27 +1458,38 @@ function buildOpenAIRequest(model, messages, stream, specs, requestOpts) {
       effectiveUrl = effectiveUrl + separator + 'api-version=' + encodeURIComponent(apiVersion);
     }
   }
-  if (model.provider === 'openrouter') {
-    if (model.verbosity) body.verbosity = model.verbosity;
-    if (model.temperature) body.temperature = Number(model.temperature);
+  const router = model.provider === 'openrouter';
+  // Scoped values already passed model-fields. If the catalog is attached
+  // directly (e.g. live models), respect its allowlist here as well.
+  const sp = model.supportedParameters;
+  const supports = key => !router || !sp || (Array.isArray(sp) ? sp.includes(key) : Object.hasOwn(sp, key) && sp[key] !== false);
+  Object.assign(body, samplingOptions(model, {
+    temperature: 'temperature', top_p: 'top_p', frequency_penalty: 'frequency_penalty',
+    presence_penalty: 'presence_penalty', stop: 'stop',
+    seed: model.provider === 'mistral' ? 'random_seed' : 'seed',
+    ...(router ? { top_k: 'top_k', min_p: 'min_p', repetition_penalty: 'repetition_penalty' } : {})
+  }, supports));
+  if (router && supports('verbosity') && ['low', 'medium', 'high'].includes(model.verbosity)) body.verbosity = model.verbosity;
+  // The stream loop attaches specs only for non-image chat requests.
+  if (Array.isArray(specs) && specs.length && !body.modalities?.includes('image') &&
+      typeof model.parallelToolCalls === 'boolean' && supports('parallel_tool_calls')) {
+    body.parallel_tool_calls = model.parallelToolCalls;
   }
-  // Inject thinking level (reasoning_effort) for OpenAI-compatible
-  // providers. Empty string means off/default. Any non-empty value is
-  // passed through verbatim — the valid set comes from the provider
-  // (surface via the model's `thinking.levels` descriptor) and varies
-  // by model ("minimal"/"low"/"medium"/"high"/"xhigh" today), so
-  // whitelisting here would just lag the upstream.
-  if (model.thinkingLevel) {
-    const tl = String(model.thinkingLevel).trim();
-    if (tl) body.reasoning_effort = tl;
+  const tl = String(model.thinkingLevel || '').trim();
+  const disabled = /^(off|none)$/i.test(tl);
+  if (router && (supports('reasoning') || supports('reasoning_effort') || supports('include_reasoning'))) {
+    const budget = positiveInteger(tl);
+    if (budget) body.reasoning = { max_tokens: budget };
+    else if (disabled && !model.reasoningMandatory) body.reasoning = { enabled: false };
+    else if (tl === 'on') body.reasoning = { enabled: true };
+    else if (!disabled && /^[a-z_-]+$/i.test(tl)) body.reasoning = { effort: tl };
+  } else if (!router && /^[a-z_-]+$/i.test(tl)) {
+    body.reasoning_effort = disabled ? 'none' : tl;
   }
-  // Inject a max output cap for OpenAI-compatible providers. Empty string
-  // means upstream default (never set the field); a positive integer sets
-  // max_completion_tokens. OpenAI-shaped chat-completions endpoints accept
-  // max_completion_tokens on both classic and reasoning models.
-  const maxOut = String(model.maxOutputTokens || '').trim();
-  if (maxOut && /^\d+$/.test(maxOut) && parseInt(maxOut, 10) > 0) {
-    body.max_completion_tokens = parseInt(maxOut, 10);
+  const maxOut = positiveInteger(model.maxOutputTokens);
+  if (maxOut && (supports('max_completion_tokens') || supports('max_tokens'))) {
+    const legacy = ['mistral', 'deepseek'].includes(model.provider);
+    body[legacy ? 'max_tokens' : 'max_completion_tokens'] = maxOut;
   }
   if (model.provider === 'openrouter' && model.imageEndpoint === 'images') {
     const refs = model.supportedParameters && model.supportedParameters.input_references;
@@ -1784,10 +1829,7 @@ function buildAnthropicRequest(model, messages, stream, specs) {
   const systemMsgs = messages.filter(m => m.role === 'system');
   const systemContent = systemMsgs.map(m => systemContentText(m.content)).filter(Boolean).join('\n\n');
   const chatMessages = messages.filter(m => m.role !== 'system');
-  const maxOutput = String(model.maxOutputTokens || '').trim();
-  const maxOutputNum = (maxOutput && /^\d+$/.test(maxOutput) && parseInt(maxOutput, 10) > 0)
-    ? parseInt(maxOutput, 10)
-    : 0;
+  const maxOutputNum = positiveInteger(model.maxOutputTokens);
   // Prompt caching is generally available on the Messages API.
   // Convert the conversation to Anthropic's native shape: assistant
   // tool_calls become tool_use blocks, `tool` role messages become
@@ -1842,7 +1884,10 @@ function buildAnthropicRequest(model, messages, stream, specs) {
   // keeps the chat's Thinking block filling in. Older models take a raw
   // token budget: "low"=2048, "medium"=8192, "high"=16384, or a number.
   // An empty level sends no thinking field (the model's default).
-  if (model.thinkingLevel && traits.thinking === 'adaptive') {
+  const disabled = ['off', 'none'].includes(String(model.thinkingLevel || '').trim());
+  if (disabled && traits.thinking !== 'none') {
+    body.thinking = { type: 'disabled' };
+  } else if (model.thinkingLevel && traits.thinking === 'adaptive') {
     const effort = anthropicEffort(model.thinkingLevel, traits.efforts);
     if (effort) {
       body.thinking = { type: 'adaptive', display: 'summarized' };
@@ -1854,10 +1899,7 @@ function buildAnthropicRequest(model, messages, stream, specs) {
     if (tl === 'low' || tl === 'minimal') budget = 2048;
     else if (tl === 'medium') budget = 8192;
     else if (tl === 'high' || tl === 'xhigh' || tl === 'max') budget = 16384;
-    else {
-      const n = parseInt(tl, 10);
-      if (isFinite(n) && n > 0) budget = n;
-    }
+    else budget = positiveInteger(tl) || 0;
     if (budget > 0) {
     // The budget is capped so a bogus "999999" from a project file cannot
     // ask for an absurd thinking window (Anthropic's minimum is 1024), and
@@ -1869,6 +1911,13 @@ function buildAnthropicRequest(model, messages, stream, specs) {
     body.thinking = { type: 'enabled', budget_tokens: capped };
     if (body.max_tokens < capped + 4096) body.max_tokens = capped + 4096;
     }
+  }
+  Object.assign(body, samplingOptions(model, { stop: 'stop_sequences' }));
+  if (!body.thinking || disabled) {
+    const sampling = samplingOptions(model, { temperature: 'temperature', top_p: 'top_p', top_k: 'top_k' });
+    // Claude rejects simultaneous temperature and nucleus sampling.
+    if (sampling.temperature != null) delete sampling.top_p;
+    Object.assign(body, sampling);
   }
   return {
     // model.baseUrl wins when set, so test mocks and Anthropic-compatible
@@ -1911,7 +1960,13 @@ function buildGeminiRequest(model, messages, stream) {
     .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: openAIContentToGeminiParts(m.content) }));
   const body = { contents };
   const image = (Array.isArray(model.outputModalities) && model.outputModalities.includes('image')) || /(^|-)image($|-)/i.test(model.id);
-  if (image) body.generationConfig = { responseModalities: ['TEXT', 'IMAGE'] };
+  const config = samplingOptions(model, {
+    temperature: 'temperature', top_p: 'topP', top_k: 'topK', seed: 'seed',
+    frequency_penalty: 'frequencyPenalty', presence_penalty: 'presencePenalty', stop: 'stopSequences'
+  });
+  if (image) config.responseModalities = ['TEXT', 'IMAGE'];
+  const maxOut = positiveInteger(model.maxOutputTokens);
+  if (maxOut) config.maxOutputTokens = maxOut;
   if (systemContent) body.systemInstruction = { role: 'system', parts: [{ text: systemContent }] };
   // Inject thinking budget for Gemini 2.5+ models. The thinking level
   // maps to generationConfig.thinkingConfig.thinkingBudget. Known
@@ -1924,16 +1979,12 @@ function buildGeminiRequest(model, messages, stream) {
     if (tl === 'low') budget = 2048;
     else if (tl === 'medium') budget = 8192;
     else if (tl === 'high') budget = 16384;
-    else {
-      const n = parseInt(tl, 10);
-      if (isFinite(n) && n > 0) budget = n;
-    }
-    if (budget > 0) {
-      body.generationConfig = Object.assign({}, body.generationConfig, {
-        thinkingConfig: { thinkingBudget: budget }
-      });
+    else budget = positiveInteger(tl) || 0;
+    if (budget > 0 || (['off', 'none'].includes(tl) && /gemini-2\.5-flash/i.test(model.id))) {
+      config.thinkingConfig = { thinkingBudget: budget };
     }
   }
+  if (Object.keys(config).length) body.generationConfig = config;
   return {
     url,
     headers: { 'Content-Type': 'application/json', ...ENDPOINTS.gemini.authHeader(credential(model)) },
@@ -1957,10 +2008,15 @@ function buildOllamaRequest(model, messages, stream) {
       : m
   ));
   const body = { model: model.id, messages: normalized, stream: !!stream };
-  // Ollama's reasoning switch is a boolean `think` flag. Any non-empty
-  // thinking level means "on"; empty means upstream default (off for
-  // most models).
-  if (model.thinkingLevel && String(model.thinkingLevel).trim()) body.think = true;
+  const tl = String(model.thinkingLevel || '').trim();
+  if (tl) body.think = tl !== 'off' && tl !== 'none';
+  const options = samplingOptions(model, {
+    temperature: 'temperature', top_p: 'top_p', top_k: 'top_k', min_p: 'min_p',
+    repetition_penalty: 'repeat_penalty', seed: 'seed', stop: 'stop'
+  });
+  const maxOut = positiveInteger(model.maxOutputTokens);
+  if (maxOut) options.num_predict = maxOut;
+  if (Object.keys(options).length) body.options = options;
   return {
     url: joinUrl(model.baseUrl || ENDPOINTS.ollama.baseUrl, ENDPOINTS.ollama.chatPath),
     headers: { 'Content-Type': 'application/json' },

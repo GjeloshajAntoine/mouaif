@@ -1,11 +1,22 @@
-# Model preferences
+# Model options
 
 ## Overview
 
-Save options independently for each provider connection and model, including live models without bookmarks. Only controls recognized by the adapter and model catalog appear.
+Save options per provider connection and model, including live models you haven't bookmarked. A dot beside the sliders means that model has saved settings in at least one available scope. Two connections to the same provider have independent defaults.
 
 ## Usage
 
-Open the chat model picker and tap the settings control beside a model. Choose App, Project or Chat, change options and save. Inherit removes an individual override; reset clears the selected scope. Changes apply on subsequent requests.
+Open the chat model picker and tap the sliders beside a model. On a phone, Model options opens as a bottom sheet. In **Settings → Agents**, the model picker offers Project and App defaults, not Chat. These defaults affect other callers, not just the agent you're editing.
 
-App defaults are overridden by project settings, then agent reasoning settings, then chat preferences. Explicit manual reasoning and approval choices take precedence. Clear manual reasoning to use saved defaults.
+1. Choose **Chat**, **Project** or **App**. Each control shows the inherited value or provider default. A higher-priority setting is marked **In use**.
+2. Choose a reasoning level, budget or explicit **Off** when supported. **Custom** accepts a whole token count in the displayed range. Leave numeric inputs blank to inherit. For switches, **Off** explicitly saves false; **Inherit** removes the override. Enter up to four stop sequences, one per line; `\n` represents a newline and `\\` a literal backslash.
+3. **Save** applies to subsequent requests. If the catalog is unavailable or changes, saving other controls preserves hidden options. **Reset Chat**, **Reset Project** or **Reset App** clears the entire selected scope, including unavailable options, after you save. Switching scopes or closing with edits prompts before discarding them.
+
+The order from lowest to highest priority is **App → Project → chat header/gear fallback → matching agent → Chat model options → one-run approval**. The header's **Inherit** clears its fallback; it does not erase saved Chat options. An explicitly empty approval requests provider-default reasoning for that run. The [gear's output cap](./max-output-tokens.md) is a chat-wide fallback, not another copy of the model's Chat setting.
+
+## Implementation notes
+
+- The controls depend on the adapter and catalog. Refresh the picker if model-specific controls are missing. Context, pricing, dates, descriptions and defaults are informational, not request overrides. Search metadata never grants tool access.
+- Parallel tool settings are sent only when the request offers tools. OpenRouter ignores **Off** for models marked as requiring reasoning, including agent and approval overrides. Numbered reasoning budgets become `reasoning.max_tokens`, not effort names. Anthropic omits sampling during active thinking; otherwise temperature wins over Top P if both are set. Claude may reserve extra output room for a thinking budget.
+- [ChatGPT](./codex.md) uses public Responses fields only. Summary and verbosity require catalog support. Summary **None** omits the summary parameter; parallel tools default to on when tools are offered. There is no ChatGPT sampling, service tier or output-cap control.
+- See [implementation and API](../agent/features/model-preferences.md) for validation and storage details.

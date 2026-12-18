@@ -19,7 +19,8 @@
 import { h } from 'preact';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'preact/hooks';
 import { useBackClose } from '../hooks/useBackClose.js';
-import { loadApp, providerLabel } from '../api.js';
+import { resolveProjectId } from './chat/atMention.js';
+import { fetchJson, loadApp, providerLabel } from '../api.js';
 import { ModelPreferences } from './ModelPreferences.jsx';
 
 // modelsForField(list) — normalize a flat model list into
@@ -210,11 +211,47 @@ export function ModelPickerField(props) {
   useEffect(() => { setEditing(null); }, [effectiveOpen, preferenceContext?.chatId, preferenceContext?.projectDir]);
   useBackClose(effectiveOpen, closeAndRestoreFocus);
 
+  const { projectDir, chatId } = preferenceContext || {};
+  const showPreferences = effectiveOpen && !!preferenceContext;
+  const [configured, setConfigured] = useState(() => new Set());
+  useEffect(() => {
+    setConfigured(new Set());
+    if (!showPreferences) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function loadConfigured() {
+      const params = new URLSearchParams({ configured: '1' });
+      const projectId = await resolveProjectId(projectDir);
+      if (signal.aborted || (projectDir && !projectId)) return;
+      if (projectId) params.set('projectId', projectId);
+      if (chatId) params.set('chatId', chatId);
+      const { status, body } = await fetchJson('/api/model-preferences?' + params, { signal });
+      if (signal.aborted || status !== 200 || !Array.isArray(body?.configured)) return;
+      setConfigured(new Set(body.configured.map(({ providerId, modelId }) =>
+        keyOf({ provider: providerId, id: modelId }))));
+    }
+    loadConfigured().catch(() => {}); // Badges are optional; keep the picker usable offline.
+    return () => controller.abort();
+  }, [showPreferences, projectDir, chatId]);
+
+  function onSaved(data) {
+    const saved = data.hiddenScopes?.length || [data.app, data.project, data.chat].some(values => values && Object.keys(values).length);
+    setConfigured(prev => {
+      const next = new Set(prev);
+      if (saved) next.add(keyOf(editing));
+      else next.delete(keyOf(editing));
+      return next;
+    });
+  }
+
   function preferencesButton(m) {
     if (!preferenceContext || !m.provider || m.ghost) return null;
+    const saved = configured.has(keyOf(m));
     return h('button', {
-      type: 'button', class: 'mp__pin mp__preferences',
-      'aria-label': 'Preferences for ' + m.id + ' · ' + providerLabel(m.provider),
+      type: 'button', class: 'mp__pin mp__preferences' + (saved ? ' is-configured' : ''),
+      title: saved ? 'Model options · saved settings' : 'Model options',
+      'aria-label': 'Model options for ' + m.id + ' · ' + providerLabel(m.provider) + (saved ? ' · saved settings' : ''),
+      'aria-haspopup': 'dialog',
       onClick: () => setEditing(m)
     }, h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'aria-hidden': 'true' },
       h('path', { d: 'M2 7h5m5 0h10M2 17h10m5 0h5' }),
@@ -398,9 +435,9 @@ export function ModelPickerField(props) {
   return h('div', { class: rootClass, ref: rootRef },
     label ? h('label', { class: 'mp__label' }, label) : null,
     h('button', {
-      ref: triggerRef,
-      type: 'button',
-      class: 'mp__trigger' + (isEmpty ? ' is-empty' : '') + (noProviders ? ' no-providers' : ''),
+    ref: triggerRef,
+    type: 'button',
+    class: 'mp__trigger tap-target' + (isEmpty ? ' is-empty' : '') + (noProviders ? ' no-providers' : ''),
       disabled: !!disabled,
       'aria-label': ariaLabel,
       'aria-haspopup': 'dialog',
@@ -419,10 +456,10 @@ export function ModelPickerField(props) {
       'aria-modal': isSheet ? 'true' : undefined,
       'aria-label': ariaLabel,
       ref: popRef,
-      onCancel: isSheet ? (ev) => { ev.preventDefault(); closeAndRestoreFocus(); } : undefined,
+      onCancel: isSheet && !editing ? (ev) => { ev.preventDefault(); closeAndRestoreFocus(); } : undefined,
       onKeyDown: isSheet ? (ev) => {
         // Search inputs can consume Escape before the native cancel event.
-        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeAndRestoreFocus(); }
+        if (!editing && ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeAndRestoreFocus(); }
       } : undefined,
       // Dismiss only gestures that start AND end outside the content.
       // A text-selection drag from search onto the backdrop is not a tap.
@@ -441,7 +478,7 @@ export function ModelPickerField(props) {
       } : undefined
     },
       editing && preferenceContext ? h(ModelPreferences, {
-      ...preferenceContext, model: editing, onDismiss: () => setEditing(null)
+        projectDir, chatId, model: editing, onSaved, onDismiss: () => setEditing(null)
       }) : null,
       h('div', { class: 'mp__head' },
         h('input', {
@@ -456,8 +493,8 @@ export function ModelPickerField(props) {
         children ? h('button', {
           type: 'button',
           class: 'mp__options' + (optionsOpen ? ' is-active' : ''),
-          'aria-label': optionsOpen ? 'Hide model options' : 'Show model options',
-          title: 'Model options',
+          'aria-label': optionsOpen ? 'Hide chat fallbacks' : 'Show chat fallbacks',
+          title: 'Chat fallbacks',
           'aria-expanded': String(optionsOpen),
           onClick: () => setOptionsOpen(!optionsOpen)
         },

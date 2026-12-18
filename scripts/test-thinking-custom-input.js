@@ -156,12 +156,12 @@ const stateWith = (thinkingLevel) => ({
   {
     const fs = require('node:fs');
     const vm = require('node:vm');
-    const source = fs.readFileSync('frontend/src/components/chat/Chat.jsx', 'utf8');
-    const handler = source.match(/'aria-label': 'Custom thinking level',\s*onInput: \(\) => \{([\s\S]*?)\n        \},/);
+    const source = fs.readFileSync('frontend/src/components/chat/ChatHeader.jsx', 'utf8');
+    const handler = source.match(/'aria-label': 'Custom thinking level · chat fallback',\s*onInput: \(\) => \{([\s\S]*?)\n        \},/);
     assert.ok(handler, 'custom field has an input handler');
     const s = { refs: refsFor(), state: stateWith('4096') };
     s.refs._custom.value = '8192';
-    vm.runInNewContext(handler[1], { s });
+    vm.runInNewContext(handler[1], { refs: s.refs });
     check('editing a saved field starts a new custom draft', thinkingCustomOpen(s.refs));
     check('sending an edited field reads its draft', effectiveThinkingLevel(s.state, s.refs) === '8192');
   }

@@ -169,7 +169,7 @@ export function ChatHeader({
         models: picker.models,
         value: picker.value,
         variant: 'chat',
-        preferenceContext: state.props,
+        preferenceContext: { projectDir, chatId },
         open: picker.open,
         onOpenChange: onPickerOpenChange,
         noProviders: !state.providers.length,
@@ -184,32 +184,36 @@ export function ChatHeader({
         onChange: onPickerPick,
       },
         h('div', { class: 'chat-view__picker-maxout' },
-          h('input', {
-            ref: refs.maxOutputTokens,
-            class: 'input chat-view__picker-maxout-input',
-            type: 'number',
-            min: 1,
-            inputMode: 'numeric',
-            placeholder: 'Max output tokens (blank = default)',
-            'aria-label': 'Max output tokens',
-            onBlur: (e) => {
-              const v = e.currentTarget.value.trim();
-              if (state.chat && v !== (state.chat.maxOutputTokens || '')) {
-                saveRunSettings(state, { maxOutputTokens: v }, updateChat);
-              }
-            },
-            onKeydown: (e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            },
-          })
+          h('label', null, 'Max output tokens · chat fallback',
+            h('input', {
+              ref: refs.maxOutputTokens,
+              defaultValue: chatRecord.maxOutputTokens || '',
+              class: 'input chat-view__picker-maxout-input',
+              type: 'number',
+              min: 1,
+              inputMode: 'numeric',
+              placeholder: 'Blank to inherit',
+              onBlur: (e) => {
+                const v = e.currentTarget.value.trim();
+                if (state.chat && v !== (state.chat.maxOutputTokens || '')) {
+                  saveRunSettings(state, { maxOutputTokens: v }, updateChat);
+                }
+              },
+              onKeydown: (e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              },
+            })
+          ),
+          h('small', null, 'For output and header thinking, Chat values in Model options win. Chat fallbacks override Project and App defaults.')
         )
       )
     ),
     thinking: h('div', { key: 'thinking', class: 'chat-view__thinking-slot' },
-      h('select', {
-        ref: refs.thinkingLevel,
-        class: 'input chat-view__thinking-select',
-        'aria-label': 'Thinking level',
+    h('select', {
+      ref: refs.thinkingLevel,
+      class: 'input chat-view__thinking-select tap-target',
+        'aria-label': 'Thinking level · chat fallback',
+        title: 'Thinking fallback: below this model’s Chat setting, above Project and App defaults.',
         'data-allow-custom': '1',
         onChange: (e) => {
           const v = e.currentTarget.value;
@@ -223,7 +227,7 @@ export function ChatHeader({
         type: 'text',
         hidden: true,
         placeholder: 'e.g. 4096, minimal, low, high',
-        'aria-label': 'Custom thinking level',
+        'aria-label': 'Custom thinking level · chat fallback',
         onInput: () => {
           refs._thinkingCustomOpen = true;
         },

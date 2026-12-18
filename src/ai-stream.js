@@ -845,7 +845,9 @@ function reminderFoldsIntoSystemPrefix(model) {
 function buildUpstreamRequest(model, messages, specs, requestOpts, build) {
   const builder = build || providerFor(model).buildRequest;
   if (!builder) throw Object.assign(new Error('No builder for ' + model.provider), { code: 'EUNKNOWN_PROVIDER' });
-  const req = builder(model, messages, true, specs, requestOpts);
+  // Capability checks also apply after one-run overrides and on borrowed calls.
+  const requestModel = require('./model-fields').withRequestCapabilities(model);
+  const req = builder(requestModel, messages, true, specs, requestOpts);
   // Which connections carry the OpenAI `/chat/completions` tool contract. The
   // answer lives in src/providerShapes.js so this gate and the
   // history-reconstruction mirror in src/server-handlers-chats.js cannot
@@ -1243,21 +1245,27 @@ const skillSpec = require('./agentSkills.js').buildSpec(opts && opts.projectDir,
 
 // Resolve against the hydrated connection, not its adapter type. Keep the
 // result separate from the catalog model and from a parent's effective values.
-async function requestPreferences(projectDir, chatId, model, agent) {
+async function requestPreferences(projectDir, chatId, model, agent, manual = {}) {
   const providerId = require('./providerConnections.js').connectionIdOf(model);
-  const { app, project, chat } = require('./model-preferences').read(projectDir, chatId, providerId, model.id);
-  const agentOptions = {};
-  for (const key of ['verbosity', 'summary', 'temperature']) {
-    if (agent?.[key]) agentOptions[key] = agent[key];
+  const preferences = require('./model-preferences');
+  const saved = preferences.read(projectDir, chatId, providerId, model.id);
+  const needsCatalog = Object.values(saved).some(layer => Object.keys(layer).length) ||
+    ['verbosity', 'summary', 'temperature'].some(key => agent?.[key] != null);
+  const options = require('./model-fields');
+  // Legacy custom thinking and token limits alone never cause catalog traffic.
+  if (needsCatalog) await options.warm(providerId);
+  const fields = needsCatalog ? options.fields(providerId, model.id) : [];
+  return preferences.resolve(fields, saved, manual, agent).effective;
+}
+
+function applyPreferences(model, preferences, approvedThinking) {
+  Object.assign(model, preferences);
+  // Approval is the only layer above saved chat settings. A deliberately
+  // empty approval requests provider default, unlike an empty header (inherit).
+  if (typeof approvedThinking === 'string') {
+    if (approvedThinking) model.thinkingLevel = approvedThinking;
+    else delete model.thinkingLevel;
   }
-  // Legacy thinking is a manual control, not a catalog preset. It also
-  // accepts custom budgets and must not trigger a catalog fetch by itself.
-  const manual = agent?.thinkingLevel ? { thinkingLevel: agent.thinkingLevel } : {};
-  if (![app, project, agentOptions, chat].some(layer => Object.keys(layer).length)) return manual;
-  const fields = require('./model-fields');
-  await fields.warm(providerId);
-  const filter = layer => fields.filter(providerId, model.id, layer);
-  return { ...filter(app), ...filter(project), ...filter(agentOptions), ...manual, ...filter(chat) };
 }
 
 async function streamChatInScope(opts) {
@@ -1282,18 +1290,10 @@ async function streamChatInScope(opts) {
   // Pass thinking level and max output tokens down to the request builders
   // so they can inject provider-specific fields (reasoning_effort, thinking
   // budget, max_completion_tokens, max_tokens, etc.).
-  const preferences = opts.requestPreferences || await requestPreferences(opts.projectDir, opts.chatId, model, opts.preferenceAgent);
-  const manualThinking = thinkingLevel || model.thinkingLevel;
-  Object.assign(model, preferences);
-  if (manualThinking && !opts.preferenceAgent?.thinkingLevel) model.thinkingLevel = manualThinking;
-  // Approval overrides even chat preferences; empty means provider default.
-  if (typeof opts.approvedThinking === 'string') {
-    if (opts.approvedThinking) model.thinkingLevel = opts.approvedThinking;
-    else delete model.thinkingLevel;
-  }
-  if (typeof maxOutputTokens === 'string' && maxOutputTokens) {
-    model.maxOutputTokens = maxOutputTokens;
-  }
+  const manualThinking = thinkingLevel ?? model.thinkingLevel;
+  const preferences = opts.requestPreferences || await requestPreferences(
+    opts.projectDir, opts.chatId, model, opts.preferenceAgent, { thinkingLevel: manualThinking, maxOutputTokens });
+  applyPreferences(model, preferences, opts.approvedThinking);
 
   let def, build, parse;
   try {
@@ -3388,6 +3388,7 @@ return { ok: !!out.ok, content: JSON.stringify(result), result };
 
 module.exports = {
   requestPreferences,
+  applyPreferences,
   streamChat,
   // the advertised tool list; also read by the chat tool preview
   collectToolSpecs,
