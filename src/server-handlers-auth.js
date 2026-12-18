@@ -158,12 +158,6 @@ async function handleCodex(req, res, parsed, serverConfig) {
 
   if (urlPath === '/api/auth/sign-in/codex' && method === 'POST') {
     const currentRuntime = runtime();
-    if (currentRuntime.mode !== 'local') {
-      return sendJSON(res, 409, {
-        error: 'This deployment cannot receive the browser\'s loopback callback. Complete sign-in locally and use protected credential transfer.',
-        code: 'EREMOTE_CALLBACK', runtime: currentRuntime, transferRequired: true
-      });
-    }
     const body = await bodyOrError(req, res, 16 * 1024);
     if (!body) return;
     if (Object.keys(body).some((key) => !['account', 'confirmPlanUsage', 'enablePlanUsage'].includes(key))) {
@@ -177,10 +171,39 @@ async function handleCodex(req, res, parsed, serverConfig) {
       const flow = await oauthCodex.startAuthorizationFlow({
         account: body.account,
         confirmPlanUsage: body.confirmPlanUsage === true,
-        enablePlanUsage: body.enablePlanUsage === true
+        enablePlanUsage: body.enablePlanUsage === true,
+        // A remote deployment cannot receive a browser loopback callback: the
+        // user signs in locally with the same tool and pastes the callback URL.
+        remote: currentRuntime.mode !== 'local'
       });
       res.setHeader('Cache-Control', 'no-store');
       return sendJSON(res, 200, flow);
+    } catch (error) { return routeError(res, error, 400); }
+  }
+
+  if (urlPath === '/api/auth/sign-in/codex/complete' && method === 'POST') {
+    const body = await bodyOrError(req, res, 32 * 1024);
+    if (!body) return;
+    if (Object.keys(body).some((key) => !['flowId', 'callbackUrl'].includes(key))) {
+      return sendJSON(res, 400, { error: 'Unknown ChatGPT completion field.', code: 'EBADINPUT' });
+    }
+    if (!credentials.text(body.flowId, 128)) {
+      return sendJSON(res, 400, { error: 'flowId is required', code: 'EBADINPUT' });
+    }
+    const flow = oauthCodex.flows.get(body.flowId);
+    if (!flow) return sendJSON(res, 404, { error: 'Sign-in flow was not found', code: 'ENO_FLOW' });
+    if (!flow.remote) {
+      return sendJSON(res, 409, { error: 'This sign-in attempt completes through its own loopback callback.', code: 'ELOCAL_ONLY' });
+    }
+    try {
+      const result = await oauthCodex.completeAuthorizationFromUrl(flow, body.callbackUrl);
+      res.setHeader('Cache-Control', 'no-store');
+      if (!result.ok) {
+        return sendJSON(res, 400, { error: result.error || 'ChatGPT sign-in failed. Start again.', code: 'EOAUTH' });
+      }
+      return sendJSON(res, 200, {
+        ok: true, account: result.account, planEnabled: result.planEnabled === true
+      });
     } catch (error) { return routeError(res, error, 400); }
   }
 
@@ -263,7 +286,8 @@ async function handleAuth(req, res, parsed, serverConfig) {
   const q = parsed.query || {};
   const publicOrigin = serverConfig && serverConfig.publicOrigin;
 
-  if (urlPath.startsWith('/api/auth/codex/') || urlPath === '/api/auth/sign-in/codex') {
+  if (urlPath.startsWith('/api/auth/codex/') || urlPath === '/api/auth/sign-in/codex'
+    || urlPath === '/api/auth/sign-in/codex/complete') {
     const handled = await handleCodex(req, res, parsed, serverConfig);
     if (handled !== false) return handled;
   }

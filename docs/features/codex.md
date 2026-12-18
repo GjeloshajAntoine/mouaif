@@ -17,7 +17,11 @@ This replaces the old device-authorization and `chatgpt.com/backend-api` integra
 
 Only the loopback port may vary between attempts. The scheme, host, and path remain `http://127.0.0.1` and `/auth/callback`; `localhost` and the generic `/oauth/callback` route are not substitutes. OpenRouter's existing routes are unchanged.
 
-Local sign-in is offered only when the server request is loopback, no non-loopback public origin is configured, the request is not a same-host reverse proxy (a non-loopback `Host`, or standard forwarding headers), and the browser itself is on a loopback hostname. Otherwise mouaif fails closed to the protected-transfer workflow rather than opening an unreachable callback.
+Local sign-in is offered when the server request is loopback, no non-loopback public origin is configured, the request is not a same-host reverse proxy (a non-loopback `Host`, or standard forwarding headers), and the browser itself is on a loopback hostname. Otherwise mouaif uses the remote sign-in path below: the browser signs in on its own device and the callback URL is pasted back to the server.
+
+### Remote sign-in (a public deployment)
+
+OpenAI requires the callback on `127.0.0.1` of the machine running the browser, so a remote deployment cannot receive it. The browser therefore opens the same official authorization URL with an ephemeral loopback redirect URI reserved on the server, and after signing in the user copies the page address the browser ended on — a `http://127.0.0.1:<port>/auth/callback?code=…&state=…` URL — and pastes it into the form. `POST /api/auth/sign-in/codex/complete` accepts only `flowId` and that URL, rejects any other host, path or scheme, validates `state` exactly as the local listener does, and exchanges the code with the redirect URI reserved for the attempt. Only a flow started in remote mode accepts a paste; a local flow completes through its own listener. The pasted URL contains a one-time authorization code and is only sent to this server.
 
 ### Plan consent
 
@@ -83,7 +87,8 @@ See [Credential storage](./credential-storage.md) for database encryption, backu
 All routes use the existing app authentication and same-origin protections. Responses containing account or transfer data use `Cache-Control: no-store`.
 
 - `GET /api/auth/codex/runtime` — local/remote capability and public host/transfer metadata.
-- `POST /api/auth/sign-in/codex` — start official local OAuth; remote deployments return `409 EREMOTE_CALLBACK`.
+- `POST /api/auth/sign-in/codex` — start official OAuth. On a loopback deployment the listener starts immediately; on a remote deployment it returns `mode: "remote"` with `pasteRequired: true`.
+- `POST /api/auth/sign-in/codex/complete` — complete a remote sign-in with its `flowId` and the pasted callback URL.
 - `GET /api/auth/sign-in/codex?flowId=…` — secret-free flow status.
 - `DELETE /api/auth/sign-in/codex?flowId=…` — cancel and close the temporary listener.
 - `GET /api/auth/accounts` — existing account names plus non-secret `codexAccounts` status.

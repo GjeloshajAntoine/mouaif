@@ -352,6 +352,8 @@ export function SettingsProviderEditView(props) {
   // 127.0.0.1 is not the browser user's 127.0.0.1.
   const [codexFlow, setCodexFlow] = useState(null);
   const [codexStarting, setCodexStarting] = useState(false);
+  const [codexCallbackUrl, setCodexCallbackUrl] = useState('');
+  const [codexCompleting, setCodexCompleting] = useState(false);
   const codexFlowRef = useRef(null);
   useEffect(() => () => {
     const flow = codexFlowRef.current;
@@ -361,11 +363,8 @@ export function SettingsProviderEditView(props) {
 
   async function startCodexSignIn({ enablePlan = false, account = '' } = {}) {
     if (codexFlowRef.current || codexStarting) return;
-    if (!codexLocalRuntime(codexRuntime)) {
-      setSignInStatusMsg('This is a remote VM or an unknown deployment. Local browser sign-in cannot reach its loopback callback. Use the protected export/import workflow below.');
-      setSignInStatusType('error');
-      return;
-    }
+    // Both local and remote deployments can sign in: remote gets a pasted
+    // callback URL instead of a loopback listener the browser cannot reach.
     if (enablePlan && !account) {
       setSignInStatusMsg('Choose the ChatGPT account for which to enable plan usage.');
       setSignInStatusType('error');
@@ -394,14 +393,21 @@ export function SettingsProviderEditView(props) {
       setCodexStarting(false);
       return;
     }
-    const flow = { flowId: r.body.flowId, authorizeUrl: r.body.authorizeUrl, expiresAt: Number(r.body.expiresAt) || Date.now() + 10 * 60 * 1000 };
+    const flow = { flowId: r.body.flowId, authorizeUrl: r.body.authorizeUrl, expiresAt: Number(r.body.expiresAt) || Date.now() + 10 * 60 * 1000,
+    remote: r.body.mode === 'remote' || r.body.pasteRequired === true, redirectUri: r.body.redirectUri || '' };
     codexFlowRef.current = flow;
     setCodexFlow(flow);
+    setSignInStatusMsg('');
+    setSignInStatusType('');
     setCodexStarting(false);
     let win = null;
     // flowId polling is the only completion channel; no postMessage dependency.
     try { win = window.open(flow.authorizeUrl, '_blank', 'noopener,noreferrer'); } catch (_) { /* the explicit link below remains available */ }
+    if (flow.remote) {
+    setSignInStatusMsg('After signing in, copy the full page address from the browser and paste it below.');
+    } else {
     setSignInStatusMsg(win ? 'Finish sign-in with ChatGPT, then return here.' : 'Open the ChatGPT sign-in link, then return here.');
+    }
     setSignInStatusType('busy');
 
     while (codexFlowRef.current === flow && Date.now() < flow.expiresAt) {
@@ -449,7 +455,54 @@ export function SettingsProviderEditView(props) {
     setCodexStarting(false);
     setSignInStatusMsg('');
     setSignInStatusType('');
+    setCodexCallbackUrl('');
     if (flow && flow.flowId) fetchJson('/api/auth/sign-in/codex?flowId=' + encodeURIComponent(flow.flowId), { method: 'DELETE' }).catch(() => {});
+  }
+
+  // Remote deployments: complete the attempt from the callback URL the browser
+  // ended on after the user signed in on their own machine.
+  async function completeCodexSignIn() {
+    const flow = codexFlowRef.current;
+    if (!flow || !flow.flowId || codexCompleting) return;
+    if (!codexCallbackUrl.trim()) {
+      setSignInStatusMsg('Paste the full callback address from your browser first.');
+      setSignInStatusType('error');
+      return;
+    }
+    setCodexCompleting(true);
+    setSignInStatusMsg('Completing ChatGPT sign-in…');
+    setSignInStatusType('busy');
+    let r;
+    try {
+      r = await fetchJson('/api/auth/sign-in/codex/complete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ flowId: flow.flowId, callbackUrl: codexCallbackUrl.trim() })
+      });
+    } catch (_) {
+      setCodexCompleting(false);
+      setSignInStatusMsg('Network error. Try again.');
+      setSignInStatusType('error');
+      return;
+    }
+    setCodexCompleting(false);
+    setCodexCallbackUrl('');
+    if (r.status !== 200 || !r.body || r.body.ok !== true || !r.body.account) {
+      setSignInStatusMsg((r.body && r.body.error) || 'ChatGPT sign-in failed. Start again.');
+      setSignInStatusType('error');
+      return;
+    }
+    const remaining = codexFlowRef.current;
+    codexFlowRef.current = null;
+    setCodexFlow(null);
+    void remaining;
+    try {
+      const next = await loadAccounts({ force: true });
+      if (alive.current) setAccountsMap(next);
+    } catch { /* the completion response still says whether plan usage was granted */ }
+    if (!alive.current) return;
+    const enabled = r.body.planEnabled === true;
+    if (enabled) setOauthAccountVal(r.body.account);
+    finishSignIn(r.body.account, enabled);
   }
 
   async function enableCodexPlan(accountOverride = '') {
@@ -801,32 +854,45 @@ export function SettingsProviderEditView(props) {
       status.state === 'legacy' ? h('span', { class: 'hint hint--compact' }, status.detail && status.detail.status === 'valid'
       ? ' Signed out or expired; reauthentication is required.'
       : ' Preserved for history; not used for inference.') : null,
-      status.state === 'consent' ? h('button', { class: 'btn', type: 'button', disabled: codexStarting || transferBusy || !codexLocal,
+      status.state === 'consent' ? h('button', { class: 'btn', type: 'button', disabled: codexStarting || transferBusy,
       onClick: () => enableCodexPlan(status.account) }, 'Enable ChatGPT plan usage') : null,
       status.detail && status.detail.status === 'valid' && status.detail.version === 2 && status.detail.needsReauthentication
-      ? h('button', { class: 'btn', type: 'button', disabled: codexStarting || transferBusy || !codexLocal,
+      ? h('button', { class: 'btn', type: 'button', disabled: codexStarting || transferBusy,
       onClick: () => startCodexSignIn({ account: status.account }) }, 'Reauthenticate ChatGPT') : null
     )))
   ) : null;
   const codexSignInRow = currentId === 'codex' ? h(Fragment, null,
     h('div', { class: 'row row--oauth' },
       h('p', { class: 'hint hint--compact' }, codexLocal
-        ? 'Local sign-in opens official ChatGPT authorization and uses a temporary callback on this computer. Signing in does not itself enable plan usage or API billing.'
-        : 'Remote VM / protected transfer: this browser cannot use the VM’s loopback callback. On the local computer, export a protected .mouaif-chatgpt file, transfer it securely, then import it here with its passphrase. No billing setting changes automatically.'),
+      ? 'Local sign-in opens official ChatGPT authorization and uses a temporary callback on this computer. Signing in does not itself enable plan usage or API billing.'
+      : 'Remote deployment: official ChatGPT sign-in opens on this device, then you paste the callback URL back so this server can finish it. You can also transfer a protected .mouaif-chatgpt file from a local installation. No billing setting changes automatically.'),
       codexRuntimeError ? h('p', { class: 'status', 'data-state': 'error' }, codexRuntimeError) : null,
-      codexFlow ? h('div', { class: 'provider-form__actions' },
-        h('a', { class: 'btn btn--primary', href: codexFlow.authorizeUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open ChatGPT sign-in'),
-        h('button', { class: 'btn', type: 'button', onClick: cancelCodexSignIn }, 'Cancel')
+      codexFlow ? h(Fragment, null,
+      h('div', { class: 'provider-form__actions' },
+      h('a', { class: 'btn btn--primary', href: codexFlow.authorizeUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open ChatGPT sign-in'),
+      h('button', { class: 'btn', type: 'button', onClick: cancelCodexSignIn }, 'Cancel')
+      ),
+      codexFlow.remote ? h('div', { class: 'row' },
+      h('label', { class: 'label', for: 'sp-codex-callback' }, 'Paste the callback URL from your browser'),
+      h('p', { class: 'hint hint--compact' }, 'After ChatGPT returns you to a page that will not open, copy its full address (it starts with http://127.0.0.1 and contains state and code) and paste it here.'),
+      h('input', { class: 'input', id: 'sp-codex-callback', type: 'url', inputMode: 'url', autocomplete: 'off',
+        placeholder: 'http://127.0.0.1:54321/auth/callback?code=…&state=…',
+        value: codexCallbackUrl, disabled: codexCompleting,
+        onInput: (e) => setCodexCallbackUrl(e.target.value) }),
+      h('div', { class: 'provider-form__actions' },
+        h('button', { class: 'btn btn--primary', type: 'button', onClick: completeCodexSignIn, disabled: codexCompleting || !codexCallbackUrl.trim() }, 'Complete sign-in')
+      )
+      ) : null
       ) : h('div', { class: 'provider-form__actions' },
-        h('button', { class: signInButtonClass, type: 'button', onClick: () => startCodexSignIn({}), disabled: codexStarting || !codexLocal },
-          hasAccounts ? 'Sign in with another ChatGPT account' : 'Sign in with ChatGPT'),
-        selectedCodexAccount && selectedCodexAccount.state === 'consent' ? h('button', { class: 'btn', type: 'button', onClick: () => enableCodexPlan(), disabled: codexStarting || !codexLocal }, 'Enable ChatGPT plan usage') : null,
-        h('a', { class: 'btn', href: '#/settings/providers/new/openai' }, 'Use a separate API key')
+      h('button', { class: signInButtonClass, type: 'button', onClick: () => startCodexSignIn({}), disabled: codexStarting },
+      hasAccounts ? 'Sign in with another ChatGPT account' : 'Sign in with ChatGPT'),
+      selectedCodexAccount && selectedCodexAccount.state === 'consent' ? h('button', { class: 'btn', type: 'button', onClick: () => enableCodexPlan(), disabled: codexStarting }, 'Enable ChatGPT plan usage') : null,
+      h('a', { class: 'btn', href: '#/settings/providers/new/openai' }, 'Use a separate API key')
       ),
       signInStatus
     ),
     codexAccountList,
-    h('details', { class: 'provider-form__more', open: !codexLocal ? true : undefined },
+    h('details', { class: 'provider-form__more' },
       h('summary', { class: 'label' }, 'Protected credential transfer for a remote VM'),
       h('p', { class: 'hint hint--compact' }, 'Export on the local computer and import on the remote VM. Files are encrypted with scrypt + AES-256-GCM. The passphrase stays in memory only, is sent only in the request body, and is cleared after use. The server enforces the import size limit.'),
       h('div', { class: 'row' },

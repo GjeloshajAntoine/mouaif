@@ -54,7 +54,7 @@ function safeError(error, fallback = 'ChatGPT sign-in failed. Start sign-in agai
     EINVALID_CREDENTIAL: 'The saved ChatGPT credential is invalid. Sign in again.',
     ENOAUTH: 'Sign in with ChatGPT before using this account.',
     EACCOUNT_CONFLICT: 'The ChatGPT account does not match the selected registration.',
-    EREMOTE_CALLBACK: 'Local browser sign-in is unavailable on this deployment. Use protected credential transfer.'
+    EREMOTE_CALLBACK: 'This deployment completes ChatGPT sign-in with a pasted callback URL.'
   };
   return allowed[error && error.code] || fallback;
 }
@@ -341,7 +341,9 @@ function callbackPage(title, message, ok) {
 }
 
 function sendCallback(res, status, title, message, ok = false) {
-  if (res.headersSent || res.writableEnded) return;
+  // A remote deployment completes a flow from a pasted callback URL, which has
+  // no HTTP response to write to.
+  if (!res || res.headersSent || res.writableEnded) return;
   const body = callbackPage(title, message, ok);
   res.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(body),
@@ -354,6 +356,50 @@ function sendCallback(res, status, title, message, ok = false) {
 function queryOf(req) {
   try { return new URL(req.url, 'http://127.0.0.1').searchParams; }
   catch { return new URLSearchParams(); }
+}
+
+// A remote deployment has no listener the browser could reach (OpenAI requires
+// the loopback callback on the machine running the browser). The user therefore
+// signs in locally with the same tool, then pastes the callback URL back:
+// this parses it exactly as the local listener would and completes the flow.
+function callbackQueryFromUrl(value) {
+  if (typeof value !== 'string' || value.length > 8192) {
+    throw oauthError('Paste the callback URL from your browser address bar.', 'EBADINPUT');
+  }
+  const raw = value.trim();
+  if (!raw) throw oauthError('Paste the callback URL from your browser address bar.', 'EBADINPUT');
+  const appBase = 'http://127.0.0.1/auth/callback';
+  let parsed;
+  try { parsed = new URL(raw, appBase); }
+  catch { throw oauthError('The pasted callback URL is not a valid URL.', 'EBADINPUT'); }
+  // It may be a full callback URL or the query alone; either way it must be an
+  // http(s) URL with the callback path, or no path when only a query was given.
+  const queryOnly = !/^[a-z][a-z0-9+.-]*:/i.test(raw);
+  if (!queryOnly && !(parsed.protocol === 'http:' || parsed.protocol === 'https:')) {
+    throw oauthError('The pasted callback URL must be http(s).', 'EBADINPUT');
+  }
+  if (!queryOnly && parsed.pathname !== CALLBACK_PATH) {
+    throw oauthError('The pasted URL is not a ChatGPT sign-in callback.', 'EBADINPUT');
+  }
+  if (queryOnly && raw.startsWith('/') && parsed.pathname !== CALLBACK_PATH) {
+    throw oauthError('The pasted URL is not a ChatGPT sign-in callback.', 'EBADINPUT');
+  }
+  return parsed.searchParams;
+}
+
+async function completeAuthorizationFromUrl(flow, value) {
+  if (flow.status !== 'pending') return { ok: false, error: 'This sign-in attempt has already finished.' };
+  // Only a remote attempt accepts a pasted callback; a local one owns an
+  // ephemeral listener, and letting a paste drive it would bypass the listener.
+  if (!flow.remote) return { ok: false, error: 'This sign-in attempt completes through its own loopback callback.' };
+  const query = callbackQueryFromUrl(value);
+  if (['code', 'client_id', 'error', 'scope', 'state'].some((key) => query.getAll(key).length > 1)) {
+    finishFlow(flow, 'error', 'ChatGPT returned duplicate callback parameters.');
+    return { ok: false, error: flow.error };
+  }
+  await completeAuthorization(flow, query);
+  if (flow.status === 'ok') return { ok: true, account: flow.account, planEnabled: credentials.planEnabled(flow.scope) };
+  return { ok: false, error: flow.error || 'ChatGPT sign-in failed. Start again.' };
 }
 
 async function completeAuthorization(flow, query) {
@@ -547,7 +593,7 @@ function buildAuthorizeUrl(flow) {
 }
 
 async function startAuthorizationFlow({
-  account, confirmPlanUsage = false, enablePlanUsage = false,
+  account, confirmPlanUsage = false, enablePlanUsage = false, remote = false,
   fetchImpl = globalThis.fetch, httpImpl = http,
   authImpl = auth, settingsImpl = settings,
   now = Date.now, hostId, flowTtlMs = FLOW_TTL_MS
@@ -581,7 +627,7 @@ async function startAuthorizationFlow({
   const flow = {
     id: randomValue(18), status: 'pending', createdAt: now(), expiresAt: now() + flowTtlMs,
     state: randomValue(32), nonce: randomValue(32), codeVerifier: randomValue(64),
-    hostId: stableHostId, registration: !selected, selected,
+    hostId: stableHostId, registration: !selected, selected, remote: remote === true,
     authImpl, settingsImpl, home: settingsImpl.MOUAIF_HOME,
     clientId: selected ? selected.clientId : DYNAMIC_CLIENT_ID,
     idTokenHint: selected?.idToken || null, loginHint: selected?.email || null,
@@ -590,19 +636,36 @@ async function startAuthorizationFlow({
     fetchImpl, now, callbackStarted: false, response: null,
     account: null, scope: '', error: null, server: null, timer: null
   };
-  flow.server = createCallbackServer(flow, { httpImpl });
-  try {
-    await listen(flow.server);
-  } catch (cause) {
-    closeListener(flow);
-    throw oauthError('Could not start the local ChatGPT callback listener.', 'ELISTENER', { cause });
+  if (flow.remote) {
+    // Remote: the browser's 127.0.0.1 is not this machine, so a listener here
+    // would never be reached. Pick an unused ephemeral loopback port for the
+    // redirect URI only; the user pastes the callback URL back instead.
+    const probe = createCallbackServer(flow, { httpImpl });
+    try { await listen(probe); } catch (cause) {
+      closeListener(flow);
+      throw oauthError('Could not reserve a ChatGPT callback port.', 'ELISTENER', { cause });
+    }
+    const address = probe.address();
+    closeListener({ server: probe });
+    if (!address || typeof address === 'string' || address.address !== '127.0.0.1' || !address.port) {
+      throw oauthError('The reserved ChatGPT callback port is invalid.', 'ELISTENER');
+    }
+    flow.redirectUri = 'http://127.0.0.1:' + address.port + CALLBACK_PATH;
+  } else {
+    flow.server = createCallbackServer(flow, { httpImpl });
+    try {
+      await listen(flow.server);
+    } catch (cause) {
+      closeListener(flow);
+      throw oauthError('Could not start the local ChatGPT callback listener.', 'ELISTENER', { cause });
+    }
+    const address = flow.server.address();
+    if (!address || typeof address === 'string' || address.address !== '127.0.0.1' || !address.port) {
+      closeListener(flow);
+      throw oauthError('The local ChatGPT callback listener has an invalid address.', 'ELISTENER');
+    }
+    flow.redirectUri = 'http://127.0.0.1:' + address.port + CALLBACK_PATH;
   }
-  const address = flow.server.address();
-  if (!address || typeof address === 'string' || address.address !== '127.0.0.1' || !address.port) {
-    closeListener(flow);
-    throw oauthError('The local ChatGPT callback listener has an invalid address.', 'ELISTENER');
-  }
-  flow.redirectUri = 'http://127.0.0.1:' + address.port + CALLBACK_PATH;
   flow.authorizeUrl = buildAuthorizeUrl(flow);
   flows.set(flow.id, flow);
   flow.timer = setTimeout(() => {
@@ -614,8 +677,9 @@ async function startAuthorizationFlow({
   flow.timer.unref?.();
   recordDiagnostic(flow, 'awaiting_callback');
   return {
-    mode: 'local', flowId: flow.id, authorizeUrl: flow.authorizeUrl,
-    redirectUri: flow.redirectUri, expiresAt: flow.expiresAt
+    mode: flow.remote ? 'remote' : 'local', flowId: flow.id, authorizeUrl: flow.authorizeUrl,
+    redirectUri: flow.redirectUri, expiresAt: flow.expiresAt,
+    ...(flow.remote ? { pasteRequired: true } : {})
   };
 }
 
@@ -788,7 +852,8 @@ module.exports = {
   decodePart, rsaKeyFromJwk, verifyIdToken, validateDiscovery,
   discovery, jwksFor, tokenRequest, scopeString,
   buildAuthorizeUrl, startAuthorizationFlow, getAuthorizationFlow,
-  cancelAuthorizationFlow, completeAuthorization, createCallbackServer,
+  cancelAuthorizationFlow, completeAuthorization, completeAuthorizationFromUrl,
+  callbackQueryFromUrl, createCallbackServer,
   refresh, revoke, register, clearOAuthCaches,
   publicFlow, flows,
   // Test/integration introspection without the retired device API.

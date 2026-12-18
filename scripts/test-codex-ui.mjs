@@ -56,10 +56,25 @@ window.fetch = async (url, init = {}) => {
     // Boolean assertions are recorded without persisting authorization URLs.
     window.lastSignInShape = { keys: Object.keys(body).sort(), confirmPlanUsage: body.confirmPlanUsage === true,
       enablePlanUsage: body.enablePlanUsage === true, account: body.account || '' };
-    if (runtimeMode === 'remote') return json({ error: 'Remote VM requires protected transfer', code: 'EREMOTE_CALLBACK', transferRequired: true,
-      runtime: { mode: 'remote', localLoopback: false } }, 409);
+    if (runtimeMode === 'remote') return json({ mode: 'remote', flowId: 'fixture-flow', pasteRequired: true,
+      authorizeUrl: 'https://auth.openai.com/api/accounts/authorize?fixture=1',
+      redirectUri: 'http://127.0.0.1:49152/auth/callback', expiresAt: Date.now() + 60000 });
     return json({ mode: 'local', flowId: 'fixture-flow', authorizeUrl: 'https://auth.openai.com/api/accounts/authorize?fixture=1',
       redirectUri: 'http://127.0.0.1:49152/auth/callback', expiresAt: Date.now() + 60000 });
+  }
+  if (url === '/api/auth/sign-in/codex/complete' && method === 'POST') {
+    const body = JSON.parse(init.body || '{}');
+    window.completeShape = { keys: Object.keys(body).sort(), flowId: body.flowId,
+      callbackUrlLength: String(body.callbackUrl || '').length,
+      callbackUrlHasState: /[?&]state=/.test(String(body.callbackUrl || '')) };
+    if (String(body.callbackUrl || '').includes('state=wrong')) {
+      return json({ error: 'The ChatGPT sign-in state did not match. Start sign-in again.', code: 'EOAUTH' }, 400);
+    }
+    if (!accountNames.includes(flowAccount)) accountNames.push(flowAccount);
+    const existing = accountDetails.find(entry => entry.account === flowAccount);
+    if (existing) { existing.status = 'valid'; existing.version = 2; existing.planEnabled = flowPlanEnabled; existing.needsReauthentication = false; }
+    else accountDetails.push({ account: flowAccount, accountId: 'new-id', clientId: 'oaiapp_new', version: 2, status: 'valid', planEnabled: flowPlanEnabled, needsReauthentication: false });
+    return json({ ok: true, account: flowAccount, planEnabled: flowPlanEnabled });
   }
   if (String(url).startsWith('/api/auth/sign-in/codex?flowId=')) {
     if (method === 'DELETE') return json({ ok: true });
@@ -318,18 +333,36 @@ try {
   await waitFor(`document.body.textContent.includes('remote access may still be active')`);
   console.log('PASS revoke distinguishes remote failure, local sign-out, and unknown network outcome');
 
-  // Remote runtime fails closed: no sign-in request and transfer is explained.
+  // Remote runtime signs in by pasting the callback URL back to the server.
   await evaluate(`runtimeMode = 'remote'; revokeNetworkFailure = false; mountEditor('remote')`);
-  await waitFor(`document.body.textContent.includes('Remote VM / protected transfer')`);
+  await waitFor(`document.body.textContent.includes('Remote deployment: official ChatGPT sign-in')`);
   await settle();
   const signInCount = await evaluate(`requests.filter(r => r.url === '/api/auth/sign-in/codex' && r.method === 'POST').length`);
-  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Sign in with') && b.textContent.includes('ChatGPT')).disabled`), true);
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Sign in with') && b.textContent.includes('ChatGPT')).disabled`), false,
+    'remote sign-in button stays enabled');
   await evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Sign in with') && b.textContent.includes('ChatGPT')).click()`);
+  await waitFor(`!!document.querySelector('#sp-codex-callback')`);
+  assert.equal(await evaluate(`requests.filter(r => r.url === '/api/auth/sign-in/codex' && r.method === 'POST').length`), signInCount + 1,
+    'remote sign-in starts an authorization flow');
+  // A wrong state is rejected and the error is shown.
+  await evaluate(`document.querySelector('#sp-codex-callback').value = 'http://127.0.0.1:49152/auth/callback?code=x&state=wrong'; document.querySelector('#sp-codex-callback').dispatchEvent(new Event('input', { bubbles: true }))`);
   await settle();
-  assert.equal(await evaluate(`requests.filter(r => r.url === '/api/auth/sign-in/codex' && r.method === 'POST').length`), signInCount);
-  assert.equal(await evaluate(`document.body.textContent.includes('Remote VM / protected transfer') && document.body.textContent.includes('No billing setting changes automatically')`), true);
-  await assertMobile('remote VM transfer');
-  console.log('PASS remote VM fails closed to protected transfer with no local sign-in attempt');
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Complete sign-in' && !b.disabled).click()`);
+  await waitFor(`document.body.textContent.includes('state did not match')`);
+  // A valid pasted callback completes the sign-in and clears the field.
+  await evaluate(`flowAccount = 'paste@example.com'; flowPlanEnabled = true; document.querySelector('#sp-codex-callback').value = 'http://127.0.0.1:49152/auth/callback?code=ok&state=good'; document.querySelector('#sp-codex-callback').dispatchEvent(new Event('input', { bubbles: true }))`);
+  await settle();
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent === 'Complete sign-in' && !b.disabled).click()`);
+  await waitFor(`document.body.textContent.includes('Signed in as paste@example.com')`);
+  const completeShape = await evaluate('completeShape');
+  assert.deepEqual(completeShape.keys, ['callbackUrl', 'flowId']);
+  assert.equal(completeShape.flowId, 'fixture-flow');
+  assert.ok(completeShape.callbackUrlLength > 0 && completeShape.callbackUrlHasState,
+    'the completion sends only the flow id and the pasted callback URL: ' + JSON.stringify(completeShape));
+  assert.equal(await evaluate(`document.querySelector('#sp-codex-callback') === null || document.querySelector('#sp-codex-callback').value === ''`), true,
+    'callback field is cleared after completion');
+  await assertMobile('remote paste completion');
+  console.log('PASS remote deployment signs in by pasting the callback URL and fails closed on a wrong state');
 
   // Provider list health never calls the model endpoint for a legacy row.
   const modelRequestCount = await evaluate(`requests.filter(r => r.url.startsWith('/api/ai/models/live?')).length`);

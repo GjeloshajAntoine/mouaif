@@ -652,9 +652,108 @@ function testRuntimeClassification() {
     && runtimeOf({ host: 'localhost:5732' }).mode === 'local'
     && runtimeOf({}).mode === 'local'
     && runtimeOf({ host: '[::1]:5732' }).mode === 'local');
-  check('public Host credential route requires access authentication',
-    authorizeCodexRequest({ headers: { host: 'mouaif.example.com' }, socket: { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' } },
-      res = response(), runtimeOf({ host: 'mouaif.example.com' })) === false && res.status === 401);
+        check('public Host credential route requires access authentication',
+        authorizeCodexRequest({ headers: { host: 'mouaif.example.com' }, socket: { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' } },
+          res = response(), runtimeOf({ host: 'mouaif.example.com' })) === false && res.status === 401);
+      check('pasted callback URL accepts a full callback or its query only',
+        oauth.callbackQueryFromUrl('http://127.0.0.1:54321/auth/callback?code=a&state=s').get('code') === 'a'
+        && oauth.callbackQueryFromUrl('?code=b&state=t').get('state') === 't'
+        && oauth.callbackQueryFromUrl('  http://127.0.0.1:1234/auth/callback?code=c  ').get('code') === 'c');
+      const badCallback = (value) => {
+        try { oauth.callbackQueryFromUrl(value); return false; }
+        catch (error) { return error.code === 'EBADINPUT'; }
+      };
+      check('pasted callback URL rejects a foreign path, scheme or non-string',
+        badCallback('https://evil.example/login?code=a')
+        && badCallback('javascript:alert(1)')
+        && badCallback('http://127.0.0.1:54321/other?code=a')
+        && badCallback(undefined) && badCallback(''));
+    }
+
+// A remote deployment has no reachable loopback listener, so the user pastes
+// the callback URL back. This must complete the flow exactly like the local
+// callback and fail closed on a wrong state or a foreign URL.
+async function testRemotePastedCallback() {
+  oauth.flows.clear();
+  const store = memoryAuth();
+  const storeSettings = memorySettings({ codexHostId: HOST_A });
+  const mock = mockAuthFetch({ scope: 'openid profile email offline_access resource.invoke ' + credentials.PLAN_SCOPE });
+  const started = await oauth.startAuthorizationFlow({
+    fetchImpl: mock.fetchImpl, authImpl: store, settingsImpl: storeSettings,
+    hostId: HOST_A, now: () => NOW, confirmPlanUsage: true, remote: true
+  });
+  const flow = oauth.flows.get(started.flowId);
+  check('remote start reserves an ephemeral loopback redirect URI and requires a paste',
+    started.mode === 'remote' && started.pasteRequired === true
+    && /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/.test(started.redirectUri) && !flow.server);
+  check('remote flow exposes no local listener port and no secrets in its public form',
+    oauth.getAuthorizationFlow(started.flowId).status === 'pending'
+    && !('redirectUri' in oauth.getAuthorizationFlow(started.flowId)));
+
+  const wrong = await oauth.completeAuthorizationFromUrl(flow,
+    'http://127.0.0.1:1/auth/callback?code=c&state=not-the-state');
+  check('pasted callback with a wrong state fails closed without a token request',
+    wrong.ok === false && mock.calls.length === 0
+    && oauth.getAuthorizationFlow(started.flowId).status === 'error');
+
+  const second = await oauth.startAuthorizationFlow({
+    fetchImpl: mock.fetchImpl, authImpl: store, settingsImpl: storeSettings,
+    hostId: HOST_A, now: () => NOW, confirmPlanUsage: true, remote: true
+  });
+  const flow2 = oauth.flows.get(second.flowId);
+  const remoteCalls = [];
+  flow2.fetchImpl = async (url, init = {}) => {
+    remoteCalls.push({ url: String(url), body: init.body });
+    if (String(url) === oauth.JWKS_URL) return json(JWKS);
+    if (String(url) === oauth.TOKEN_URL) {
+      const body = new URLSearchParams(init.body);
+      assert.equal(body.get('grant_type'), 'authorization_code');
+      assert.equal(body.get('client_id'), CLIENT);
+      assert.equal(body.get('code'), 'pasted-code');
+      assert.equal(body.get('code_verifier'), flow2.codeVerifier);
+      assert.equal(body.get('redirect_uri'), second.redirectUri);
+      assert.equal(body.get('resource'), oauth.RESOURCE);
+      return json({ access_token: 'access-test', refresh_token: 'refresh-test',
+        id_token: sign(claims({ nonce: flow2.nonce })), token_type: 'Bearer', expires_in: 3600,
+        scope: 'openid profile email offline_access resource.invoke ' + credentials.PLAN_SCOPE });
+    }
+    throw new Error('unexpected fetch ' + String(url));
+  };
+  const good = await oauth.completeAuthorizationFromUrl(flow2,
+    'http://127.0.0.1:45678/auth/callback?code=pasted-code&state='
+    + encodeURIComponent(flow2.state) + '&client_id=' + CLIENT);
+  check('pasted callback completes the flow and grants plan usage',
+    good.ok === true && good.planEnabled === true && !!good.account,
+    JSON.stringify({ good, cause: flow2.testCause }));
+  check('pasted completion exchanges the code with the reserved redirect URI',
+    remoteCalls.some((call) => call.url === oauth.TOKEN_URL
+      && new URLSearchParams(call.body).get('redirect_uri') === second.redirectUri));
+  check('a completed pasted flow cannot be completed again',
+    (await oauth.completeAuthorizationFromUrl(flow2,
+      'http://127.0.0.1:45678/auth/callback?code=pasted-code&state=' + encodeURIComponent(flow2.state))).ok === false);
+  for (const value of ['https://evil.example/login?code=a', 'javascript:alert(1)', 'http://127.0.0.1:1/other']) {
+    const third = await oauth.startAuthorizationFlow({
+      fetchImpl: mock.fetchImpl, authImpl: store, settingsImpl: storeSettings,
+      hostId: HOST_A, now: () => NOW, remote: true
+    });
+    const flow3 = oauth.flows.get(third.flowId);
+    const rejected = await oauth.completeAuthorizationFromUrl(flow3, value).catch((error) => ({ ok: false, code: error.code }));
+    check('pasted callback rejects a foreign URL: ' + value,
+      rejected.ok === false && oauth.getAuthorizationFlow(third.flowId).status === 'pending');
+    oauth.cancelAuthorizationFlow(third.flowId);
+  }
+  // A local flow cannot be completed by pasting: it owns its own listener.
+  const local = await oauth.startAuthorizationFlow({
+    fetchImpl: mock.fetchImpl, authImpl: store, settingsImpl: storeSettings,
+    hostId: HOST_A, now: () => NOW, confirmPlanUsage: true
+  });
+  const localFlow = oauth.flows.get(local.flowId);
+  const localResult = await oauth.completeAuthorizationFromUrl(localFlow,
+    'http://127.0.0.1/auth/callback?code=x&state=' + encodeURIComponent(localFlow.state));
+  check('local flow cannot be completed by pasting; the listener owns it',
+    localResult.ok === false && localFlow.status === 'pending');
+  oauth.cancelAuthorizationFlow(local.flowId);
+  oauth.flows.clear();
 }
 
 async function main() {
@@ -665,6 +764,7 @@ async function main() {
     await testRefreshAndRevocation();
     await testCrossProcessLock();
     testRuntimeClassification();
+    await testRemotePastedCallback();
     check('retired device flow exports and endpoints are absent',
       !oauth.startDeviceFlow && !oauth.getDeviceFlow && !oauth.cancelDeviceFlow
       && !Object.values(oauth).includes('https://auth.openai.com/api/accounts/deviceauth/usercode'));
