@@ -240,6 +240,7 @@ const railRef = useRef(null);
 // that is not currently rendered (see syncActiveSection).
 const [rulesTab, setRulesTab] = useState('rules');
 const [pad, setPad] = useState(true);
+const [treeOpen, setTreeOpen] = useState(false);
 const [finding, setFinding] = useState(false);
 const [treeBusy, setTreeBusy] = useState(false);
 const history = useRef([]);
@@ -1283,7 +1284,7 @@ h('path', { d: 'M5 3l14 7-6.5 1.5L10 19 5 3Z', fill: 'none', stroke: 'currentCol
 ),
 h('span', null, props.pickMode ? 'Stop picking' : 'Pick from preview')
 ),
-h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading, onClick: () => pickBySelector('body') }, 'Browse element tree'),
+h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading, onClick: () => { setTreeOpen(true); pickBySelector('body'); } }, 'Browse element tree'),
 h('p', { class: 'inspector__styles-or' }, 'Or enter a CSS selector'),
 selectorField,
 error ? h('p', { class: 'inspector__style-error', role: 'alert' }, error) : null
@@ -1392,7 +1393,8 @@ h('span', { class: 'inspector__styles-elem-name' }, identityParts(label)),
 boxSize ? h('span', { class: 'inspector__styles-elem-size' }, boxSize) : null
 ),
 h('button', { type: 'button', 'aria-expanded': finding, onClick: () => setFinding(!finding) }, 'Find'),
-h('button', { type: 'button', onClick: () => setPad(!pad) }, pad ? 'Tree' : 'Pad')
+h('button', { type: 'button', 'aria-expanded': treeOpen, onClick: () => setTreeOpen(!treeOpen) }, treeOpen ? 'Hide' : 'Tree'),
+treeOpen && h('button', { type: 'button', onClick: () => setPad(!pad) }, pad ? 'List' : 'Pad')
 ),
 finding && selectorField,
 // The error line belongs *inside* the sticky block, with the element it is
@@ -1455,7 +1457,7 @@ onUndoAll: () => { setChanged([]); if (props.onUndoAll) props.onUndoAll(); },
 onEditRow: row => openEditor({ prop: row.prop, value: row.to, priority: groupedRows.find(r => r.prop === row.prop)?.priority })
 })),
 h('div', { class: 'inspector__tree', 'aria-busy': String(treeBusy || loading) },
-  tree ? h('div', { inert: treeBusy || loading ? '' : undefined }, h(TreeNavigator, {
+  !treeOpen ? null : tree ? h('div', { inert: treeBusy || loading ? '' : undefined }, h(TreeNavigator, {
     tree, pad,
     onPage: offset => loadTree(model, offset),
     onEdit: () => {

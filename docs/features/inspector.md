@@ -58,7 +58,7 @@ All five panels use the Canvas layout. Each has a title on the left, its own too
 
 ### 2. Styles panel
 
-Select an element in Preview, browse the element tree or enter a CSS selector. The [Styles panel](./inspector-styles.md) shows a close-up of the element, its place in the document and its CSS. The element navigator opens at its minimum height of 72 px. Drag the handle down to see more elements or back up to give the CSS editor more room.
+Select an element in Preview, browse the element tree or enter a CSS selector. The [Styles panel](./inspector-styles.md) shows a close-up of the element, its place in the document and its CSS. Tap **Tree** to show the navigator or **Hide** to return to the CSS. **Browse element tree** opens it directly. Drag the handle down to see more elements or back up to give the CSS editor more room.
 
 ### 3. Console panel
 - **Live logs** — see `console.log`, `info`, `warn`, and `error` messages with timestamps and severity indicators.
