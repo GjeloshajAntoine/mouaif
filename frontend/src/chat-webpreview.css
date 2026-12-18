@@ -1,0 +1,713 @@
+/* ---- Web preview modal ----------------------------------------------- */
+/*
+Same full-screen overlay + sheet pattern as the Git modal
+(.gm__overlay / .gm__sheet). Tapping the dark backdrop dismisses
+the modal; tapping the close icon button does the same; Escape
+also closes. The image is object-fit:contain so a tall page (e.g.
+a long landing page) keeps its full strip visible without
+horizontal scroll on phone. The header hosts the page title, the
+URL with a copy-to-clipboard button, and a Refresh action that
+asks the model to recapture the same URL. */
+/* Overlay, sheet and desktop card come from the shared sheet idiom in
+   frontend/src/sheets.css. The preview is the widest card, and it
+   darkens the backdrop further so the captured page reads as the
+   subject rather than the app chrome. */
+.wp__overlay {
+  --sheet-backdrop: rgba(0, 0, 0, 0.72);
+  --sheet-desktop-pad: 24px;
+}
+.wp__sheet {
+  --sheet-width: 960px;
+  --sheet-max-width: 1120px;
+  --sheet-height: min(82vh, 820px);
+}
+
+.wp__head {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  min-height: 40px;
+}
+.wp__head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+.wp__title {
+font-size: 0.8rem;
+line-height: 1.2;
+font-weight: 600;
+color: var(--fg);
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.wp__title-sub {
+font-size: 0.64rem;
+line-height: 1.2;
+color: var(--muted-2);
+overflow: hidden;
+text-overflow: ellipsis;
+white-space: nowrap;
+}
+.wp__head-actions {
+flex: 0 0 auto;
+display: flex;
+align-items: center;
+gap: 4px;
+}
+.wp__action {
+display: inline-flex;
+align-items: center;
+/* Centre the contents, not just the cross axis. The Refresh action collapses
+  to a bare 14px glyph inside a 44 x 44 px button on a phone (the label is
+  hidden at <= 430px, see the phone block below), and without this the glyph
+  sits at `padding-left: 4px` — 5px from the left edge and 25px from the
+  right, i.e. visibly off-centre in the one control that has no text to
+  justify. `.inspector__preview-fs-refresh` gets the same centring for free
+  because it also carries `.btn` (frontend/src/forms.css), so the two
+  mirrored Refresh buttons now centre their glyphs the same way. */
+justify-content: center;
+gap: 4px;
+/* Keep the full tap area even when the action only shows an icon. */
+min-width: var(--tap);
+min-height: var(--tap);
+padding: 0 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--fg-soft);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 80ms ease, color 80ms ease, border-color 80ms ease;
+}
+.wp__action:focus-visible {
+  background: var(--surface-3);
+  color: var(--fg);
+  border-color: var(--border-strong);
+  outline: 0;
+}
+@media (hover: hover) {
+  .wp__action:hover {
+  background: var(--surface-3);
+  color: var(--fg);
+  border-color: var(--border-strong);
+  outline: 0;
+}
+}
+.wp__action:active {
+background: var(--surface);
+}
+.wp__action--refresh {
+color: var(--accent);
+border-color: var(--accent);
+}
+.wp__action--refresh:focus-visible {
+background: var(--accent);
+color: var(--on-accent);
+border-color: var(--accent);
+}
+@media (hover: hover) {
+  .wp__action--refresh:hover {
+background: var(--accent);
+color: var(--on-accent);
+border-color: var(--accent);
+}
+}
+.wp__action:disabled {
+opacity: 0.6;
+cursor: default;
+}
+/* Full screen presentation of the viewer. The overlay owns the whole screen,
+   so the phone sheet's safe-area padding and desktop card bounds are dropped:
+   the white surface fills it edge to edge and the page gets the rest of the
+   viewport below the app's own header/footer. */
+.wp__overlay--fs {
+  padding: 0;
+  background: #fff;
+}
+.wp__overlay--fs .wp__sheet--fs {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.wp__overlay--fs .wp__body,
+.wp__overlay--fs .wp__body--live {
+  background: #fff;
+}
+.wp__action--fs {
+color: var(--fg-soft);
+}
+/* Refresh and Full are icon-only at every width; the title attribute names them. */
+.wp__sheet:not(.wp__prompt-sheet) .wp__action--refresh,
+.wp__sheet:not(.wp__prompt-sheet) .wp__action--fs { width: var(--tap); padding: 0; }
+.wp__sheet:not(.wp__prompt-sheet) .wp__action--refresh span,
+.wp__sheet:not(.wp__prompt-sheet) .wp__action--fs span { display: none; }
+.wp__mode-btn--on { box-shadow: none; }
+/* A native select keeps capture-size controls compact and uses the phone's
+own touch picker instead of maintaining a custom popover. */
+.wp__size-select {
+flex: 0 1 7.5rem;
+min-width: 0;
+height: var(--tap);
+min-height: var(--tap);
+padding: 0 0.5rem;
+font: inherit;
+font-size: 0.72rem;
+font-weight: 600;
+color: var(--fg-soft);
+background: var(--surface-2);
+border: 1px solid var(--border);
+border-radius: var(--r-sm);
+}
+.wp__size-select:focus-visible {
+  border-color: var(--accent);
+  outline: 0;
+}
+.wp__custom-size {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 6rem) auto minmax(0, 6rem) auto;
+  justify-content: end;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 4px 8px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+.wp__custom-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+.wp__custom-input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 0.5rem;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.wp__custom-input:focus-visible {
+  border-color: var(--accent);
+  outline: 0;
+}
+.wp__custom-times {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+.wp__custom-apply {
+  height: 28px;
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+}
+.wp__custom-apply:disabled {
+  opacity: 0.6;
+}
+.wp__custom-error {
+  grid-column: 1 / -1;
+  color: var(--danger, #ef4444);
+  font-size: 0.72rem;
+}
+.sr__close,
+.wp__close,
+.mcp-err__close {
+  flex: 0 0 auto;
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border: 0;
+  background: transparent;
+  color: var(--fg-soft);
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sr__close { font: 1.125rem/1 var(--font-sans); }
+@media (hover: hover) {
+  .sr__close:hover, .wp__close:hover, .mcp-err__close:hover {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+}
+.wp__close svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 430px) {
+/* One header row, however narrow the phone. The viewer's four controls —
+  the title block, Refresh, the capture-size select and the close ✕ —
+  used to be split across two rows, which cost 107px of a 740px viewport
+  (a sixth of the screen) and left the first row two-thirds empty once the
+  title ellipsized. They now share a single 55px row:
+  - the title block is the only flexible child (flex: 1 1 auto with
+    min-width: 0), so it absorbs all the slack and ellipsizes; the
+    controls keep their intrinsic widths;
+  - Refresh collapses to its icon — its label is the widest thing in the
+    row and the icon is self-explanatory beside the Size select — which
+    is what buys the title its room;
+  - the Size select stays within the 7.5rem basis the base rule already
+    gives it, enough for the widest option ("Laptop · 1280×800" needs
+    110px) so a native select never renders a clipped label;
+  - the close ✕ returns to the normal flow (it was absolutely
+    positioned only to float above the wrapped row) and keeps its 44px
+    tap target, as does every other control here — a 36px ✕ would have
+    fit more comfortably but is below the project's --tap minimum.
+  The head's vertical padding is 4px and the gaps 4-6px, so the row is
+  53px: the 44px controls plus 4px + 4px padding and the 1px border.
+  The controls set the height; do not shrink them below --tap to save more.
+  Scope is the viewer only. The URL prompt sheet has a single close button
+  and never wrapped, so it keeps its own single row untouched. */
+.wp__sheet:not(.wp__prompt-sheet) .wp__head {
+align-items: center;
+flex-wrap: nowrap;
+gap: 4px;
+padding: 4px 4px 4px 10px;
+}
+.wp__sheet:not(.wp__prompt-sheet) .wp__head-text {
+flex: 1 1 auto;
+min-width: 0;
+min-height: var(--tap);
+justify-content: center;
+}
+.wp__sheet:not(.wp__prompt-sheet) .wp__head-actions {
+flex: 0 0 auto;
+width: auto;
+gap: 6px;
+}
+
+.wp__sheet:not(.wp__prompt-sheet) .wp__action--refresh span {
+display: none;
+}
+/* The full-screen button is glyph-only at phone widths too, for the same
+  reason the Refresh control is: the header has to stay one row with five
+  controls (Refresh, Full, Size, and Close plus the title block). */
+.wp__sheet:not(.wp__prompt-sheet) .wp__action--fs span {
+display: none;
+}
+.wp__sheet:not(.wp__prompt-sheet) .wp__size-select {
+flex: 0 1 auto;
+min-width: 0;
+max-width: 7.5rem;
+padding: 0 0.25rem;
+}
+.wp__sheet:not(.wp__prompt-sheet) .wp__close {
+/* Back into the flow. It was absolutely positioned because the wrapped
+  header had no room for it on the first row; a single row does.
+  Do NOT offset this with `top: calc(var(--safe-top) + 8px)` like the old
+  rule did — the ✕'s containing block is the head, and the overlay already
+  applies `padding: var(--safe-top) 0 var(--safe-bottom)`
+  (frontend/src/sheets.css), so the head starts below the status bar and
+  re-adding the inset offset the button a second time (47px on a notched
+  phone), dropping it onto the controls row. */
+position: static;
+}
+}
+.wp__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  overflow: auto;
+}
+.wp__img {
+  display: block;
+  /* object-fit:contain keeps the page's full strip visible without
+     cropping the long edge; the wrapper already scrolls. */
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+/* Live (iframe) mode: the frame renders at the chosen viewport size and is
+   scaled down with a transform to fit the body. The box reserves the scaled
+   size so the flex centring and scrolling stay correct. */
+.wp__body--live {
+  padding: 6px;
+  background: var(--surface-2);
+}
+.wp__frame-box {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.wp__frame {
+  display: block;
+  border: 0;
+  background: #fff;
+  transform-origin: 0 0;
+}
+.wp__mode {
+  flex: 0 0 auto;
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.wp__mode-btn {
+  height: 24px;
+  min-width: 0;
+  padding: 0 0.625rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--fg-soft);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wp__mode-btn + .wp__mode-btn { border-left: 1px solid var(--border); }
+.wp__mode-btn--on {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.wp__mode-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.wp__empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.wp__empty p { margin: 0 0 4px; font-size: 0.86rem; }
+.wp__empty-hint { color: var(--muted-2); font-size: 0.76rem; }
+.wp__foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  column-gap: 8px;
+  padding: 3px 8px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  min-height: 32px;
+}
+.wp__foot-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.66rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wp__open-link {
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  padding: 0 8px;
+  height: 24px;
+  font-size: 0.7rem;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.wp__open-link:focus-visible {
+  background: var(--accent);
+  color: var(--on-accent);
+  outline: 0;
+}
+@media (hover: hover) {
+  .wp__open-link:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+  outline: 0;
+}
+}
+/* ---- Web preview design loop: prompt bar, auto, compare ------------- */
+/* Footer: controls on one row, the metadata line below them. */
+.wp__foot .wp__foot-meta { order: 9; flex-basis: 100%; }
+.wp__foot .wp__open-link { margin-inline-start: auto; }
+/* Footer toggles reuse the mode buttons, framed on their own. */
+.wp__toggle {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.wp__toggle.wp__mode-btn--on { border-color: var(--accent); }
+/* Prompt bar: the last row of the sheet, above the home indicator. */
+.wp-prompt {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.wp-prompt { flex-wrap: wrap; }
+.wp-prompt__error {
+  flex: 1 0 100%;
+  font-size: 0.74rem;
+  color: var(--danger, #c0392b);
+}
+.wp-prompt__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  max-height: 96px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 16px; /* no iOS zoom on focus */
+  line-height: 1.25;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  resize: none;
+}
+.wp-prompt__input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.wp-prompt__working {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.wp-prompt__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: wp-pulse 1s ease-in-out infinite alternate;
+}
+.wp-prompt__send {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wp-prompt__send:disabled { opacity: 0.4; cursor: default; }
+@keyframes wp-pulse { from { opacity: 0.35; } to { opacity: 1; } }
+/* Before / after compare. */
+.wp-cmp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-height: 100%;
+  padding: 6px;
+  box-sizing: border-box;
+}
+.wp-cmp__picks {
+  display: flex;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.wp-cmp__pick {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 0.68rem;
+  color: var(--fg-soft);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  cursor: pointer;
+}
+.wp-cmp__pick--on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.wp-cmp__stage {
+  position: relative;
+  min-height: 0;
+  width: min(100%, 26rem);
+  flex: 0 1 auto;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: #fff;
+}
+.wp-cmp__img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+.wp-cmp__img--before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+.wp-cmp__line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.wp-cmp__tag {
+  position: absolute;
+  top: 4px;
+  padding: 1px 6px;
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: var(--r-pill);
+  pointer-events: none;
+}
+.wp-cmp__tag--before { left: 4px; }
+.wp-cmp__tag--after { right: 4px; }
+.wp-cmp__range { width: min(100%, 24rem); accent-color: var(--accent); }
+/* Dock: a working dot while the agent runs, a pulse when it updates. */
+.webpreview-dock__working {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+  animation: wp-pulse 1s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.webpreview-dock--pulse .webpreview-dock__image,
+.webpreview-dock--pulse .webpreview-dock__live {
+  animation: wp-updated 1.2s ease-out;
+}
+@keyframes wp-updated {
+  0% { box-shadow: 0 0 0 3px var(--accent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wp-prompt__dot, .webpreview-dock__working, .webpreview-dock--pulse .webpreview-dock__image,
+  .webpreview-dock--pulse .webpreview-dock__live { animation: none; }
+}
+/* ---- Web preview URL prompt ---------------------------------------- */
+/* Small overlay asking for a URL to preview. Reuses the web-preview
+sheet shell (.wp__sheet) so the header/close controls match; the body
+is a single form with a URL input, a primary submit, and a hint. On
+desktop the sheet shrinks to a compact card instead of stretching to
+the full web-preview viewport. */
+.wp__prompt-sheet {
+/* Content-sized card, never the full web-preview viewport. Keep it
+self-contained so it wins over the base .wp__sheet at every width:
+flex-grow: 0 stops it stretching to the overlay height, and height:
+auto / margin: auto 0 keep it a compact centered sheet with no dead
+void between the submit button and the hint. */
+flex: 0 1 auto;
+flex-grow: 0;
+width: 100%;
+align-self: center;
+justify-self: center;
+max-width: 520px;
+height: auto;
+margin: auto 0;
+border-radius: var(--r-md);
+overflow: hidden;
+}
+@media (min-width: 720px) {
+.wp__prompt-sheet {
+flex: 0 1 520px;
+border: 1px solid var(--border-strong);
+box-shadow: var(--shadow-lg);
+}
+}
+.wp__prompt-form {
+display: flex;
+flex-direction: column;
+gap: 0.75rem;
+flex: 0 0 auto;
+height: auto;
+padding: 1rem;
+background: var(--surface);
+}
+.wp__prompt-label {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.wp__prompt-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+}
+.wp__prompt-input:focus-visible {
+  border-color: var(--accent);
+  outline: 0;
+}
+.wp__prompt-submit {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 1rem;
+}
+.wp__prompt-error {
+  color: var(--danger);
+  font-size: 0.74rem;
+}
+.wp__prompt-hint {
+  color: var(--muted-2);
+  font-size: 0.7rem;
+}

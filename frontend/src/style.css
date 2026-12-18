@@ -54,6 +54,9 @@
 @import './chat-cards.css';
 @import './chat-markdown.css';
 @import './chat-composer.css';
+@import './chat-cli-git.css';
+@import './chat-webpreview.css';
+@import './chat-modals-extra.css';
 @import './screen-capture.css';
 @import './dictation.css';
 @import './live-voice.css';

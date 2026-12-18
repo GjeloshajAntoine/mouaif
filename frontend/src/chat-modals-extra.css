@@ -1,0 +1,355 @@
+/* ---- MCP error modal ------------------------------------------------ */
+/* Overlay, sheet and desktop card come from the shared sheet idiom in
+   frontend/src/sheets.css. This modal sits above the other modals
+   (z-index 62) so it can be opened from within one. Shows the full
+   typed MCP failure — code, message, tool, and the raw result body —
+   instead of the collapsed transcript card's one-liner. */
+.mcp-err__overlay {
+  --sheet-z: 62;
+  --sheet-backdrop: rgba(0, 0, 0, 0.6);
+}
+.mcp-err__sheet {
+  --sheet-width: 560px;
+  --sheet-max-width: 640px;
+}
+
+.mcp-err__head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 10px;
+  background: var(--danger-soft);
+  border-bottom: 1px solid var(--border);
+}
+.mcp-err__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--danger);
+}
+.mcp-err__close svg {
+  width: 16px;
+  height: 16px;
+}
+.mcp-err__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mcp-err__tool {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.74rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.mcp-err__code {
+  align-self: flex-start;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  border-radius: var(--r-pill);
+  padding: 3px 10px;
+}
+.mcp-err__message {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.mcp-err__raw {
+  margin: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  color: var(--fg-soft);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+/* The child process's own stderr: the cause of a start failure that the
+   JSON-RPC error cannot name. Sits above the raw envelope, which is the
+   secondary "every field" view. */
+.mcp-err__stderr { display: grid; gap: 6px; }
+.mcp-err__stderr-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--fg-soft);
+}
+.mcp-err__stderr-text {
+  margin: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--danger, var(--accent));
+  border-radius: var(--r-sm);
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+.mcp-err__foot {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  min-height: 44px;
+}
+.mcp-err__foot .btn { min-height: 36px; font-size: 0.78rem; }
+
+/* ---- Shell review: the verdict block -------------------------------- */
+/* Rendered by frontend/src/components/chat/shellReview.js buildReviewBlock,
+   so the approval card, the shell card and the review sheet all read the
+   same. `data-tone` carries SAFE / CAUTION / DANGER; an answer without a
+   recognised verdict stays neutral (`plain`) and is shown in full. */
+
+.tool-card__review {
+  margin: 6px 10px;
+  padding: 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* TranscriptRows uses modifier classes for live verdicts. */
+.tool-card__review--safe,
+.tool-card__review[data-tone="safe"] { border-left-color: var(--success); }
+.tool-card__review--caution,
+.tool-card__review[data-tone="caution"] { border-left-color: var(--warning); }
+.tool-card__review--danger,
+.tool-card__review[data-tone="danger"] { border-left-color: var(--danger); }
+
+.tool-card__review-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tool-card__review-title {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tool-card__review-verdict {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--fg);
+}
+
+.tool-card__review[data-tone="safe"] .tool-card__review-verdict { background: var(--success-soft); color: var(--success); }
+.tool-card__review[data-tone="caution"] .tool-card__review-verdict { background: var(--warning-soft); color: var(--warning); }
+.tool-card__review[data-tone="danger"] .tool-card__review-verdict { background: var(--danger-soft); color: var(--danger); }
+
+.tool-card__review-model {
+  font-size: 0.62rem;
+  color: var(--muted-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.tool-card__review-text {
+  margin: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-height: 32dvh;
+  overflow-y: auto;
+}
+
+.tool-card__review-cost {
+  font-size: 0.6rem;
+  color: var(--muted-2);
+}
+
+/* ---- Shell review sheet --------------------------------------------- */
+
+/* The overlay and sheet use the Git modal classes. ShellReviewSheet's
+  text close button does not carry .icon-btn; share the viewer target. */
+
+.sr__overlay { z-index: var(--sheet-z, 60); }
+
+.sr__sheet { overflow: hidden; }
+
+.sr__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px 2px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  min-height: 44px;
+}
+
+.sr__head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sr__title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr__sub {
+  font-size: 0.72rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sr__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface);
+}
+
+.sr__status { margin: 0; }
+.sr__status:empty { display: none; }
+
+.sr__settings-link {
+  align-self: flex-start;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sr__label {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.sr__command,
+.sr__prompt {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  resize: vertical;
+}
+
+.sr__command,
+.sr__prompt,
+.wp__prompt-input { font-family: var(--font-mono); }
+
+.sr__command { min-height: 6rem; }
+.sr__prompt { min-height: 7rem; }
+
+/* Match the composer and model picker on touch devices: smaller text
+   fields trigger Safari's focus zoom, even in a full-screen sheet. */
+@media (pointer: coarse), (max-width: 480px) {
+  .sr__command,
+  .sr__prompt,
+  .input.cli__prompt,
+  .gm__commit-input,
+  .wp__prompt-input,
+  .wp__custom-input { font-size: 1rem; }
+
+  .wp__custom-input,
+  .wp__custom-apply { height: var(--tap); }
+  .wp__custom-field { flex-direction: column; align-items: stretch; gap: 2px; }
+  .wp__custom-size { align-items: end; }
+  .wp__custom-times { min-height: var(--tap); }
+}
+
+.sr__command:focus-visible,
+.sr__prompt:focus-visible {
+  border-color: var(--accent);
+  outline: 0;
+}
+
+.sr__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sr__review { min-height: 44px; }
+
+.sr__row-hint {
+  font-size: 0.72rem;
+  color: var(--muted);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sr__row--prompt { align-items: center; }
+.sr__save-prompt { min-height: 44px; }
+
+.sr__verdict:empty { display: none; }
+.sr__verdict .tool-card__review { margin: 0; }
+
+@media (min-width: 720px) {
+  .sr__sheet { max-width: 620px; margin: auto; border-radius: var(--r-md); border: 1px solid var(--border-strong); }
+  .sr__body { max-height: 72dvh; }
+}
