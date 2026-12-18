@@ -82,7 +82,7 @@ Console and Network each keep the newest **2,000 entries**. Disconnecting clears
 
 ## Tab management
 
-Use the top navigation bar to:
+Tap the page title **▾** to show the navigation bar. Tap again to hide it and give the panels more room. Use the bar to:
 - Enter a new URL to navigate the tab.
 - **Go back** — the back arrow icon navigates the tab one entry back in its history (CDP `Page.navigateToHistoryEntry`). If there's no previous entry the action is a friendly no-op — the status pill reads "no page to go back to" instead of an error.
 - **Go forward** — the matching arrow next to it steps the history cursor one entry the other way, for a tab you navigated back from (followed a link, tapped Back, then wanted the page again). Same no-op contract: with nothing ahead, the pill reads "no page to go forward to".

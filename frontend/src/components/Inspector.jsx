@@ -615,6 +615,7 @@ export function InspectorView() {
   const urlInput = useRef(null);
   const pageUrlInput = useRef(null);
   const navUrlInput = useRef(null);
+  const [navOpen, setNavOpen] = useState(false);
   const saveBtn = useRef(null);
   // status pill — Preact state instead of a DOM ref. The previous
   // design wrote text directly to a muted <span ref>; the new one is
@@ -2154,7 +2155,7 @@ readSiblingValues: handlers ? handlers.readSiblingValues : null,
   // InspectActionsMenu — overflow menu attached to the right side of
   // the view-head. Holds the less-frequent chrome actions (Reload,
   // Open in new tab, Close tab) so the most common action — typing a
-  // URL and pressing Go — sits in the always-visible nav row below.
+  // URL and pressing Go — sits in the expandable nav row below.
   // The `…` button mirrors the same overflow pattern used by the
   // target rows in TargetMenu and the project cards in Projects.jsx.
 
@@ -2191,7 +2192,12 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
   return h(Fragment, null,
     h('div', { class: 'view-head inspector__viewhead' },
       h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to targets', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('targets'); rerender(); } }, '←'),
-      h('h2', { class: 'view-title inspector__title' }, t && (t.title || t.url || 'target')),
+      h('h2', { class: 'view-title inspector__title' },
+      h('button', { type: 'button', class: 'inspector__nav-toggle',
+      'aria-expanded': navOpen, 'aria-controls': 'inspector-navigation',
+      title: 'Toggle address and navigation', onClick: () => setNavOpen(open => !open)
+      }, h('span', null, t && (t.title || t.url || 'target')),
+      h('span', { 'aria-hidden': 'true' }, navOpen ? '▴' : '▾'))),
       // inspector.panel views (docs/features/extensions.md): project-level, no chat.
       h(ExtensionMenu, { projectDir: (activeProject.value && activeProject.value.dir) || '', slot: 'inspector.panel' }),
       h(InspectActionsMenu, {
@@ -2202,7 +2208,7 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
       })
     ),
     h('section', { class: 'inspector__workspace' },
-    h('div', { class: 'inspector__nav' },
+    h('div', { class: 'inspector__nav', id: 'inspector-navigation', hidden: !navOpen },
     // Icon-only Back button — navigates the inspected tab one entry
     // back in its history. Mirrors the reload button's glyph size so
     // the URL field stays the widest flex child. Disabled while the

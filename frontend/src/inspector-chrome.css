@@ -22,7 +22,14 @@
    strip is padded to match the rest of the mobile UI
    (10 px sides, 4 px vertical) and uses the standard
    surface / border / radius tokens. */
-.inspector__viewhead { gap: 0; }
+.inspector__viewhead { gap: 0; padding-block: 0; }
+.inspector__nav[hidden] { display: none; }
+.inspector__nav-toggle {
+  display: flex; align-items: center; gap: .4rem; width: 100%; min-height: var(--tap);
+  padding: 0; background: transparent; border: 0; font: inherit; color: inherit; cursor: pointer;
+}
+.inspector__nav-toggle span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inspector__nav-toggle span:last-child { color: var(--accent); }
 .inspector__viewhead .view-title {
   flex: 1;
   min-width: 0;
