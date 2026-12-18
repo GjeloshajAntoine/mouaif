@@ -2,7 +2,7 @@
 import { h, Fragment } from 'preact';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { fetchJson, loadApp, saveApp, appProviders, loadAccounts, loadCodexRuntime, codexAccountStatus, codexTransferEligible, codexLocalRuntime, checkConnection, providerDef, connectionType, authNsForProvider } from '../api.js';
+import { fetchJson, loadApp, saveApp, appProviders, loadAccounts, loadCodexRuntime, codexAccountLabel, codexAccountStatus, codexTransferEligible, codexLocalRuntime, checkConnection, providerDef, connectionType, authNsForProvider } from '../api.js';
 import { baseUrlProblem, keyIsRequired, providerChoice, uniqueName } from '../providerChoices.js';
 import { back, replace } from '../router.js';
 import { SettingsProviderPicker } from './SettingsProviderPicker.jsx';
@@ -86,7 +86,7 @@ export function SettingsProvidersView() {
         // Tells apart two unnamed connections of the same type.
         if (!p.name && p.id !== type) bits.push(p.id);
         if (p.baseUrl && p.baseUrl !== (def && def.defaultBaseUrl)) bits.push(p.baseUrl);
-        if (p.auth === 'oauth' && p.oauthAccount) bits.push(p.oauthAccount);
+        if (p.auth === 'oauth' && p.oauthAccount) bits.push(type === 'codex' ? codexAccountLabel(p.oauthAccount) : p.oauthAccount);
         if (p.hasApiKey) bits.push('API key: ••••••••');
         return h('li', { class: 'provider-row', key: p.id },
           h('a', { class: 'provider-row__main', href: '#/settings/providers/' + encodeURIComponent(p.id) },
@@ -283,17 +283,18 @@ export function SettingsProviderEditView(props) {
   // A consent-declined Codex sign-in never reaches either path: retain the
   // validated account in the status list without changing connection selection.
   function finishSignIn(account, planEnabled) {
+    const shown = codexAccountStatus(account, accountsMap).displayName || account;
     if (currentId === 'codex' && planEnabled !== true) {
-      setSignInStatusMsg('Signed in as ' + account + ', but ChatGPT plan usage is disabled. The sign-in is saved; this connection was not changed. Enable plan usage to use it for inference, or add a separate OpenAI API key.');
+      setSignInStatusMsg('Signed in as ' + shown + ', but ChatGPT plan usage is disabled. The sign-in is saved; this connection was not changed. Enable plan usage to use it for inference, or add a separate OpenAI API key.');
       setSignInStatusType('error');
       return;
     }
     if (id) {
-      setSignInStatusMsg('Signed in as ' + account + '. Tap Save to use this account.');
+      setSignInStatusMsg('Signed in as ' + shown + '. Tap Save to use this account.');
       setSignInStatusType('success');
       return;
     }
-    setSignInStatusMsg('Signed in as ' + account + '.');
+    setSignInStatusMsg('Signed in as ' + shown + '.');
     setSignInStatusType('success');
     save({ account });
   }
@@ -560,7 +561,7 @@ export function SettingsProviderEditView(props) {
     const account = oauthAccountVal;
     const status = codexAccountStatus(account, accountsMap);
     if (!account || status.detail?.signedOut === true || !codexTransferEligible(account, accountsMap)) {
-    transferSay('Choose an official ChatGPT account with active credentials to export. Legacy or signed-out accounts require reauthentication.', 'error'); return;
+      transferSay('Choose an official ChatGPT account with active credentials to export. Legacy or signed-out accounts require reauthentication.', 'error'); return;
     }
     if (transferPassphrase.length < 12 || transferPassphrase.length > 256) {
       transferSay('Use a passphrase between 12 and 256 characters.', 'error'); return;
@@ -880,8 +881,12 @@ export function SettingsProviderEditView(props) {
     h('select', { class: 'input', id: 'sp-account', value: oauthAccountVal, onChange: (e) => setOauthAccountVal(e.target.value) },
       currentId === 'codex' || selectableAccounts.length > 1 ? h('option', { value: '', disabled: currentId !== 'codex' },
       currentId === 'codex' ? 'No account selected (import as new)' : 'Choose an account') : null,
-      selectableAccounts.map((account) => h('option', { key: account, value: account },
-        currentId === 'codex' && !codexAccountStatus(account, accountsMap).planEnabled ? account + ' — plan usage disabled' : account))
+      selectableAccounts.map((account) => {
+        const status = codexAccountStatus(account, accountsMap);
+        const shown = status.displayName || account;
+        return h('option', { key: account, value: account },
+          currentId === 'codex' && !status.planEnabled ? shown + ' — plan usage disabled' : shown);
+        })
     )
   ) : null;
   const signInStatus = h('span', { class: 'status', 'data-state': signInStatusType || undefined, 'aria-live': 'polite' }, signInStatusMsg);
@@ -889,7 +894,7 @@ export function SettingsProviderEditView(props) {
   const codexAccountList = currentId === 'codex' && codexAccounts.length ? h('div', { class: 'row row--oauth', 'data-testid': 'codex-account-status' },
     h('span', { class: 'label' }, 'Saved ChatGPT accounts'),
     h('ul', { class: 'providers__list' }, codexAccounts.map((status) => h('li', { key: status.account, class: 'provider-row__meta' },
-      h('span', null, status.account || 'Unknown account'), ' · ',
+      h('span', null, status.displayName || status.account || 'Unknown account'), ' · ',
       h('strong', null, status.label),
       status.state === 'legacy' ? h('span', { class: 'hint hint--compact' }, status.detail && status.detail.status === 'valid'
       ? ' Signed out or expired; reauthentication is required.'

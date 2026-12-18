@@ -2,7 +2,7 @@
 // names a real provider, nothing pre-fills an address that can't work, and an
 // answer from the model list reads as the right connection status.
 import assert from 'node:assert/strict';
-import { SETTINGS_PROVIDERS, browserIsLoopback, codexLocalRuntime, codexAccountStatus, codexTransferEligible, loadAccounts } from '../frontend/src/api.js';
+import { SETTINGS_PROVIDERS, browserIsLoopback, codexLocalRuntime, codexAccountLabel, codexAccountStatus, codexTransferEligible, loadAccounts } from '../frontend/src/api.js';
 import {
   PROVIDER_CHOICE_GROUPS, baseUrlProblem, connectionHealth, healthWithoutAsking, keyIsRequired, providerChoice, uniqueName
 } from '../frontend/src/providerChoices.js';
@@ -117,6 +117,19 @@ const valid = (planEnabled) => ({ account: 'me@example.com', accountId: 'subject
 assert.equal(codexAccountStatus('me@example.com', accountSnapshot([valid(true)])).usable, true);
 assert.equal(codexAccountStatus('me@example.com', accountSnapshot([valid(false)])).state, 'consent');
 assert.equal(codexAccountStatus('me@example.com', accountSnapshot([valid(false)])).usable, false, 'declined consent is not inference-ready');
+// A stored official account key is "<email> (<subject>; <client ID>)". The UI
+// shows the email alone, or a short client suffix when two registrations share
+// one email. Legacy rows get a "legacy" suffix so the two stay tellable apart.
+const officialKey = 'me@example.com (subject-1; oaiapp_72CgUvkwYefnHzA4tDftCMAhc)';
+assert.equal(codexAccountLabel(officialKey, accountSnapshot([valid(true)])), 'me@example.com', 'a single registration shows the email');
+assert.equal(codexAccountLabel(officialKey, { codex: [officialKey, 'other@example.com'] }), 'me@example.com');
+const legacyKey = 'me@example.com (cb98c03f-5cd7-4648-be79-1d3fd84a7c01)';
+const two = { codex: [officialKey, legacyKey] };
+assert.equal(codexAccountLabel(officialKey, two), 'me@example.com · tCMAhc', 'a shared email gets the issued-client suffix');
+assert.equal(codexAccountLabel(legacyKey, two), 'me@example.com · legacy', 'a preserved legacy row is labelled legacy');
+assert.equal(codexAccountLabel('', two), '');
+assert.equal(codexAccountStatus(officialKey, accountSnapshot([valid(true)])).displayName, 'me@example.com');
+
 assert.equal(codexTransferEligible('me@example.com', accountSnapshot([valid(false)])), true, 'declined consent can reauthenticate/replace its registration');
 assert.equal(codexTransferEligible('me@example.com', accountSnapshot([{ ...valid(false), signedOut: true, needsReauthentication: true }])), true, 'signed-out v2 registration remains transfer-eligible');
 assert.equal(codexTransferEligible('me@example.com', accountSnapshot([{ account: 'me@example.com', version: 1, status: 'legacy' }])), false, 'true legacy rows are not transfer-eligible');

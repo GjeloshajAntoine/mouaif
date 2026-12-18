@@ -75,22 +75,49 @@ export async function loadAccounts({ force = false } = {}) {
   return _accountsCache;
 }
 
+// codexAccountLabel(account, accounts) — a readable name for an official
+// ChatGPT account key. The stored key is "<email> (<subject>; <client ID>)":
+// the email is enough when it is unique, and two registrations that share an
+// email get a short client-ID suffix so they stay tellable apart. The key
+// itself is unchanged and still what every request and selection uses.
+export function codexAccountLabel(account, accounts = _accountsCache) {
+  const name = typeof account === 'string' ? account : (account && account.account) || '';
+  if (!name) return '';
+  const paren = name.lastIndexOf(' (');
+  const email = paren > 0 ? name.slice(0, paren) : name;
+  const rest = paren > 0 ? name.slice(paren + 2).replace(/\)$/, '') : '';
+  const semicolon = rest.indexOf('; ');
+  const clientId = semicolon >= 0 ? rest.slice(semicolon + 2) : '';
+  const list = Array.isArray(accounts && accounts.codex) ? accounts.codex : [];
+  const sameEmail = list.filter((entry) => {
+    const text = String(entry);
+    const at = text.lastIndexOf(' (');
+    return (at > 0 ? text.slice(0, at) : text) === email;
+  });
+  if (sameEmail.length <= 1) return email;
+  // A registration that shares this email: show a short issued-client suffix,
+  // or "legacy" for a preserved pre-official row that has no issued client.
+  const suffix = clientId ? clientId.slice(-6) : 'legacy';
+  return email + ' · ' + suffix;
+}
+
 export function codexAccountStatus(account, accounts = _accountsCache) {
   const name = typeof account === 'string' ? account : (account && account.account) || '';
   const listed = Array.isArray(accounts && accounts.codex) && accounts.codex.includes(name);
   const details = accounts && Array.isArray(accounts.codexAccounts) ? accounts.codexAccounts : [];
   const detail = details.find((entry) => entry && entry.account === name) || null;
+  const displayName = codexAccountLabel(name, accounts);
   // Account names alone cannot prove an official credential or plan consent.
   // Fail closed when the additive status projection is absent or stale.
   if (name && listed && detail && detail.signedOut === true) {
-    return { account: name, state: 'legacy', label: 'Reauthentication required', planEnabled: false, usable: false, detail };
+    return { account: name, displayName, state: 'legacy', label: 'Reauthentication required', planEnabled: false, usable: false, detail };
   }
   if (!name || !listed || !detail || detail.status !== 'valid' || detail.version !== 2 || detail.needsReauthentication) {
-    return { account: name, state: 'legacy', label: 'Reauthentication required', planEnabled: false, usable: false, detail };
+    return { account: name, displayName, state: 'legacy', label: 'Reauthentication required', planEnabled: false, usable: false, detail };
   }
   const planEnabled = detail.planEnabled === true;
   return {
-    account: name, state: planEnabled ? 'ready' : 'consent', planEnabled, usable: planEnabled, detail,
+    account: name, displayName, state: planEnabled ? 'ready' : 'consent', planEnabled, usable: planEnabled, detail,
     label: planEnabled ? 'ChatGPT plan usage enabled' : 'ChatGPT plan usage disabled'
   };
 }
