@@ -615,7 +615,7 @@ export function InspectorView() {
   const urlInput = useRef(null);
   const pageUrlInput = useRef(null);
   const navUrlInput = useRef(null);
-  const [navOpen, setNavOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(true);
   const saveBtn = useRef(null);
   // status pill — Preact state instead of a DOM ref. The previous
   // design wrote text directly to a muted <span ref>; the new one is

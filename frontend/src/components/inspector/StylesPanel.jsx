@@ -240,7 +240,7 @@ const railRef = useRef(null);
 // that is not currently rendered (see syncActiveSection).
 const [rulesTab, setRulesTab] = useState('rules');
 const [pad, setPad] = useState(true);
-const [treeOpen, setTreeOpen] = useState(false);
+const [treeOpen, setTreeOpen] = useState(true);
 const [finding, setFinding] = useState(false);
 const [treeBusy, setTreeBusy] = useState(false);
 const history = useRef([]);
