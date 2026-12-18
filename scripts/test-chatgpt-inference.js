@@ -466,6 +466,24 @@ async function main() {
     auth.tokenForModel = () => JSON.stringify(credential());
     auth.getRefresher = () => null;
     const runtimeModel = { id: 'gpt-test', provider: 'codex', auth: 'oauth', oauthAccount: credential().account };
+    let attempts = 0;
+    global.fetch = async () => {
+    attempts++;
+    return jsonResponse({ error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Plan limit', param: 'model' },
+      internal: 'not-for-transcript' }, 429, { 'x-request-id': 'req-limit' });
+    };
+    const limited = await streamChat({ model: { ...runtimeModel }, messages: [{ role: 'user', content: 'Hi' }],
+    noTools: true, nestedSubagent: true, onEvent: () => {} });
+    assert.equal(limited.ok, false);
+    assert.equal(attempts, 1, 'a plan limit is not a transient 429');
+    const serialized = JSON.parse(JSON.stringify(limited.error));
+    assert.equal(serialized.status, 429);
+    assert.equal(serialized.providerCode, 'subscription_sharing_usage_limit_exceeded');
+    assert.equal(serialized.requestId, 'req-limit');
+    assert.equal(serialized.param, 'model');
+    assert.equal(serialized.retryable, false);
+    assert.ok(serialized.message.includes(codex.USAGE_URL));
+    assert.ok(!JSON.stringify(serialized).includes('not-for-transcript'));
     global.fetch = async () => new Response(sse('response.output_text.delta', { delta: 'partial' }), { status: 200 });
     const truncated = await streamChat({ model: { ...runtimeModel }, messages: [{ role: 'user', content: 'Hi' }], noTools: true, onEvent: () => {} });
     assert.equal(truncated.ok, false);

@@ -953,7 +953,8 @@ const NESTED_RETRY_DELAY_MS = 2000;
 // any output streamed, with a network error or an HTTP 429 / 5xx.
 function isTransientUpstreamFailure(result) {
   if (!result || result.ok || !result.beforeStream || !result.error) return false;
-  const { code, status } = result.error;
+  const { code, status, retryable } = result.error;
+  if (typeof retryable === 'boolean') return retryable;
   if (code === 'ENETWORK') return true;
   return code === 'EUPSTREAM' && (status === 429 || status >= 500);
 }
@@ -1703,6 +1704,13 @@ async function streamChatInScope(opts) {
   if (!upstream.ok) {
     stopIdle();
     if (signal && outerAbort) signal.removeEventListener('abort', outerAbort);
+    if (model.provider === 'codex') {
+    // Error.message is non-enumerable. Keep it in the serialized chat error,
+    // but never send the full provider response to the transcript.
+    const { message, upstreamBody, detail, ...fields } = await require('./ai-codex.js').responseError(
+      upstream, 'ChatGPT request failed (HTTP ' + upstream.status + ').');
+    return { ok: false, error: { ...fields, message }, beforeStream: true };
+    }
     let detail = '';
     try { detail = await upstream.text(); } catch { /* ignore */ }
     return {

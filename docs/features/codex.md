@@ -52,6 +52,8 @@ For a valid version-2 credential with the plan grant, mouaif uses only:
 
 Saved private base URLs cannot redirect these credentials. Requests do not include `ChatGPT-Account-Id`, Codex `client_version`, `originator`, or private-backend headers. Native public Responses fields for instructions, input, tools, reasoning, and prompt-cache routing are retained; Chat-Completions-only sampling/output fields are not added. Structured `subscription_sharing_*` errors preserve the provider code, parameter, HTTP status, and request ID where available. Unsupported capabilities are not retried with the same body, and usage-limit errors link to [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage).
 
+HTTP errors before streaming use the same structured ChatGPT error handling as stream events. A plan-limit response is not retried as a transient HTTP 429 by subagents. The transcript receives the diagnostic fields, not the full HTTP body.
+
 A stream succeeds only after `response.completed`. `response.failed`, `response.incomplete`, explicit errors, and EOF before completion are failures. Tool calls continue through mouaif's existing multi-turn loop and return as `function_call_output` on the next public Responses request.
 
 **There is no supported private quota endpoint in this flow.** The former `/backend-api/wham/usage` integration and plan-window percentages are removed, and the public API sends no rate-limit headers. Instead, the chat head shows a **Usage** chip for an account with the plan grant, linking to ChatGPT Settings → Usage; a legacy or identity-only account shows no chip. Public Responses token usage may be displayed, but it is not a plan-percentage reading or a separately billed API dollar cost.
