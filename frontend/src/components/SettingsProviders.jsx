@@ -8,6 +8,30 @@ import { back, replace } from '../router.js';
 import { SettingsProviderPicker } from './SettingsProviderPicker.jsx';
 
 const HEALTH_STATE = { ok: 'success', error: 'error' };
+const CODEX_FLOW_KEY = 'codexRemoteFlow';
+
+// A remote ChatGPT sign-in keeps its attempt across page loads: the user signs
+// in on another device and returns to paste the callback URL. Only the public
+// flow fields are stored — never a state, nonce, verifier, code or token.
+function readStoredCodexFlow() {
+  try {
+    const raw = window.sessionStorage.getItem(CODEX_FLOW_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (!value || typeof value.flowId !== 'string' || typeof value.authorizeUrl !== 'string') return null;
+    if (!(Number(value.expiresAt) > Date.now())) { window.sessionStorage.removeItem(CODEX_FLOW_KEY); return null; }
+    return { flowId: value.flowId, authorizeUrl: value.authorizeUrl, expiresAt: Number(value.expiresAt),
+      remote: true, redirectUri: typeof value.redirectUri === 'string' ? value.redirectUri : '' };
+  } catch { return null; }
+}
+
+function storeCodexFlow(flow) {
+  try {
+    if (!flow || !flow.remote) window.sessionStorage.removeItem(CODEX_FLOW_KEY);
+    else window.sessionStorage.setItem(CODEX_FLOW_KEY, JSON.stringify({ flowId: flow.flowId,
+      authorizeUrl: flow.authorizeUrl, expiresAt: flow.expiresAt, redirectUri: flow.redirectUri || '' }));
+  } catch { /* private mode: the attempt still works until the page unloads */ }
+}
 
 export function SettingsProvidersView() {
   const [list, setList] = useState(null);
@@ -355,11 +379,23 @@ export function SettingsProviderEditView(props) {
   const [codexCallbackUrl, setCodexCallbackUrl] = useState('');
   const [codexCompleting, setCodexCompleting] = useState(false);
   const codexFlowRef = useRef(null);
+  // A remote attempt must outlive this page: the user signs in on another tab
+  // or a phone Safari reload, then comes back to paste the callback URL.
+  const restoredCodexFlow = readStoredCodexFlow();
+  useEffect(() => {
+    if (!restoredCodexFlow) return;
+    codexFlowRef.current = restoredCodexFlow;
+    setCodexFlow(restoredCodexFlow);
+    setSignInStatusMsg('After signing in, copy the full page address from the browser and paste it below.');
+    setSignInStatusType('busy');
+  }, []);
   useEffect(() => () => {
     const flow = codexFlowRef.current;
     codexFlowRef.current = null;
-    if (flow && flow.flowId) fetchJson('/api/auth/sign-in/codex?flowId=' + encodeURIComponent(flow.flowId), { method: 'DELETE' }).catch(() => {});
-  }, [currentId]);
+    // Only a local listener belongs to this page's attempt; a remote attempt
+    // stays open on the server so its pasted callback can still complete it.
+    if (flow && flow.flowId && !flow.remote) fetchJson('/api/auth/sign-in/codex?flowId=' + encodeURIComponent(flow.flowId), { method: 'DELETE' }).catch(() => {});
+  }, []);
 
   async function startCodexSignIn({ enablePlan = false, account = '' } = {}) {
     if (codexFlowRef.current || codexStarting) return;
@@ -396,6 +432,7 @@ export function SettingsProviderEditView(props) {
     const flow = { flowId: r.body.flowId, authorizeUrl: r.body.authorizeUrl, expiresAt: Number(r.body.expiresAt) || Date.now() + 10 * 60 * 1000,
     remote: r.body.mode === 'remote' || r.body.pasteRequired === true, redirectUri: r.body.redirectUri || '' };
     codexFlowRef.current = flow;
+    storeCodexFlow(flow);
     setCodexFlow(flow);
     setSignInStatusMsg('');
     setSignInStatusType('');
@@ -425,6 +462,7 @@ export function SettingsProviderEditView(props) {
       }
       if (st.body.status === 'pending') continue;
       codexFlowRef.current = null;
+      storeCodexFlow(null);
       setCodexFlow(null);
       if (st.body.status === 'ok' && st.body.account) {
         try {
@@ -451,6 +489,7 @@ export function SettingsProviderEditView(props) {
   function cancelCodexSignIn() {
     const flow = codexFlowRef.current;
     codexFlowRef.current = null;
+    storeCodexFlow(null);
     setCodexFlow(null);
     setCodexStarting(false);
     setSignInStatusMsg('');
@@ -493,6 +532,7 @@ export function SettingsProviderEditView(props) {
     }
     const remaining = codexFlowRef.current;
     codexFlowRef.current = null;
+    storeCodexFlow(null);
     setCodexFlow(null);
     void remaining;
     try {
