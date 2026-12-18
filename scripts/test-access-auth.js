@@ -64,6 +64,25 @@ async function main() {
     const allowed = await fetch(origin + '/api/settings', { headers: { Origin: origin, Cookie: csrfCookie + '; ' + accessCookie } });
     assert.equal(allowed.status, 200);
 
+    // A browser-side hostile frame must not skip the same-origin check by
+    // omitting a parseable Origin: opaque ("null") origins and cross-site
+    // Sec-Fetch-Site are both rejected even with a valid session cookie.
+    for (const headers of [
+    { Origin: 'null', Cookie: csrfCookie + '; ' + accessCookie },
+    { 'Sec-Fetch-Site': 'cross-site', Cookie: csrfCookie + '; ' + accessCookie },
+    { 'Sec-Fetch-Site': 'same-site', Cookie: csrfCookie + '; ' + accessCookie }
+    ]) {
+    const rejected = await fetch(origin + '/api/settings', { headers });
+    assert.equal(rejected.status, 403, JSON.stringify(headers));
+    assert.equal((await rejected.json()).code, 'EORIGIN', JSON.stringify(headers));
+    }
+    // Same-origin browser GETs carry Sec-Fetch-Site without an Origin and
+    // must keep working.
+    const sameOriginGet = await fetch(origin + '/api/settings', {
+    headers: { 'Sec-Fetch-Site': 'same-origin', Cookie: csrfCookie + '; ' + accessCookie }
+    });
+    assert.equal(sameOriginGet.status, 200);
+
     const basic = Buffer.from('alice:correct-horse').toString('base64');
     const cli = await fetch(origin + '/api/settings', { headers: { Authorization: 'Basic ' + basic } });
     assert.equal(cli.status, 200);

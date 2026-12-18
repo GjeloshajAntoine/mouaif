@@ -260,10 +260,22 @@ function requestHasBrowserOrigin(req) {
 }
 
 function authorizeBrowserRequest(req, res, sessionToken, publicOrigin) {
-  const origin = requestOrigin(req);
-  if (!origin) return true;
+  const site = typeof req.headers['sec-fetch-site'] === 'string'
+    ? req.headers['sec-fetch-site'].toLowerCase() : '';
+  // Browsers send Sec-Fetch-Site on every request, including same-origin GETs
+  // that carry no Origin. Anything other than same-origin/none is cross-site.
+  if (site && site !== 'same-origin' && site !== 'none') {
+    sendJSON(res, 403, { error: 'Cross-origin requests are not allowed', code: 'EORIGIN' });
+    return false;
+  }
+  // A request without an Origin header (curl, tests, same-origin browser GETs)
+  // keeps the existing workflow below.
+  if (typeof req.headers.origin !== 'string') return true;
   const expected = expectedOrigin(req, publicOrigin);
-  if (!expected || origin !== expected) {
+  // An unparseable or opaque ("null") Origin — a sandboxed iframe, a data:
+  // page — is never same-origin with us and must not pass as "no Origin".
+  const origin = requestOrigin(req);
+  if (!origin || !expected || origin !== expected) {
     sendJSON(res, 403, { error: 'Cross-origin requests are not allowed', code: 'EORIGIN' });
     return false;
   }
