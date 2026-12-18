@@ -25,6 +25,8 @@ OpenAI requires the callback on `127.0.0.1` of the machine running the browser, 
 
 Paste the complete URL, including the exact port reserved for the attempt. A mismatched address can be corrected before submission to OpenAI. Once a callback is claimed, concurrent submissions cannot exchange the code again.
 
+A reload restores the paste form using only the flow ID and expiry in tab storage. The authorization link is not saved. If the original sign-in tab is gone, cancel and start again for a new link.
+
 ### Plan consent
 
 Plan inference requires the exact granted scope `chatgpt.tokens.use.direct`. A valid ID token alone is not plan consent. Only an omitted OAuth scope inherits the requested scopes at sign-in or the previous grant on refresh. Empty, malformed or oversized scope strings disable plan usage. If consent is declined, mouaif retains the validated sign-in but marks plan usage disabled; the account cannot list models or run inference. **Enable ChatGPT plan usage** repeats OAuth for that account with the complete scopes. Ordinary sign-in does not force consent every time. **Use a separate API key** opens the distinct OpenAI API-key provider without changing this connection or its billing.

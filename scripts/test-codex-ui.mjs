@@ -347,13 +347,20 @@ try {
   // Leaving and reopening the form must not cancel a remote attempt: the
   // user is away in another tab signing in, then returns to paste.
   const deleteCount = await evaluate(`requests.filter(r => r.url.startsWith('/api/auth/sign-in/codex?flowId=') && r.method === 'DELETE').length`);
-  await evaluate(`mountEditor('remote-reload')`);
+  const storedKeys = `Object.keys(JSON.parse(sessionStorage.getItem('codexRemoteFlow'))).sort()`;
+  assert.deepEqual(await evaluate(storedKeys), ['expiresAt', 'flowId']);
+  await evaluate(`sessionStorage.setItem('codexRemoteFlow', JSON.stringify({
+    ...JSON.parse(sessionStorage.getItem('codexRemoteFlow')),
+    authorizeUrl: 'https://auth.openai.com/?state=legacy', redirectUri: 'http://127.0.0.1:49152/auth/callback'
+  })); mountEditor('remote-reload')`);
   await waitFor(`document.body.textContent.includes('Remote deployment: official ChatGPT sign-in')`);
   await settle();
   assert.equal(await evaluate(`requests.filter(r => r.url.startsWith('/api/auth/sign-in/codex?flowId=') && r.method === 'DELETE').length`), deleteCount,
   'unmounting the form does not cancel a remote ChatGPT sign-in');
   assert.equal(await evaluate(`!!document.querySelector('#sp-codex-callback')`), true,
   'the remote attempt and its paste field are restored after a reload');
+  assert.deepEqual(await evaluate(storedKeys), ['expiresAt', 'flowId'], 'legacy URL fields are removed on restore');
+  assert.equal(await evaluate(`document.body.textContent.includes('Open ChatGPT sign-in')`), false);
   // A wrong state is rejected and the error is shown.
   await evaluate(`document.querySelector('#sp-codex-callback').value = 'http://127.0.0.1:49152/auth/callback?code=x&state=wrong'; document.querySelector('#sp-codex-callback').dispatchEvent(new Event('input', { bubbles: true }))`);
   await settle();
@@ -371,6 +378,7 @@ try {
     'the completion sends only the flow id and the pasted callback URL: ' + JSON.stringify(completeShape));
   assert.equal(await evaluate(`document.querySelector('#sp-codex-callback') === null || document.querySelector('#sp-codex-callback').value === ''`), true,
     'callback field is cleared after completion');
+  assert.equal(await evaluate(`sessionStorage.getItem('codexRemoteFlow')`), null);
   await assertMobile('remote paste completion');
   console.log('PASS remote deployment signs in by pasting the callback URL and fails closed on a wrong state');
 

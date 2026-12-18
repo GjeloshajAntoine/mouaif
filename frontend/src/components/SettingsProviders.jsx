@@ -17,19 +17,21 @@ function readStoredCodexFlow() {
   try {
     const raw = window.sessionStorage.getItem(CODEX_FLOW_KEY);
     if (!raw) return null;
-    const value = JSON.parse(raw);
-    if (!value || typeof value.flowId !== 'string' || typeof value.authorizeUrl !== 'string') return null;
-    if (!(Number(value.expiresAt) > Date.now())) { window.sessionStorage.removeItem(CODEX_FLOW_KEY); return null; }
-    return { flowId: value.flowId, authorizeUrl: value.authorizeUrl, expiresAt: Number(value.expiresAt),
-      remote: true, redirectUri: typeof value.redirectUri === 'string' ? value.redirectUri : '' };
+    // Drop legacy records containing the authorization URL before restoring
+    // only the two fields needed to complete the paste on this tab.
+    window.sessionStorage.removeItem(CODEX_FLOW_KEY);
+    const { flowId, expiresAt } = JSON.parse(raw);
+    if (typeof flowId !== 'string' || !flowId || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return null;
+    const flow = { flowId, expiresAt, remote: true };
+    storeCodexFlow(flow);
+    return flow;
   } catch { return null; }
 }
 
 function storeCodexFlow(flow) {
   try {
     if (!flow || !flow.remote) window.sessionStorage.removeItem(CODEX_FLOW_KEY);
-    else window.sessionStorage.setItem(CODEX_FLOW_KEY, JSON.stringify({ flowId: flow.flowId,
-      authorizeUrl: flow.authorizeUrl, expiresAt: flow.expiresAt, redirectUri: flow.redirectUri || '' }));
+    else window.sessionStorage.setItem(CODEX_FLOW_KEY, JSON.stringify({ flowId: flow.flowId, expiresAt: flow.expiresAt }));
   } catch { /* private mode: the attempt still works until the page unloads */ }
 }
 
@@ -382,14 +384,15 @@ export function SettingsProviderEditView(props) {
   const codexFlowRef = useRef(null);
   // A remote attempt must outlive this page: the user signs in on another tab
   // or a phone Safari reload, then comes back to paste the callback URL.
-  const restoredCodexFlow = readStoredCodexFlow();
   useEffect(() => {
+    if (currentId !== 'codex' || codexFlowRef.current) return;
+    const restoredCodexFlow = readStoredCodexFlow();
     if (!restoredCodexFlow) return;
     codexFlowRef.current = restoredCodexFlow;
     setCodexFlow(restoredCodexFlow);
-    setSignInStatusMsg('After signing in, copy the full page address from the browser and paste it below.');
+    setSignInStatusMsg('Paste the address from your sign-in tab. If you need a new link, cancel and start again.');
     setSignInStatusType('busy');
-  }, []);
+  }, [currentId]);
   useEffect(() => () => {
     const flow = codexFlowRef.current;
     codexFlowRef.current = null;
@@ -914,7 +917,7 @@ export function SettingsProviderEditView(props) {
       codexRuntimeError ? h('p', { class: 'status', 'data-state': 'error' }, codexRuntimeError) : null,
       codexFlow ? h(Fragment, null,
       h('div', { class: 'provider-form__actions' },
-      h('a', { class: 'btn btn--primary', href: codexFlow.authorizeUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open ChatGPT sign-in'),
+      codexFlow.authorizeUrl ? h('a', { class: 'btn btn--primary', href: codexFlow.authorizeUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open ChatGPT sign-in') : null,
       h('button', { class: 'btn', type: 'button', onClick: cancelCodexSignIn }, 'Cancel')
       ),
       codexFlow.remote ? h('div', { class: 'row' },
