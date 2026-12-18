@@ -2397,11 +2397,11 @@ function renderSubagentToolPreview(parent, name, raw, args) {
   }
   if (toolName === 'shell') return renderShellInPreview(preview, r, args);
   if (toolName === 'group_cli') return renderGroupCliToolResult(preview, r, args);
-  if (toolName === 'read_file') return renderReadFileInPreview(preview, r);
-  if (toolName === 'group_read' || toolName === 'group_edit') return renderFileBatchToolResult(preview, r, toolName);
-  if (toolName === 'list_files') return renderListFilesInPreview(preview, r);
-  if (toolName === 'search_files') return renderSearchFilesInPreview(preview, r);
-  if (toolName === 'edit_file') return renderEditFileInPreview(preview, r);
+  if (toolName === 'read_file') return renderReadFileInPreview(preview, r, args);
+  if (toolName === 'group_read' || toolName === 'group_edit') return renderFileBatchToolResult(preview, r, toolName, args);
+  if (toolName === 'list_files') return renderListFilesInPreview(preview, r, args);
+  if (toolName === 'search_files') return renderSearchFilesInPreview(preview, r, args);
+  if (toolName === 'edit_file') return renderEditFileInPreview(preview, r, args);
   if (toolName === 'write_file') return renderWriteFileInPreview(preview, r, args);
   if (r && Array.isArray(r.content)) {
     const lines = [];
@@ -2419,10 +2419,10 @@ function renderSubagentToolPreview(parent, name, raw, args) {
 // exports renderToolResultBody, which assumes it owns the body
 // element. Here we want to fill an already-created host.
 function renderShellInPreview(host, r, args) { return renderShellInto(host, r, args); }
-function renderReadFileInPreview(host, r) { return renderReadFileInto(host, r); }
-function renderListFilesInPreview(host, r) { return renderListFilesInto(host, r); }
-function renderSearchFilesInPreview(host, r) { return renderSearchFilesInto(host, r); }
-function renderEditFileInPreview(host, r) { return renderEditFileInto(host, r); }
+function renderReadFileInPreview(host, r, args) { return renderReadFileInto(host, r, args); }
+function renderListFilesInPreview(host, r, args) { return renderListFilesInto(host, r, args); }
+function renderSearchFilesInPreview(host, r, args) { return renderSearchFilesInto(host, r, args); }
+function renderEditFileInPreview(host, r, args) { return renderEditFileInto(host, r, args); }
 function renderWriteFileInPreview(host, r, args) { return renderWriteFileInto(host, r, args); }
 function renderPreviewInPreview(host, text, cls) {
   const pre = document.createElement('pre');
@@ -2433,10 +2433,10 @@ function renderPreviewInPreview(host, text, cls) {
 }
 
 function renderShellInto(host, r, args) { renderShellToolResult(host, r, args); }
-function renderReadFileInto(host, r) { renderReadFileToolResult(host, r); }
-function renderListFilesInto(host, r) { renderListFilesToolResult(host, r); }
-function renderSearchFilesInto(host, r) { renderSearchFilesToolResult(host, r); }
-function renderEditFileInto(host, r) { renderEditFileToolResult(host, r); }
+function renderReadFileInto(host, r, args) { renderReadFileToolResult(host, r, args); }
+function renderListFilesInto(host, r, args) { renderListFilesToolResult(host, r, args); }
+function renderSearchFilesInto(host, r, args) { renderSearchFilesToolResult(host, r, args); }
+function renderEditFileInto(host, r, args) { renderEditFileToolResult(host, r, args); }
 function renderWriteFileInto(host, r, args) { renderWriteFileToolResult(host, r, args); }
 
 // ---- per-subagent-card cost ------------------------------------------

@@ -132,6 +132,14 @@ button.tool-card__head {
   text-overflow: clip;
 }
 
+/* Consistent spacing and surface for active and settled tool cards,
+   whether rendered as virtual Preact rows or imperative rich cards. */
+.tool-card__body > div:empty { display: none; }
+.tool-card__head > .tool-card__args { flex: 1 1 auto; }
+.tool-card__head > .tool-card__result-summary,
+.tool-card__head > .tool-card__summary { flex: 0 1 auto; }
+.tool-card__head > .tool-card__pill { flex: 0 0 auto; }
+
 /* The virtual row and the rich card use different summary classes. Both
    must yield to the status dot on a narrow head. */
 .tool-card__summary,
@@ -227,6 +235,7 @@ button.tool-card__head {
   -webkit-user-select: text;
   -webkit-touch-callout: default;
 }
+.tool-card.is-expanded .tool-card__body[hidden] { display: none; }
 
 @media (hover: hover) {
   .tool-card:not(.tool-card--authorization):hover {
@@ -809,7 +818,8 @@ button.tool-card__head {
    and no padding of their own — the container's padding is the only inset,
    so the command and the output align to the same left edge. */
 .tool-card__body.tool-preview--terminal.tool-preview--with-args .tool-preview__pre--args,
-.tool-card__body.tool-preview--terminal.tool-preview--with-args .tool-preview__terminal {
+.tool-card__body.tool-preview--terminal.tool-preview--with-args .tool-preview__terminal,
+.tool-card__body.tool-preview--terminal.tool-preview--with-args .tool-card__pre--live {
   background: transparent;
   border: 0;
   border-radius: 0;

@@ -12,9 +12,10 @@
 .chat-view__transcript[data-loading-header] > [data-skills-card] { min-height: 4rem; }
 .chat-view__transcript > [data-tools-card][aria-busy="true"] { min-height: 10rem; }
 
-/* ---- Tools card -------------------------------------------------- */
+/* ---- Tools, agent files, and skills cards ------------------------ */
 
-.chat-view__tools-card {
+.chat-view__tools-card,
+.chat-view__skills-card {
   align-self: stretch;
   min-width: 0;
   margin: 2px 0 4px;
@@ -27,21 +28,26 @@
   flex-direction: column;
   gap: 4px;
 }
-.chat-view__tools-card-head {
-display: flex;
-align-items: baseline;
-justify-content: space-between;
-gap: 6px;
-min-width: 0;
-flex-wrap: wrap;
+.chat-view__tools-card-head,
+.chat-view__skills-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
-.chat-view__tools-card-title {
+.chat-view__tools-card-head {
+  flex-wrap: wrap;
+}
+.chat-view__tools-card-title,
+.chat-view__skills-title {
   font-size: 0.7rem;
   font-weight: 600;
   color: var(--fg);
   letter-spacing: 0.01em;
 }
-.chat-view__tools-card-note {
+.chat-view__tools-card-note,
+.chat-view__skills-note {
   font-size: 0.62rem;
   color: var(--muted);
   text-align: right;
@@ -56,51 +62,14 @@ flex-wrap: wrap;
   color: var(--muted);
   opacity: 0.85;
 }
-.chat-view__tools-empty {
+.chat-view__tools-empty,
+.chat-view__skills-empty {
   font-size: 0.7rem;
   color: var(--muted);
   padding: 2px 2px 1px;
 }
 .chat-view__tools-tree {
   min-width: 0;
-}
-/* Shared card chrome for agent files and skills. */
-.chat-view__skills-card {
-  align-self: stretch;
-  min-width: 0;
-  margin: 2px 0 4px;
-  padding: 5px 7px 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.chat-view__skills-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
-}
-.chat-view__skills-title {
-  font-size: 0.7rem;
-  font-weight: 600;
-  color: var(--fg);
-  letter-spacing: 0.01em;
-}
-.chat-view__skills-note {
-  font-size: 0.62rem;
-  color: var(--muted);
-  text-align: right;
-  flex: 0 0 auto;
-}
-.chat-view__skills-empty {
-  font-size: 0.7rem;
-  color: var(--muted);
-  padding: 2px 2px 1px;
 }
 .chat-view__skills-list {
   display: flex;
@@ -233,15 +202,15 @@ flex-wrap: wrap;
    transcript's flex gap. */
 :is(.chat-view__tools-card, .chat-view__agent-files-card, .chat-view__skills-card):has(+ :is(.chat-view__agent-files-card, .chat-view__skills-card)) {
   margin-bottom: 0;
-  padding-bottom: 2px;
+  padding-bottom: 6px;
   border-bottom: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
 :is(.chat-view__tools-card, .chat-view__agent-files-card) + :is(.chat-view__agent-files-card, .chat-view__skills-card) {
   margin-top: -4px;
-  padding-top: 3px;
-  border-top: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }

@@ -9,17 +9,18 @@ import { useState, useLayoutEffect, useRef, useMemo } from 'preact/hooks';
 import { renderMarkdown } from '../../markdown.js';
 import { formatCost, formatTokens } from '../../usage.js';
 import {
- formatToolArgs,
- formatResultSummary,
- isExpectedToolFailure,
- isSubagentTool,
- coerceToolResult,
- normalizeToolName,
- progressLevelOf,
- TOOL_ARGS_PREVIEW_CHARS
+  formatToolArgs,
+  formatResultSummary,
+  isExpectedToolFailure,
+  isSubagentTool,
+  coerceToolResult,
+  normalizeToolName,
+  progressLevelOf,
+  TOOL_ARGS_PREVIEW_CHARS
 } from './tools.js';
 import { ToolCardBody } from './ToolCardBody.jsx';
 import { toolCardLabel, syncRichToolCard } from './transcript.js';
+import { verdictMeta } from './shellReview.js';
 import { copyText, messageCopyText } from './utils.js';
 
 function formatTime(ts) {
@@ -41,24 +42,76 @@ function originLabel(origin) {
 
 /**
  * Copy button shared by user and assistant rows.
+ * Matches the icon-only copy control rendered by transcript.js.
  */
+const COPY_GLYPH_IDLE = h('svg', {
+  viewBox: '0 0 24 24',
+  width: '13',
+  height: '13',
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': '2',
+  'stroke-linecap': 'round',
+  'stroke-linejoin': 'round',
+  'aria-hidden': 'true'
+},
+  h('rect', { x: '9', y: '9', width: '11', height: '12', rx: '2' }),
+  h('path', { d: 'M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1' })
+);
+const COPY_GLYPH_COPIED = h('svg', {
+  viewBox: '0 0 24 24',
+  width: '13',
+  height: '13',
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': '2',
+  'stroke-linecap': 'round',
+  'stroke-linejoin': 'round',
+  'aria-hidden': 'true'
+},
+  h('path', { d: 'M20 6 9 17l-5-5' })
+);
+const COPY_GLYPH_FAILED = h('svg', {
+  viewBox: '0 0 24 24',
+  width: '13',
+  height: '13',
+  fill: 'none',
+  stroke: 'currentColor',
+  'stroke-width': '2',
+  'stroke-linecap': 'round',
+  'stroke-linejoin': 'round',
+  'aria-hidden': 'true'
+},
+  h('path', { d: 'M18 6 6 18M6 6l12 12' })
+);
+
 function CopyButton({ message }) {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState('idle');
+  const timerRef = useRef(null);
+  useLayoutEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
   const onCopy = () => {
     const text = messageCopyText(message);
     if (!text) return;
-    copyText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    }).catch(() => {});
+    if (timerRef.current) clearTimeout(timerRef.current);
+    copyText(text).then((ok) => {
+      const next = ok === false ? 'failed' : 'copied';
+      setStatus(next);
+      timerRef.current = setTimeout(() => setStatus('idle'), 1400);
+    }).catch(() => {
+      setStatus('failed');
+      timerRef.current = setTimeout(() => setStatus('idle'), 1400);
+    });
   };
+  const label = status === 'copied' ? 'Copied message' : status === 'failed' ? 'Copy failed' : 'Copy message';
   return h('button', {
     type: 'button',
-    class: 'chat-msg__copy' + (copied ? ' is-copied' : ''),
+    class: 'chat-msg__copy tap-target' + (status === 'copied' ? ' is-copied' : status === 'failed' ? ' is-failed' : ''),
     onClick: onCopy,
-    'aria-label': copied ? 'Copied' : 'Copy message',
-    title: copied ? 'Copied' : 'Copy'
-  }, copied ? 'Copied' : 'Copy');
+    'aria-label': label,
+    title: label
+  }, status === 'copied' ? COPY_GLYPH_COPIED : status === 'failed' ? COPY_GLYPH_FAILED : COPY_GLYPH_IDLE);
 }
 
 /**
@@ -131,7 +184,12 @@ export function UserMessageRow({ row }) {
 export function AssistantMessageRow({ row, isLive = false }) {
   const time = formatTime(row.ts);
   const html = useMemo(() => isLive ? null : renderMarkdown(row.content || ''), [isLive, row.content]);
-  const [reasoningOpen, setReasoningOpen] = useState(false);
+  const reasoningHtml = useMemo(
+    () => (isLive || !row.reasoning) ? null : renderMarkdown(row.reasoning),
+    [isLive, row.reasoning]
+  );
+  const [reasoningOpen, setReasoningOpen] = useState(null);
+  const isReasoningOpen = reasoningOpen ?? isLive;
 
   return h('div', {
     class: 'chat-msg chat-msg--assistant',
@@ -147,15 +205,22 @@ export function AssistantMessageRow({ row, isLive = false }) {
       row.reasoning
         ? h('details', {
           class: 'chat-msg__reasoning',
-          open: reasoningOpen,
-          onToggle: (e) => setReasoningOpen(e.currentTarget.open)
+          open: isReasoningOpen,
+          onToggle: (e) => {
+            if (e.currentTarget.open !== isReasoningOpen) setReasoningOpen(e.currentTarget.open);
+          }
         },
-          h('summary', { class: 'chat-msg__reasoning-summary' }, 'Thinking'),
-          h('div', { class: 'chat-msg__reasoning-body' }, row.reasoning)
+          h('summary', { class: 'chat-msg__reasoning-summary' }, isLive ? 'Thinking…' : 'Thinking'),
+          isLive
+            ? h('div', { class: 'chat-msg__reasoning-body chat-msg__reasoning-body--raw' }, row.reasoning)
+            : h('div', {
+              class: 'chat-msg__reasoning-body',
+              dangerouslySetInnerHTML: { __html: reasoningHtml }
+            })
         )
         : null,
       isLive ? h('div', { class: 'chat-msg__answer' }, row.content) : h('div', {
-      class: 'chat-msg__md chat-msg__answer',
+        class: 'chat-msg__md chat-msg__answer',
         dangerouslySetInnerHTML: { __html: html }
       }),
       Array.isArray(row.images) && row.images.length
@@ -175,17 +240,17 @@ export function AssistantMessageRow({ row, isLive = false }) {
         : null
     ),
     !isLive
-      ? h('div', { class: 'chat-msg__footer' },
-        h(UsageFooter, {
-          usage: row.usage,
-          cost: row.cost,
-          streamingMs: row.streamingMs,
-          liveRate: row.liveRate
-        }),
-        h('div', { class: 'chat-msg__actions' },
-          h(CopyButton, { message: row.message || row })
-        )
+      ? h('div', { class: 'chat-msg__actions' },
+        h(CopyButton, { message: row.message || row })
       )
+      : null,
+    !isLive
+      ? h(UsageFooter, {
+        usage: row.usage,
+        cost: row.cost,
+        streamingMs: row.streamingMs,
+        liveRate: row.liveRate
+      })
       : null
   );
 }
@@ -337,68 +402,85 @@ function shortHeadText(text, max) {
  */
 export function ToolCardRow({ row, liveShellOutput, liveReview }) {
   const [userOpen, setUserOpen] = useState(null);
-  const expanded = userOpen ?? (row.ok === false || (!row.result && row.toolName === 'shell'));
-  const name = normalizeToolName(row.toolName);
+  // A settled row's own result wins; the live frame is used while mid-call.
+  // Also preserve explicit user expansion when a running call settles cleanly.
   const hasResult = !!row.result;
+  const name = normalizeToolName(row.toolName);
   const content = row.result?.content;
   const parsedResult = useMemo(() => coerceToolResult(content, name), [content, name]);
   const ok = hasResult ? (row.ok !== false) : null;
   const partial = !!(parsedResult && typeof parsedResult === 'object'
-    && parsedResult.failedCount > 0 && parsedResult.succeededCount > 0);
+   && parsedResult.failedCount > 0 && parsedResult.succeededCount > 0);
   const expectedFail = hasResult ? isExpectedToolFailure(name, parsedResult, ok) : false;
 
   const fullArgsText = useMemo(
-    () => (row.args != null ? formatToolArgs(row.args, name) : ''),
-    [row.args, name]
+   () => (row.args != null ? formatToolArgs(row.args, name) : ''),
+   [row.args, name]
   );
   const argsPreview = useMemo(
-    () => (fullArgsText ? shortHeadText(fullArgsText, TOOL_ARGS_PREVIEW_CHARS) : ''),
-    [fullArgsText]
+   () => (fullArgsText ? shortHeadText(fullArgsText, TOOL_ARGS_PREVIEW_CHARS) : ''),
+   [fullArgsText]
   );
   const resultSummary = useMemo(() => {
-    if (!hasResult) return null;
-    if (ok || partial || expectedFail) return formatResultSummary(name, parsedResult);
-    return null;
+   if (!hasResult) return null;
+   if (ok || partial || expectedFail) return formatResultSummary(name, parsedResult);
+   return null;
   }, [hasResult, ok, partial, expectedFail, name, parsedResult]);
 
+  // Keep the header uniform with rich cards: auto-expand failures and live
+  // shell/group_cli calls, but always allow an explicit user choice to win.
+  const expanded = userOpen ?? (row.ok === false || (!hasResult && (name === 'shell' || name === 'group_cli')));
+
+  // Keep the one-line summary visible even when the card holds a preview,
+  // and mirror the rich-card class name so CSS rules target both uniformly.
   const pillClass = !hasResult
-    ? 'tool-card__pill--busy'
-    : (partial ? 'tool-card__pill--partial' : ok ? 'tool-card__pill--ok' : 'tool-card__pill--err');
+   ? 'tool-card__pill--busy'
+   : (partial ? 'tool-card__pill--partial' : ok ? 'tool-card__pill--ok' : 'tool-card__pill--err');
   const pillText = !hasResult
-    ? 'running'
-    : (partial ? 'Partial success' : ok ? 'ok' : 'error');
+   ? 'running'
+   : (partial ? 'Partial success' : ok ? 'ok' : 'error');
 
   const statusClass = !hasResult ? 'tool-card--call' : 'tool-card--result';
 
   return h('div', {
-    class: 'tool-card ' + statusClass + (expanded ? ' is-expanded' : ''),
-    'data-user-open': userOpen ? '1' : undefined,
-    'data-tool-id': row.toolCallId || undefined,
-    'data-tool-name': name || undefined,
-    'data-seq': row.seq != null ? String(row.seq) : undefined
+   class: 'tool-card ' + statusClass + (expanded ? ' is-expanded' : ''),
+   'data-user-open': userOpen === true ? '1' : undefined,
+   'data-tool-id': row.toolCallId || undefined,
+   'data-tool-name': name || undefined,
+   'data-seq': row.seq != null ? String(row.seq) : undefined
   },
-    h('button', {
-      type: 'button',
-      class: 'tool-card__head',
-      'aria-expanded': expanded ? 'true' : 'false',
-      onClick: () => setUserOpen(!expanded)
-    },
-      h('span', { class: 'tool-card__chev', 'aria-hidden': 'true' },
-        h('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'currentColor' },
-          h('path', { d: 'M9 5.5 15.5 12 9 18.5l1.4 1.4L18.3 12l-7.9-7.9L9 5.5Z' })
-        )
-      ),
-      h('span', { class: 'tool-card__name' }, toolCardLabel(name)),
-      argsPreview ? h('span', { class: 'tool-card__args', title: fullArgsText }, argsPreview) : null,
-      resultSummary ? h('span', { class: 'tool-card__summary' }, resultSummary) : null,
-      h('span', { class: 'tool-card__pill ' + pillClass, 'aria-label': pillText, title: pillText }, pillText)
+   h('button', {
+    type: 'button',
+    class: 'tool-card__head',
+    'aria-expanded': expanded ? 'true' : 'false',
+    onClick: () => setUserOpen(!expanded)
+   },
+    h('span', { class: 'tool-card__chev', 'aria-hidden': 'true' },
+     h('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'currentColor' },
+      h('path', { d: 'M9 5.5 15.5 12 9 18.5l1.4 1.4L18.3 12l-7.9-7.9L9 5.5Z' })
+     )
     ),
-    liveReview
-      ? h('div', { class: 'tool-card__review tool-card__review--' + String(liveReview.verdict || 'caution').toLowerCase() },
-        String(liveReview.verdict || '') + (liveReview.summary ? ' — ' + liveReview.summary : '')
-      )
-      : null,
-    h(ToolCardBody, { name, args: row.args, expanded, hasResult, result: parsedResult, liveShellOutput })
+    h('span', { class: 'tool-card__name' }, toolCardLabel(name)),
+    argsPreview ? h('pre', { class: 'tool-card__args', title: fullArgsText }, argsPreview) : null,
+    resultSummary ? h('span', { class: 'tool-card__result-summary' }, resultSummary) : null,
+    h('span', { class: 'tool-card__pill ' + pillClass, 'aria-label': pillText, title: pillText }, pillText)
+   ),
+   liveReview
+    ? (() => {
+     const meta = verdictMeta(liveReview.verdict);
+     const text = liveReview.ok === false
+      ? 'No review: ' + (liveReview.error || liveReview.code || 'the reviewing model could not answer')
+      : String(liveReview.text || liveReview.summary || '');
+     return h('div', { class: 'tool-card__review', 'data-tone': meta.tone },
+      h('div', { class: 'tool-card__review-head' },
+       h('span', { class: 'tool-card__review-title' }, 'Second opinion'),
+       h('span', { class: 'tool-card__review-verdict' }, liveReview.autoAllowed ? meta.label + ' · Auto-allowed' : meta.label)
+      ),
+      text ? h('pre', { class: 'tool-card__review-text' }, text) : null
+     );
+    })()
+    : null,
+   h(ToolCardBody, { name, args: row.args, expanded, hasResult, result: parsedResult, liveShellOutput })
   );
 }
 
@@ -424,11 +506,11 @@ function isProgressRow(row, liveLevel) {
  * Dispatcher for any normalized TranscriptRow.
  */
 function RichToolCard({ row, chatRefs }) {
- const host = useRef(null);
- useLayoutEffect(() => {
-  syncRichToolCard(host.current, row, chatRefs);
- }, [row, chatRefs]);
- return h('div', { ref: host, class: 'chat-view__rich-tool' });
+  const host = useRef(null);
+  useLayoutEffect(() => {
+    syncRichToolCard(host.current, row, chatRefs);
+  }, [row, chatRefs]);
+  return h('div', { ref: host, class: 'chat-view__rich-tool' });
 }
 
 export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview, onRetry, chatRefs }) {

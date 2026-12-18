@@ -31,6 +31,18 @@ function renderToolMeta(parent, items) {
   parent.appendChild(meta);
 }
 
+// appendToolArgs(body, args, name)
+//
+// Append the call's arguments block once when non-empty. Shared by every
+// tool preview renderer so each card consistently shows what was requested
+// above what came back — including on errors and in nested subagent rows.
+function appendToolArgs(body, args, name) {
+  if (args == null) return null;
+  const block = buildToolArgs(args, name);
+  if (block) body.appendChild(block);
+  return block;
+}
+
 // buildToolArgs(args, name) -> Element | null
 //
 // Build the card's complete call arguments: what the model actually ran or
@@ -46,7 +58,7 @@ function renderToolMeta(parent, items) {
 // `cd /home/ubuntu/mouaif && git diff --ca…` — the rest was never
 // displayed anywhere. Treating that as already-shown is what kept the
 // command invisible on most cards.
-function buildToolArgs(args, name) {
+export function buildToolArgs(args, name) {
   if (args == null) return null;
   const full = formatToolArgsFull(args, name);
   // An empty argument object (`{}`) or array stringifies to a two-character
@@ -163,16 +175,20 @@ function resourceImageBlock(block) {
 // renders exactly what the model received. Tapping it opens a full-screen
 // lightbox — the inline thumbnail is capped at 220 px, which is too small
 // to read a screenshot on a phone.
-function renderReadFileToolResult(body, r) {
+function renderReadFileToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--file');
   if (typeof r === 'string') r = parsePlainFileToolResult(r);
-  if (!r || r.error) return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  if (!r || r.error) {
+    appendToolArgs(body, args, 'read_file');
+    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  }
   const meta = [];
   meta.push(r.relPath || r.path);
   if (r.kind === 'image') {
     meta.push(r.mimeType || 'image');
     if (r.bytes != null) meta.push(formatBytes(r.bytes));
     renderToolMeta(body, meta);
+    appendToolArgs(body, args, 'read_file');
     return renderReadFileImage(body, r);
   }
   if (r.startLine != null && r.endLine != null) {
@@ -180,6 +196,7 @@ function renderReadFileToolResult(body, r) {
   }
   if (r.truncated) meta.push('truncated');
   renderToolMeta(body, meta);
+  appendToolArgs(body, args, 'read_file');
   renderPreviewPre(body, r.body || '', 'tool-preview__pre tool-preview__pre--content');
 }
 
@@ -309,7 +326,10 @@ export function teardownImageLightbox() {
 function renderListFilesToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--list');
   if (typeof r === 'string') r = parsePlainFileToolResult(r);
-  if (!r || r.error) return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  if (!r || r.error) {
+    appendToolArgs(body, args, 'list_files');
+    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  }
   const meta = [];
   const pat = (r && r.pattern) || (args && typeof args === 'object' ? args.pattern : '');
   meta.push(pat ? ('pattern ' + pat) : 'all text and image files');
@@ -320,6 +340,7 @@ function renderListFilesToolResult(body, r, args) {
   if (r.skipped) meta.push(r.skipped + ' skipped');
   if (r.truncated) meta.push('capped');
   renderToolMeta(body, meta);
+  appendToolArgs(body, args, 'list_files');
   if (!Array.isArray(r.entries)) {
     const lines = String(r.body || '').split('\n');
     return renderPreviewPre(body, lines.length && lines[0] ? lines.join('\n') : '(no matching files)', 'tool-preview__pre');
@@ -366,7 +387,10 @@ function renderListFilesToolResult(body, r, args) {
 function renderSearchFilesToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--list');
   if (typeof r === 'string') r = parsePlainFileToolResult(r);
-  if (!r || r.error) return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  if (!r || r.error) {
+    appendToolArgs(body, args, 'search_files');
+    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  }
   const meta = [];
   const scope = args && typeof args === 'object' ? String(args.path || '').trim() : '';
   const include = args && typeof args === 'object' ? String(args.include || '').trim() : '';
@@ -377,6 +401,7 @@ function renderSearchFilesToolResult(body, r, args) {
   if (r.filesScanned != null) meta.push(r.filesScanned + ' files');
   if (r.truncated) meta.push('capped');
   renderToolMeta(body, meta);
+  appendToolArgs(body, args, 'search_files');
   if (!Array.isArray(r.matches)) {
     const lines = String(r.body || '').split('\n');
     return renderPreviewPre(body, lines.length && lines[0] ? lines.join('\n') : '(no matches)', 'tool-preview__pre');
@@ -413,10 +438,13 @@ function renderSearchFilesToolResult(body, r, args) {
 }
 
 // renderEditFileToolResult(body, r)
-function renderEditFileToolResult(body, r) {
+function renderEditFileToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--diff');
   if (typeof r === 'string') r = parsePlainFileToolResult(r);
-  if (!r || r.error) return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  if (!r || r.error) {
+    appendToolArgs(body, args, 'edit_file');
+    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  }
   const meta = [r.relPath || r.path];
   if (r.addedChars != null) {
     meta.push('+' + r.addedChars + (r.removedChars != null ? ' / -' + r.removedChars : '') + ' chars');
@@ -424,6 +452,7 @@ function renderEditFileToolResult(body, r) {
     meta.push('+' + r.bytesWritten + 'B' + (r.replacedBytes != null ? ' / -' + r.replacedBytes + 'B' : ''));
   }
   renderToolMeta(body, meta);
+  appendToolArgs(body, args, 'edit_file');
   renderDiffPreview(body, r.diff || '(edit applied)');
 }
 
@@ -437,12 +466,16 @@ function renderEditFileToolResult(body, r) {
 function renderWriteFileToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--file');
   if (typeof r === 'string') r = parsePlainFileToolResult(r);
-  if (!r || r.error) return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  if (!r || r.error) {
+    appendToolArgs(body, args, 'write_file');
+    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  }
   const writeMeta = [r.relPath || r.path];
   if (r.chars != null) writeMeta.push(r.chars + ' chars' + (r.lines != null ? ' · ' + r.lines + ' lines' : ''));
   else if (r.bytesWritten != null) writeMeta.push(r.bytesWritten + 'B');
   else if (r.size != null) writeMeta.push(r.size + 'B');
   renderToolMeta(body, writeMeta);
+  appendToolArgs(body, args, 'write_file');
   const content = args && typeof args.content === 'string' ? args.content : '';
   if (!content) return renderPreviewPre(body, 'write complete', 'tool-preview__pre');
   renderPreviewPre(body, writeContentPreview(content), 'tool-preview__pre tool-preview__pre--content');
@@ -509,10 +542,7 @@ function renderWebpreviewToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--webpreview');
   if (typeof r === 'string') r = coerceToolResult(r, 'webpreview');
   if (!r || r.error) {
-    if (args != null) {
-      const block = buildToolArgs(args, 'webpreview');
-      if (block) body.appendChild(block);
-    }
+    appendToolArgs(body, args, 'webpreview');
     return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
   }
   // The screenshot itself lives in the dock above the composer, so this card
@@ -525,6 +555,7 @@ function renderWebpreviewToolResult(body, r, args) {
   if (url) meta.push(url);
   meta.push(r.mode === 'live' ? 'live' : 'screenshot');
   renderToolMeta(body, meta);
+  appendToolArgs(body, args, 'webpreview');
   renderPreviewPre(body, r.mode === 'live' ? 'Live preview open for the user.' : 'Preview ready for the user.', 'tool-preview__pre');
 }
 
@@ -635,8 +666,9 @@ function renderMouaifToolResult(body, r, args, name) {
 // rows (./settingsChanges.js), with the raw result folded underneath. Returns
 // false when the result has no change list, so an error or an old transcript
 // keeps the generic preview.
-function renderSettingsToolResult(body, r) {
+function renderSettingsToolResult(body, r, args, name) {
   if (!r || typeof r !== 'object' || !Array.isArray(r.changes)) return false;
+  appendToolArgs(body, args, name || 'update_settings');
   if (!renderSettingsChanges(body, r)) return false;
   const details = document.createElement('details');
   details.className = 'tool-preview__structured';
@@ -656,12 +688,16 @@ function renderSettingsToolResult(body, r) {
 //
 // Renders a task card with title, description, and progress bar.
 // Supports both single-task results and task list results.
-function renderTaskToolResult(body, r) {
+function renderTaskToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--task');
   if (typeof r === 'string') {
     try { r = JSON.parse(r); } catch { return renderPreviewPre(body, r, 'tool-preview__pre'); }
   }
-  if (!r || r.error) return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  if (!r || r.error) {
+    appendToolArgs(body, args, 'task');
+    return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
+  }
+  appendToolArgs(body, args, 'task');
 
   // Task list
   if (Array.isArray(r.tasks)) {
@@ -748,19 +784,28 @@ function renderTaskToolResult(body, r) {
 }
 
 // Grouped results reuse the single-file previews in a mobile-first stack.
-export function renderFileBatchToolResult(body, r, name) {
-  if (!r || !Array.isArray(r.results)) return renderPreviewPre(body, formatReadableToolResult(r));
+export function renderFileBatchToolResult(body, r, name, args) {
+  if (!r || !Array.isArray(r.results)) {
+    appendToolArgs(body, args, name);
+    return renderPreviewPre(body, formatReadableToolResult(r));
+  }
   renderToolMeta(body, [(r.succeededCount || 0) + ' succeeded', (r.failedCount || 0) + ' failed']);
-  for (const entry of r.results) {
+  appendToolArgs(body, args, name);
+  const argItems = args && typeof args === 'object'
+    ? (Array.isArray(args[name === 'group_read' ? 'files' : 'edits']) ? args[name === 'group_read' ? 'files' : 'edits'] : null)
+    : null;
+  for (let i = 0; i < r.results.length; i++) {
+    const entry = r.results[i];
+    const entryArgs = argItems && argItems[entry.index != null ? entry.index : i] ? argItems[entry.index != null ? entry.index : i] : null;
     const section = document.createElement('div');
     body.appendChild(section);
     if (!entry.ok) {
-      renderToolMeta(section, [entry.path || 'Invalid entry', 'failed']);
+      renderToolMeta(section, [entry.path || (entryArgs && (entryArgs.path || entryArgs.file)) || 'Invalid entry', 'failed']);
       renderPreviewPre(section, formatReadableToolResult(entry.result));
     } else if (name === 'group_read') {
-      renderReadFileToolResult(section, entry.result);
+      renderReadFileToolResult(section, entry.result, null);
     } else {
-      renderEditFileToolResult(section, entry.result);
+      renderEditFileToolResult(section, entry.result, null);
     }
   }
 }
@@ -777,10 +822,7 @@ export function renderGroupCliToolResult(body, r, args) {
   body.classList.add('tool-preview', 'tool-preview--terminal');
   if (typeof r === 'string') r = coerceToolResult(r, 'group_cli');
   if (!r || r.error) {
-    if (args != null) {
-      const block = buildToolArgs(args, 'group_cli');
-      if (block) body.appendChild(block);
-    }
+    appendToolArgs(body, args, 'group_cli');
     return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__pre');
   }
   const results = Array.isArray(r.results) ? r.results : [];
@@ -790,6 +832,7 @@ export function renderGroupCliToolResult(body, r, args) {
     r.runningCount ? r.runningCount + ' running' : null,
     r.durationMs != null ? r.durationMs + 'ms' : null
   ]);
+  appendToolArgs(body, args, 'group_cli');
   if (!results.length) return renderPreviewPre(body, '(no entries)', 'tool-preview__pre');
   for (const entry of results) {
     const section = document.createElement('div');
@@ -823,7 +866,10 @@ export function renderGroupCliToolResult(body, r, args) {
 export function renderCliTerminalResult(body, r, args, name) {
   body.classList.add('tool-preview', 'tool-preview--terminal');
   if (typeof r === 'string') r = coerceToolResult(r, name);
+  const cmdArgs = args != null ? buildToolArgs(args, name) : null;
+  if (cmdArgs) body.classList.add('tool-preview--with-args');
   if (!r || r.error) {
+    if (cmdArgs) body.appendChild(cmdArgs);
     return renderPreviewPre(body, formatReadableToolResult(r), 'tool-preview__terminal');
   }
   const state = ({ prompt: 'prompt is back', settled: 'done', quiet: 'output stopped — may be waiting for input', timeout: 'still running', exited: 'shell exited', sent: 'sent, not waited', cancelled: 'cancelled' })[r.state];
@@ -833,6 +879,7 @@ export function renderCliTerminalResult(body, r, args, name) {
     r.truncated ? 'tail only' : null,
     r.dropped ? 'some output was dropped' : null
   ]);
+  if (cmdArgs) body.appendChild(cmdArgs);
   const lines = [];
   // A command is echoed by the shell itself; keys (Ctrl+C, y) are not.
   if (name === 'cli_send' && r.raw) lines.push('[keys sent: ' + (r.input != null ? r.input : '') + ']');
@@ -857,26 +904,20 @@ export function renderToolResultBody(body, toolResult, isSubagentFn) {
   const cardTool = body.closest && body.closest('.tool-card');
   const name = normalizeToolName((toolResult && toolResult.name) || (cardTool && cardTool.dataset.toolName));
   const r = coerceToolResult(toolResult && toolResult.result, name);
-  // Arguments a preview may need (write_file's content). The caller passes
-  // them on the toolResult when it has them; the card keeps them too, so a
-  // render reached through another path still finds them.
   const args = (toolResult && toolResult.args) || (cardTool && cardTool._toolArgs) || null;
-  // A hook stopped the call before it ran (docs/features/hooks.md): there is
-  // no output to render, only who stopped it and why. Without this a shell
-  // card read the refusal as a silent "exit 0".
-  if (r && typeof r === 'object' && r.code === 'EHOOK_BLOCKED') return renderHookBlockedResult(body, r);
+  if (r && typeof r === 'object' && r.code === 'EHOOK_BLOCKED') return renderHookBlockedResult(body, r, args, name);
   if (name === 'shell') return renderShellToolResult(body, r, args);
   if (name === 'group_cli') return renderGroupCliToolResult(body, r, args);
   if (name === 'cli_send' || name === 'cli_read') return renderCliTerminalResult(body, r, args, name);
-  if (name === 'read_file') return renderReadFileToolResult(body, r);
-  if (name === 'group_read' || name === 'group_edit') return renderFileBatchToolResult(body, r, name);
+  if (name === 'read_file') return renderReadFileToolResult(body, r, args);
+  if (name === 'group_read' || name === 'group_edit') return renderFileBatchToolResult(body, r, name, args);
   if (name === 'list_files') return renderListFilesToolResult(body, r, args);
   if (name === 'search_files') return renderSearchFilesToolResult(body, r, args);
-  if (name === 'edit_file') return renderEditFileToolResult(body, r);
+  if (name === 'edit_file') return renderEditFileToolResult(body, r, args);
   if (name === 'write_file') return renderWriteFileToolResult(body, r, args);
-  if (name === 'task') return renderTaskToolResult(body, r);
+  if (name === 'task') return renderTaskToolResult(body, r, args);
   if (name === 'webpreview') return renderWebpreviewToolResult(body, r, args);
-  if ((name === 'update_settings' || name === 'mouaif') && renderSettingsToolResult(body, r)) return;
+  if ((name === 'update_settings' || name === 'mouaif') && renderSettingsToolResult(body, r, args, name)) return;
   if (['list_chats', 'search_chats', 'mouaif'].includes(name)) return renderMouaifToolResult(body, r, args, name);
   if (isSubagentFn(toolResult && toolResult.name)) {
     // The full chat is rendered by renderSubagentChat in
@@ -887,7 +928,8 @@ export function renderToolResultBody(body, toolResult, isSubagentFn) {
   renderGenericToolResult(body, r, args, name);
 }
 
-function renderHookBlockedResult(body, r) {
+function renderHookBlockedResult(body, r, args, name) {
+  appendToolArgs(body, args, name || null);
   const box = document.createElement('div');
   box.className = 'tool-card__hook-blocked';
   const title = document.createElement('strong');
@@ -919,7 +961,7 @@ export function formatToolResult(toolResult) {
 }
 
 export {
-  buildToolArgs,
+  appendToolArgs,
   imageBlockToElement,
   zoomableImage,
   renderShellToolResult,
