@@ -529,7 +529,8 @@
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.chat-view__usage-summary > span {
+.chat-view__usage-summary > span,
+.chat-view__usage-summary > a {
   display: inline-flex;
   align-items: baseline;
   gap: 3px;
@@ -551,7 +552,8 @@
   color: inherit;
   font-weight: 600;
 }
-.chat-view__usage-summary > span.chat-view__usage-summary-credit {
+.chat-view__usage-summary > span.chat-view__usage-summary-credit,
+.chat-view__usage-summary > a.chat-view__usage-summary-credit {
   color: var(--success);
   background: color-mix(in srgb, var(--success) 14%, var(--surface-2));
   border-color: color-mix(in srgb, var(--success) 22%, transparent);

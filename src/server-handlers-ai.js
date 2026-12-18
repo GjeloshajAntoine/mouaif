@@ -12,11 +12,19 @@ const {
   baseUrlForProvider,
   settings,
   projects,
-  ai
+  ai,
+  auth,
+  chatgptCredentials
 } = require('./server-shared.js');
 const modelList = require('./modelList.js');
 const providerCredit = require('./providerCredit.js');
 const { connectionType, findConnection, listConnections, providerTypeOf } = require('./providerConnections.js');
+
+// The one place the ChatGPT plan usage page is named, shared with the Codex
+// adapter's usage-limit errors.
+function codexUsageUrl() {
+  return require('./ai-codex.js').USAGE_URL;
+}
 
 async function handleAI(req, res, parsed) {
   const urlPath = parsed.pathname;
@@ -106,6 +114,21 @@ async function handleAI(req, res, parsed) {
     const provider = typeof parsed.query.provider === 'string' ? parsed.query.provider : '';
     const type = providerTypeOf(provider);
     const balances = providerCredit.supportsBalance(type);
+    if (type === 'codex') {
+      // Official ChatGPT sign-in has no supported public quota or balance
+      // endpoint: there is no number to read. OpenAI's own guidance for a
+      // usage-tracking surface is to link to ChatGPT Settings → Usage, so the
+      // pill is an outbound link rather than an invented percentage.
+      // A legacy or signed-out row has no plan usage to link to.
+      try {
+        const account = auth.resolveAccount(findConnection(provider) || { provider, auth: 'oauth' });
+        const inspected = account ? chatgptCredentials.inspectCredential(auth.getToken('codex', account)) : null;
+        const usable = inspected && inspected.kind === 'active'
+          && chatgptCredentials.planEnabled(inspected.credential.scope);
+        if (usable) return sendJSON(res, 200, { provider, supported: true, label: 'Usage', href: codexUsageUrl() });
+      } catch { /* a missing/broken credential simply has no usage link */ }
+      return sendJSON(res, 200, { provider, supported: false });
+    }
     if (type !== 'openrouter' && !balances) {
       return sendJSON(res, 200, { provider, supported: false });
     }

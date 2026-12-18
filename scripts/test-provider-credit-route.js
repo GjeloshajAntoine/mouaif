@@ -222,6 +222,28 @@ async function main() {
     r = await get('codex');
     check('codex: no expired token refresh', r.status === 200 && !r.body.supported && calls.length === 0);
 
+    // A validated v2 credential with the plan grant has no public quota number,
+    // so the route answers with ChatGPT's own usage page instead of a figure.
+    await auth.setToken('codex', 'codex@example.com', JSON.stringify({
+      version: 2, clientId: 'oaiapp_test', hostId: 'urn:uuid:11111111-1111-4111-8111-111111111111',
+      account: 'codex@example.com', accountId: 'subject-1', accessToken: 'tok', refreshToken: 'r',
+      expiresAt: Date.now() + 3600e3, scope: 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct'
+    }));
+    calls.length = 0;
+    r = await get('codex');
+    check('codex: plan account links to ChatGPT usage', r.status === 200 && r.body.supported === true
+      && r.body.label === 'Usage' && r.body.href === 'https://chatgpt.com/settings/usage', JSON.stringify(r.body));
+    check('codex: usage link makes no upstream request', calls.length === 0, calls.map((c) => c.url).join(', '));
+    // Without the plan grant there is no plan usage to link to.
+    await auth.setToken('codex', 'codex@example.com', JSON.stringify({
+      version: 2, clientId: 'oaiapp_test', hostId: 'urn:uuid:11111111-1111-4111-8111-111111111111',
+      account: 'codex@example.com', accountId: 'subject-1', accessToken: 'tok', refreshToken: 'r',
+      expiresAt: Date.now() + 3600e3, scope: 'openid profile email'
+    }));
+    r = await get('codex');
+    check('codex: identity-only account has no usage link', r.status === 200 && r.body.supported === false,
+      JSON.stringify(r.body));
+
     // ---- OpenRouter keeps its own endpoint ----------------------------
     setProviders([{ id: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or-x' }]);
     stubRoutes = { '/api/v1/credits': { data: { total_credits: 10, total_usage: 7.25 } } };

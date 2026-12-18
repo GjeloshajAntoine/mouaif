@@ -53,8 +53,9 @@ export function activeContextWindow(state) {
 // Stash the credit text on state and rebuild the head summary. The
 // text format is "<label> <amount>", e.g. "Balance $3.42". Pass
 // null to clear.
-export function updateProviderCredit(state, text, refs) {
+export function updateProviderCredit(state, text, refs, href = null) {
   state.providerCredit = text || null;
+  state.providerCreditHref = state.providerCredit && typeof href === 'string' && href ? href : null;
   state.creditProvider = state.chat?.providerId;
   updateUsageSummary(state, null, refs);
 }
@@ -84,6 +85,12 @@ export async function refreshProviderCredit(state, refs) {
     if (typeof r.body.value === 'string' && r.body.value) {
       return updateProviderCredit(state, label + ' ' + r.body.value, refs);
     }
+    // No number to show, but the server may still name a place to read it: the
+    // ChatGPT plan has no public quota endpoint, so that is the ChatGPT usage
+    // page. Render it as a link instead of inventing a percentage.
+    if (typeof r.body.href === 'string' && r.body.href) {
+      return updateProviderCredit(state, label, refs, r.body.href);
+    }
     return updateProviderCredit(state, null, refs);
   } catch {
     if (current()) updateProviderCredit(state, null, refs);
@@ -109,8 +116,16 @@ export function updateUsageSummary(state, liveInfo, refs) {
   // number without touching font-size. Helper builds the pill in
   // one place so the three calls below stay symmetric.
   const makePill = (label, value, opts) => {
-    const pill = document.createElement('span');
+    const pill = document.createElement(opts && opts.href ? 'a' : 'span');
+    if (opts && opts.href) {
+      pill.href = opts.href;
+      pill.target = '_blank';
+      pill.rel = 'noopener noreferrer';
+    }
     if (opts && opts.cls) pill.className = opts.cls;
+    // A pill that is a link is a tap target: `.tap-target` (base.css) grows its
+    // hit area to the 44 px floor without painting anything larger.
+    if (opts && opts.href) pill.className = (pill.className ? pill.className + ' ' : '') + 'tap-target';
     const labelEl = document.createElement('span');
     labelEl.className = 'chat-view__usage-summary-label';
     labelEl.textContent = label;
@@ -136,7 +151,8 @@ export function updateUsageSummary(state, liveInfo, refs) {
     const space = creditText.indexOf(' ');
     const creditLabel = space > 0 ? creditText.slice(0, space) : creditText;
     const creditValue = space > 0 ? creditText.slice(space + 1) : '';
-    const credit = makePill(creditLabel, creditValue, { cls: 'chat-view__usage-summary-credit' });
+    const credit = makePill(creditLabel, creditValue,
+    { cls: 'chat-view__usage-summary-credit', href: state.providerCreditHref || null });
     el.appendChild(credit);
   }
 }

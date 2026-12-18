@@ -81,6 +81,22 @@ globalThis.document = { createElement: makeElement };
       console.log('PASS a money balance still formats through the currency formatter');
     }
 
+    // ---- the ChatGPT usage link (no public quota number) ---------------
+    {
+      const state = newState('codex');
+      const refs = fakeRefs();
+      stubFetch({ provider: 'codex', supported: true, label: 'Usage', href: 'https://chatgpt.com/settings/usage' });
+      await refreshProviderCredit(state, refs);
+      assert.equal(state.providerCredit, 'Usage');
+      assert.equal(state.providerCreditHref, 'https://chatgpt.com/settings/usage');
+      const pill = refs.usageSummary.current.childNodes[2];
+      assert.equal(pill.tagName, 'A', 'the usage pill is a link');
+      assert.equal(pill.href, 'https://chatgpt.com/settings/usage');
+      assert.equal(pill.className, 'chat-view__usage-summary-credit tap-target');
+      assert.deepEqual(pillTexts(refs.usageSummary.current), ['Context --', 'Total --', 'Usage']);
+      console.log('PASS a ChatGPT plan account shows its usage page as a link');
+    }
+
     // ---- the Codex plan-window shape -----------------------------------
     {
       const state = newState('codex');
