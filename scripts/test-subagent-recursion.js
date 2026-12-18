@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 process.env.MOUAIF_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-recursion-home-'));
 const { Scope } = require('../src/tools/subagent-orchestration.js');
+const { DEFAULT_LIMITS } = require('../src/tools/subagent-limits.js');
 const tick = () => new Promise((r) => setImmediate(r));
 const result = () => ({ ok: true, result: { text: 'done' } });
 (async () => {
@@ -45,8 +46,10 @@ const result = () => ({ ok: true, result: { text: 'done' } });
   resolveB(result()); resolveA(result()); await a.promise; await root.finish();
   assert.equal(root.allRuns.size, 0);
   // Default budget lets nested subagents delegate (root -> child -> grandchild -> leaf).
+  // Default budget lets nested subagents delegate (root -> child -> grandchild -> leaf).
   const defaults = new Scope('/p', 'c');
-  assert.deepEqual(defaults.limits, { maxDepth: 3 });
+  assert.deepEqual(defaults.limits, { ...DEFAULT_LIMITS });
+  assert.equal(defaults.limits.maxDepth, 3);
   // A chat's persistent scope takes each turn's limits and never runs out of runs.
   const orch = require('../src/tools/subagent-orchestration.js');
   const ps = orch.persistentScope('/p', 'persist', { maxDepth: 2 });

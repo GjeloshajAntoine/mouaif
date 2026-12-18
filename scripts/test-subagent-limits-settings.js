@@ -21,7 +21,7 @@ const projectDir = path.join(tmp, 'project');
 fs.mkdirSync(projectDir);
 const settings = require('../src/settings.js');
 const { streamChat } = require('../src/ai-stream.js');
-const { resolveLimits, DEFAULT_LIMITS } = require('../src/tools/subagent-orchestration.js');
+const { resolveLimits, DEFAULT_LIMITS } = require('../src/tools/subagent-limits.js');
 const subagentTool = require('../src/tools/subagent.js');
 
 const model = { id: 'parent', provider: 'openai-compatible', baseUrl: 'http://fixture/v1' };
@@ -53,14 +53,24 @@ const writeProject = (doc) => fs.writeFileSync(path.join(projectDir, '.mouaif.js
 async function main() {
   // ---- resolveLimits: the read boundary --------------------------------
   assert.deepEqual(resolveLimits(undefined), { limits: { ...DEFAULT_LIMITS }, invalid: [] });
-  assert.deepEqual(resolveLimits({ maxDepth: 20, maxRuns: 5000 }).limits, { maxDepth: 20 }, 'a stored maxRuns is ignored');
+  assert.deepEqual(resolveLimits({ maxDepth: 20, maxRuns: 5000 }).limits, { ...DEFAULT_LIMITS, maxDepth: 20 }, 'a stored maxRuns is ignored');
   for (const bad of ['3', 0, 2.5, -1, Infinity, NaN, true, [], {}]) {
     const r = resolveLimits({ maxDepth: bad, maxRuns: 7 });
-    assert.deepEqual(r.limits, { maxDepth: 3 }, 'maxDepth ' + String(bad));
+    assert.deepEqual(r.limits, { ...DEFAULT_LIMITS }, 'maxDepth ' + String(bad));
     assert.equal(r.invalid.length, 1);
     assert.equal(r.invalid[0].name, 'maxDepth');
-    assert.equal(r.invalid[0].fallback, 3);
+    assert.equal(r.invalid[0].fallback, DEFAULT_LIMITS.maxDepth);
   }
+  // Every other budget behaves the same at the read boundary: an invalid value
+  // falls back to its default and is reported, a valid one is taken.
+  for (const [name, def] of Object.entries(DEFAULT_LIMITS)) {
+    if (name === 'maxDepth') continue;
+    const r = resolveLimits({ [name]: 'x' });
+    assert.deepEqual(r.limits, { ...DEFAULT_LIMITS }, name + ' falls back');
+    assert.deepEqual(r.invalid.map((i) => i.name), [name], name + ' reported');
+    assert.equal(r.invalid[0].fallback, def);
+  }
+  assert.deepEqual(resolveLimits({ maxGroups: 2, maxObservations: 9 }).limits, { ...DEFAULT_LIMITS, maxGroups: 2, maxObservations: 9 }, 'valid non-depth budgets are taken');
   assert.deepEqual(resolveLimits({ maxDepth: 0, maxRuns: 0 }).invalid.map((i) => i.name), ['maxDepth']);
   for (const whole of ['3', 3, []]) {
     const r = resolveLimits(whole);
@@ -120,6 +130,42 @@ async function main() {
   assert.ok(childRequest, 'the child ran');
   assert.equal(describedTool(childRequest), undefined, 'at depth 1 of 1 the child is not offered the subagent tool');
   assert.equal(warnings.filter((w) => w.includes('subagentLimits')).length, 2, 'valid limits do not warn');
+
+  // ---- Every cap is a setting: enforcement and the advertised schema follow it ----
+  writeProject({ subagentLimits: { maxObservations: 7, maxTextChars: 128, maxGroupMembers: 3, maxSummaryChars: 200, maxLines: 11, maxLineChars: 80, maxSettledRows: 0 }, tools: { subagent: { mode: 'allow' } } });
+  requests.length = 0;
+  script = (r) => (r.task === 'root task' && !r.toolResults.length ? launch('child', { task: 'child task' }) : { content: 'Done' });
+  await turn();
+  const { collectToolSpecs } = require('../src/ai-stream.js');
+  const configured = collectToolSpecs({ projectDir, enabledTools: null }).visibleToolSpecs.map((s) => s.function);
+  const byName = (name) => configured.find((f) => f.name === name);
+  assert.match(byName('subagent_status').description, /share 7 calls per turn/, 'observation budget is advertised from the setting');
+  assert.equal(byName('subagent_send').parameters.properties.message.maxLength, 128);
+  assert.equal(byName('subagent_group_create').parameters.properties.members.maxItems, 3);
+  assert.equal(byName('subagent_publish').parameters.properties.summary.maxLength, 200);
+  assert.equal(byName('subagent_conflict').parameters.properties.members.maxItems, 3);
+  // And the runtime enforces the same numbers.
+  const { Scope, persistentScope, dropPersistentScope } = require('../src/tools/subagent-orchestration.js');
+  const scoped = new Scope('/p', 'configured', null, { maxObservations: 2, maxTextChars: 10, maxGroupMembers: 1, maxSummaryChars: 20, maxLines: 1, maxLineChars: 4, maxSettledRows: 0 });
+  assert.throws(() => scoped.dispatch('subagent_group_create', { name: 'g', objective: 'o', members: [{ memberId: 'a', role: 'r', workspace: 'w' }, { memberId: 'b', role: 'r', workspace: 'w' }] }), { code: 'EBADINPUT' });
+  scoped.dispatch('subagent_group_create', { name: 'one', objective: 'o', members: [{ memberId: 'a', role: 'r', workspace: 'w' }] });
+  let releaseLive;
+  const live = scoped.start('live', '', () => new Promise((resolve) => { releaseLive = resolve; }), () => {});
+  await new Promise((r) => setImmediate(r));
+  assert.throws(() => scoped.dispatch('subagent_send', { callId: 'live', message: 'x'.repeat(11) }), { code: 'EBADINPUT' });
+  assert.equal(scoped.dispatch('subagent_send', { callId: 'live', message: 'x'.repeat(10) }).state, 'queued');
+  scoped.event(live, 'message', { delta: 'longer-than-four' });
+  assert.equal(live.lines.at(-1).text, 'long', 'a line is cut at maxLineChars');
+  scoped.event(live, 'message', { delta: '\nsecond' });
+  assert.equal(live.lines.length, 1, 'the window is maxLines');
+  releaseLive({ ok: true, result: { text: 'done', chat: [{ role: 'user', content: 'transcript' }] } });
+  await live.promise;
+  assert.equal(live.trimmed, true, 'maxSettledRows 0 trims right after settlement');
+  assert.equal(live.exec.result.chat, undefined, 'and drops the nested transcript');
+  scoped.dispatch('subagent_status', {});
+  scoped.dispatch('subagent_status', {});
+  assert.throws(() => scoped.dispatch('subagent_status', {}), { code: 'EPOLL_LIMIT' }, 'the observation budget is the setting');
+  await scoped.finish();
   console.warn = realWarn;
 
   // ---- Nested model choice ---------------------------------------------
@@ -211,7 +257,7 @@ async function main() {
   const appWrite = await put('/api/settings/app', { subagentLimits: { maxDepth: 2 } });
   assert.equal(appWrite.status, 200, JSON.stringify(appWrite.body));
   assert.deepEqual(appWrite.body.app.subagentLimits, { maxDepth: 2 }, 'an app-scope write is accepted and returned to the client');
-  assert.deepEqual(settings.getResolved(projectDir).subagentLimits, { maxDepth: 2 });
+  assert.deepEqual(settings.getResolved(projectDir).subagentLimits, { ...DEFAULT_LIMITS, maxDepth: 2 });
   for (const [pathname, extra] of [['/api/settings/app', {}], ['/api/settings/project', { projectDir }]]) {
     for (const value of [{ maxDepth: '3' }, { maxDepth: 0 }, { maxDepth: 2.5 }, { maxDepth: -1 }]) {
       const refused = await put(pathname, { ...extra, subagentLimits: value });
@@ -221,7 +267,7 @@ async function main() {
   }
   const projectWrite = await put('/api/settings/project', { projectDir, subagentLimits: { maxDepth: 1 } });
   assert.equal(projectWrite.status, 200, JSON.stringify(projectWrite.body));
-  assert.deepEqual(settings.getResolved(projectDir).subagentLimits, { maxDepth: 1 }, 'project overrides app');
+  assert.deepEqual(settings.getResolved(projectDir).subagentLimits, { ...DEFAULT_LIMITS, maxDepth: 1 }, 'project overrides app');
   const tools = require('../src/tools/mouaif.js');
   const toolBad = await tools.runAppTool('update_settings', { scope: 'project', patch: { subagentLimits: { maxDepth: 0 } } }, { projectDir });
   assert.equal(toolBad.ok, false, JSON.stringify(toolBad));

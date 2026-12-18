@@ -60,13 +60,106 @@ const GATE_MODES = ['off', 'ask', 'allow'];
 function bool(def) { return { type: 'boolean', default: def }; }
 
 // One budget of `subagentLimits`: an integer in the range the delegation
-// scope accepts. The ranges and defaults live with the scope
-// (src/tools/subagent-orchestration.js) and are only read here.
-const SUBAGENT_LIMITS = require('../tools/subagent-orchestration.js');
+// scope accepts. Every default and minimum lives in one table
+// (src/tools/subagent-limits.js) and is only read here, so adding a subagent
+// cap is a row there, not a second literal.
+const SUBAGENT_LIMITS = require('../tools/subagent-limits.js');
 function subagentLimit(name) {
   const range = SUBAGENT_LIMITS.LIMIT_RANGES[name];
   return { type: 'integer', min: range.min, default: SUBAGENT_LIMITS.DEFAULT_LIMITS[name] };
 }
+
+// The settings declarations for every subagent budget, generated from the one
+// table so the registry cannot drift from the runtime caps.
+const SUBAGENT_LIMIT_ENTRIES = Object.freeze({
+  maxDepth: {
+    label: 'Subagent nesting depth',
+    description: 'How many levels of subagents one turn may stack. 1 turns nesting off: subagents cannot start their own.',
+    keywords: ['subagent', 'delegate', 'recursive', 'nested', 'depth', 'limit']
+  },
+  maxGroups: {
+    label: 'Subagent groups',
+    description: 'Cooperative groups one root tree may create, summed over its scopes.',
+    keywords: ['subagent', 'group', 'cooperative', 'budget', 'limit']
+  },
+  maxGroupMembers: {
+    label: 'Subagent group members',
+    description: 'Members one cooperative group may declare.',
+    keywords: ['subagent', 'group', 'member', 'limit']
+  },
+  maxDecisions: {
+    label: 'Group decisions',
+    description: 'Proposed decisions one group may hold.',
+    keywords: ['subagent', 'group', 'decision', 'limit']
+  },
+  maxConflicts: {
+    label: 'Group conflicts',
+    description: 'Escalated conflicts one group may hold.',
+    keywords: ['subagent', 'group', 'conflict', 'budget', 'limit']
+  },
+  maxObservations: {
+    label: 'Subagent observation calls',
+    description: 'Polling calls (status, messages, group status, read) one root turn may make.',
+    keywords: ['subagent', 'poll', 'status', 'budget', 'limit']
+  },
+  maxPublications: {
+    label: 'Shared notes',
+    description: 'Shared notes a root tree may publish.',
+    keywords: ['subagent', 'publish', 'artifact', 'budget', 'limit']
+  },
+  maxEscalations: {
+    label: 'Conflict escalations',
+    description: 'Upward conflict escalations a root tree may raise.',
+    keywords: ['subagent', 'escalation', 'conflict', 'budget', 'limit']
+  },
+  maxReceipts: {
+    label: 'Message receipts',
+    description: 'Send receipts one child keeps.',
+    keywords: ['subagent', 'send', 'receipt', 'limit']
+  },
+  maxInbox: {
+    label: 'Queued messages',
+    description: 'Messages one child may have queued before its next round.',
+    keywords: ['subagent', 'send', 'inbox', 'limit']
+  },
+  maxLines: {
+    label: 'Polling lines',
+    description: 'Public output lines one child keeps for subagent_messages.',
+    keywords: ['subagent', 'messages', 'output', 'limit']
+  },
+  maxLineChars: {
+    label: 'Line length',
+    description: 'Characters one polling line may hold.',
+    keywords: ['subagent', 'messages', 'line', 'limit']
+  },
+  maxTextChars: {
+    label: 'Message and contract length',
+    description: 'Characters one subagent_send message or group objective, proposal, contract or conflict summary may hold.',
+    keywords: ['subagent', 'message', 'group', 'text', 'limit']
+  },
+  maxSummaryChars: {
+    label: 'Shared note length',
+    description: 'Characters one subagent_publish summary may hold.',
+    keywords: ['subagent', 'publish', 'summary', 'limit']
+  },
+  maxStatusChars: {
+    label: 'Final answer length',
+    description: 'Characters of a final answer subagent_status returns.',
+    keywords: ['subagent', 'status', 'text', 'limit']
+  },
+  maxSettledRows: {
+    label: 'Settled runs kept',
+    description: 'Settled runs whose full result a chat keeps; older ones keep only their status fields.',
+    keywords: ['subagent', 'settled', 'memory', 'limit']
+  }
+});
+const SUBAGENT_LIMIT_TYPES = SUBAGENT_LIMITS.LIMIT_NAMES.map((name) => ({
+  id: 'subagentLimits.' + name, shape: 'value', scopes: ['app', 'project'], doc: 'settings', path: 'subagentLimits.' + name,
+  field: subagentLimit(name),
+  ...SUBAGENT_LIMIT_ENTRIES[name],
+  group: 'Project', page: 'settings/agents',
+  clientVisible: true, resettable: true, writers: ALL_WRITERS
+}));
 
 // An MCP server entry (src/mcp.js normalizeServerEntry): app and project
 // servers share it. Headers and env often carry tokens, so change lists show
@@ -374,16 +467,10 @@ const TYPES = [
   },
 
   // ---- Subagent delegation budgets ---------------------------------------
-  // One root turn's whole delegation tree shares them; read when the turn
-  // starts (src/ai-stream.js rootSubagentLimits).
-  {
-    id: 'subagentLimits.maxDepth', shape: 'value', scopes: ['app', 'project'], doc: 'settings', path: 'subagentLimits.maxDepth',
-    field: subagentLimit('maxDepth'),
-    label: 'Subagent nesting depth', description: 'How many levels of subagents one turn may stack. 1 turns nesting off: subagents cannot start their own.',
-    keywords: ['subagent', 'delegate', 'recursive', 'nested', 'depth', 'limit'],
-    group: 'Project', page: 'settings/agents',
-    clientVisible: true, resettable: true, writers: ALL_WRITERS
-  },
+  // One root tree shares them; read when the turn starts
+  // (src/ai-stream.js rootSubagentLimits). Every row is generated from the
+  // budget table in src/tools/subagent-limits.js.
+  ...SUBAGENT_LIMIT_TYPES,
 
   // ---- Server-side app keys with defaults, not sent to the browser --------
   {

@@ -962,7 +962,7 @@ function isTransientUpstreamFailure(result) {
 }
 
 function rootSubagentLimits(projectDir) {
-  const { resolveLimits, DEFAULT_LIMITS, LIMIT_RANGES } = require('./tools/subagent-orchestration.js');
+  const { resolveLimits, DEFAULT_LIMITS, LIMIT_RANGES } = require('./tools/subagent-limits.js');
   let stored;
   try { stored = require('./settings.js').getResolved(projectDir).subagentLimits; }
   catch { return { ...DEFAULT_LIMITS }; }
@@ -1076,7 +1076,14 @@ function collectToolSpecs(opts) {
     const maxDepth = scope ? (scope.owner?.depthCap ?? scope.root.limits.maxDepth) : rootSubagentLimits(opts && opts.projectDir).maxDepth;
     const persistent = !!(scope && !scope.owner && scope.persistent);
     toolSpecs.push(sub.buildSpec ? sub.buildSpec(agentNames, { maxDepth, persistent }) : sub.SPEC);
-    toolSpecs.push(...orchestration.SPECS);
+    // Every number the orchestration schemas name (observation budget, member
+    // and text limits) comes from the turn's limits, so a setting change
+    // updates the advertised bound too. A caller without a scope reads the
+    // settings like a root turn.
+    // Convert with the same limits the turn runs on, so the mod-message bounds
+    // match the schemas advertised to the model.
+    const limits = scope ? scope.root.limits : rootSubagentLimits(opts && opts.projectDir);
+    toolSpecs.push(...orchestration.buildSpecs(limits));
   }
   catch { /* subagent tool module unavailable; skip */ }
   try { toolSpecs.push(require('./tools/ask.js').SPEC); }

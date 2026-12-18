@@ -46,7 +46,7 @@ const EXPECTED_DEFAULTS = {
   toolFeedbackMaxBytes: 64 * 1024,
   notifications: { status: true, authorization: true, quickActions: true, login: true },
   flags: {},
-  subagentLimits: { maxDepth: 3 }
+  subagentLimits: { maxDepth: 3, maxGroups: 8, maxGroupMembers: 32, maxDecisions: 64, maxConflicts: 64, maxObservations: 256, maxPublications: 64, maxEscalations: 64, maxReceipts: 64, maxInbox: 16, maxLines: 128, maxLineChars: 2048, maxTextChars: 4096, maxSummaryChars: 8192, maxStatusChars: 16384, maxSettledRows: 32 }
 };
 
 const EXPECTED_CLIENT_KEYS = [
@@ -137,17 +137,19 @@ check('enum defaults are among their options', () => {
   }
 });
 
-check('subagentLimits: one integer budget at app and project scope, ranges from the scope', () => {
-  const { DEFAULT_LIMITS, LIMIT_RANGES } = require(path.join(ROOT, 'src/tools/subagent-orchestration.js'));
+check('subagentLimits: one integer budget per cap at app and project scope, ranges from the scope', () => {
+  const { DEFAULT_LIMITS, LIMIT_RANGES, LIMIT_NAMES } = require(path.join(ROOT, 'src/tools/subagent-limits.js'));
   assert.deepStrictEqual(registry.typesForRoot('subagentLimits').map((t) => t.id),
-    ['subagentLimits.maxDepth']);
-  for (const [name, min] of [['maxDepth', 1]]) {
+    LIMIT_NAMES.map((name) => 'subagentLimits.' + name));
+  for (const name of LIMIT_NAMES) {
+    const min = LIMIT_RANGES[name].min;
     const t = registry.getType('subagentLimits.' + name);
     assert.deepStrictEqual(t.scopes, ['app', 'project']);
     assert.deepStrictEqual(t.field, { type: 'integer', min, default: DEFAULT_LIMITS[name] });
     assert.deepStrictEqual({ ...LIMIT_RANGES[name] }, { min });
     assert.equal(t.clientVisible, true);
     assert.equal(t.page, 'settings/agents');
+    assert.ok(t.label && t.description, name + ' needs a label and description');
   }
   assert.match(registry.getType('subagentLimits.maxDepth').description, /1 turns nesting off/);
 });

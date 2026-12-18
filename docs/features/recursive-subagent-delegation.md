@@ -12,6 +12,8 @@ Recursion works out of the box. One limit, shared by a turn and every subagent b
 | --- | --- | --- | --- |
 | `subagentLimits.maxDepth` | 3 | 1 | How many levels of subagents may stack. `1` turns nesting off: subagents cannot start their own. |
 
+Every other subagent budget (group count, observation calls, shared notes, message/length caps, settled-run window …) is declared in the same `subagentLimits` object; the full list with defaults and minimums is in [Subagent limits](#subagent-limits).
+
 With the defaults, the root's child and grandchild can each launch subagents, and the depth-3 leaf cannot. With `maxDepth: 1`, children do not see the launch and control tools, and the `subagent` tool description no longer tells the model that subagents can delegate; at any other depth the description states the configured number of levels.
 
 ### Per-agent limits
@@ -27,21 +29,46 @@ An empty field sets nothing: only the limits of whoever launched the agent apply
 
 ### Turn-wide limits
 
-`subagentLimits` (the first table) bounds the whole turn, above every agent. It has no field in the app; set it in the project's `.mouaif.json`, with `PUT /api/settings/app` or `PUT /api/settings/project`, or by asking the assistant (`update_settings`):
+`subagentLimits` bounds the whole root tree, above every agent. Every budget has its own key in the app or project settings (Settings → Agents, or `.mouaif.json`), is a whole number, and defaults to the value in [Subagent limits](#subagent-limits). Example:
 
 ```json
 {
   "subagentLimits": {
-    "maxDepth": 3
+    "maxDepth": 3,
+    "maxGroups": 8,
+    "maxObservations": 256
   }
 }
 ```
 
 A project value overrides the app value. A stored `maxRuns` (from earlier versions) is ignored. A write replaces the whole `subagentLimits` object of its scope, so send every field you want that scope to keep.
 
+### Subagent limits
+
+Every cap the orchestrator applies is a `subagentLimits` key, declared once in `src/tools/subagent-limits.js`. That same table generates the settings fields, the runtime checks and the schemas the model sees, so changing a setting changes both enforcement and the advertised bound.
+
+| Key | Default | Minimum | What it limits |
+| --- | --- | --- | --- |
+| `maxDepth` | 3 | 1 | Levels of subagents may stack; `1` turns nesting off |
+| `maxGroups` | 8 | 1 | Cooperative groups one root tree may create, summed over scopes |
+| `maxGroupMembers` | 32 | 1 | Members one group may declare |
+| `maxDecisions` | 64 | 1 | Proposed decisions one group may hold |
+| `maxConflicts` | 64 | 1 | Escalated conflicts one group may hold |
+| `maxObservations` | 256 | 1 | Polling calls (status, messages, group status, read) per root |
+| `maxPublications` | 64 | 1 | Shared notes a root tree may publish |
+| `maxEscalations` | 64 | 1 | Upward conflict escalations per root |
+| `maxReceipts` | 64 | 1 | Send receipts one child keeps |
+| `maxInbox` | 16 | 1 | Messages one child may have queued before its next round |
+| `maxLines` | 128 | 1 | Public polling lines one child keeps |
+| `maxLineChars` | 2048 | 1 | Characters one polling line may hold |
+| `maxTextChars` | 4096 | 1 | One `subagent_send` message, and a group objective, proposal, contract or conflict summary |
+| `maxSummaryChars` | 8192 | 1 | One `subagent_publish` summary |
+| `maxStatusChars` | 16384 | 1 | Final answer text `subagent_status` returns |
+| `maxSettledRows` | 32 | 0 | Settled runs whose full result a chat keeps; older ones keep only status fields |
+
 ### Validation
 
-Each limit must be a whole number of at least 1; there is no maximum. `PUT /api/settings/app`, `PUT /api/settings/project` and the `update_settings` tool all refuse anything else and write nothing:
+Each limit must be a whole number of at least its minimum; there is no maximum. `PUT /api/settings/app`, `PUT /api/settings/project` and the `update_settings` tool all refuse anything else and write nothing:
 
 ```text
 subagentLimits.maxDepth must be a whole number of at least 1
@@ -74,7 +101,7 @@ Named artifacts are scoped to the producing member's immediate-parent bus. A loc
   - Launches made by the root chat follow the usual order: approval-card choice, then the model the call asked for, then the agent's pin, then the chat default, then the project default, then the chat model.
 - Only explicitly selected image references passed to a parent may be selected again by descendants. Other root-chat attachments cannot be smuggled through `subagent.images`. Ordinary authorized file access remains a separate permission boundary.
 - There is no limit on how many subagents call the model at the same time; only depth and total runs are bounded.
-- Total admitted runs, eight groups, 64 artifact entries, 64 upward conflict escalations and 256 observation calls are shared across the root tree. Waiting group members consume admission budget. Local dependency DAGs reject cycles/unknown edges; dependencies cannot target ancestor runs or other scopes. Status never waits; there is no ancestor-wait tool.
+- Total admitted runs, eight groups, 64 artifact entries, 64 upward conflict escalations and 256 observation calls are shared across the root tree by default; every count is a `subagentLimits` setting (see [Recursive delegation](recursive-subagent-delegation.md#subagent-limits)). Waiting group members consume admission budget. Local dependency DAGs reject cycles/unknown edges; dependencies cannot target ancestor runs or other scopes. Status never waits; there is no ancestor-wait tool.
 
 ## Lifecycle and billing
 

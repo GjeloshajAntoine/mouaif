@@ -141,18 +141,27 @@ check('subagentLimits: out-of-range and non-integer budgets are refused on write
   assert.equal(settings.getApp().subagentLimits, undefined, 'nothing written to the app');
 });
 check('subagentLimits: a valid write is accepted at app and project scope and resolves field by field', () => {
+  const { DEFAULT_LIMITS } = require('../src/tools/subagent-limits.js');
   const a = app({ subagentLimits: { maxDepth: 6 } }, 'ui');
   assert.deepStrictEqual(a.changes.map((c) => [c.type, c.after, c.page]), [['subagentLimits.maxDepth', 6, 'settings/agents']]);
   app({ subagentLimits: { maxDepth: 7 } }, 'tool');
-  assert.deepStrictEqual(settings.getResolved(proj).subagentLimits, { maxDepth: 7 });
+  assert.deepStrictEqual(settings.getResolved(proj).subagentLimits, { ...DEFAULT_LIMITS, maxDepth: 7 });
+  // Every declared budget takes a valid whole number at both scopes.
+  for (const name of Object.keys(DEFAULT_LIMITS)) {
+    const value = name === 'maxSettledRows' ? 0 : DEFAULT_LIMITS[name] + 1;
+    app({ subagentLimits: { [name]: value } }, 'ui');
+    assert.equal(settings.getResolved(proj).subagentLimits[name], value, name + ' at app scope');
+    assert.throws(() => project({ subagentLimits: { [name]: -1 } }, 'ui'), /must be a whole number/, name + ' refused');
+  }
+  service.applyPatch({ scope: 'app', projectDir: proj, unset: ['subagentLimits'], actor: 'ui' });
   const p = project({ subagentLimits: { maxDepth: 1 } }, 'tool');
   assert.equal(p.approval, false);
-  assert.deepStrictEqual(settings.getResolved(proj).subagentLimits, { maxDepth: 1 });
+  assert.deepStrictEqual(settings.getResolved(proj).subagentLimits, { ...DEFAULT_LIMITS, maxDepth: 1 });
   project({ subagentLimits: { maxDepth: 8 } }, 'ui');
   refused(() => app({ subagentLimits: { maxDepth: 2 } }, 'share'), /shared project/);
   service.applyPatch({ scope: 'project', projectDir: proj, unset: ['subagentLimits'], actor: 'ui' });
   service.applyPatch({ scope: 'app', unset: ['subagentLimits'], actor: 'ui' });
-  assert.deepStrictEqual(settings.getResolved(proj).subagentLimits, { maxDepth: 3 });
+  assert.deepStrictEqual(settings.getResolved(proj).subagentLimits, { ...DEFAULT_LIMITS });
 });
 check('a stored invalid value re-sent unchanged does not block the save', () => {
   fs.writeFileSync(path.join(proj, '.mouaif.json'), JSON.stringify({ ...settings.getProject(proj), promptSize: 'legacy' }));

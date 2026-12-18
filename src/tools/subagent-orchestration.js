@@ -2,6 +2,13 @@
 
 const { randomUUID } = require('node:crypto');
 const { Groups } = require('./subagent-groups.js');
+const {
+  DEFAULT_LIMITS,
+  LIMIT_RANGES,
+  LIMIT_NAMES,
+  validLimit,
+  resolveLimits
+} = require('./subagent-limits.js');
 
 // Chat-scoped scopes that outlive their parent turn: one per (projectDir,
 // chatId), created when a root turn detaches a background run and reused by
@@ -62,71 +69,48 @@ const PARENT_TOOLS = Object.freeze(['subagent_messages', 'subagent_status', 'sub
 const SIBLING_TOOLS = Object.freeze(['subagent_publish', 'subagent_read', 'subagent_group_status', 'subagent_decision', 'subagent_conflict']);
 const TOOL_NAMES = Object.freeze([...PARENT_TOOLS, ...SIBLING_TOOLS]);
 const FAMILY_NAMES = Object.freeze(['subagent', ...TOOL_NAMES]);
-// Root-tree budgets when settings omit subagentLimits. Depth 3 lets a child
-// and a grandchild delegate by default (root → child → grandchild → leaf);
-// the leaf level stops advertising launch/control tools. Settings may lower
-// it to 1 for non-recursive delegation or raise it without a maximum.
-// There is no total-run budget: a chat may start any number of subagents.
-const DEFAULT_LIMITS = Object.freeze({ maxDepth: 3 });
-// Accepted integer range of each limit. The Scope constructor and the
-// settings registry (src/content/registry.js, checked on write) both read
-// this table, as does resolveLimits() below.
-const LIMIT_RANGES = Object.freeze({
-  maxDepth: Object.freeze({ min: 1 })
-});
-const validLimit = (name, value) => Number.isInteger(value) && value >= LIMIT_RANGES[name].min;
-
-// resolveLimits(stored) -> { limits, invalid }
-//
-// The limits a root turn runs with, from a stored `subagentLimits` value that
-// may have been edited by hand. A missing field takes its default; a field
-// that is not an integer in range also takes its default and is listed in
-// `invalid` ({ name, value, fallback }) so the caller can warn. Never throws:
-// a bad project file must not fail turns that never delegate.
-function resolveLimits(stored) {
-  const source = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-  const limits = {};
-  const invalid = [];
-  if (stored != null && source !== stored) invalid.push({ name: 'subagentLimits', value: stored, fallback: { ...DEFAULT_LIMITS } });
-  for (const name of Object.keys(DEFAULT_LIMITS)) {
-    const value = source[name];
-    if (value === undefined || value === null) limits[name] = DEFAULT_LIMITS[name];
-    else if (validLimit(name, value)) limits[name] = value;
-    else {
-      limits[name] = DEFAULT_LIMITS[name];
-      invalid.push({ name, value, fallback: DEFAULT_LIMITS[name] });
-    }
-  }
-  return { limits, invalid };
-}
+// Every subagent budget lives in ./subagent-limits.js (declared once, and
+// mirrored as settings under `subagentLimits` by src/content/registry.js).
+// Re-exported here so the existing callers and tests keep one import site.
 const error = (code, message) => Object.assign(new Error(message), { code });
 const spec = (name, description, properties, required = []) => ({ type: 'function', function: {
   name, description, parameters: { type: 'object', properties, required, additionalProperties: false }
 } });
 const callId = { type: 'string', description: 'callId returned by a subagent call you made with background: true.' };
 const keyDesc = '1–80 letters, digits, dots, underscores, or hyphens ([A-Za-z0-9_.-]).';
-const SPECS = [
-  spec('subagent_status', 'Check background subagents without waiting. Avoid tight polling: subagent_status, subagent_messages, subagent_group_status and subagent_read share 256 calls per turn.', {
+
+// buildSpecs(limits) -> the orchestration tool specs for a turn running on
+// `limits` (src/tools/subagent-limits.js). Every number the model sees in a
+// schema or description comes from there, so changing a setting changes the
+// advertised bound too. SPECS below is the default-limits copy for the static
+// tool catalog.
+function buildSpecs(limits = DEFAULT_LIMITS) {
+  const textMax = limits.maxTextChars;
+  const membersMax = limits.maxGroupMembers;
+  const linesMax = 50;
+  const summaryMax = limits.maxSummaryChars;
+  return [
+  spec('subagent_status', 'Check background subagents without waiting. Avoid tight polling: subagent_status, subagent_messages, subagent_group_status and subagent_read share ' + limits.maxObservations + ' calls per turn.', {
     callId: { ...callId, description: 'Optional; omit to list all your subagents, the shared budgets, and any escalated conflicts.' }
   }),
   spec('subagent_messages', 'Read background output and subagent_send delivery receipts without waiting.', {
     callId,
     since: { type: 'integer', minimum: 0, description: 'Cursor from a previous nextCursor (default 0).' },
-    limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum lines to return (1–50, default 20).' }
+    limit: { type: 'integer', minimum: 1, maximum: linesMax, description: 'Maximum lines to return (1–' + linesMax + ', default 20).' }
   }, ['callId']),
   spec('subagent_send', 'Send a message to a running background subagent (your child, or a teammate in the same group). The message is added to its context before its next model call; it does not interrupt the current one. The receipt says queued, delivered or undelivered (the subagent had already finished).', {
     callId: { type: 'string', description: 'callId of your background subagent, or of a teammate in the same group (from subagent_group_status).' },
-    message: { type: 'string', minLength: 1, maxLength: 4096, description: 'Message text (1–4096 chars).' }
+    message: { type: 'string', minLength: 1, maxLength: textMax, description: 'Message text (1–' + textMax + ' chars).' }
   }, ['callId', 'message']),
   spec('subagent_group_create', 'Plan a team without starting it or granting access. Launch each member with subagent (groupId, memberId, background: true); dependencies must succeed first. Workspace and ownership are advisory, not checkouts. Resolve proposals and conflicts with subagent_group_update.', {
     name: { type: 'string', maxLength: 80, description: 'Unique group name: ' + keyDesc },
-    objective: { type: 'string', maxLength: 4096, description: 'Shared group objective (1–4096 chars).' },
-    members: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'object', additionalProperties: false, required: ['memberId', 'role', 'workspace'], properties: {
+    objective: { type: 'string', maxLength: textMax, description: 'Shared group objective (1–' + textMax + ' chars).' },
+    members: { type: 'array', minItems: 1, maxItems: membersMax, items: { type: 'object', additionalProperties: false, required: ['memberId', 'role', 'workspace'], properties: {
       memberId: { type: 'string', maxLength: 80, description: 'Unique member identifier: ' + keyDesc },
       role: { type: 'string', maxLength: 512, description: 'What this member does, in a sentence.' },
       workspace: { type: 'string', maxLength: 1024, description: 'Advisory workspace or branch name (metadata only).' },
       owns: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Advisory relative file paths (no leading /, \\, or ..).' },
-      dependsOn: { type: 'array', maxItems: 32, items: { type: 'string', maxLength: 80 }, description: 'Upstream memberId list in this group.' }
+      dependsOn: { type: 'array', maxItems: membersMax, items: { type: 'string', maxLength: 80 }, description: 'Upstream memberId list in this group.' }
     } } }
   }, ['name', 'objective', 'members']),
   spec('subagent_group_status', 'A group\u2019s state, returned at once: each member\u2019s progress, shared notes, proposed and approved decisions, and conflicts. The agent that created groups sees all of them; a group member sees only its own group.', {
@@ -136,29 +120,32 @@ const SPECS = [
     groupId: { type: 'string', description: 'groupId returned by subagent_group_create.' },
     action: { type: 'string', enum: ['approve', 'reject', 'arbitrate', 'cancel'], description: 'approve or reject a decision, arbitrate a conflict, or cancel the group.' },
     name: { type: 'string', maxLength: 80, description: 'Proposal or conflict name (required for approve, reject, and arbitrate).' },
-    contract: { type: 'string', maxLength: 4096, description: 'The approved contract text, the rejection reason, or the conflict resolution (required for approve, reject, and arbitrate).' }
+    contract: { type: 'string', maxLength: textMax, description: 'The approved contract text, the rejection reason, or the conflict resolution (required for approve, reject, and arbitrate).' }
   }, ['groupId', 'action']),
   spec('subagent_decision', 'Propose a decision the whole group should follow, such as an interface or a file layout. It binds no one until the agent that created the group approves it as a contract. A name cannot be reused.', {
     groupId: { type: 'string', description: 'Target groupId (optional when called by an assigned group member).' },
     name: { type: 'string', maxLength: 80, description: 'Immutable proposal name: ' + keyDesc },
-    proposal: { type: 'string', maxLength: 4096, description: 'The proposed decision (max 4096 chars).' }
+    proposal: { type: 'string', maxLength: textMax, description: 'The proposed decision (max ' + textMax + ' chars).' }
   }, ['name', 'proposal']),
   spec('subagent_conflict', 'Escalate a conflict between group members (two members need the same file, or a contract does not work) to the agent that created the group, which settles it with subagent_group_update. Changes no files.', {
     groupId: { type: 'string', description: 'Target groupId (optional when called by an assigned group member).' },
     name: { type: 'string', maxLength: 80, description: 'Conflict name: ' + keyDesc },
-    summary: { type: 'string', maxLength: 4096, description: 'What conflicts and why (max 4096 chars).' },
-    members: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'string', maxLength: 80 }, description: '1–32 declared memberIds involved in the conflict.' }
+    summary: { type: 'string', maxLength: textMax, description: 'What conflicts and why (max ' + textMax + ' chars).' },
+    members: { type: 'array', minItems: 1, maxItems: membersMax, items: { type: 'string', maxLength: 80 }, description: '1–' + membersMax + ' declared memberIds involved in the conflict.' }
   }, ['name', 'summary', 'members']),
   spec('subagent_stop', 'For a subagent started with background: true: cancel it, with its own subagents and pending approvals; your other subagents keep running. Safe to call twice; the subagent stops at its next step.', { callId }, ['callId']),
   spec('subagent_publish', 'Leave a named shared note for the agent that started you and for sibling subagents: a summary plus project-relative file paths, not file contents. It lasts for the current turn; a name cannot be reused. Members of another group cannot read it.', {
     name: { type: 'string', maxLength: 80, description: 'Immutable note name: ' + keyDesc },
-    summary: { type: 'string', maxLength: 8192, description: 'What you found or did (max 8192 chars).' },
+    summary: { type: 'string', maxLength: summaryMax, description: 'What you found or did (max ' + summaryMax + ' chars).' },
     files: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Optional project-relative paths (no leading /, \\, or ..).' }
   }, ['name', 'summary']),
   spec('subagent_read', 'Read a named shared note published via subagent_publish (summary + file paths). Distinct from subagent_messages, which tails a background child\u2019s prose stream. Read actual file contents with read_file.', {
     name: { type: 'string', maxLength: 80, description: 'Shared note name; omit to list every shared note you can read.' }
   })
-];
+  ];
+}
+
+const SPECS = buildSpecs(DEFAULT_LIMITS);
 
 // One instance per parent invocation; never a process-global chat scratchpad.
 class Scope {
@@ -169,7 +156,7 @@ class Scope {
     if (!parentScope) {
       this.allRuns = new Map(); this.scopes = new Set(); this.escalations = []; this.publicationCount = 0;
       this.limits = {};
-      for (const name of Object.keys(DEFAULT_LIMITS)) {
+      for (const name of LIMIT_NAMES) {
         const value = limits[name] ?? DEFAULT_LIMITS[name];
         if (!validLimit(name, value)) throw error('EBADINPUT', name + ' must be a whole number of at least ' + LIMIT_RANGES[name].min);
         this.limits[name] = value;
@@ -180,7 +167,7 @@ class Scope {
     this.chatId = chatId;
     this.runs = new Map();
     this.publications = new Map();
-    this.groups = new Groups();
+    this.groups = new Groups(this.root.limits);
     this.observations = 0;
     this.closed = false;
     this.signal = signal;
@@ -192,7 +179,7 @@ class Scope {
     if (signal) signal.addEventListener('abort', this.abort, { once: true });
   }
   setLimits(limits = {}) {
-    for (const name of Object.keys(DEFAULT_LIMITS)) {
+    for (const name of LIMIT_NAMES) {
       const value = limits[name] ?? DEFAULT_LIMITS[name];
       if (validLimit(name, value)) this.limits[name] = value;
     }
@@ -289,14 +276,15 @@ class Scope {
   }
   // A chat's persistent scope outlives every turn, so a settled row must not
   // keep its whole nested transcript in memory for the chat's lifetime. The
-  // recent few keep their full result (the UI/status may still read it);
-  // older ones are trimmed to the small status fields — state, answer text,
-  // error — so stop/status lookups and `alreadyFinished` still work.
+  // most recent `maxSettledRows` keep their full result (the UI/status may
+  // still read it); older ones are trimmed to the small status fields — state,
+  // bounded answer text, error — so stop/status lookups and alreadyFinished
+  // still work.
   pruneSettled() {
-    const KEEP = 32;
+    const keep = this.root.limits.maxSettledRows;
     const rows = [];
     for (const scope of this.root.scopes) for (const row of scope.runs.values()) if (row.finalized) rows.push(row);
-    for (let i = 0; i < rows.length - KEEP; i++) {
+    for (let i = 0; i < rows.length - keep; i++) {
       const row = rows[i];
       if (!row.exec || row.trimmed) continue;
       row.trimmed = true;
@@ -305,9 +293,9 @@ class Scope {
         ok: !!row.exec.ok,
         content: '',
         result: {
-        ...(typeof result.text === 'string' ? { text: result.text.slice(0, 16384) } : {}),
-        error: result.error,
-        model: result.model
+          ...(typeof result.text === 'string' ? { text: result.text.slice(0, this.root.limits.maxStatusChars) } : {}),
+          error: result.error,
+          model: result.model
         },
         ...(row.exec.subagentEnd ? { subagentEnd: row.exec.subagentEnd } : {})
       };
@@ -392,25 +380,26 @@ class Scope {
     const text = kind === 'message' ? data?.delta : kind === 'progress_update' ? data?.message || data?.title : null;
     if (typeof text !== 'string' || !text) return;
     if (kind === 'message') {
+    const lineMax = this.root.limits.maxLineChars;
     const parts = text.split('\n');
     for (let i = 0; i < parts.length; i++) {
-      const chunk = parts[i];
-      const prev = row.lines.at(-1);
-      if (i === 0 && prev && prev.kind === 'message' && !prev.newline) {
-      if (chunk && prev.text.length < 2048) {
-        prev.text = (prev.text + chunk).slice(0, 2048);
-        prev.cursor = ++row.cursor;
-      }
-      if (parts.length > 1) prev.newline = true;
-      } else if (chunk || i < parts.length - 1) {
-      row.lines.push({ cursor: ++row.cursor, kind, text: chunk.slice(0, 2048), ...(i < parts.length - 1 ? { newline: true } : {}) });
-      if (row.lines.length > 128) row.evictedCursor = row.lines.shift().cursor;
-      }
+    const chunk = parts[i];
+    const prev = row.lines.at(-1);
+    if (i === 0 && prev && prev.kind === 'message' && !prev.newline) {
+    if (chunk && prev.text.length < lineMax) {
+      prev.text = (prev.text + chunk).slice(0, lineMax);
+      prev.cursor = ++row.cursor;
+    }
+    if (parts.length > 1) prev.newline = true;
+    } else if (chunk || i < parts.length - 1) {
+    row.lines.push({ cursor: ++row.cursor, kind, text: chunk.slice(0, lineMax), ...(i < parts.length - 1 ? { newline: true } : {}) });
+    if (row.lines.length > this.root.limits.maxLines) row.evictedCursor = row.lines.shift().cursor;
+    }
     }
     return;
     }
-    row.lines.push({ cursor: ++row.cursor, kind, text: text.slice(0, 2048) });
-    if (row.lines.length > 128) row.evictedCursor = row.lines.shift().cursor;
+    row.lines.push({ cursor: ++row.cursor, kind, text: text.slice(0, this.root.limits.maxLineChars) });
+    if (row.lines.length > this.root.limits.maxLines) row.evictedCursor = row.lines.shift().cursor;
   }
   drain(author) {
     const row = [...this.runs.values()].find((r) => r.author === author);
@@ -432,7 +421,7 @@ class Scope {
       groupId: row.groupId || null, memberId: row.memberId || null, workspace: row.workspace,
       startedAt: row.startedAt, elapsedMs: (row.finishedAt || Date.now()) - row.startedAt,
       lastLine: row.lines.at(-1)?.text || '', published: row.published.slice(),
-      ...(row.exec ? { ok: row.exec.ok, text: String(row.exec.result?.text || '').slice(0, 16384), error: row.exec.result?.error } : {}),
+      ...(row.exec ? { ok: row.exec.ok, text: String(row.exec.result?.text || '').slice(0, this.root.limits.maxStatusChars), error: row.exec.result?.error } : {}),
       ...(row.exec?.subagentEnd?.context ? { hookContext: row.exec.subagentEnd.context } : {}) };
   }
   dispatch(name, args, author, workspace) {
@@ -446,10 +435,10 @@ class Scope {
     if (PARENT_TOOLS.includes(name) && name !== 'subagent_send' && author && !localParent) throw error('EPARENT_ONLY', 'only the local parent can control its children');
     const toolSpec = SPECS.find((s) => s.function.name === name)?.function.parameters;
     if (!toolSpec || !args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).some((k) => !Object.hasOwn(toolSpec.properties, k)) || toolSpec.required.some((k) => args[k] === undefined)) throw error('EBADINPUT', 'invalid tool arguments');
-    if (['subagent_status', 'subagent_messages', 'subagent_group_status', 'subagent_read'].includes(name) && ++this.root.observations > 256) throw error('EPOLL_LIMIT', 'observation budget exhausted; stop polling this turn');
+    if (['subagent_status', 'subagent_messages', 'subagent_group_status', 'subagent_read'].includes(name) && ++this.root.observations > this.root.limits.maxObservations) throw error('EPOLL_LIMIT', 'observation budget exhausted; stop polling this turn');
     if (name.startsWith('subagent_group') || ['subagent_decision', 'subagent_conflict'].includes(name)) {
-      if (name === 'subagent_group_create') {
-      if ([...this.root.scopes].reduce((n, s) => n + s.groups.rows.size, 0) >= 8) throw error('ETOOL_CAP', 'root group budget exhausted');
+    if (name === 'subagent_group_create') {
+    if ([...this.root.scopes].reduce((n, s) => n + s.groups.rows.size, 0) >= this.root.limits.maxGroups) throw error('ETOOL_CAP', 'root group budget exhausted');
       return this.groups.create(args);
       }
       const inherited = child?.groupId && (!args.groupId || args.groupId === child.groupId);
@@ -462,7 +451,7 @@ class Scope {
       }
       if (name === 'subagent_decision') return store.propose({ ...args, groupId: targetGroupId }, child);
       if (name === 'subagent_conflict') {
-      if (this.root.escalations.length >= 64) throw error('ETOOL_CAP', 'root conflict escalation budget exhausted');
+      if (this.root.escalations.length >= this.root.limits.maxEscalations) throw error('ETOOL_CAP', 'root conflict escalation budget exhausted');
       const conflict = store.conflict({ ...args, groupId: targetGroupId }, child);
       this.root.escalations.push({ groupId: targetGroupId, name: conflict.name, summary: conflict.summary, sourceCallId: child?.callId || this.owner?.callId || null, store, scope: inherited ? child.scope : this });
       return conflict;
@@ -485,8 +474,9 @@ class Scope {
     }
     if (name === 'subagent_send') {
     const { scope: targetScope, row } = this.resolveSendTarget(args.callId, author);
-    if (typeof args.message !== 'string' || !args.message.trim() || args.message.length > 4096) throw error('EBADINPUT', 'message must contain 1–4096 characters');
-    if (row.receipts.length >= 64 || row.inbox.length >= 16) throw error('ETOOL_CAP', 'message budget exhausted');
+    const maxText = this.root.limits.maxTextChars;
+    if (typeof args.message !== 'string' || !args.message.trim() || args.message.length > maxText) throw error('EBADINPUT', 'message must contain 1–' + maxText + ' characters');
+    if (row.receipts.length >= this.root.limits.maxReceipts || row.inbox.length >= this.root.limits.maxInbox) throw error('ETOOL_CAP', 'message budget exhausted');
     // Only a real teammate (both in the same, non-empty group) is labelled.
     // An ungrouped parent and child both have no groupId, and `undefined ===
     // undefined` used to prefix ordinary parent guidance as a teammate's.
@@ -520,8 +510,9 @@ class Scope {
       }
       if (name !== 'subagent_publish') throw error('EUNKNOWN_TOOL', 'unknown orchestration tool');
       if (bus.publications.has(key)) throw error('EEXISTS', 'shared note names are immutable; choose a new name');
-      if (this.root.publicationCount >= 64) throw error('ETOOL_CAP', 'shared note store is full');
-    if (typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 8192) throw error('EBADINPUT', 'summary must contain 1–8192 characters');
+      if (this.root.publicationCount >= this.root.limits.maxPublications) throw error('ETOOL_CAP', 'shared note store is full');
+      const maxSummary = this.root.limits.maxSummaryChars;
+      if (typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > maxSummary) throw error('EBADINPUT', 'summary must contain 1–' + maxSummary + ' characters');
     const files = args.files ?? [];
     if (!Array.isArray(files) || files.length > 20 || files.some((file) => typeof file !== 'string' || !file || file.length > 512 || file.startsWith('/') || file.includes('\\') || file.split('/').includes('..'))) throw error('EBADINPUT', 'files must be bounded project-relative references');
     const row = localParent ? this.owner : child;
@@ -570,4 +561,4 @@ class Scope {
   }
 }
 
-module.exports = { Scope, SPECS, DEFAULT_LIMITS, LIMIT_RANGES, resolveLimits, TOOL_NAMES, FAMILY_NAMES, PARENT_TOOLS, SIBLING_TOOLS, persistentScope, dropPersistentScope, shutdownPersistentScopes };
+module.exports = { Scope, SPECS, buildSpecs, DEFAULT_LIMITS, LIMIT_RANGES, resolveLimits, TOOL_NAMES, FAMILY_NAMES, PARENT_TOOLS, SIBLING_TOOLS, persistentScope, dropPersistentScope, shutdownPersistentScopes };

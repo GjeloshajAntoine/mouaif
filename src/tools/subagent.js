@@ -11,7 +11,7 @@
 // The description is assembled per turn: the sentence about nested delegation
 // states the depth budget the turn actually runs with (subagentLimits.maxDepth),
 // and with a budget of 1 it says that subagents cannot delegate.
-const { DEFAULT_LIMITS, LIMIT_RANGES } = require('./subagent-orchestration.js');
+const { DEFAULT_LIMITS, LIMIT_RANGES } = require('./subagent-limits.js');
 
 const DESCRIPTION_HEAD = 'Delegate a focused task with normal tool permissions. Calls in one turn run in parallel and wait for results by default.';
 const DESCRIPTION_HEAD_PERSISTENT = ' Background runs continue across turns in this chat with the same callId.';

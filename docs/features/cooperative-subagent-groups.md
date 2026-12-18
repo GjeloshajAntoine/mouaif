@@ -47,12 +47,12 @@ Group state is `pending`, `running`, `completed`, `blocked`, `failed` or `cancel
 
 `subagent_messages` only reads bounded public progress/answer lines and message delivery receipts. Explicit `subagent_send({ callId, message })` is parent-only and returns a `messageId` with `queued`, `delivered` or `undelivered` status. Delivered means inserted as guidance before the child's next model round—not acknowledged or obeyed. Settlement/cancellation makes queued messages undelivered; sending to an already finished child returns undelivered.
 
-Status does not wait and rejects `waitMs`. Observation tools share a 256-call turn budget (`EPOLL_LIMIT`); avoid tight polling. There is no new wait tool. Future Track E waits must use scoped handles, bounded deadlines/poll budgets and self-wait rejection, not hide waiting inside status.
+Status does not wait and rejects `waitMs`. Observation tools share a budget (`subagentLimits.maxObservations`, default 256; `EPOLL_LIMIT`); avoid tight polling. There is no new wait tool. Future Track E waits must use scoped handles, bounded deadlines/poll budgets and self-wait rejection, not hide waiting inside status.
 
 ## Limits and permissions
 
 All twelve Subagent-family functions retain the existing gate and per-leaf overrides. Child-visible metadata/proposal tools still honor the parent's tool selection and the agent allowlist; forged cross-scope and ancestor controls fail before approval. No new REST endpoint, persistent scratchpad, consensus process, automatic merge or rollback is added. See [Recursive delegation](recursive-subagent-delegation.md) for default-on nested child/group controls and root-shared budgets.
 
-Limits: eight groups per turn, 32 members per group, 32 delegations total by default (configurable root budget), 64 decisions/conflicts per group, 64 artifacts per turn, 64 send receipts per child, 16 queued messages, and 256 observation calls. Handles disappear when the parent turn ends or the worker restarts. Shared summaries and model prose are not a secrecy boundary.
+Limits: every count is a `subagentLimits` setting (defaults in [Recursive delegation](recursive-subagent-delegation.md#subagent-limits)): groups per root tree, members per group, decisions and conflicts per group, upward escalations, shared notes, send receipts per child, queued messages, and observation calls. Handles disappear when the parent turn ends or the worker restarts. Shared summaries and model prose are not a secrecy boundary.
 
 Shutdown cancels outstanding children and waits at most one second. Non-cooperative children finalize once with `ESHUTDOWN_TIMEOUT`; late public events, publications and results cannot reopen them. Cancellation cannot undo existing writes or kill deliberately detached commands. Usage arriving after the shutdown deadline is not reconciled; saved ordinary nested tool cards remain the historical record.
