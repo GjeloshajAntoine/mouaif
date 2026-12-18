@@ -9,6 +9,7 @@ import { projectCards, projectCountText } from '../sharedProjects.js';
 import { nav } from '../router.js';
 import { formatCost } from '../usage.js';
 import { useClickOutside } from '../hooks/useClickOutside.js';
+import { PopoverMenu } from './PopoverMenu.jsx';
 import { useLongPressReorder } from '../hooks/useLongPressReorder.js';
 import { PromptIcon } from './PromptIcon.jsx';
 import { pinnedProfiles } from './settings/profileLaunchers.js';
@@ -42,46 +43,36 @@ function fmtChatDate(chat) {
 }
 
 function ProjectMenu({ project, onRename, onUnregister, onMove, canMoveUp, canMoveDown, onShare }) {
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef(null);
-  useClickOutside(menuRef, () => setOpen(false), open);
   // A project added from another mouaif: its settings live there (and open
   // through the share); here it can only be removed.
   if (project.shared) {
-    return h('div', { ref: menuRef, class: 'project-card__menu' },
-      h('button', {
-        class: 'project-card__menu-btn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': String(open),
-        'aria-label': 'Shared project options', onClick: (e) => { e.stopPropagation(); setOpen(!open); }
-      }, '⋯'),
-      h('div', { class: 'menu-pop project-card__menu-pop', hidden: !open, role: 'menu', onClick: (e) => e.stopPropagation() },
-        project.shared.online ? h('button', { type: 'button', onClick: () => { setOpen(false); nav('settings/project?projectDir=' + encodeURIComponent(project.path) + '&from=projects'); } }, 'Settings…') : null,
-        h('button', { type: 'button', 'data-danger': '1', onClick: () => { setOpen(false); onUnregister(project); } }, 'Leave shared project')));
+    return h(PopoverMenu, {
+      className: 'project-card__menu',
+      buttonClassName: 'project-card__menu-btn',
+      menuClassName: 'menu-pop project-card__menu-pop',
+      ariaLabel: 'Shared project options',
+      trigger: '⋯',
+    }, (close) => [
+      project.shared.online ? h('button', { key: 'settings', type: 'button', onClick: () => { close(); nav('settings/project?projectDir=' + encodeURIComponent(project.path) + '&from=projects'); } }, 'Settings…') : null,
+      h('button', { key: 'leave', type: 'button', 'data-danger': '1', onClick: () => { close(); onUnregister(project); } }, 'Leave shared project'),
+    ]);
   }
 
-  return h('div', { ref: menuRef, class: 'project-card__menu' },
-    h('button', {
-      class: 'project-card__menu-btn',
-      type: 'button',
-      'aria-haspopup': 'true',
-      'aria-expanded': String(open),
-      'aria-label': 'Project options',
-      onClick: (e) => { e.stopPropagation(); setOpen(!open); }
-    }, '⋯'),
-    h('div', {
-      class: 'menu-pop project-card__menu-pop',
-      hidden: !open,
-      role: 'menu',
-      onClick: e => e.stopPropagation()
-    },
-      h('button', { type: 'button', onClick: () => { setOpen(false); nav('settings/project?projectDir=' + encodeURIComponent(project.path) + '&from=projects'); } }, 'Settings…'),
-      h('button', { type: 'button', onClick: () => { setOpen(false); onRename(project); } }, 'Rename…'),
-      onShare ? h('button', { type: 'button', onClick: () => { setOpen(false); onShare(project); } }, 'Share project…') : null,
-      // The keyboard / one-tap route to the same reorder a long press does.
-      onMove && (canMoveUp || canMoveDown) ? h('button', { type: 'button', disabled: !canMoveUp, onClick: () => { setOpen(false); onMove(project, -1); } }, 'Move up') : null,
-      onMove && (canMoveUp || canMoveDown) ? h('button', { type: 'button', disabled: !canMoveDown, onClick: () => { setOpen(false); onMove(project, 1); } }, 'Move down') : null,
-      h('button', { type: 'button', 'data-danger': '1', onClick: () => { setOpen(false); onUnregister(project); } }, 'Unregister')
-    )
-  );
+  return h(PopoverMenu, {
+    className: 'project-card__menu',
+    buttonClassName: 'project-card__menu-btn',
+    menuClassName: 'menu-pop project-card__menu-pop',
+    ariaLabel: 'Project options',
+    trigger: '⋯',
+  }, (close) => [
+    h('button', { key: 'settings', type: 'button', onClick: () => { close(); nav('settings/project?projectDir=' + encodeURIComponent(project.path) + '&from=projects'); } }, 'Settings…'),
+    h('button', { key: 'rename', type: 'button', onClick: () => { close(); onRename(project); } }, 'Rename…'),
+    onShare ? h('button', { key: 'share', type: 'button', onClick: () => { close(); onShare(project); } }, 'Share project…') : null,
+    // The keyboard / one-tap route to the same reorder a long press does.
+    onMove && (canMoveUp || canMoveDown) ? h('button', { key: 'up', type: 'button', disabled: !canMoveUp, onClick: () => { close(); onMove(project, -1); } }, 'Move up') : null,
+    onMove && (canMoveUp || canMoveDown) ? h('button', { key: 'down', type: 'button', disabled: !canMoveDown, onClick: () => { close(); onMove(project, 1); } }, 'Move down') : null,
+    h('button', { key: 'unregister', type: 'button', 'data-danger': '1', onClick: () => { close(); onUnregister(project); } }, 'Unregister'),
+  ]);
 }
 
 // The card's filter: which chats the list shows. The server does the
@@ -109,38 +100,26 @@ function FilterIcon({ id, size = 18 }) {
 // The button wears the icon of the chosen filter (a funnel for "All chats"),
 // so a shortened list says why.
 function ProjectFilter({ project, value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const menuRef = useRef(null);
-  useClickOutside(menuRef, () => setOpen(false), open);
   const active = value !== 'all';
   const current = CHAT_FILTERS.find((f) => f.id === value) || CHAT_FILTERS[0];
 
-  return h('div', { ref: menuRef, class: 'project-card__menu' },
-    h('button', {
-      class: 'project-card__menu-btn project-card__filter-btn',
+  return h(PopoverMenu, {
+    className: 'project-card__menu',
+    buttonClassName: 'project-card__menu-btn project-card__filter-btn',
+    menuClassName: 'menu-pop project-card__menu-pop project-card__filter-pop',
+    buttonAttrs: { 'data-active': active ? '1' : undefined },
+    ariaLabel: 'Filter chats in ' + (project.name || project.path) + ': ' + current.label,
+    title: 'Filter: ' + current.label,
+    trigger: h(FilterIcon, { id: current.id, size: 18 }),
+  }, (close) =>
+    CHAT_FILTERS.map((f) => h('button', {
+      key: f.id,
       type: 'button',
-      'data-active': active ? '1' : undefined,
-      'aria-haspopup': 'true',
-      'aria-expanded': String(open),
-      'aria-label': 'Filter chats in ' + (project.name || project.path) + ': ' + current.label,
-      title: 'Filter: ' + current.label,
-      onClick: (e) => { e.stopPropagation(); setOpen(!open); }
-    }, h(FilterIcon, { id: current.id, size: 18 })),
-    h('div', {
-      class: 'menu-pop project-card__menu-pop project-card__filter-pop',
-      hidden: !open,
-      role: 'menu',
-      onClick: e => e.stopPropagation()
-    },
-      CHAT_FILTERS.map((f) => h('button', {
-        key: f.id,
-        type: 'button',
-        role: 'menuitemradio',
-        'aria-checked': String(f.id === value),
-        class: f.id === value ? 'project-card__filter-opt is-on' : 'project-card__filter-opt',
-        onClick: () => { setOpen(false); onChange(f.id); }
-      }, h(FilterIcon, { id: f.id, size: 16 }), h('span', null, f.label)))
-    )
+      role: 'menuitemradio',
+      'aria-checked': String(f.id === value),
+      class: f.id === value ? 'project-card__filter-opt is-on' : 'project-card__filter-opt',
+      onClick: () => { close(); onChange(f.id); },
+    }, h(FilterIcon, { id: f.id, size: 16 }), h('span', null, f.label))),
   );
 }
 
