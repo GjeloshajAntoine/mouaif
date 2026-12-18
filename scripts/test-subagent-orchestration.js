@@ -111,6 +111,32 @@ async function unit() {
   assert.equal(scope.publications.size, 0);
   assert.throws(() => scope.dispatch('subagent_read', { name: 'review' }), { code: 'EABORTED' });
 
+  // A model may reuse a tool-call id on a later turn (the MiniMax compat path
+  // numbers calls per response). A settled row with that id is replaced by
+  // the new launch; a live duplicate is still refused.
+  const orchMod = require('../src/tools/subagent-orchestration.js');
+  const reused = orchMod.persistentScope('/p', 'chat-reused', {});
+  const one = reused.start('call_minimax_1', '', async () => result('first'), () => {});
+  await one.promise;
+  const two = reused.start('call_minimax_1', '', async () => result('second'), () => {});
+  await two.promise;
+  assert.equal(reused.dispatch('subagent_status', { callId: 'call_minimax_1' }).text, 'second', 'a reused callId replaces the settled row');
+  const liveReuse = reused.start('live-reuse', '', () => new Promise(() => {}), () => {});
+  assert.throws(() => reused.start('live-reuse', '', async () => result(), () => {}), { code: 'EBADINPUT' });
+  reused.stop(liveReuse);
+  await orchMod.dropPersistentScope('/p', 'chat-reused');
+  // A chat-scoped root outlives its turns: settled rows keep only status-sized
+  // fields once the window fills, so a long chat does not retain every nested
+  // transcript in memory.
+  const trimmed = orchMod.persistentScope('/p', 'chat-trim', {});
+  for (let i = 0; i < 40; i++) await trimmed.start('t' + i, '', async () => ({ ok: true, result: { text: 'x'.repeat(2000), chat: [{ role: 'user', content: 'early' }] } }), () => {}).promise;
+  const oldest = trimmed.runs.get('t0');
+  assert.equal(oldest.trimmed, true, 'oldest settled row is trimmed');
+  assert.equal(oldest.exec.result.chat, undefined, 'no nested transcript is retained');
+  assert.equal(trimmed.dispatch('subagent_status', { callId: 't0' }).text.length, 2000, 'status still answers from the trimmed row');
+  assert.equal(trimmed.stop(oldest).alreadyFinished, true, 'a trimmed row still reports settled');
+  await orchMod.dropPersistentScope('/p', 'chat-trim');
+
   const projectDir = path.join(tmp, 'auth'); fs.mkdirSync(projectDir);
   settings.setProject(projectDir, { tools: { shell: { mode: 'ask' } } });
   const ctl = new AbortController();
@@ -258,7 +284,14 @@ async function integration() {
       const childResults = persisted.filter((m) => m.role === 'tool' && m.phase === 'result' && m.toolCallId === 'child');
       if (mode !== 'end') {
       assert.equal(childResults.length, 1);
-      assert.ok(JSON.parse(childResults[0].content).chat, 'saved nested transcript survives');
+      // The nested turns live in subagent_chat_store (src/subagent-chat-store.js);
+      // the message row itself keeps only the pointer + count.
+      const savedBody = JSON.parse(childResults[0].content);
+      assert.equal(savedBody.chatStored, true, 'saved nested transcript survives outside the row');
+      assert.ok(savedBody.chatCount > 0, 'saved nested transcript records its turn count');
+      const savedChat = require('../src/subagent-chat-store.js')
+      .getSubagentChat(require('../src/settings.js').getDb(), currentProject, chat.id, childResults[0].seq);
+      assert.ok(Array.isArray(savedChat) && savedChat.length === savedBody.chatCount, 'stored nested transcript reads back');
       }
       const history = require('../src/messages.js').reconstructUpstreamHistory(persisted);
       assert.equal(history.filter((m) => m.role === 'tool' && m.name === 'subagent').length, mode === 'end' ? 0 : 1, 'delayed result survives history reconstruction');

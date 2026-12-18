@@ -167,7 +167,7 @@ async function main() {
 
   assert.equal(requests.some((r) => r.task === 'leaf pinned'), false, 'a nested named agent on another model never starts');
   assert.equal(childResults[1].error.code, 'EDENIED');
-  assert.match(childResults[1].error.message, /explicit user override required/);
+  assert.match(childResults[1].error.message, /explicit user override on the approval card required/);
 
   const same = requests.find((r) => r.task === 'leaf same');
   assert.ok(same, 'a nested named agent pinned to the parent model runs: ' + JSON.stringify(childResults[2]));

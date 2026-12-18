@@ -22,6 +22,7 @@ const result = () => ({ ok: true, result: { text: 'done' } });
   assert.throws(() => local.dispatch('subagent_stop', { callId: 'sibling' }, a.author), { code: 'EUNKNOWN_CALL' });
   assert.throws(() => root.dispatch('subagent_stop', { callId: 'b' }), { code: 'EUNKNOWN_CALL' });
   assert.equal(local.dispatch('subagent_send', { callId: 'b', message: 'local guidance' }, a.author).state, 'queued');
+  // A local parent is not a teammate: no teammate prefix on its guidance.
   assert.deepEqual(local.drain(b.author), ['local guidance']);
   const group = local.dispatch('subagent_group_create', { name: 'local', objective: 'test', members: [{ memberId: 'm', role: 'test', workspace: '/p' }] }, a.author);
   local.dispatch('subagent_conflict', { groupId: group.groupId, name: 'ownership', summary: 'escalate', members: ['m'] }, a.author);

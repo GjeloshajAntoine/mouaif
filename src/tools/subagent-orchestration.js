@@ -211,7 +211,16 @@ class Scope {
     for (let r = this.owner; r; r = r.scope.owner) {
       if (r.runsCap !== undefined && r.subRuns >= r.runsCap) throw error('ETOOL_CAP', 'run budget of agent ' + (r.agent || 'default') + ' exhausted');
     }
-    if (this.root.allRuns.has(id)) throw error('EBADINPUT', 'duplicate rooted callId');
+    // A model can reuse a tool-call id across turns (the MiniMax text
+    // compatibility path numbers its calls per response, so every turn sends
+    // `call_minimax_1` again). A settled row is only kept for status/handoff
+    // lookups, so a reused id replaces it instead of failing the new launch.
+    const prior = this.root.allRuns.get(id);
+    if (prior) {
+    if (!prior.finalized) throw error('EBADINPUT', 'duplicate rooted callId');
+    if (prior.scope) prior.scope.runs.delete(id);
+    this.root.allRuns.delete(id);
+    }
     if (this.runs.has(id)) throw error('EBADINPUT', 'duplicate delegation callId');
     const pair = this.groups.validateLaunch(meta);
     const row = { callId: id, author: randomUUID().replace(/-/g, '').slice(0, 12), agent: agent || null, name: meta.name || null, state: 'running', startedAt: Date.now(),
@@ -270,9 +279,39 @@ class Scope {
       exec.content = JSON.stringify(exec.result);
       if (end) exec.subagentEnd = end;
       complete(exec);
+      // A chat's persistent scope outlives every turn, so settled rows are
+      // dropped after a bounded window: their whole nested transcript would
+      // otherwise stay in memory for the chat's lifetime.
+      this.root.pruneSettled();
       return exec;
     });
     return row;
+  }
+  // A chat's persistent scope outlives every turn, so a settled row must not
+  // keep its whole nested transcript in memory for the chat's lifetime. The
+  // recent few keep their full result (the UI/status may still read it);
+  // older ones are trimmed to the small status fields — state, answer text,
+  // error — so stop/status lookups and `alreadyFinished` still work.
+  pruneSettled() {
+    const KEEP = 32;
+    const rows = [];
+    for (const scope of this.root.scopes) for (const row of scope.runs.values()) if (row.finalized) rows.push(row);
+    for (let i = 0; i < rows.length - KEEP; i++) {
+      const row = rows[i];
+      if (!row.exec || row.trimmed) continue;
+      row.trimmed = true;
+      const result = row.exec.result && typeof row.exec.result === 'object' ? row.exec.result : {};
+      row.exec = {
+        ok: !!row.exec.ok,
+        content: '',
+        result: {
+        ...(typeof result.text === 'string' ? { text: result.text.slice(0, 16384) } : {}),
+        error: result.error,
+        model: result.model
+        },
+        ...(row.exec.subagentEnd ? { subagentEnd: row.exec.subagentEnd } : {})
+      };
+    }
   }
   settledState(row, exec) {
     const member = row.groupId && this.groups.member(row.groupId, row.memberId).member;
@@ -437,8 +476,8 @@ class Scope {
       if (args.action === 'cancel') {
         const group = this.groups.get(args.groupId);
         for (const m of group.members.values()) {
-          if (m.callId) this.stop(this.get(m.callId));
-          else if (!['completed', 'failed', 'cancelled', 'blocked'].includes(m.state)) { m.state = 'cancelled'; m.resolve('cancelled'); }
+        if (m.callId) this.stop(this.get(m.callId));
+        else if (!['completed', 'failed', 'cancelled', 'blocked'].includes(m.state)) { m.state = 'cancelled'; m.resolve('cancelled'); }
         }
         this.groups.propagate(group); return this.groups.status(group);
       }
@@ -448,7 +487,10 @@ class Scope {
     const { scope: targetScope, row } = this.resolveSendTarget(args.callId, author);
     if (typeof args.message !== 'string' || !args.message.trim() || args.message.length > 4096) throw error('EBADINPUT', 'message must contain 1–4096 characters');
     if (row.receipts.length >= 64 || row.inbox.length >= 16) throw error('ETOOL_CAP', 'message budget exhausted');
-    const senderLabel = child && child.groupId === row.groupId && child.callId !== row.callId ? (child.memberId || child.name || child.callId) : null;
+    // Only a real teammate (both in the same, non-empty group) is labelled.
+    // An ungrouped parent and child both have no groupId, and `undefined ===
+    // undefined` used to prefix ordinary parent guidance as a teammate's.
+    const senderLabel = child && child.groupId && child.groupId === row.groupId && child.callId !== row.callId ? (child.memberId || child.name || child.callId) : null;
     const body = senderLabel ? `[From teammate ${senderLabel}]: ${args.message}` : args.message;
     const receipt = { messageId: randomUUID(), state: targetScope.accepts(row) ? 'queued' : 'undelivered', message: body };
     row.receipts.push(receipt); if (receipt.state === 'queued') row.inbox.push(receipt);
