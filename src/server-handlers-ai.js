@@ -20,10 +20,73 @@ const modelList = require('./modelList.js');
 const providerCredit = require('./providerCredit.js');
 const { connectionType, findConnection, listConnections, providerTypeOf } = require('./providerConnections.js');
 
-// The one place the ChatGPT plan usage page is named, shared with the Codex
-// adapter's usage-limit errors.
-function codexUsageUrl() {
-  return require('./ai-codex.js').USAGE_URL;
+// Find the preserved legacy ChatGPT device-flow row that can still read the
+// plan's rate-limit windows. The official Sign in with ChatGPT token is
+// rejected by that route, and a connection's own oauthAccount may name the
+// official registration, so this looks for a legacy row directly: the
+// connection's account first, then any saved Codex account whose row is legacy.
+function legacyCodexAccount(connection) {
+  const candidates = [];
+  if (connection && typeof connection.oauthAccount === 'string' && connection.oauthAccount) {
+    candidates.push(connection.oauthAccount);
+  }
+  try {
+    for (const account of (auth.listAccounts().codex || [])) {
+      if (!candidates.includes(account)) candidates.push(account);
+    }
+  } catch { /* a missing account index simply yields no candidate */ }
+  for (const account of candidates) {
+    try {
+      const blob = auth.getToken('codex', account);
+      const session = blob ? chatgptCredentials.legacySessionOf(blob) : null;
+      if (session) return { account, session };
+    } catch { /* unreadable rows are skipped */ }
+  }
+  return null;
+}
+
+// GET /api/ai/provider-credit for a Codex connection.
+//
+// There is no money balance: the chip shows the ChatGPT plan's used share of
+// its rate-limit windows, read from chatgpt.com/backend-api/wham/usage with
+// the preserved legacy session. Without one (no legacy sign-in on this host),
+// nothing is guessed — the chip falls back to a plain link to ChatGPT's own
+// Usage page for an official account with the plan grant, and is hidden
+// otherwise. The legacy session is renewed transparently when it has expired.
+async function codexProviderCredit(res, provider) {
+  const connection = findConnection(provider);
+  const legacy = legacyCodexAccount(connection);
+  if (legacy) {
+    let session = legacy.session;
+    let refreshed = false;
+    try {
+      session = await chatgptCredentials.refreshLegacySession(legacy.account, {
+        fetchImpl: globalThis.fetch, authImpl: auth, settingsImpl: settings
+      });
+      refreshed = true;
+    } catch { /* a failed renewal falls through to the stored token below */ }
+    // A renewal that failed on a session already past its expiry leaves
+    // nothing worth asking the plan route with: skip the request rather than
+    // sending a token the upstream will only reject.
+    const expired = typeof session.expiresAt === 'number' && session.expiresAt <= Date.now();
+    if (refreshed || !expired) {
+      const result = await providerCredit.lookupBalance({
+        provider: 'codex', legacySession: { token: session.accessToken, workspace: session.workspace }
+      });
+      if (result.ok) {
+        const okBody = { provider, supported: true, label: result.label || 'Codex' };
+        if (typeof result.value === 'string' && result.value) okBody.value = result.value;
+        return sendJSON(res, 200, okBody);
+      }
+      if (result.code === 'EUNREACHABLE') {
+        return sendJSON(res, 503, { provider, supported: true, error: 'Provider unreachable', code: 'EUNREACHABLE' });
+      }
+    }
+  }
+  // Nothing readable: no legacy session, or the plan route rejected it. No
+  // number is invented and no link chip stands in for one — the chat head
+  // simply shows Context and Total.
+  return sendJSON(res, 200, { provider, supported: false });
 }
 
 async function handleAI(req, res, parsed) {
@@ -103,31 +166,22 @@ async function handleAI(req, res, parsed) {
   // GET /api/ai/provider-credit?provider=<id> -> { supported, remaining? , label?, value? }
   // Provider-specific account balance lookup. OpenRouter exposes a simple
   // key-scoped credits endpoint; DeepSeek answers its own /user/balance;
-  // Mistral's Admin API answers /v1/admin/spend-limit (Admin key only);
-  // and OpenAI compatible reaches the OpenAI dashboard
-  // billing routes — credit grants first, then the subscription limit minus
-  // usage — in src/providerCredit.js. Groq publishes no balance API, so it
-  // reports { supported: false } rather than firing a request that can only
-  // 404. Every other provider does the same, so the chat head hides the pill
-  // instead of showing a guessed number.
+  // Mistral's Admin API answers /v1/admin/spend-limit (Admin key only); Codex
+  // has no money balance at all and reports its ChatGPT plan's rate-limit
+  // windows instead, as an already-formatted `value` plus a `subscription`
+  // detail block, read with the preserved legacy ChatGPT session (the official
+  // Sign in with ChatGPT token is rejected by that route); and OpenAI
+  // compatible reaches the OpenAI dashboard billing routes — credit grants
+  // first, then the subscription limit minus usage — in src/providerCredit.js.
+  // Groq publishes no balance API, so it reports { supported: false } rather
+  // than firing a request that can only 404. Every other provider does the
+  // same, so the chat head hides the pill instead of showing a guessed number.
   if (urlPath === '/api/ai/provider-credit' && method === 'GET') {
     const provider = typeof parsed.query.provider === 'string' ? parsed.query.provider : '';
     const type = providerTypeOf(provider);
     const balances = providerCredit.supportsBalance(type);
     if (type === 'codex') {
-      // Official ChatGPT sign-in has no supported public quota or balance
-      // endpoint: there is no number to read. OpenAI's own guidance for a
-      // usage-tracking surface is to link to ChatGPT Settings → Usage, so the
-      // pill is an outbound link rather than an invented percentage.
-      // A legacy or signed-out row has no plan usage to link to.
-      try {
-        const account = auth.resolveAccount(findConnection(provider) || { provider, auth: 'oauth' });
-        const inspected = account ? chatgptCredentials.inspectCredential(auth.getToken('codex', account)) : null;
-        const usable = inspected && inspected.kind === 'active'
-          && chatgptCredentials.planEnabled(inspected.credential.scope);
-        if (usable) return sendJSON(res, 200, { provider, supported: true, label: 'Usage', href: codexUsageUrl() });
-      } catch { /* a missing/broken credential simply has no usage link */ }
-      return sendJSON(res, 200, { provider, supported: false });
+      return codexProviderCredit(res, provider);
     }
     if (type !== 'openrouter' && !balances) {
       return sendJSON(res, 200, { provider, supported: false });

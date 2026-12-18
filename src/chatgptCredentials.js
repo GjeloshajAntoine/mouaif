@@ -175,6 +175,98 @@ function inspectCredential(blob) {
   }
 }
 
+// ---- preserved legacy device-flow session -------------------------------
+//
+// Legacy Codex rows (the retired device-flow credential: `accessToken`,
+// `refreshToken`, `expiresAt`, `chatgptAccountId`, `account`) stay preserved
+// and are never used for official inference. The one thing they can still do
+// is read the ChatGPT plan's rate-limit windows, because the official Sign in
+// with ChatGPT token is rejected by `chatgpt.com/backend-api/wham/usage`. These
+// helpers read and renew that row for the balance chip only.
+
+const LEGACY_ISSUER = 'https://auth.openai.com';
+// The device-flow OAuth client the legacy rows were issued to. Refreshing
+// requires the issued client id; it is not a secret and never used for
+// official Sign in with ChatGPT.
+const LEGACY_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';
+
+function legacySessionOf(blob) {
+  let value = blob;
+  if (typeof blob === 'string') {
+    try { value = JSON.parse(blob); } catch { return null; }
+  }
+  if (!isObject(value) || value.version !== undefined) return null;
+  if (value.signedOut === true) return null;
+  if (!text(value.accessToken, 16384)) return null;
+  const workspace = text(value.chatgptAccountId, 512) ? value.chatgptAccountId : null;
+  return {
+    accessToken: value.accessToken,
+    refreshToken: text(value.refreshToken, 16384) ? value.refreshToken : null,
+    workspace,
+    ...(Number.isSafeInteger(value.expiresAt) && value.expiresAt > 0 ? { expiresAt: value.expiresAt } : {})
+  };
+}
+
+// Renew a preserved legacy session from its refresh token. Serialized under
+// the account lock and compare-and-swap so a rotation cannot race or undo a
+// sign-out or a re-sign-in. Only the legacy row's own fields are written back;
+// no v2 field is ever added, so the row stays classified as legacy.
+async function refreshLegacySession(account, { fetchImpl = globalThis.fetch, authImpl = auth,
+  settingsImpl = settings, now = Date.now, home, skewMs = 60000 } = {}) {
+  if (!text(account, 1024)) throw error('ChatGPT account is required.', 'EBADINPUT');
+  return withAccountLock(account, async () => {
+    const previousBlob = authImpl.getToken('codex', account);
+    const current = legacySessionOf(previousBlob);
+    if (!current) throw error('No preserved ChatGPT session is available.', 'ENOAUTH');
+    if (current.expiresAt && current.expiresAt - now() > skewMs) return current;
+    if (!current.refreshToken) throw error('The preserved ChatGPT session has expired.', 'ENOAUTH');
+    const body = new URLSearchParams({ grant_type: 'refresh_token', client_id: LEGACY_CLIENT_ID,
+      refresh_token: current.refreshToken });
+    let json;
+    try {
+      const res = await fetchImpl(LEGACY_ISSUER + '/oauth/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: body.toString(), signal: AbortSignal.timeout(15000)
+      });
+      if (!res || !res.ok) throw error('ChatGPT session refresh failed.', 'EREFRESH', { status: res ? res.status : 0 });
+      json = await res.json();
+    } catch (cause) {
+      if (cause && cause.code) throw cause;
+      throw error('ChatGPT session refresh failed.', 'EREFRESH');
+    }
+    if (!json || typeof json.access_token !== 'string' || !json.access_token) {
+      throw error('ChatGPT returned an invalid refresh response.', 'EREFRESH');
+    }
+    const stored = JSON.parse(previousBlob);
+    const next = {
+      ...stored,
+      accessToken: json.access_token,
+      refreshToken: typeof json.refresh_token === 'string' && json.refresh_token ? json.refresh_token : current.refreshToken,
+      expiresAt: now() + (Number(json.expires_in) > 0 ? Number(json.expires_in) : 3600) * 1000
+    };
+    if (!text(next.chatgptAccountId, 512)) {
+      const workspace = legacyAccountIdFor(json.access_token) || legacyAccountIdFor(json.id_token);
+      if (workspace) next.chatgptAccountId = workspace;
+      else throw error('ChatGPT account ID is missing from the refreshed session.', 'EREFRESH');
+    }
+    const latest = authImpl.getToken('codex', account);
+    if (latest !== previousBlob) throw error('ChatGPT account changed during refresh.', 'EAUTH_CHANGED');
+    const saved = await authImpl.setToken('codex', account, JSON.stringify(next), previousBlob);
+    if (saved === false) throw error('ChatGPT account changed during refresh.', 'EAUTH_CHANGED');
+    return legacySessionOf(next);
+  }, { home: home || settingsImpl.MOUAIF_HOME });
+}
+
+// Unverified routing hint from a legacy access token, used only to recover the
+// workspace when a refreshed session omits it. Never grants access.
+function legacyAccountIdFor(token) {
+  try {
+    const claims = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString());
+    const auth = claims && isObject(claims['https://api.openai.com/auth']) ? claims['https://api.openai.com/auth'] : {};
+    return text(auth.chatgpt_account_id, 512) ? auth.chatgpt_account_id : null;
+  } catch { return null; }
+}
+
 function publicStatus(account, blob, registration) {
   const inspected = inspectCredential(blob);
   const reg = registration || (inspected.credential && {
@@ -613,6 +705,7 @@ module.exports = {
   error, isObject, text, validHostId, planEnabled,
   getOrCreateHostId, registrationEntry, mergeRegistration, saveRegistration, saveCredentialAndRegistration, registrations,
   parseCredential, inspectCredential, publicStatus, listAccountStatus,
+  legacySessionOf, refreshLegacySession, LEGACY_CLIENT_ID,
   accountLabel, signedOutCredential, normalized,
   validatePassphrase, encryptCredential, decryptTransfer,
   encryptCredentialAsync, decryptTransferAsync,

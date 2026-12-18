@@ -58,7 +58,7 @@ HTTP errors before streaming use the same structured ChatGPT error handling as s
 
 A stream succeeds only after `response.completed`. `response.failed`, `response.incomplete`, explicit errors, and EOF before completion are failures. Tool calls continue through mouaif's existing multi-turn loop and return as `function_call_output` on the next public Responses request.
 
-**There is no supported private quota endpoint in this flow.** The former `/backend-api/wham/usage` integration and plan-window percentages are removed, and the public API sends no rate-limit headers. Instead, the chat head shows a **Usage** chip for an account with the plan grant, linking to ChatGPT Settings → Usage; a legacy or identity-only account shows no chip. Public Responses token usage may be displayed, but it is not a plan-percentage reading or a separately billed API dollar cost.
+The official token has no supported public quota or balance endpoint: the public API sends no rate-limit headers, and `chatgpt.com/backend-api/wham/usage` rejects it (`401 no_matching_rule`). The chat head still shows the ChatGPT plan's used share of its rate-limit windows (`Codex Pro 7d 85%`, `Codex Plus 5h 62% · 7d 28%`), read from that route with a **preserved legacy device-flow session** on the same host. The legacy session is renewed transparently with its own refresh token when it expires, and the row stays legacy — official inference never uses it. Without a legacy session the chip is hidden: nothing is guessed and no link chip stands in for a number. Public Responses token usage may be displayed, but it is not a plan-percentage reading or a separately billed API dollar cost.
 
 ## Credential versioning, refresh, and sign-out
 

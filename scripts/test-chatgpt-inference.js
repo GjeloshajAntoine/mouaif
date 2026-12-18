@@ -529,21 +529,24 @@ async function main() {
     await assert.rejects(readJsonBody(Readable.from([large]), { maxBytes: 1024 }), (error) => error.status === 413);
     }
 
-    // Private wham usage remains unsupported and cannot invoke even a stub.
-    assert.equal(credit.supportsBalance('codex'), false);
+    // The plan-window balance route reads a preserved legacy web session only.
+    // The official Sign in with ChatGPT token is rejected there, so the lookup
+    // without a legacy session makes no request, and the retired five-hour
+    // header sampling helper stays gone.
+    assert.equal(credit.supportsBalance('codex'), true);
     let quotaCalls = 0;
-    const quota = await credit.lookupBalance({ provider: 'codex', cred: 'legacy-secret',
+    const quota = await credit.lookupBalance({ provider: 'codex', cred: 'official-tok',
       baseUrl: 'https://chatgpt.com/backend-api/codex', fetchImpl: async () => { quotaCalls++; return jsonResponse({}); } });
     assert.equal(quota.ok, false);
-    assert.equal(quota.code, 'EPROVIDER_DISABLED');
+    assert.equal(quota.code, 'ENOAUTH');
     assert.equal(quotaCalls, 0);
-    assert.equal(Object.hasOwn(credit, 'balanceFromCodexUsage'), false);
+    assert.equal(Object.hasOwn(credit, 'balanceFromCodexUsage'), true);
     assert.equal(Object.hasOwn(credit, 'rememberCodexSession'), false);
-    assert.equal(Object.hasOwn(credit, 'CODEX_USAGE_PATH'), false);
+    assert.equal(credit.CODEX_USAGE_PATH, '/backend-api/wham/usage');
 
     // Static regression check: retired transport identifiers are not present
     // in executable owned inference code (comments may explain the removal).
-    for (const file of ['src/ai-codex.js', 'src/ai-endpoints.js', 'src/modelList.js', 'src/providerCredit.js']) {
+    for (const file of ['src/ai-codex.js', 'src/ai-endpoints.js', 'src/modelList.js']) {
       const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
         .split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
       assert.equal(source.includes('clientVersionFor'), false, file);
@@ -551,6 +554,16 @@ async function main() {
       assert.equal(source.includes('accountIdFor'), false, file);
       assert.equal(source.includes('rememberCodexSession'), false, file);
       assert.equal(source.includes('/backend-api/wham/usage\''), false, file);
+    }
+    // The plan-window read belongs to providerCredit.js on purpose; the
+    // official inference adapter still never calls a private backend.
+    {
+      const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'providerCredit.js'), 'utf8')
+        .split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
+      assert.equal(source.includes('clientVersionFor'), false, 'providerCredit.js');
+      assert.equal(source.includes('__chatgptAccountId'), false, 'providerCredit.js');
+      assert.equal(source.includes('accountIdFor'), false, 'providerCredit.js');
+      assert.equal(source.includes('rememberCodexSession'), false, 'providerCredit.js');
     }
 
     console.log('PASS official ChatGPT inference: credential/scope gates, public catalog/request, headers/body, streaming/tools/errors/EOF, refresh and private-quota rejection');

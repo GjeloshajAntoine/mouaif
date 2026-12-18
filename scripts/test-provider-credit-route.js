@@ -79,6 +79,7 @@ async function main() {
   let stubRoutes = {};
   let stubThrow = null;
   let stubStatus = {};
+  let stubCalls = [];
 
   try {
     // ---- providers with no balance concept ----------------------------
@@ -209,21 +210,95 @@ async function main() {
       calls.length === 1 && calls[0].url === 'https://api.deepseek.com/user/balance',
       calls.map((c) => c.url).join(', '));
 
-    // Saved Codex credentials must not trigger token refresh or quota requests.
-    await auth.setToken('codex', 'codex@example.com',
-    JSON.stringify({ accessToken: 'tok', chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: Date.now() + 3600e3 }));
+    // ---- Codex reads the ChatGPT plan windows from the legacy session -----
+    //
+    // The preserved legacy device-flow row is the only credential accepted by
+    // chatgpt.com/backend-api/wham/usage (the official Sign in with ChatGPT
+    // token is rejected there), so the route reads the plan's used share from
+    // it. Without a legacy row the chip falls back to a link for an official
+    // account, or hides.
+    const usageRoute = {
+      plan_type: 'pro',
+      rate_limit: { primary_window: { used_percent: 85, limit_window_seconds: 604800, reset_after_seconds: 600 },
+        secondary_window: null },
+      credits: { has_credits: false, balance: '0' }
+    };
+    await auth.setToken('codex', 'codex@example.com', JSON.stringify({
+      accessToken: 'legacy-tok', chatgptAccountId: 'ws-1', refreshToken: 'legacy-refresh',
+      expiresAt: Date.now() + 3600e3, account: 'codex@example.com'
+    }));
     setProviders([{ id: 'codex', auth: 'oauth', oauthAccount: 'codex@example.com',
     baseUrl: 'https://chatgpt.com/backend-api/codex' }]);
     calls.length = 0;
+    stubRoutes = { '/backend-api/wham/usage': usageRoute };
     r = await get('codex');
-    check('codex: no quota requests', r.status === 200 && !r.body.supported && calls.length === 0);
-    await auth.setToken('codex', 'codex@example.com', JSON.stringify({ accessToken: 'expired',
-    chatgptAccountId: 'ws', refreshToken: 'test', expiresAt: 0 }));
-    r = await get('codex');
-    check('codex: no expired token refresh', r.status === 200 && !r.body.supported && calls.length === 0);
+    check('codex: legacy session shows the plan windows as a percentage',
+      r.status === 200 && r.body.supported === true && r.body.label === 'Codex'
+      && r.body.value === 'Pro 7d 85%' && r.body.remaining === undefined, JSON.stringify(r.body));
+    check('codex: asked wham/usage with the legacy token and workspace',
+      calls.length === 1 && calls[0].url === 'https://chatgpt.com/backend-api/wham/usage'
+      && calls[0].init.headers.Authorization === 'Bearer legacy-tok'
+      && calls[0].init.headers['ChatGPT-Account-Id'] === 'ws-1',
+      calls.map((c) => c.url + ' ' + JSON.stringify(c.init.headers)).join(', '));
+    check('codex: the chip data is display-only (no account identifiers)',
+      !JSON.stringify(r.body).includes('legacy-tok') && !JSON.stringify(r.body).includes('ws-1'),
+      JSON.stringify(r.body));
 
-    // A validated v2 credential with the plan grant has no public quota number,
-    // so the route answers with ChatGPT's own usage page instead of a figure.
+    // A saved base URL must not redirect the plan read: the official Codex
+    // connection stores api.openai.com/v1 (which 404s that path), and a saved
+    // private URL must never receive these tokens.
+    setProviders([{ id: 'codex', auth: 'oauth', oauthAccount: 'codex@example.com',
+      baseUrl: 'https://private.example/v1' }]);
+    calls.length = 0;
+    stubRoutes = { '/backend-api/wham/usage': usageRoute };
+    r = await get('codex');
+    check('codex: the plan read stays on chatgpt.com whatever baseUrl says',
+      r.status === 200 && r.body.supported === true
+      && calls.length === 1 && calls[0].url === 'https://chatgpt.com/backend-api/wham/usage',
+      calls.map((c) => c.url).join(', '));
+    setProviders([{ id: 'codex', auth: 'oauth', oauthAccount: 'codex@example.com',
+      baseUrl: 'https://chatgpt.com/backend-api/codex' }]);
+
+    // An expired legacy session is renewed with its own refresh token before
+    // the plan read, and the rotated pair is stored back on the legacy row.
+    await auth.setToken('codex', 'codex@example.com', JSON.stringify({
+      accessToken: 'old-tok', chatgptAccountId: 'ws-1', refreshToken: 'legacy-refresh',
+      expiresAt: 0, account: 'codex@example.com'
+    }));
+    calls.length = 0;
+    stubRoutes = {
+      '/oauth/token': { access_token: 'new-tok', refresh_token: 'new-refresh', expires_in: 3600 },
+      '/backend-api/wham/usage': usageRoute
+    };
+    stubCalls = [];
+    r = await get('codex');
+    check('codex: an expired legacy session is refreshed before the plan read',
+      r.status === 200 && r.body.supported === true && r.body.value === 'Pro 7d 85%', JSON.stringify(r.body));
+    const refreshCall = calls.find((c) => c.url === 'https://auth.openai.com/oauth/token');
+    check('codex: the refresh used the legacy refresh grant and client',
+      !!refreshCall && String(refreshCall.init.body).includes('grant_type=refresh_token')
+      && String(refreshCall.init.body).includes('refresh_token=legacy-refresh')
+      && String(refreshCall.init.body).includes('client_id=app_EMoamEEZ73f0CkXaXp7hrann'),
+      refreshCall && String(refreshCall.init.body));
+    const storedLegacy = JSON.parse(auth.getToken('codex', 'codex@example.com'));
+    check('codex: the rotated legacy pair is persisted without becoming v2',
+      storedLegacy.accessToken === 'new-tok' && storedLegacy.refreshToken === 'new-refresh'
+      && storedLegacy.version === undefined && storedLegacy.chatgptAccountId === 'ws-1',
+      JSON.stringify(storedLegacy));
+
+    // A legacy row that cannot be read leaves no chip at all (no official
+    // account for a link either).
+    await auth.deleteToken('codex', 'codex@example.com');
+    calls.length = 0;
+    stubRoutes = {};
+    r = await get('codex');
+    check('codex: no credential means no chip and no request',
+      r.status === 200 && r.body.supported === false && calls.length === 0,
+      r.status + ' ' + JSON.stringify(r.body));
+
+    // A validated v2 credential alone has no readable balance: the official
+    // token is rejected by the plan route, so an official-only account shows
+    // no chip at all (no link chip either) and makes no request.
     await auth.setToken('codex', 'codex@example.com', JSON.stringify({
       version: 2, clientId: 'oaiapp_test', hostId: 'urn:uuid:11111111-1111-4111-8111-111111111111',
       account: 'codex@example.com', accountId: 'subject-1', accessToken: 'tok', refreshToken: 'r',
@@ -231,17 +306,18 @@ async function main() {
     }));
     calls.length = 0;
     r = await get('codex');
-    check('codex: plan account links to ChatGPT usage', r.status === 200 && r.body.supported === true
-      && r.body.label === 'Usage' && r.body.href === 'https://chatgpt.com/settings/usage', JSON.stringify(r.body));
-    check('codex: usage link makes no upstream request', calls.length === 0, calls.map((c) => c.url).join(', '));
-    // Without the plan grant there is no plan usage to link to.
+    check('codex: an official-only account shows no chip', r.status === 200 && r.body.supported === false
+      && !r.body.href, r.status + ' ' + JSON.stringify(r.body));
+    check('codex: the official token is never sent to the plan route',
+      calls.length === 0, calls.map((c) => c.url).join(', '));
+    // Without the plan grant there is nothing readable either.
     await auth.setToken('codex', 'codex@example.com', JSON.stringify({
       version: 2, clientId: 'oaiapp_test', hostId: 'urn:uuid:11111111-1111-4111-8111-111111111111',
       account: 'codex@example.com', accountId: 'subject-1', accessToken: 'tok', refreshToken: 'r',
       expiresAt: Date.now() + 3600e3, scope: 'openid profile email'
     }));
     r = await get('codex');
-    check('codex: identity-only account has no usage link', r.status === 200 && r.body.supported === false,
+    check('codex: identity-only account has no chip', r.status === 200 && r.body.supported === false,
       JSON.stringify(r.body));
 
     // ---- OpenRouter keeps its own endpoint ----------------------------

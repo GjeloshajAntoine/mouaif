@@ -54,7 +54,7 @@ async function main() {
     credit.supportsBalance('openai-compatible'));
   check('deepseek has its own balance route', credit.supportsBalance('deepseek'));
   check('mistral has an Admin API spend-limit route', credit.supportsBalance('mistral'));
-    check('codex has no public plan-window balance route', !credit.supportsBalance('codex'));
+  check('codex has its ChatGPT plan-window balance route', credit.supportsBalance('codex'));
   check('groq is NOT routed through any balance lookup', !credit.supportsBalance('groq'));
   check('openrouter is NOT routed through the OpenAI billing shape',
     !credit.supportsBalance('openrouter'));
@@ -293,18 +293,63 @@ async function main() {
       (await credit.balanceFromMistral({ total_available: 7.5 })) === null);
   }
 
-  // ---- Official ChatGPT plan usage has no public quota endpoint ---------
+  // ---- Codex reads the ChatGPT plan windows from the legacy session ------
+  //
+  // The official Sign in with ChatGPT token is rejected by
+  // chatgpt.com/backend-api/wham/usage, so the lookup only asks that route with
+  // the preserved legacy device-flow token (`legacySession`). Without one it
+  // makes no request and reports nothing to show.
   {
     const f = fakeFetch({
-      '/backend-api/wham/usage': jsonResponse({ plan_type: 'plus', rate_limit: { primary_window: { used_percent: 61.5 } } })
+      '/backend-api/wham/usage': jsonResponse({
+        plan_type: 'plus',
+        rate_limit: { primary_window: { used_percent: 61.5, limit_window_seconds: 18000, reset_after_seconds: 900 },
+          secondary_window: { used_percent: 28, limit_window_seconds: 604800 } },
+        credits: { has_credits: false, balance: '0' }
+      })
     });
     const r = await credit.lookupBalance({
-      provider: 'codex', baseUrl: 'https://chatgpt.com/backend-api/codex', cred: 'tok', fetchImpl: f
+      provider: 'codex', baseUrl: 'https://chatgpt.com/backend-api/codex',
+      legacySession: { token: 'legacy-tok', workspace: 'ws-1' }, fetchImpl: f
     });
-    check('codex: no private plan request is sent', !r.ok && r.code === 'EPROVIDER_DISABLED' && f.calls.length === 0);
-    check('codex: retired quota helpers are removed',
-      credit.balanceFromCodexUsage === undefined && credit.rememberCodexSession === undefined && credit.CODEX_USAGE_PATH === undefined);
-    check('codex: no balance pill is advertised', credit.supportsBalance('codex') === false);
+    check('codex: asks /backend-api/wham/usage once', f.calls.length === 1
+      && f.calls[0].url === 'https://chatgpt.com/backend-api/wham/usage', f.calls.map((c) => c.url).join(', '));
+    check('codex: sends the legacy bearer and workspace',
+      f.calls[0].init.headers.Authorization === 'Bearer legacy-tok'
+      && f.calls[0].init.headers['ChatGPT-Account-Id'] === 'ws-1', JSON.stringify(f.calls[0].init.headers));
+    check('codex: formats both plan windows, never a dollar amount',
+      r.ok && r.label === 'Codex' && r.value === 'Plus 5h 62% · 7d 28%' && r.remaining === undefined,
+      JSON.stringify(r));
+    check('codex: carries display-only subscription data',
+      r.ok && r.subscription.plan === 'Plus' && r.subscription.windows.length === 2
+      && r.subscription.windows[0].resetAt > Date.now() && r.subscription.credits === 0
+      && r.subscription.limited === false, JSON.stringify(r.subscription));
+    check('codex: the raw payload is not forwarded', !Object.hasOwn(r.subscription, 'rate_limit')
+      && !Object.hasOwn(r.subscription, 'user_id'), JSON.stringify(r.subscription));
+
+    // No preserved legacy session: nothing is read and nothing is guessed.
+    let calls = 0;
+    const r2 = await credit.lookupBalance({
+      provider: 'codex', baseUrl: 'https://chatgpt.com/backend-api/codex',
+      fetchImpl: async () => { calls++; return jsonResponse({}); }
+    });
+    check('codex: no legacy session makes no request and shows nothing',
+      !r2.ok && r2.code === 'ENOAUTH' && calls === 0, JSON.stringify(r2));
+
+    // A weekly-only plan shows just that window.
+    const weekly = await credit.balanceFromCodexUsage({ plan_type: 'pro',
+      rate_limit: { primary_window: { used_percent: 85, limit_window_seconds: 604800 }, secondary_window: null } });
+    check('codex: a weekly-only plan shows the 7d window', weekly && weekly.value === 'Pro 7d 85%', JSON.stringify(weekly));
+
+    // A 401 from the legacy route is an upstream answer, not a number.
+    const denied = await credit.lookupBalance({
+      provider: 'codex', baseUrl: 'https://chatgpt.com/backend-api/codex',
+      legacySession: { token: 'revoked' }, fetchImpl: async () => jsonResponse({ error: { code: 'no_matching_rule' } }, 401)
+    });
+    check('codex: an upstream rejection is EUPSTREAM, no pill', !denied.ok && denied.code === 'EUPSTREAM', JSON.stringify(denied));
+
+    check('codex: the retired 5h header sample helper stays removed',
+      credit.rememberCodexSession === undefined && credit.CODEX_USAGE_PATH === '/backend-api/wham/usage');
   }
 
   console.log('\n' + passed + ' passed, ' + failed + ' failed');

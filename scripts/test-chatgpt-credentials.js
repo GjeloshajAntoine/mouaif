@@ -804,6 +804,95 @@ async function testRemotePastedCallback() {
   oauth.flows.clear();
 }
 
+// The preserved legacy device-flow row is the only credential accepted by
+// chatgpt.com/backend-api/wham/usage (the balance chip's plan-window read).
+// These helpers read that row and renew it under the account lock, without
+// ever turning it into a v2 credential or touching official OAuth state.
+async function testLegacySessionRenewal() {
+  const storeSettings = memorySettings({ codexHostId: HOST_A });
+  const account = 'legacy@example.com (ws-legacy)';
+  const legacyRow = {
+    accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 1000,
+    chatgptAccountId: 'ws-legacy', account
+  };
+  const store = memoryAuth({ [account]: JSON.stringify(legacyRow) });
+
+  check('legacy session reads token, workspace and expiry', (() => {
+    const session = credentials.legacySessionOf(JSON.stringify(legacyRow));
+    return session && session.accessToken === 'old-access' && session.workspace === 'ws-legacy'
+      && session.refreshToken === 'old-refresh' && session.expiresAt === 1000;
+  })());
+  check('a v2 or signed-out row is never a legacy session',
+    credentials.legacySessionOf(JSON.stringify({ ...legacyRow, version: 2 })) === null
+    && credentials.legacySessionOf(JSON.stringify({ ...legacyRow, signedOut: true })) === null
+    && credentials.legacySessionOf('not json') === null);
+
+  // An unexpired session is returned as is with no network request.
+  let calls = 0;
+  const fresh = { ...legacyRow, expiresAt: Date.now() + 3600e3 };
+  const freshStore = memoryAuth({ [account]: JSON.stringify(fresh) });
+  const same = await credentials.refreshLegacySession(account, {
+    fetchImpl: async () => { calls++; throw new Error('unexpected'); }, authImpl: freshStore, settingsImpl: storeSettings
+  });
+  check('an unexpired legacy session is used without a refresh request',
+    calls === 0 && same.accessToken === 'old-access', 'calls=' + calls);
+
+  // Expired: renewed with the legacy device-flow client id and persisted back.
+  const seen = [];
+  const refreshed = await credentials.refreshLegacySession(account, {
+    fetchImpl: async (url, init) => {
+      seen.push({ url: String(url), body: String(init.body) });
+      return { ok: true, status: 200, json: async () => ({
+        access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600
+      }) };
+    },
+    authImpl: store, settingsImpl: storeSettings
+  });
+  check('an expired legacy session renews at the OAuth token endpoint',
+    seen.length === 1 && seen[0].url === 'https://auth.openai.com/oauth/token'
+    && seen[0].body.includes('grant_type=refresh_token')
+    && seen[0].body.includes('refresh_token=old-refresh')
+    && seen[0].body.includes('client_id=' + credentials.LEGACY_CLIENT_ID), seen[0] && seen[0].url);
+  check('the renewed legacy session carries the rotated pair and workspace',
+    refreshed.accessToken === 'new-access' && refreshed.refreshToken === 'new-refresh'
+    && refreshed.workspace === 'ws-legacy' && refreshed.expiresAt > Date.now());
+  const stored = JSON.parse(store.rows.get(account));
+  check('the stored legacy row stays legacy (no v2 fields added)',
+    stored.version === undefined && stored.accessToken === 'new-access'
+    && stored.refreshToken === 'new-refresh' && stored.chatgptAccountId === 'ws-legacy',
+    JSON.stringify(Object.keys(stored)));
+
+  // A failed refresh never clears or rewrites the preserved row.
+  const failingStore = memoryAuth({ [account]: JSON.stringify(legacyRow) });
+  await rejects('a rejected legacy refresh surfaces EREFRESH, not an overwrite',
+    credentials.refreshLegacySession(account, {
+      fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: 'invalid_grant' }) }),
+      authImpl: failingStore, settingsImpl: storeSettings
+    }), 'EREFRESH');
+  check('the legacy row is untouched after a failed renewal',
+    JSON.parse(failingStore.rows.get(account)).accessToken === 'old-access');
+
+  // A row that changed under the lock is not overwritten.
+  const racingStore = memoryAuth({ [account]: JSON.stringify(legacyRow) });
+  const swapped = JSON.stringify({ ...legacyRow, accessToken: 'someone-else' });
+  const racing = credentials.refreshLegacySession(account, {
+    fetchImpl: async () => {
+      racingStore.rows.set(account, swapped);
+      return { ok: true, status: 200, json: async () => ({ access_token: 'late', refresh_token: 'late-r', expires_in: 3600 }) };
+    },
+    authImpl: racingStore, settingsImpl: storeSettings
+  });
+  await rejects('a concurrent row change aborts the legacy renewal', racing, 'EAUTH_CHANGED');
+  check('the racing row was not overwritten', racingStore.rows.get(account) === swapped);
+
+  // A v2 row is not a legacy session: no renewal path through it.
+  const v2Store = memoryAuth({ [account]: JSON.stringify({ ...legacyRow, version: 2 }) });
+  await rejects('a v2 row is not renewed as a legacy session',
+    credentials.refreshLegacySession(account, {
+      fetchImpl: async () => { throw new Error('unexpected'); }, authImpl: v2Store, settingsImpl: storeSettings
+    }), 'ENOAUTH');
+}
+
 async function main() {
   try {
     await testValidationAndTransfer();
@@ -817,6 +906,7 @@ async function main() {
     check('retired device flow exports and endpoints are absent',
       !oauth.startDeviceFlow && !oauth.getDeviceFlow && !oauth.cancelDeviceFlow
       && !Object.values(oauth).includes('https://auth.openai.com/api/accounts/deviceauth/usercode'));
+    await testLegacySessionRenewal();
     console.log('\n' + checks + ' offline ChatGPT OAuth/credential checks passed.');
   } finally {
     for (const flow of oauth.flows.values()) oauth.cancelAuthorizationFlow(flow.id);

@@ -81,32 +81,30 @@ globalThis.document = { createElement: makeElement };
       console.log('PASS a money balance still formats through the currency formatter');
     }
 
-    // ---- the ChatGPT usage link (no public quota number) ---------------
+    // ---- the Codex plan-window shape -----------------------------------
+    {
+      const state = newState('codex');
+      const refs = fakeRefs();
+      stubFetch({ provider: 'codex', supported: true, label: 'Codex', value: 'Pro 7d 85%' });
+      await refreshProviderCredit(state, refs);
+      assert.equal(state.providerCredit, 'Codex Pro 7d 85%', state.providerCredit);
+      const pill = refs.usageSummary.current.childNodes[2];
+      assert.equal(pill.tagName, 'SPAN', 'a balance chip is never a link');
+      assert.equal(pill.className, 'chat-view__usage-summary-credit');
+      assert.deepEqual(pillTexts(refs.usageSummary.current),
+        ['Context --', 'Total --', 'Codex Pro 7d 85%']);
+      console.log('PASS a Codex plan window shows as a percentage, never as $0.00');
+    }
+
+    // ---- a link-only payload is no longer rendered ----------------------
     {
       const state = newState('codex');
       const refs = fakeRefs();
       stubFetch({ provider: 'codex', supported: true, label: 'Usage', href: 'https://chatgpt.com/settings/usage' });
       await refreshProviderCredit(state, refs);
-      assert.equal(state.providerCredit, 'Usage');
-      assert.equal(state.providerCreditHref, 'https://chatgpt.com/settings/usage');
-      const pill = refs.usageSummary.current.childNodes[2];
-      assert.equal(pill.tagName, 'A', 'the usage pill is a link');
-      assert.equal(pill.href, 'https://chatgpt.com/settings/usage');
-      assert.equal(pill.className, 'chat-view__usage-summary-credit tap-target');
-      assert.deepEqual(pillTexts(refs.usageSummary.current), ['Context --', 'Total --', 'Usage']);
-      console.log('PASS a ChatGPT plan account shows its usage page as a link');
-    }
-
-    // ---- the Codex plan-window shape -----------------------------------
-    {
-      const state = newState('codex');
-      const refs = fakeRefs();
-      stubFetch({ provider: 'codex', supported: true, label: 'Plan plus', value: '62%' });
-      await refreshProviderCredit(state, refs);
-      assert.equal(state.providerCredit, 'Plan plus 62%', state.providerCredit);
-      assert.deepEqual(pillTexts(refs.usageSummary.current),
-        ['Context --', 'Total --', 'Plan plus 62%']);
-      console.log('PASS a Codex plan window shows as a percentage, never as $0.00');
+      assert.equal(state.providerCredit, null, 'a link without a number shows no chip');
+      assert.deepEqual(pillTexts(refs.usageSummary.current), ['Context --', 'Total --']);
+      console.log('PASS a payload with only a link shows no chip');
     }
 
     // ---- nothing to show ------------------------------------------------

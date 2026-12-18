@@ -5,8 +5,11 @@
 // The chat head shows a "Balance" pill next to "Context" and "Total" when the
 // connection's provider can report how much credit the account has left.
 // OpenRouter answers that with one key-scoped endpoint; DeepSeek answers its
-// own `GET {origin}/user/balance` (handled by balanceFromDeepSeek); and
-// OpenAI-compatible reaches the routes the OpenAI *dashboard* asks itself:
+// own `GET {origin}/user/balance` (handled by balanceFromDeepSeek); Codex is
+// the one *subscription* connection, with no money balance at all — it reports
+// the ChatGPT plan's rate-limit windows instead (handled by
+// balanceFromCodexUsage); and OpenAI-compatible reaches the routes the OpenAI
+// *dashboard* asks itself:
 //
 //   GET {origin}/dashboard/billing/credit_grants   (prepaid accounts)
 //   GET {origin}/dashboard/billing/subscription    (usage-capped accounts)
@@ -39,6 +42,7 @@ const { joinUrl } = require('./util.js');
 // Each other vendor has its own route, handled below:
 //   deepseek  GET {origin}/user/balance
 //   mistral   GET {origin}/v1/admin/spend-limit   (Admin API key only)
+//   codex     GET {origin}/backend-api/wham/usage (ChatGPT plan windows)
 //
 // Groq publishes no balance API at all, so no pill is the honest answer for it.
 const OPENAI_BILLING_PROVIDERS = Object.freeze([
@@ -62,14 +66,28 @@ const DEEPSEEK_BALANCE_PATH = '/user/balance';
 // readable with the credential the user stored.
 const MISTRAL_SPEND_LIMIT_PATH = '/v1/admin/spend-limit';
 
-// Official ChatGPT plan usage has no supported public balance/quota endpoint.
-// The retired private /backend-api/wham/usage route is deliberately absent.
+// Codex (ChatGPT plan) has no money balance — it is the one subscription
+// connection. What it does have is the account's rate-limit windows, which the
+// backend that serves the Codex CLI answers at `GET {origin}/backend-api/wham/usage`.
+// The payload carries the plan type and a primary (session, 5 h) plus a
+// secondary (weekly) window, each with `used_percent`.
+//
+// That route needs a ChatGPT web-session token. The official Sign in with
+// ChatGPT access token is rejected there (401 no_matching_rule) and cannot be
+// used to read plan usage at all. Only a preserved *legacy* Codex sign-in row
+// (the retired device-flow credential) is accepted, so the caller passes its
+// token as `legacySession`; without one there is no number to show.
+//
+// A subscription is not a dollar balance. Display used percentages in the
+// summary and keep any extra credits in the subscription details.
+const CODEX_USAGE_ORIGIN = 'https://chatgpt.com';
+const CODEX_USAGE_PATH = '/backend-api/wham/usage';
 
 // supportsBalance(provider) -> does this connection have a balance route we
-// know how to read? The OpenAI dashboard routes, DeepSeek's /user/balance,
-// and Mistral's Admin API spend limit. ChatGPT plan usage is not included.
+// know how to read? Four families: the OpenAI dashboard routes, DeepSeek's
+// /user/balance, Mistral's Admin API spend limit, and Codex's plan windows.
 function supportsBalance(provider) {
-  if (provider === 'deepseek' || provider === 'mistral') return true;
+  if (provider === 'deepseek' || provider === 'mistral' || provider === 'codex') return true;
   return OPENAI_BILLING_PROVIDERS.indexOf(provider) !== -1;
 }
 
@@ -199,21 +217,124 @@ function balanceFromMistral(body) {
   };
 }
 
-// lookupBalance({ provider, baseUrl, cred, fetchImpl }) ->
+// ---- Codex (ChatGPT plan) windows ---------------------------------------
+
+// codexWindowPercent(entry) -> number | null
+//
+// One rate-limit window as a used percentage. The window is reported as an
+// object (`used_percent`); a bare number is accepted too, because the shape is
+// only known from measurement and a number is the other plausible spelling.
+// Anything above 100 is clamped rather than shown as-is.
+function codexWindowPercent(entry) {
+  const raw = entry && typeof entry === 'object' ? (entry.used_percent ?? entry.usedPercent) : entry;
+  const pct = numberOrNull(raw);
+  if (pct == null) return null;
+  return Math.min(100, pct);
+}
+
+function windowLabel(entry, fallback) {
+  const seconds = numberOrNull(entry.limit_window_seconds ?? entry.window_seconds)
+    || numberOrNull(entry.window_minutes) * 60;
+  if (!seconds) return fallback;
+  for (const [size, unit] of [[86400, 'd'], [3600, 'h'], [60, 'm'], [1, 's']]) {
+    if (seconds % size === 0) return (seconds / size) + unit;
+  }
+  return fallback;
+}
+
+// balanceFromCodexUsage(body, now) -> { label, value, subscription } | null
+//
+// Keep independent quotas separate. Only send display data to the client,
+// never the account identifiers or the raw /wham/usage payload.
+function balanceFromCodexUsage(body, now = Date.now()) {
+  if (!body || typeof body !== 'object') return null;
+  const root = body.rate_limit || body;
+  const primary = root.primary_window ?? root.primary;
+  if (codexWindowPercent(primary) == null) return null;
+  const windows = [];
+  function add(entry, fallback, group = '') {
+    const used = codexWindowPercent(entry);
+    if (used == null) return;
+    const absolute = numberOrNull(entry.reset_at);
+    const relative = numberOrNull(entry.reset_after_seconds);
+    const resetAt = absolute ? (absolute < 1e12 ? absolute * 1000 : absolute)
+      : relative == null ? null : now + relative * 1000;
+    const label = windowLabel(entry, fallback);
+    windows.push({ label, group, used, resetAt: resetAt > 0 && resetAt <= 8640000000000000 ? resetAt : null });
+  }
+  add(primary, '5h');
+  add(root.secondary_window ?? root.secondary, '7d');
+  const name = typeof body.plan_type === 'string' ? body.plan_type.trim().slice(0, 64) : '';
+  const plan = name.charAt(0).toUpperCase() + name.slice(1);
+  const summary = windows.map(w => w.label + ' ' + (w.used === 100 ? 100 : Math.min(99, Math.round(w.used))) + '%');
+  const value = (plan ? plan + ' ' : '') + summary.join(' · ');
+  const extra = Array.isArray(body.additional_rate_limits) ? body.additional_rate_limits.slice(0, 32) : [];
+  if (body.code_review_rate_limit) extra.push({ limit_name: 'Code review', rate_limit: body.code_review_rate_limit });
+  for (const item of extra) {
+    const limit = item?.rate_limit ?? item;
+    const title = item?.limit_name || item?.metered_feature;
+    const group = typeof title === 'string' && title.trim() ? title.trim().slice(0, 80) : 'Additional quota';
+    add(limit?.primary_window ?? limit?.primary, 'Primary', group);
+    add(limit?.secondary_window ?? limit?.secondary, 'Secondary', group);
+  }
+  const credits = body.credits?.unlimited === true ? 'Unlimited' : numberOrNull(body.credits?.balance);
+  const limited = root.limit_reached === true || root.allowed === false;
+  return { label: 'Codex', value, subscription: { plan, windows, credits, limited } };
+}
+
+// lookupCodexBalance({ legacySession, fetchImpl })
+//
+// Reads the ChatGPT plan's rate-limit windows with the preserved legacy web
+// session. The official Sign in with ChatGPT token is rejected by that route
+// (401 no_matching_rule), so without a legacy session there is nothing to read
+// and no upstream request is made.
+//
+// The route is fixed at chatgpt.com and never follows the connection's saved
+// base URL: an official Codex connection stores api.openai.com/v1 (where this
+// route 404s), and a saved private base URL must not receive these tokens.
+async function lookupCodexBalance({ legacySession, fetchImpl } = {}) {
+  const token = legacySession && typeof legacySession.token === 'string' ? legacySession.token : '';
+  if (!token) return { ok: false, code: 'ENOAUTH' };
+  const doFetch = typeof fetchImpl === 'function' ? fetchImpl : fetch;
+  const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
+  if (legacySession.workspace) headers['ChatGPT-Account-Id'] = legacySession.workspace;
+  let res;
+  try {
+    const r = await doFetch(joinUrl(CODEX_USAGE_ORIGIN, CODEX_USAGE_PATH), { headers });
+    if (!r || !r.ok) {
+      return { ok: false, code: 'EUPSTREAM', status: r ? r.status : 0,
+        error: 'codex returned no usable balance' };
+    }
+    res = await r.json().catch(() => null);
+  } catch {
+    return { ok: false, code: 'EUNREACHABLE', error: 'provider unreachable' };
+  }
+  const fromCodex = balanceFromCodexUsage(res);
+  if (fromCodex) return Object.assign({ ok: true }, fromCodex);
+  return { ok: false, code: 'EUPSTREAM', status: 0, error: 'codex returned no usable balance' };
+}
+
+// lookupBalance({ provider, baseUrl, cred, legacySession, fetchImpl }) ->
 //   { ok: true, label, remaining, totalCredits?, totalUsage? }
+// | { ok: true, label, value, subscription? }
 // | { ok: false, code, status?, error }
 //
-// A successful money answer (`remaining`, in the billing currency, plus the
-// totals the usage surfaces want). The request handler passes it to the UI.
+// Two successful shapes: a *money* answer (`remaining`, in the billing
+// currency, plus the totals the usage surfaces want) and a *percentage* answer
+// (`value`, already formatted — the ChatGPT plan windows, with the raw display
+// data in `subscription`). The request handler passes either through to the UI.
+//
+// For Codex the route reads a preserved *legacy* ChatGPT web session
+// (`legacySession`: `{ token, workspace }`) rather than the official Sign in
+// with ChatGPT credential: that route rejects the official token. A missing
+// legacy session is simply "no balance to show".
 //
 // Never throws: a `fetchImpl` that rejects comes back as EUNREACHABLE, so the
 // request handler has one error shape to translate. A non-2xx answer on *both*
 // billing routes is EUPSTREAM with the status of the first one, which is what
 // the UI would want to show if it ever surfaced the failure.
-async function lookupBalance({ provider, baseUrl, cred, session, fetchImpl = session?.fetch } = {}) {
-  // Do not even construct credential-bearing headers for the retired Codex
-  // quota integration. No caller-provided fetch implementation is invoked.
-  if (provider === 'codex') return { ok: false, code: 'EPROVIDER_DISABLED' };
+async function lookupBalance({ provider, baseUrl, cred, legacySession, fetchImpl } = {}) {
+  if (provider === 'codex') return lookupCodexBalance({ legacySession, fetchImpl });
   if (require('./providerPolicy.js').providerProblem(provider)) return { ok: false, code: 'EPROVIDER_DISABLED' };
   const doFetch = typeof fetchImpl === 'function' ? fetchImpl : fetch;
   const origin = originOf(baseUrl);
@@ -333,11 +454,14 @@ module.exports = {
   OPENAI_BILLING_PROVIDERS,
   DEEPSEEK_BALANCE_PATH,
   MISTRAL_SPEND_LIMIT_PATH,
+  CODEX_USAGE_ORIGIN,
+  CODEX_USAGE_PATH,
   supportsBalance,
   originOf,
   balanceFromGrants,
   balanceFromSubscription,
   balanceFromDeepSeek,
   balanceFromMistral,
+  balanceFromCodexUsage,
   lookupBalance
 };
