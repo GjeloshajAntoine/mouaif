@@ -426,7 +426,7 @@ transition: background 120ms ease, color 120ms ease;
 .inspector__panel-body .inspector__preview-frame {
   flex: 0 1 auto;
   height: auto;
-  max-height: 54dvh;
+  max-height: 40dvh;
   min-height: 160px;
   border: 0;
   border-radius: 0;

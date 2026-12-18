@@ -4,7 +4,7 @@ Expand one Inspector panel over the whole viewport, from the button in its own c
 
 ## Overview
 
-The Inspector stacks its panels as cards inside the tab: Preview, Styles, Console, Network and Info, each with its own scroll area. On a phone that leaves every panel body between 32 and 54 `dvh` tall — under half the screen — which is workable for a glance and cramped for the tasks the panels exist for: reading a computed-styles list of ~470 rows, scanning a request log, or scrolling a console back through a noisy page.
+The Inspector stacks its panels as cards inside the tab: Preview, Styles, Console, Network and Info, each with its own scroll area. On a phone that leaves every panel body between 32 and 52 `dvh` tall — under half the screen — which is workable for a glance and cramped for the tasks the panels exist for: reading a computed-styles list of ~470 rows, scanning a request log, or scrolling a console back through a noisy page.
 
 Every card header therefore carries a **full-screen button**. Tapping it expands that panel over the whole viewport; tapping it again returns to the stacked layout exactly as you left it.
 

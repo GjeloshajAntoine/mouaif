@@ -19,7 +19,7 @@
   z-index: 6;
   margin: 0;
   gap: .18rem;
-  padding: .1rem .5rem;
+  padding: 0 .5rem;
   background: var(--bg);
   border: 0;
   border-radius: 0;
@@ -36,14 +36,14 @@
 .inspector__workspace .inspector__panelchip:disabled { cursor: default; }
 .inspector__workspace .inspector__panelchip.has-badge { display: flex; }
 .inspector__workspace .inspector__panelchip:active { background: var(--accent-soft); }
-.inspector__workspace .inspector__nav { padding-inline: 0; }
+.inspector__workspace .inspector__nav { padding: 0; }
 .inspector__workspace .inspector__nav .icon-btn { background: transparent; border-color: transparent; }
 /* One toolbar for a stacked card and its full-screen copy. */
-.inspector__panels { gap: .75rem; padding: .5rem .5rem 1rem; }
+.inspector__panels { gap: .5rem; padding: .3rem .5rem 1rem; }
 .inspector__panel { box-shadow: none; }
 .inspector__panel .inspector__panel-head {
   background: var(--surface-2);
-  padding: .12rem .25rem .12rem .75rem;
+  padding: 0 .25rem 0 .75rem;
   gap: .18rem;
 }
 .inspector__panel-head .inspector__panel-title {
@@ -81,7 +81,12 @@
 .inspector__preview-foot .inspector__zoom { border: none; color: var(--accent); }
 .inspector__panel :is(button, [role=button]):focus-visible,
 .inspector__panelbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.inspector__workspace .inspector__panel-body .inspector__styles { height: 70dvh; }
+.inspector__workspace .inspector__panel-body .inspector__styles { height: 52dvh; }
+/* Only Styles on screen: nothing shares the height, so keep the taller list.
+   On a wide screen the grow rule fills the leftover height instead. */
+@media (max-width: 899px) {
+  .inspector__workspace .inspector__panel--solo .inspector__panel-body .inspector__styles { height: 72dvh; }
+}
 .inspector__workspace .inspector__panel-body .inspector__styles:has(> .inspector__styles-empty) {
   height: auto;
   min-height: 0;
