@@ -16,6 +16,8 @@ The CLI modal's shell keeps running after you close the sheet. An `npm install`,
 
 ## Behavior
 
+The background log viewer keeps displayed output during connection and server failures. It shows a retry notice and resumes at the last successful byte offset after 2 seconds, doubling the delay up to 30 seconds. Missing jobs and access errors stop polling; switch away and back to try again.
+
 - One shell per project. Reopening always returns the same session until it exits or is stopped.
 - Background CLI commands started by the agent (`shell` or `group_cli` with `async: true`) also appear in the CLI modal's header title dropdown, with their live status (`running`, `done`, `stopped`, `exit <code>`) and live log output.
 - Output is kept in a ring buffer of about 256 KB per session. When older output was dropped, the replay starts with `… earlier output dropped …`.

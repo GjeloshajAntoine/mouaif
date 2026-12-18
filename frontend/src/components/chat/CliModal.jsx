@@ -60,6 +60,7 @@ import { useVisualViewport } from '../../hooks/useVisualViewport.js';
 import { CLI_KEYS, DIRECT_SENTINEL, applyModifiers, cursorKeyMode, directInput, directKeyFor, keepEditorFocus, keyForEvent, keyPayload, lineEditorState, pasteBytes, splitTypedTab } from './cliKeys.js';
 import { rememberCommand, suggestionsFor, completeLocally, cycleStep, completionReport, listDirFor, listingFor, stepHistory } from './cliSuggest.js';
 import { CliScreen } from './utils.js';
+import { CliJobViewer } from './CliJobViewer.jsx';
 
 // completionNotice(report) → the one line shown under the prompt when Tab could
 // not advance the line, or '' when there is nothing to say.
@@ -180,12 +181,7 @@ export function CliModal(props) {
   // 'shell' shows the interactive terminal; a jobId shows that background CLI's log.
   const [activeTarget, setActiveTarget] = useState('shell');
   const [bgJobs, setBgJobs] = useState([]);
-  const [jobText, setJobText] = useState('');
-  const [jobLoading, setJobLoading] = useState(false);
-  const [jobState, setJobState] = useState(null);
-  const jobOffsetRef = useRef(0);
-  const jobOutRef = useRef(null);
-  const jobPinnedRef = useRef(true);
+
 
   const [loading, setLoading] = useState(true);
   // `textbox` — the user's choice of the line field over typing into the
@@ -524,60 +520,10 @@ return () => detachOut(outRef.current);
     return () => clearInterval(timer);
   }, [refreshBgJobs]);
 
-  // Poll the selected background CLI job's log file incrementally.
-  useEffect(() => {
-    if (activeTarget === 'shell' || !projectDir) return;
-    let cancelled = false;
-    jobOffsetRef.current = 0;
-    jobPinnedRef.current = true;
-    setJobText('');
-    setJobLoading(true);
-    const current = bgJobs.find((j) => j.jobId === activeTarget) || null;
-    setJobState(current ? current.state : null);
-
-    let timer = null;
-    async function poll() {
-      try {
-        const url = '/api/tools/cli/job-output?projectDir=' + encodeURIComponent(projectDir)
-          + '&jobId=' + encodeURIComponent(activeTarget)
-          + '&offset=' + jobOffsetRef.current;
-        const r = await fetchJson(url);
-        if (cancelled) return;
-        setJobLoading(false);
-        if (r.status === 200 && r.body) {
-          if (typeof r.body.offset === 'number') jobOffsetRef.current = r.body.offset;
-          if (r.body.data) {
-            setJobText((prev) => prev + r.body.data);
-          }
-          if (r.body.state) {
-            setJobState(r.body.state);
-            setBgJobs((prev) => prev.map((j) => j.jobId === activeTarget
-              ? Object.assign({}, j, { state: r.body.state, exitCode: r.body.exitCode, finishedAt: r.body.finishedAt })
-              : j));
-          }
-          if (r.body.state === 'running') {
-            timer = setTimeout(poll, 1000);
-          }
-        }
-      } catch {
-        if (!cancelled) {
-          setJobLoading(false);
-          timer = setTimeout(poll, 2000);
-        }
-      }
-    }
-    poll();
-    return () => {
-      cancelled = true;
-      if (timer) clearTimeout(timer);
-    };
-  }, [activeTarget, projectDir]);
-
-  useEffect(() => {
-    const el = jobOutRef.current;
-    if (!el || !jobPinnedRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, [jobText]);
+  const onJobStatus = useCallback((jobId, { state, exitCode, finishedAt }) => {
+    setBgJobs((prev) => prev.map((job) => job.jobId === jobId
+      ? { ...job, state, exitCode, finishedAt } : job));
+  }, []);
 
   const stopBgJob = useCallback(async () => {
     if (activeTarget === 'shell') return;
@@ -1198,7 +1144,7 @@ return () => detachOut(outRef.current);
 
   const activeJob = activeTarget === 'shell' ? null : (bgJobs.find((j) => j.jobId === activeTarget) || null);
   const viewingJob = activeTarget !== 'shell';
-  const activeJobState = jobState || (activeJob && activeJob.state) || '';
+  const activeJobState = activeJob?.state || '';
   // The server labels shells as “Shell (/bin/sh)” or “Command Prompt (cmd.exe)”.
   const shellBin = shellLabel.replace(/^(?:Shell|Command Prompt) \((.*)\)$/, '$1');
   const canSwitch = bgJobs.length > 0 || viewingJob;
@@ -1290,25 +1236,14 @@ return () => detachOut(outRef.current);
       ) : null,
       h('div', { class: 'cli__body' },
         viewingJob
-          ? (jobLoading && !jobText
-              ? h('div', { class: 'cli__empty' }, 'Loading background CLI output\u2026')
-              : h('div', { class: 'cli__terminal' },
-                  h('pre', {
-                    ref: jobOutRef,
-                    class: 'cli__out',
-                    'aria-label': 'Background CLI output',
-                    tabindex: '-1',
-                    onScroll: (e) => {
-                      const el = e.currentTarget;
-                      jobPinnedRef.current = (el.scrollHeight - el.scrollTop - el.clientHeight) <= 12;
-                    }
-                  }, jobText || (activeJobState === 'running' ? 'Waiting for output\u2026' : '(no output)')),
-                  h('p', { class: 'cli__hint' },
-                    (activeJob && activeJob.cmd ? activeJob.cmd + ' \u2014 ' : '')
-                    + jobStateLabel(activeJobState, activeJob && activeJob.exitCode)
-                    + (activeJob && activeJob.pid ? ' (pid ' + activeJob.pid + ')' : '')
-                  )
-                ))
+          ? h(CliJobViewer, {
+          key: projectDir + ':' + activeTarget,
+          projectDir, jobId: activeTarget, onStatus: onJobStatus,
+          running: activeJobState === 'running',
+          caption: (activeJob?.cmd ? activeJob.cmd + ' — ' : '')
+          + jobStateLabel(activeJobState, activeJob?.exitCode)
+          + (activeJob?.pid ? ' (pid ' + activeJob.pid + ')' : '')
+          })
           : loading
           ? h('div', { class: 'cli__empty' }, 'Starting command prompt\u2026')
           : error
