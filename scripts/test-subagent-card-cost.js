@@ -186,6 +186,7 @@ function loadTranscript(globals) {
       try { return JSON.parse(raw); } catch { return raw; }
     },
     normalizeToolName: (n) => String(n || '').replace(/^functions\./, ''),
+    ...require('../frontend/src/components/chat/subagentRetry.js'),
     isSubagentTool: (n) => n === 'subagent' || n === 'functions.subagent',
     formatToolArgs: (args) => (args && typeof args === 'object' ? (args.task || JSON.stringify(args)) : String(args == null ? '' : args)),
     TOOL_ARGS_PREVIEW_CHARS: 220,

@@ -338,7 +338,7 @@ function dispatchLiveEvent(ev, refs, state, key) {
     return;
   }
   if (ev.eventName === 'subagent_event') {
-    handleSubagentStreamEvent({ eventName: data.kind || 'message' }, Object.assign({ parentCallId: data.parentCallId }, data.data || {}), refs);
+    handleSubagentStreamEvent({ eventName: data.kind || 'message' }, { ...data.data, parentCallId: data.parentCallId }, refs);
     agentNetworkEvent(state, data.parentCallId, data.kind || 'message', data.data);
     return;
   }

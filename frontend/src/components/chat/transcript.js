@@ -9,6 +9,7 @@
 
 import { renderMarkdown } from '../../markdown.js';
 import { isRunningSubagentRow } from './transcriptModel.js';
+import { subagentFailure, nestedFailures, subagentRetryPrompt } from './subagentRetry.js';
 import { mountMcpApp, deliverMcpAppMessage, reloadMcpApp } from './McpAppFrame.jsx';
 import { findToolRenderer, mountToolRenderer, appendMessageActions, appendMessageAnnotations } from './extensionRenderer.js';
 import { authorizationCard } from './cards.js';
@@ -1118,7 +1119,7 @@ function fillSubagentToolRow(row, name, raw, args, okHint) {
   if (level) setNestedRowProgress(row, level);
   const oldPreview = row.querySelector('.tool-card__subagent-preview');
   if (oldPreview) oldPreview.remove();
-  renderSubagentToolPreview(row, name, raw, args);
+  renderSubagentToolPreview(row, name, r, args || row._toolArgs);
   // The same policy as a top-level card: a settled row is folded, a failed
   // one opens so the error is visible, and a row the user toggled keeps
   // the user's choice.
@@ -1790,6 +1791,9 @@ export function handleSubagentStreamEvent(ev, data, refs) {
         if ((stale.dataset.authCallId || stale.dataset.authDecisionId) === String(innerData.id)) stale.remove();
       }
     }
+    // A descendant's start/error belongs to its own tool row, not to
+    // the outer card. Its final tool_result settles that row below.
+    if (innerKind === 'start' || innerKind === 'error') return true;
     const innerCard = findSubagentCard(refs, data.parentCallId);
     if (innerCard || refs.liveTailStore) return handleSubagentStreamEvent({ eventName: innerKind }, Object.assign({}, innerData || {}, { parentCallId: data.parentCallId }), refs);
     return true;
@@ -2381,6 +2385,16 @@ function renderSubagentToolPreview(parent, name, raw, args) {
   const preview = document.createElement('div');
   preview.className = 'tool-card__subagent-preview';
   parent.appendChild(preview);
+  if (toolName === 'subagent') {
+    const failure = subagentFailure(r);
+    const descendants = nestedFailures(r);
+    if (failure || descendants.length) {
+      if (r.text) renderPreviewInPreview(preview, r.text, 'tool-preview__pre');
+      if (failure) preview.appendChild(buildSubagentError(failure, args));
+      for (const child of descendants) preview.appendChild(buildSubagentError(child.error, child.args));
+      return;
+    }
+  }
   if (toolName === 'shell') return renderShellInPreview(preview, r, args);
   if (toolName === 'group_cli') return renderGroupCliToolResult(preview, r, args);
   if (toolName === 'read_file') return renderReadFileInPreview(preview, r);
@@ -2596,7 +2610,7 @@ function buildSubagentError(error, args) {
     retry.className = 'btn btn--small tool-card__subagent-retry';
     retry.textContent = 'Retry';
     // The bottom-of-chat SubagentRetryDock reads the prompt from here.
-    retry.dataset.prompt = subagentRetryPrompt(error, args);
+    retry.dataset.prompt = subagentRetryPrompt(args);
     retry.addEventListener('click', (e) => {
       e.stopPropagation();
       retry.dispatchEvent(new CustomEvent('mouaif:subagent-retry', {
@@ -2606,18 +2620,6 @@ function buildSubagentError(error, args) {
     el.appendChild(retry);
   }
   return el;
-}
-
-// subagentRetryPrompt(error, args) -> the follow-up a subagent Retry sends.
-// It names the same task, context and agent so the model can re-delegate it
-// as it was.
-function subagentRetryPrompt(error, args) {
-  const lines = ['The subagent call failed' + (error && error.message ? ' (' + error.message + ')' : '') + '. Run it again with the subagent tool, using the same task:', '', args.task.trim()];
-  if (typeof args.context === 'string' && args.context.trim()) lines.push('', 'Context:', args.context.trim());
-  if (typeof args.agent === 'string' && args.agent.trim()) lines.push('', 'Use agent: ' + args.agent.trim());
-  if (typeof args.name === 'string' && args.name.trim()) lines.push('', 'Name: ' + args.name.trim());
-  if (typeof args.instructions === 'string' && args.instructions.trim()) lines.push('', 'Instructions:', args.instructions.trim());
-  return lines.join('\n');
 }
 
 // A stalled response (including a stalled body read) must release the retry
@@ -2745,34 +2747,24 @@ export function renderSubagentChat(card, toolResult, refs, nestedRows = snapshot
   // (the two coexist between a rewrite and the next reload). Only the marker
   // AND an absent array take the external path: a row that still carries its
   // turns renders from them without a request.
-  if (r && r.chatStored && !Array.isArray(r.chat)) {
-    // A run that failed AND produced no answer has nothing to fetch: its card
-    // is the error line, exactly as for an inline row (see the early return
-    // below). Taking the external path here would leave a failed delegation
-    // showing a placeholder instead of why it failed.
-    const storedFailure = r.error && typeof r.error === 'object' && r.error.code !== 'EABORTED' ? r.error : null;
-    const hasText = typeof r.text === 'string' && !!r.text;
-    const hasTranscript = !storedFailure || hasText || (Number.isInteger(r.chatCount) && r.chatCount > 0);
-    if (hasTranscript) {
-      renderStoredSubagentChat(card, r, toolResult, refs);
-      restoreNestedRowState(card, nestedRows);
-      return;
-    }
-  }
-  const chat = r && Array.isArray(r.chat) ? r.chat : null;
-  // A failed run says why, after whatever it got through. Aborts are the
-  // user's own stop and need no message.
-  const failure = r && r.error && typeof r.error === 'object' && r.error.code !== 'EABORTED' ? r.error : null;
-  if ((!chat || !chat.length) && !(r && typeof r.text === 'string' && r.text)) {
+  const failure = subagentFailure(r);
+  const chat = Array.isArray(r?.chat) ? r.chat : null;
+  const hasText = typeof r?.text === 'string' && !!r.text;
+  const stored = r?.chatStored && !chat && (!failure || hasText || r.chatCount > 0);
+  if (stored || (!chat?.length && !hasText)) {
+    // Make Retry available even if loading the partial transcript stalls.
+    // The full render removes this placeholder before drawing the turns.
     if (failure) {
       const wrap = document.createElement('div');
       wrap.className = 'tool-card__subagent-chat';
-      wrap.appendChild(buildSubagentError(failure, card._toolArgs || (toolResult && toolResult.args)));
-      const body = card.querySelector('.tool-card__body');
-      if (body) body.appendChild(wrap);
-      else card.appendChild(wrap);
-      }
-      return;
+      wrap.appendChild(buildSubagentError(failure, card._toolArgs || toolResult.args));
+      (card.querySelector('.tool-card__body') || card).appendChild(wrap);
+    }
+    if (stored) {
+      renderStoredSubagentChat(card, r, toolResult, refs);
+      restoreNestedRowState(card, nestedRows);
+    }
+    return;
   }
   const wrap = document.createElement('div');
   wrap.className = 'tool-card__subagent-chat';

@@ -652,7 +652,8 @@ working: runningVisible
 h(AgentNetworkDock, { transcriptRef: refs.transcript, onJumpToToolCard: jumpToToolCard }),
 // A failed subagent in the latest turn, with Retry, so the user never has to
 // open the card to find out; absent otherwise.
-h(SubagentRetryDock, { transcriptRef: refs.transcript, onJumpToToolCard: jumpToToolCard }),
+h(SubagentRetryDock, { transcriptRef: refs.transcript, onJumpToToolCard: jumpToToolCard,
+  messages: transcriptMessages, queued: s.retryQueued, onCancel: s.cancelQueuedRetry }),
 // Pause / resume / stop for a long-running run; absent until the chat has one.
 h(RunDock, { projectDir, chatId, onJumpToSeq: jumpToSeq }),
 // The chat's webhook link and the calls it received; absent until it has one.

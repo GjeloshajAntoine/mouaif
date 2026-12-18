@@ -68,7 +68,7 @@ An expanded subagent card shows a muted line right under its head line, above th
 
 ## Retry behavior
 
-When a subagent fails, its card and the bottom notice show the reason and offer **Retry**. Retrying asks the parent model to delegate the same task again. It is treated as an explicit retry request, so any unrelated text or attachments already in the composer remain untouched.
+When a subagent fails, even inside another delegation, its row and the bottom notice offer **Retry**. Retry sends a new message asking the main model to delegate the failed task again, without sending or clearing an unrelated draft or attachments. If the main response is still running, the retry waits for it to finish. Tap **Cancel** to drop the queued retry without stopping the response. Stopping the response or leaving the chat also clears the queue.
 
 ## Limits and permissions
 

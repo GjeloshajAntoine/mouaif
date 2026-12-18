@@ -195,6 +195,7 @@ function loadTranscript(timers = {}) {
     .replace(/^export /gm, '');
   const base = Object.assign({
     console,
+    ...require('../frontend/src/components/chat/subagentRetry.js'),
     JSON, Math, Date, Number, String, Boolean, Array, Object, Set, Map, WeakMap, Promise, Error,
     isFinite, parseFloat, parseInt, encodeURIComponent, decodeURIComponent, AbortController, setTimeout, clearTimeout, ...timers,
     renderMarkdown: (s) => String(s || ''),

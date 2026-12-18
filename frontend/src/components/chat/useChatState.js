@@ -214,6 +214,7 @@ export function useChatState(props) {
   const [composerText, setComposerTextState] = useState('');
   const [fileEditorOpen, setFileEditorOpen] = useState(false);
   const [runningVisible, setRunningVisible] = useState(false);
+  const [pendingRetry, setPendingRetry] = useState(null);
   // Reactive transcript messages + isolated live streaming tail store for
   // the declarative virtualized TranscriptView component.
   const [transcriptMessages, setTranscriptMessages] = useState([]);
@@ -821,7 +822,10 @@ await sendTurn(state, refs, {
     if (!id) return;
     toggleSkill(id, next, state, refs, updateChatBound, () => refreshSystemPrompt(state, refs));
   }, [updateChatBound]);
-  const onCancelRunning = useCallback(() => cancelRunningChat(state, refs), [projectDir, chatId]);
+  const onCancelRunning = useCallback(() => {
+    setPendingRetry(null);
+    return cancelRunningChat(state, refs);
+  }, [projectDir, chatId]);
   const onPickerPickBound = useCallback((selection, legacyModelId) => {
     const providerId = selection && typeof selection === 'object' ? selection.providerId : selection;
     const modelId = selection && typeof selection === 'object' ? selection.modelId : legacyModelId;
@@ -1454,25 +1458,32 @@ state.syncAfterHistory = false;
     }
   }, [chatId, projectDir, liveTailStore]);
 
-  // A failed subagent card's Retry (renderSubagentChat). The run belonged to
-  // a turn that has ended, so it cannot be resumed; the button sends a
-  // follow-up that asks the model to delegate the same task again. The
-  // transcript element outlives chat navigation and `state` is this chat's
-  // own bag, so one listener serves every chat.
+  // A child can settle while its parent is still streaming. Hold one
+  // explicit follow-up rather than dropping the tap or aborting the parent.
   useEffect(() => {
     const el = refs.transcript.current;
     if (!el) return undefined;
     const onRetry = (e) => {
       const content = e.detail && e.detail.content;
-      if (typeof content === 'string' && content) {
-      // Retry is an explicit follow-up, not the current composer draft. Keep
-      // the user's unrelated draft and attachments intact while it runs.
-      sendTurn(state, refs, { content, attachments: [], retry: true, manualRetry: true });
-      }
+      if (typeof content !== 'string' || !content) return;
+      const session = state.session;
+      setPendingRetry(current => current || { session, content });
     };
     el.addEventListener('mouaif:subagent-retry', onRetry);
     return () => el.removeEventListener('mouaif:subagent-retry', onRetry);
-  }, []);
+  }, [state, refs]);
+
+  useEffect(() => {
+    if (!pendingRetry) return;
+    if (pendingRetry.session !== state.session) {
+      setPendingRetry(null);
+      return;
+    }
+    if (runningVisible || state.preparingSend || state.streaming || state.watchingRun) return;
+    setPendingRetry(null);
+    // This is a new user turn, not a resend of a bubble already on screen.
+    sendTurn(state, refs, { content: pendingRetry.content, attachments: [], preserveDraft: true, manualRetry: true });
+  }, [pendingRetry, runningVisible, projectDir, chatId, state, refs]);
   // Scroll pinning is per-chat. ChatView is reused across chat
   // navigation (only props change, no remount), so a `pinnedToBottom`
   // left `false` by scrolling up in the previous chat would carry over
@@ -1755,6 +1766,8 @@ state.syncAfterHistory = false;
 
   return {
     state, refs,
+    retryQueued: !!pendingRetry && runningVisible,
+    cancelQueuedRetry: () => setPendingRetry(null),
     transcriptMessages,
     historyFailed,
     retryHistory: () => { setHistoryFailed(false); setLoadAttempt(n => n + 1); },

@@ -214,7 +214,8 @@ function loadTranscript(globals) {
       try { return JSON.parse(raw); } catch { return raw; }
     },
     normalizeToolName: (n) => n,
-    isSubagentTool: () => true,
+    ...require('../frontend/src/components/chat/subagentRetry.js'),
+    isSubagentTool: (name) => name === 'subagent',
     formatToolArgs: (args) => (args && typeof args === 'object' ? JSON.stringify(args) : String(args == null ? '' : args)),
     // The head's one-line budget. transcript.js imports it (from tools.js,
     // which these harnesses do not load), so the stub must provide it.
@@ -773,6 +774,45 @@ function main() {
     const user = card.querySelector('.tool-card__subagent-chat').querySelector('.chat-msg--user');
     check('settled selected input remains zoomable', user.querySelector('button img')?.src === 'data:image/png;base64,AQ==');
     check('selected image bytes never become prompt text', !user.textContent.includes('AQ=='));
+  }
+
+  // A nested failure uses the child's call (not the successful parent's)
+  // and survives the live -> inline -> stored transition exactly once.
+  {
+    const card = makeCard();
+    const root = createElement('div');
+    root.appendChild(card);
+    card.classList.remove('tool-card--result');
+    const refs = { transcript: { current: root } };
+    const args = { task: 'Check the index', agent: 'Search', context: 'Only src' };
+    const call = { id: 'c', name: 'subagent', args };
+    const result = { ok: false, error: { code: 'EUPSTREAM', message: 'Upstream 503' } };
+    const done = { id: 'c', name: 'subagent', ok: false, result };
+    for (const [eventName, data] of [['tool_call', call], ['tool_result', done], ['tool_result', done]]) {
+      mod.handleSubagentStreamEvent({ eventName }, { ...data, parentCallId: 'call_1' }, refs);
+    }
+    const prompt = card.querySelector('.tool-card__subagent-retry')?.dataset.prompt;
+    check('live nested retry names only the failed task and preserves its agent and context',
+      prompt?.includes(args.task) && prompt.includes(args.agent) && prompt.includes(args.context) && !prompt.includes('503'));
+    check('a replayed error offers one retry', card.querySelectorAll('.tool-card__subagent-retry').length === 1);
+    const chat = [
+      { role: 'assistant', tool_calls: [{ id: 'c', function: { name: 'subagent', arguments: JSON.stringify(args) } }] },
+      { role: 'tool', name: 'subagent', tool_call_id: 'c', content: JSON.stringify(result) }
+    ];
+    const settled = makeCard();
+    mod.renderSubagentChat(settled, { name: 'subagent', result: { ok: true, chat } });
+    check('the saved child row restores the same retry', !!prompt && settled.querySelector('.tool-card__subagent-retry')?.dataset.prompt === prompt);
+    const toolEvents = [{ name: 'tool_call', data: call }, { name: 'tool_result', data: done }];
+    const messages = [{ role: 'user' }, { role: 'tool', phase: 'call', name: 'subagent', toolCallId: 'outer', args: { task: 'Parent' } }];
+    const failures = (body, extra = []) => mod.latestSubagentFailures([...messages,
+      { role: 'tool', phase: 'result', toolCallId: 'outer', name: 'subagent', content: JSON.stringify(body) }, ...extra]);
+    const stored = failures({ chatStored: true, toolEvents });
+    check('collapsed stored card exposes its child before lazy fetch', stored.length === 1 && stored[0].id === 'outer' && stored[0].prompt === prompt);
+    check('inline and event copies count once', failures({ chat, toolEvents }).length === 1);
+    check('next user message clears the notice', !failures({ chat }, [{ role: 'user' }]).length);
+    check('direct string failure is retryable', failures({ error: 'network' })[0]?.prompt.includes('Parent'));
+    check('nested aborts are not retryable', !failures({ chat: [chat[0], { ...chat[1], content: { error: { code: 'EABORTED' } } }] }).length);
+    check('grandchild failure survives a successful intermediate run', failures({ chat: [chat[0], { ...chat[1], content: { ok: true, chat } }] })[0]?.prompt === prompt);
   }
 
   // A subagent that delegates to its own background child subagents stays

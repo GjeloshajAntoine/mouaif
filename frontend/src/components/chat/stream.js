@@ -277,7 +277,7 @@ export async function runAgentCommand(agentName, task, state, refs) {
           adoptId(data.id);
           agentNetworkEvent(state, null, 'tool_call', data);
         } else if (frame.name === 'subagent_event') {
-        handleSubagentStreamEvent({ eventName: data.kind }, Object.assign({ parentCallId: data.parentCallId }, data.data || {}), refs);
+        handleSubagentStreamEvent({ eventName: data.kind }, { ...data.data, parentCallId: data.parentCallId }, refs);
         agentNetworkEvent(state, data.parentCallId, data.kind, data.data);
         if (data.kind === 'tool_result') applyMouaifToolResult(data.data, state, refs);
         } else if (frame.name === 'authorization_required') {
@@ -929,7 +929,8 @@ export function resumeRunningChat(state, refs) {
 }
 
 export async function send(state, refs, options) {
-const { content, attachments, clearComposerDraft, setImageAttachments, retry, manualRetry } = options || {};
+const { content, attachments, clearComposerDraft, setImageAttachments, retry, manualRetry, preserveDraft } = options || {};
+const ownsDraft = !retry && !preserveDraft;
 // The user row's identity before the server saves it. A retry re-sends the
 // id of the bubble already on screen, so the saved row replaces that bubble
 // instead of the merge guessing which unsaved row it belongs to.
@@ -1047,7 +1048,7 @@ if (customAction) return runCustomAction(customAction, state, refs);
         throw new Error('model settings could not be saved');
       }
     }
-    if (!state.cancelRequested && !retry && clearComposerDraft) {
+    if (!state.cancelRequested && ownsDraft && clearComposerDraft) {
       clearingDraft = true;
       if (await clearComposerDraft() === false) throw new Error('draft could not be saved');
     }
@@ -1057,7 +1058,7 @@ if (customAction) return runCustomAction(customAction, state, refs);
   state.preparingSend = false;
   const currentAttachments = Array.isArray(state.imageAttachments) ? state.imageAttachments : [];
   const currentText = refs.promptInput.current ? refs.promptInput.current.value : '';
-  const draftChanged = !retry && (currentText !== composerAtSend
+  const draftChanged = ownsDraft && (currentText !== composerAtSend
     || currentAttachments.length !== composerAttachmentsAtSend.length
     || currentAttachments.some((item, index) => item !== composerAttachmentsAtSend[index]));
   if (state.cancelRequested || preparationFailed || draftChanged) {
@@ -1077,7 +1078,7 @@ if (customAction) return runCustomAction(customAction, state, refs);
     return;
   }
   setChatStatus(refs, 'streaming…', 'busy');
-if (!retry) {
+if (ownsDraft) {
 if (refs.promptInput.current) refs.promptInput.current.value = '';
 // The chips above the composer (@file, @terminal) read the composer state,
 // which otherwise only catches up once the whole reply has finished.
@@ -1159,7 +1160,7 @@ const failMsg = 'Network error — could not reach the server. Your message was 
       // followed by deletion means the cleared composer is no longer ours.
       if (retry) {
         setChatStatus(refs, reason + ' — retry later', kind);
-      } else if (refs._draftVersion !== clearedDraftVersion || refs.promptInput.current?.value || state.imageAttachments?.length) {
+      } else if (preserveDraft || refs._draftVersion !== clearedDraftVersion || refs.promptInput.current?.value || state.imageAttachments?.length) {
         // Keep the refused user row: the virtual transcript reconstructs
         // Retry from the user message preceding the local error card.
         const payload = { content: text, attachments: atts, clientId: userClientId };
@@ -1313,13 +1314,12 @@ const failMsg = 'Network error — could not reach the server. Your message was 
     if (data && typeof data.liveSeq === 'number' && data.liveSeq + 1 > (state.nextLiveSeq || 0)) {
       state.nextLiveSeq = data.liveSeq + 1;
     }
-    // Nested subagent activity: render inside the parent subagent
-    // card instead of the live bubble / standalone tool cards.
+    // A nested envelope has its own parentCallId. Keep the outer card ID.
     if (ev.eventName === 'subagent_event' && data) {
-      handleSubagentStreamEvent({ eventName: data.kind }, Object.assign({ parentCallId: data.parentCallId }, data.data || {}), refs);
-      agentNetworkEvent(state, data.parentCallId, data.kind, data.data);
-      if (data.kind === 'tool_result') applyMouaifToolResult(data.data, state, refs);
-      return;
+    handleSubagentStreamEvent({ eventName: data.kind }, { ...data.data, parentCallId: data.parentCallId }, refs);
+    agentNetworkEvent(state, data.parentCallId, data.kind, data.data);
+    if (data.kind === 'tool_result') applyMouaifToolResult(data.data, state, refs);
+    return;
     }
     if (ev.eventName === 'shell_output' && data) {
       handleShellOutputEvent(data, refs);

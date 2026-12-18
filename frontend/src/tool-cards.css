@@ -1402,7 +1402,9 @@ padding-right: 10px;
   overflow-wrap: anywhere;
 }
 .tool-card__subagent-error > span { flex: 1; min-width: 0; }
-.tool-card__subagent-retry { flex: none; }
+.tool-card__subagent-retry,
+.subagent-retry-dock .btn { flex: none; min-height: var(--tap); min-width: var(--tap); }
+.tool-card__subagent-preview:has(.tool-card__subagent-error) { min-width: 0; }
 
 /* Bottom-of-chat notice for a failed subagent (SubagentRetryDock.jsx). */
 .subagent-retry-dock {
@@ -1412,7 +1414,8 @@ padding-right: 10px;
   width: 100%;
   max-width: var(--read-max, 44rem);
   margin: 4px auto 0;
-  padding: 4px 8px;
+  /* The microphone floats above Send, over the end of the dock. */
+  padding: 4px calc(var(--tap) + 4px) 4px 8px;
   box-sizing: border-box;
   border: 1px solid var(--danger);
   border-radius: var(--r-md);

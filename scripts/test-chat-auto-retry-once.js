@@ -119,6 +119,25 @@ function makeRefs() {
       context.maybeAutoRetry({ autoRetry: false }, refs, { content: 'hi' }) === false);
   }
 
+  // Subagent retry is a new user bubble, not a replay of the preceding
+  // user message. A network failure must not resend or restore the draft.
+  {
+    const sent = [];
+    const context = makeContext({
+      fetch: async (_, init) => { sent.push(JSON.parse(init.body)); throw new Error('offline'); }
+    });
+    const state = {
+      props: { projectDir: '/project', chatId: 'chat-a' }, chat: { modelId: 'model', providerId: 'provider' },
+      messages: [], imageAttachments: [{ name: 'draft.png' }], autoRetry: true
+    };
+    const refs = makeRefs();
+    await context.send(state, refs, { content: 'delegate again', attachments: [], preserveDraft: true, manualRetry: true });
+    check('subagent follow-up posts once with its own user row', sent.length === 1 && !sent[0].retry
+      && state.messages.length === 1 && state.messages[0].content === sent[0].content);
+    check('unrelated text and attachments stay in the composer', refs.promptInput.current.value === 'hello'
+      && state.imageAttachments[0].name === 'draft.png' && sent[0].attachments.length === 0);
+  }
+
   // ---- the failure site threads the marker into the payload --------
   // A server that is down: every attempt rejects before the stream starts.
   // The count must stop at 2 (the turn + its single automatic retry).
