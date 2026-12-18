@@ -7,6 +7,31 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.17.0] — 2026-12-18
+
+### Added
+
+- **Sign in with ChatGPT** — Codex uses the official Sign in with ChatGPT flow (loopback PKCE, dynamic agent registration), with app-DB credentials, refresh/revocation, passphrase-protected export/import for remote VMs, and a paste-the-callback sign-in for remote deployments. Saved OAuth credentials are encrypted at rest. See [Codex](docs/features/codex.md) and [credential storage](docs/features/credential-storage.md).
+- **Workspace-aware Codex quotas** — chats show workspace-specific quotas, reset times, warnings, and the ChatGPT plan balance; weekly-only plans are distinguished and five-hour usage is recovered when reported. See [Codex](docs/features/codex.md).
+- **Typed per-model options** — model options are saved per provider connection across the App, Project and Chat scopes, and the agent editor offers the project's models. See [model preferences](docs/features/model-preferences.md).
+- **Per-model configuration for subagents** — named and default subagents can have approval modes configured, and every subagent budget is declared as a `subagentLimits` setting. See [subagent tools](docs/features/subagent-tools.md) and [cooperative subagent groups](docs/features/cooperative-subagent-groups.md).
+- **Project artifacts on demand** — project artifacts are shared under the `project/` prefix. See [chat artifacts](docs/features/chat-artifacts.md).
+- **Resizable Canvas Inspector** — a mobile-first Inspector navigation redesign with inline CSS declaration editing, element history, and unified Canvas toolbars, logs and editing surfaces. See [Inspector](docs/features/inspector.md).
+- **Streamlined Add project folder picker** — the folder picker was rebuilt for mobile, and project sharing no longer requires app authentication. See [folder picker](docs/features/folder-picker.md) and [share a project](docs/features/share-project.md).
+- **Registry-backed abilities** — tools, slash commands, extension agents, skills and prompts are described in one registry, with extension UI slots and the `context.build` / `turn.retry` hook stages. See [extensions](docs/features/extensions.md) and [hooks](docs/features/hooks.md).
+- **Provider key status** — the settings page shows whether a registered provider's key is present.
+
+### Fixed
+
+- **Chat transcript rendering** — the virtualized transcript is the only message source under load: direct tool results, rich app cards, progress cards and subagent follower settlement all route through the mounted `TranscriptView`, and keyed rows and reading position survive a re-window. See [chat transcript rendering](docs/features/chat-transcript-rendering.md).
+- **Chat paging and recovery** — failed history windows retry without losing the paging cursor, virtual run and tool rows are revealed before paging older history, nested disclosures are restored on load, and the newest window is measured before paint. See [chat backward pagination](docs/features/chat-backward-pagination.md).
+- **Subagent failures** — nested subagent failures are surfaced, retries are queued while a chat is busy, call ids are reused and settled rows are bounded.
+- **Compact mobile controls** — 44 px tap targets for Send and transcript navigation, two-row chat header icon stack, aligned compact header and editor controls, and shared compact confirmations keep keyboard focus in the top sheet.
+- **Midnight theme** — compact Midnight controls, Inspector panels and list typography were unified.
+- **Sharing** — share withdrawals are confirmed and manual pairing and join flows recovered.
+- **Provider catalogs** — Gemini catalog keys stay in headers across all model slices, and unsupported subscription sign-ins and saved provider credentials are blocked.
+- **Security** — opaque and cross-site browser origins are rejected, and loopback proxies are treated as remote for ChatGPT credentials.
+
 ## [0.16.0] — 2026-12-12
 
 ### Added
@@ -666,6 +691,7 @@ which is the version shown by `mouaif info` and printed by `mouaif --help`.
   subagents) with per-project **Off / Ask / Allow** gating.
 - Access authentication with a setup link and QR code.
 
+[0.17.0]: https://www.npmjs.com/package/mouaif/v/0.17.0
 [0.16.0]: https://www.npmjs.com/package/mouaif/v/0.16.0
 [0.9.0]: https://www.npmjs.com/package/mouaif/v/0.9.0
 [0.8.5]: https://www.npmjs.com/package/mouaif/v/0.8.5
