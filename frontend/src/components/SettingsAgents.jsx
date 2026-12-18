@@ -230,7 +230,7 @@ export function SettingsAgentsView(props) {
           );
         })
       ),
-      h('div', { class: 'status list-status' + (statusMsg.kind ? ' status--' + statusMsg.kind : ''), 'aria-live': 'polite' }, statusMsg.text)
+      h('div', { class: 'status list-status' + (statusMsg.kind && statusMsg.kind !== 'success' ? ' status--' + statusMsg.kind : ''), 'aria-live': 'polite' }, statusMsg.kind === 'success' ? '' : statusMsg.text)
     )
   );
 }
@@ -551,6 +551,7 @@ export function SettingsAgentEditView(props) {
           h('div', { class: 'model-row' },
             h(ModelPickerField, {
               models: projectModels,
+              preferenceContext: { projectDir },
               value: agent.modelId
                 ? {
                   providerId: agent.providerId || (projectModels.find(m => m.id === agent.modelId) || {}).provider || '',
@@ -591,7 +592,7 @@ export function SettingsAgentEditView(props) {
               onChange: onThinkingLevelChange
             })
           ),
-          h('p', { class: 'hint hint--compact' }, 'Empty uses the chat’s model and thinking. A pick on the approval card applies to one run only.')
+          h('p', { class: 'hint hint--compact' }, 'Empty uses the chat’s model and thinking. Model options change project or app defaults, not just this agent. Approval picks apply to one run only.')
         ),
         h('div', { class: 'row' },
           h('span', { class: 'label' }, 'Subagent limits'),
