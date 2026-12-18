@@ -241,6 +241,7 @@ const railRef = useRef(null);
 const [rulesTab, setRulesTab] = useState('rules');
 const [pad, setPad] = useState(true);
 const [treeOpen, setTreeOpen] = useState(true);
+const [previewOpen, setPreviewOpen] = useState(false);
 const [finding, setFinding] = useState(false);
 const [treeBusy, setTreeBusy] = useState(false);
 const history = useRef([]);
@@ -1381,7 +1382,12 @@ onScroll: onPanelScroll
 h('div', { class: 'inspector__styles-pin', ref: pinRef },
 h('div', { class: 'canvas-identity' },
 h('button', { type: 'button', class: 'canvas-back', onClick: goBack,
-  disabled: !history.current.length || loading || writing, 'aria-label': 'Back to previous element' }, '‹ Back'),
+  disabled: !history.current.length || loading || writing, 'aria-label': 'Back to previous element' }, '‹'),
+h('button', { type: 'button', class: 'canvas-thumb', 'aria-expanded': previewOpen,
+  'aria-label': 'Element preview for ' + label, onClick: () => {
+    setPreviewOpen(!previewOpen);
+    if (!previewOpen) panelRef.current.scrollTop = 0;
+  } }, shot ? h('img', { src: shot.src, alt: '' }) : '⤢'),
 h('button', {
 class: 'inspector__styles-elem',
 type: 'button',
@@ -1414,7 +1420,7 @@ copyStatus
 ? h('p', { class: 'inspector__style-copied', role: 'status' }, '✓ ' + copyStatus)
 : null
 ),
-h('div', { class: 'inspector__styles-shotwrap' },
+previewOpen && h('div', { class: 'inspector__styles-shotwrap' },
 h('button', {
 class: 'inspector__styles-shot',
 type: 'button',
@@ -1485,11 +1491,10 @@ h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-l
         panel.scrollTop -= Math.max(0, pinRef.current.getBoundingClientRect().bottom - treeBox.bottom);
       }
     }
-  }, title))
+  }, title)),
+  h('button', { type: 'button', class: 'inspector__styles-jump-chip', onClick: () => openEditor({ mode: 'add' }) }, '+ Override')
 ),
 rulesTab === 'rules' && h('div', { class: 'canvas-styles', ref: el => { sectionRefs.current.controls = el; } },
-  h('div', { class: 'canvas-scope' }, h('code', null, label),
-    h('button', { type: 'button', onClick: () => openEditor({ mode: 'add' }) }, '+ Override')),
   compactRows.map(row => h(CanvasProperty, { ...row, key: model.objectId + ':' + row.prop,
     onApply: applyEdit, onEdit: info => openEditor({ ...info, mode: inlineMap.has(info.prop) ? 'edit' : 'override' }) })),
 h('details', { class: 'canvas-more' }, h('summary', null, 'More style controls'),

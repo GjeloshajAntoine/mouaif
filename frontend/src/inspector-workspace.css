@@ -19,7 +19,7 @@
   z-index: 6;
   margin: 0;
   gap: .18rem;
-  padding: .35rem .5rem;
+  padding: .1rem .5rem;
   background: var(--bg);
   border: 0;
   border-radius: 0;
@@ -98,7 +98,7 @@
 .inspector__styles .inspector__styles-empty-title { font-size: .95rem; }
 .inspector__styles .inspector__styles-intro { font-size: .8rem; line-height: 1.4; }
 .inspector__styles .inspector__browse { width: 100%; }
-.inspector__styles .inspector__styles-jump { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: 0; }
+.inspector__styles .inspector__styles-jump { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 0; }
 .inspector__styles .inspector__styles-jump-chip { border-color: transparent; background: transparent; font-size: .85rem; }
 .inspector__styles .inspector__styles-jump-chip.is-on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .inspector__styles .inspector__styles-section { padding-top: 0; }
@@ -218,9 +218,14 @@
 .canvas-tree .tnav__row.is-path { color: var(--fg); background: var(--surface-3); }
 .canvas-tree .tnav__row.is-sel { color: var(--accent); background: var(--accent-soft); }
 .inspector__tree .tnav__readout { text-align: center; padding: .12rem; font-size: .65rem; }
-.canvas-scope { justify-content: space-between; gap: .5rem; }
-.canvas-scope code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: .77rem var(--font-mono); }
-.canvas-scope button { flex: none; }
+.canvas-identity .canvas-thumb { flex: 0 0 var(--tap); padding: .125rem; background: var(--surface-2); border-radius: var(--r-sm); }
+.canvas-thumb img { display: block; width: 100%; height: calc(var(--tap) - .25rem); object-fit: contain; }
+.canvas-split { display: grid; grid-template-columns: minmax(0,1fr) var(--tap); border-bottom: 1px solid var(--border); }
+.canvas-split .canvas-divider span { width: 60%; }
+.canvas-split .canvas-divider { align-self: end; border-radius: var(--r-sm); }
+.canvas-split .canvas-divider .tnav__readout { position: absolute; bottom: 100%; right: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.canvas-split .canvas-divider:is(:active, :focus-visible) .tnav__readout,
+.canvas-split .canvas-divider .tnav__readout.is-wall { width: max-content; max-width: 75vw; background: var(--surface); z-index: 2; }
 .canvas-property { display: grid; grid-template-columns: minmax(0,1fr) minmax(calc(3 * var(--tap)),1.4fr) var(--tap); align-items: center; border-bottom: 1px solid var(--border); }
 .canvas-property .canvas-property__name { min-width: 0; text-align: left; display: grid; align-content: center; color: var(--fg); }
 .canvas-property__name code { font: .72rem var(--font-mono); overflow-wrap: anywhere; }
