@@ -168,7 +168,9 @@ export function SettingsExtensionsView() {
   return h(Fragment, null,
     h('div', { class: 'view-head' },
       h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
-      h('h2', { class: 'view-title' }, 'Extensions')),
+      h('h2', { class: 'view-title' }, 'Extensions'),
+      h('button', { type: 'button', class: 'page-bar__add tap-target', onClick: () => fileRef.current && fileRef.current.click() }, '+ Import'),
+      h('input', { ref: fileRef, type: 'file', accept: '.json,application/json', hidden: true, onChange: onFile })),
     h('section', { class: 'settings-hooks' },
       h('p', { class: 'hint settings-hooks__intro' },
         'An extension is one .mouaif-extension.json file. It can add hooks, a small UI in the chat or in Settings, and the MCP server behind them. Its UI runs sandboxed and can only do what you allow here. Its hooks and server run on this computer with your permissions.'),
@@ -192,18 +194,17 @@ export function SettingsExtensionsView() {
             h('button', { type: 'button', class: 'btn btn--danger', onClick: () => decide(false) }, 'Remove')))) : null,
 
       h('div', { class: 'group' },
-        h('div', { class: 'group__title' }, 'Installed', h('span', { class: 'group__title-note' }, 'every project')),
-        !data ? h('p', { class: 'hint hint--compact' }, 'Loading…') : null,
-        data && !app.length ? h('p', { class: 'hint hint--compact' }, 'No extensions yet.') : null,
-        app.length ? h('ul', { class: 'hook-list' }, app.map((ext) => h(AppExtension, { key: ext.id, ext, projectDir, onChanged: reload, setStatus }))) : null,
-        h('div', { class: 'settings-hooks__actions' },
-          h('button', { type: 'button', class: 'btn btn--primary', onClick: () => fileRef.current && fileRef.current.click() }, 'Import file'),
-          h('input', { ref: fileRef, type: 'file', accept: '.json,application/json', hidden: true, onChange: onFile }))),
+      h('div', { class: 'group__title' }, 'Installed', h('span', { class: 'group__title-note' }, 'every project')),
+      !data ? h('p', { class: 'hint hint--compact' }, 'Loading…') : null,
+      data && !app.length ? h('ul', { class: 'group__list' },
+      h('li', { class: 'prompts__empty' }, 'No extensions yet. Tap "+ Import" to install a .mouaif-extension.json file.')) : null,
+      app.length ? h('ul', { class: 'hook-list' }, app.map((ext) => h(AppExtension, { key: ext.id, ext, projectDir, onChanged: reload, setStatus }))) : null),
 
       projectDir ? h('div', { class: 'group' },
-        h('div', { class: 'group__title' }, 'This project', h('span', { class: 'group__title-note' }, '.mouaif/extensions/')),
-        data && !project.length ? h('p', { class: 'hint hint--compact' }, 'This project ships no extensions. A repository adds them as .mouaif/extensions/<id>.mouaif-extension.json; they stay off until reviewed here.') : null,
-        project.length ? h('ul', { class: 'hook-list' }, project.map((ext) => h(ProjectExtension, { key: ext.id, ext, projectDir, onChanged: reload, setStatus }))) : null) : null,
+      h('div', { class: 'group__title' }, 'This project', h('span', { class: 'group__title-note' }, '.mouaif/extensions/')),
+      data && !project.length ? h('ul', { class: 'group__list' },
+      h('li', { class: 'prompts__empty' }, 'No project extensions yet. Add .mouaif/extensions/<id>.mouaif-extension.json; they stay off until reviewed here.')) : null,
+      project.length ? h('ul', { class: 'hook-list' }, project.map((ext) => h(ProjectExtension, { key: ext.id, ext, projectDir, onChanged: reload, setStatus }))) : null) : null,
 
       h('p', { class: 'status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text)));
 }

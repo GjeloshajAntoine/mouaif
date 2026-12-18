@@ -547,7 +547,7 @@ export function SettingsMcpView(props = {}) {
 
       // ---- Action bar (Browse store / Add / Import JSON / Export) ----------
       h('div', { class: 'mcp-hub__actions' },
-        h('a', { href: storeHref, class: 'btn btn--small btn--primary mcp-hub__cta' }, 'Browse store'),
+      h('a', { href: storeHref, class: 'btn btn--small mcp-hub__cta' }, 'Browse store'),
         h('button', {
           class: 'btn btn--small mcp-hub__cta',
           type: 'button',

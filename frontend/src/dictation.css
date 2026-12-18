@@ -255,8 +255,8 @@
   min-width: 0;
 }
 .dictation__option-title {
-  font-size: 0.9rem;
-  font-weight: 500;
+  font-size: 0.85rem;
+  font-weight: 600;
   color: var(--fg);
 }
 .dictation__option-note {

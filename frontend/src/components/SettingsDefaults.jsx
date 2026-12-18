@@ -282,7 +282,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
                 h('div', { class: 'settings-project__item-row' },
                   h('div', { class: 'settings-project__item-main' },
                     h('label', { class: 'settings-project__item-title', for: 'sd-dictation-button' },
-                      'Dictation microphone in the composer'),
+                    'Composer microphone'),
                     h('div', { class: 'settings-project__item-note' },
                       'Draws the microphone button beside the message box. Turn it off if you never ' +
                       'dictate: the composer keeps the button out of the row. Hiding it disables ' +

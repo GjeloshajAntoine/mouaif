@@ -1601,7 +1601,8 @@ class: 'view-back',
               })
             : h('div', { class: 'settings-project__item-note' }, 'Loading tools…')
         ),
-        h('a', {
+        h('ul', { class: 'group__list settings-project__links-group' },
+        h('li', null, h('a', {
         class: 'group__row settings-project__link-row settings-project__options-link',
         'aria-label': 'Chat tool list',
         href: settingsLink('settings/project/tool-view', navContext())
@@ -1612,8 +1613,8 @@ class: 'view-back',
         ),
         h('span', { class: 'group__row-detail' }, toolViewSummary(toolView)),
         h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')
-        ),
-        h('a', {
+        )),
+        h('li', null, h('a', {
         class: 'group__row settings-project__link-row settings-project__options-link',
         'aria-label': 'Tool wording',
         href: settingsLink('settings/project/tool-overrides', navContext())
@@ -1623,8 +1624,8 @@ class: 'view-back',
         h('span', { class: 'settings-project__link-sub' }, 'Wording sets for tool descriptions and field names: create, compare, import, choose one for chats')
         ),
         h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')
-        ),
-        h('a', {
+        )),
+        h('li', null, h('a', {
         class: 'group__row settings-project__link-row settings-project__options-link',
         'aria-label': 'File tool options',
         href: settingsLink('settings/project/output', navContext())
@@ -1634,8 +1635,8 @@ class: 'view-back',
         h('span', { class: 'settings-project__link-sub' }, 'Output size, structure, and the JSON value')
         ),
         h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')
-        ),
-        h('a', {
+        )),
+        h('li', null, h('a', {
         class: 'group__row settings-project__link-row settings-project__options-link',
         'aria-label': 'CLI auto-approve',
         href: settingsLink('settings/project/shell-review', navContext())
@@ -1646,8 +1647,8 @@ class: 'view-back',
         ),
         h('span', { class: 'group__row-detail' }, shellReviewSummary),
         h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')
-        ),
-        h('a', {
+        )),
+        h('li', null, h('a', {
         class: 'group__row settings-project__link-row settings-project__options-link',
         'aria-label': 'Agent files',
         href: settingsLink('settings/project/agent-files', navContext())
@@ -1658,7 +1659,7 @@ class: 'view-back',
         ),
         h('span', { class: 'group__row-detail' }, agentFilesOn ? 'on' : 'off'),
         h('span', { class: 'group__row-chev', 'aria-hidden': 'true' }, '›')
-        )
+        )))
         ),
 
         h('div', { class: 'group settings-project__section' },

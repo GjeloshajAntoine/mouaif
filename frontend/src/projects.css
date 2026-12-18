@@ -164,8 +164,7 @@
   .project-card__menu-btn:hover, .sprojects__menu-btn:hover { background: var(--surface-2); color: var(--fg); }
 }
 /* The filter icon takes the accent while a filter narrows the list, so a
-   shortened list is never mistaken for a short project. */
-.project-card__filter-btn { min-width: 32px; }
+  shortened list is never mistaken for a short project. */
 .project-card__filter-btn[data-active="1"] { color: var(--accent); }
 .project-card__filter-pop { min-width: 0; }
 .menu-pop > .project-card__filter-opt { display: flex; align-items: center; gap: 8px; padding: 6px 10px; white-space: nowrap; }

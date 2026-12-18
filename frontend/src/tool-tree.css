@@ -130,6 +130,13 @@
   font-size: 0.64rem;
   font-weight: 500;
 }
+.tool-tree__control .seg__pill.is-on,
+.tool-tree__control .seg__pill[aria-pressed="true"],
+.tool-tree__control .seg__pill[aria-checked="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(110, 168, 254, 0.28);
+}
 
 /* Reload control for a stopped-but-enabled MCP server; appears only
 when the server is startable but not running. */

@@ -125,13 +125,13 @@ export function ToolTree({ groups = [], onToggleGroup, onToggleTool, collapsedBy
       return h('li', { key: group.id, class: 'tool-tree__group', role: 'treeitem', 'aria-expanded': collapsible ? String(!isCollapsed) : undefined },
         h('div', { class: 'tool-tree__row' + (group.disabled ? ' is-disabled' : ''), title: group.title || (group.disabled && group.disabledReason ? group.disabledReason : undefined) },
           collapsible
-            ? h('button', {
-                type: 'button',
-                class: 'tool-tree__chev' + (isCollapsed ? ' is-collapsed' : ''),
-                onClick: () => flip(group.id),
-                'aria-label': (isCollapsed ? 'Expand ' : 'Collapse ') + group.name,
-                'aria-expanded': String(!isCollapsed)
-              },
+          ? h('button', {
+          type: 'button',
+          class: 'tool-tree__chev tap-target' + (isCollapsed ? ' is-collapsed' : ''),
+          onClick: () => flip(group.id),
+          'aria-label': (isCollapsed ? 'Expand ' : 'Collapse ') + group.name,
+          'aria-expanded': String(!isCollapsed)
+          },
                 h('svg', { viewBox: '0 0 16 16', width: 10, height: 10, 'aria-hidden': 'true' },
                   h('path', { d: 'M4 6 L8 10 L12 6', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
                 )
