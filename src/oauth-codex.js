@@ -225,9 +225,14 @@ async function verifyIdToken(token, {
   }
 }
 
-function scopeString(value) {
+function scopeString(value, omitted = '') {
+  // Only an omitted scope inherits the grant. An explicit malformed scope
+  // grants nothing, even when the response rotates the refresh token.
+  if (value === undefined) return omitted;
   if (typeof value !== 'string' || value.length > 4096) return '';
-  return [...new Set(value.split(/\s+/).filter(Boolean))].join(' ');
+  const tokens = value.split(' ');
+  if (!tokens.every(token => /^[\x21\x23-\x5B\x5D-\x7E]+$/.test(token))) return '';
+  return [...new Set(tokens)].join(' ');
 }
 
 async function tokenRequest(body, { fetchImpl = globalThis.fetch, flow } = {}) {
@@ -362,29 +367,17 @@ function queryOf(req) {
 // the loopback callback on the machine running the browser). The user therefore
 // signs in locally with the same tool, then pastes the callback URL back:
 // this parses it exactly as the local listener would and completes the flow.
-function callbackQueryFromUrl(value) {
+function callbackQueryFromUrl(value, redirectUri) {
   if (typeof value !== 'string' || value.length > 8192) {
     throw oauthError('Paste the callback URL from your browser address bar.', 'EBADINPUT');
   }
   const raw = value.trim();
-  if (!raw) throw oauthError('Paste the callback URL from your browser address bar.', 'EBADINPUT');
-  const appBase = 'http://127.0.0.1/auth/callback';
-  let parsed;
-  try { parsed = new URL(raw, appBase); }
-  catch { throw oauthError('The pasted callback URL is not a valid URL.', 'EBADINPUT'); }
-  // It may be a full callback URL or the query alone; either way it must be an
-  // http(s) URL with the callback path, or no path when only a query was given.
-  const queryOnly = !/^[a-z][a-z0-9+.-]*:/i.test(raw);
-  if (!queryOnly && !(parsed.protocol === 'http:' || parsed.protocol === 'https:')) {
-    throw oauthError('The pasted callback URL must be http(s).', 'EBADINPUT');
+  // The server generated this exact query-free URI. Compare literally before
+  // parsing so URL normalization cannot hide a different host, port or path.
+  if (!redirectUri || !raw.startsWith(redirectUri + '?') || raw.includes('#')) {
+    throw oauthError('Paste the full callback URL for this ChatGPT sign-in attempt.', 'EBADINPUT');
   }
-  if (!queryOnly && parsed.pathname !== CALLBACK_PATH) {
-    throw oauthError('The pasted URL is not a ChatGPT sign-in callback.', 'EBADINPUT');
-  }
-  if (queryOnly && raw.startsWith('/') && parsed.pathname !== CALLBACK_PATH) {
-    throw oauthError('The pasted URL is not a ChatGPT sign-in callback.', 'EBADINPUT');
-  }
-  return parsed.searchParams;
+  return new URL(raw).searchParams;
 }
 
 async function completeAuthorizationFromUrl(flow, value) {
@@ -392,18 +385,17 @@ async function completeAuthorizationFromUrl(flow, value) {
   // Only a remote attempt accepts a pasted callback; a local one owns an
   // ephemeral listener, and letting a paste drive it would bypass the listener.
   if (!flow.remote) return { ok: false, error: 'This sign-in attempt completes through its own loopback callback.' };
-  const query = callbackQueryFromUrl(value);
-  if (['code', 'client_id', 'error', 'scope', 'state'].some((key) => query.getAll(key).length > 1)) {
-    finishFlow(flow, 'error', 'ChatGPT returned duplicate callback parameters.');
-    return { ok: false, error: flow.error };
-  }
+  if (flow.callbackStarted) return { ok: false, error: 'This sign-in attempt is already being processed.' };
+  const query = callbackQueryFromUrl(value, flow.redirectUri);
   await completeAuthorization(flow, query);
   if (flow.status === 'ok') return { ok: true, account: flow.account, planEnabled: credentials.planEnabled(flow.scope) };
   return { ok: false, error: flow.error || 'ChatGPT sign-in failed. Start again.' };
 }
 
 async function completeAuthorization(flow, query) {
-  if (flow.status !== 'pending') return;
+  // Both transports claim the attempt synchronously, before any network I/O.
+  if (flow.status !== 'pending' || flow.callbackStarted) return;
+  flow.callbackStarted = true;
   const stillPending = () => {
     if (flow.status === 'pending') return true;
     if (flow.response) sendCallback(flow.response, 409, 'Sign-in already handled', 'Return to mouaif for the sign-in result.');
@@ -478,7 +470,7 @@ async function completeAuthorization(flow, query) {
     if (flow.selected && (claims.sub !== flow.selected.accountId || clientId !== flow.selected.clientId)) {
       throw oauthError('The validated identity does not match the selected account.', 'EACCOUNT_CONFLICT');
     }
-    const scope = scopeString(json.scope) || flow.scopeRequest;
+    const scope = scopeString(json.scope, flow.scopeRequest);
     // A returning registration keeps its stable label even if the verified
     // email changed; identity is matched by subject + issued client ID above.
     const account = flow.selected ? flow.selected.account : credentials.accountLabel(claims, clientId);
@@ -545,7 +537,6 @@ function createCallbackServer(flow, { httpImpl = http } = {}) {
       sendCallback(res, 409, 'Sign-in already handled', 'Return to mouaif for the sign-in result.');
       return;
     }
-    flow.callbackStarted = true;
     flow.response = res;
     completeAuthorization(flow, queryOf(req)).catch((cause) => {
       flow.status = 'error';
@@ -753,7 +744,7 @@ async function refresh({
       accessToken: json.access_token,
       refreshToken: typeof json.refresh_token === 'string' && json.refresh_token ? json.refresh_token : current.refreshToken,
       expiresAt: now() + Number(json.expires_in) * 1000,
-      scope: scopeString(json.scope) || current.scope,
+      scope: scopeString(json.scope, current.scope),
       ...(json.id_token ? { idToken: json.id_token } : {}),
       ...(claims.email ? { email: claims.email } : {})
       });

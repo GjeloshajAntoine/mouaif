@@ -407,6 +407,30 @@ async function testLoopbackFlow() {
   oauth.flows.clear();
 }
 
+async function testScopeFallback() {
+  for (const scope of [undefined, '', ' '.repeat(4097), 'openid\t' + credentials.PLAN_SCOPE]) {
+    const authImpl = memoryAuth();
+    const options = { authImpl, settingsImpl: memorySettings(), hostId: HOST_A, now: () => NOW };
+    const started = await oauth.startAuthorizationFlow({ ...options, remote: true });
+    const flow = oauth.flows.get(started.flowId);
+    flow.fetchImpl = async url => url === oauth.JWKS_URL ? json(JWKS) : json({
+      access_token: 'access-test', refresh_token: 'refresh-test', expires_in: 3600,
+      id_token: sign(claims({ nonce: flow.nonce })), scope
+    });
+    const result = await oauth.completeAuthorizationFromUrl(flow,
+      started.redirectUri + '?code=test&state=' + flow.state + '&client_id=' + CLIENT);
+    const expected = scope === undefined;
+    check('only omitted sign-in scope inherits the requested grant', result.ok && result.planEnabled === expected);
+    const original = credential();
+    authImpl.rows.set(original.account, JSON.stringify(original));
+    await oauth.refresh({ ...options, account: original.account, refreshToken: original.refreshToken,
+      fetchImpl: async () => json({ access_token: 'new-access', refresh_token: 'rotated', expires_in: 3600, scope }) });
+    const saved = credentials.parseCredential(authImpl.rows.get(original.account));
+    check('refresh persists rotation but only omitted scope inherits plan access',
+      saved.refreshToken === 'rotated' && credentials.planEnabled(saved.scope) === expected);
+  }
+}
+
 async function testRefreshAndRevocation() {
   const value = credential({ expiresAt: NOW - 1000 });
   const store = memoryAuth({ [value.account]: JSON.stringify(value) });
@@ -655,12 +679,11 @@ function testRuntimeClassification() {
         check('public Host credential route requires access authentication',
         authorizeCodexRequest({ headers: { host: 'mouaif.example.com' }, socket: { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' } },
           res = response(), runtimeOf({ host: 'mouaif.example.com' })) === false && res.status === 401);
-      check('pasted callback URL accepts a full callback or its query only',
-        oauth.callbackQueryFromUrl('http://127.0.0.1:54321/auth/callback?code=a&state=s').get('code') === 'a'
-        && oauth.callbackQueryFromUrl('?code=b&state=t').get('state') === 't'
-        && oauth.callbackQueryFromUrl('  http://127.0.0.1:1234/auth/callback?code=c  ').get('code') === 'c');
+      const redirectUri = 'http://127.0.0.1:54321/auth/callback';
+      check('pasted callback URL accepts a full callback with surrounding spaces',
+      oauth.callbackQueryFromUrl('  ' + redirectUri + '?code=a&state=s  ', redirectUri).get('code') === 'a');
       const badCallback = (value) => {
-        try { oauth.callbackQueryFromUrl(value); return false; }
+      try { oauth.callbackQueryFromUrl(value, redirectUri); return false; }
         catch (error) { return error.code === 'EBADINPUT'; }
       };
       check('pasted callback URL rejects a foreign path, scheme or non-string',
@@ -706,8 +729,15 @@ async function testRemotePastedCallback() {
     oauth.getAuthorizationFlow(started.flowId).status === 'pending'
     && !('redirectUri' in oauth.getAuthorizationFlow(started.flowId)));
 
-  const wrong = await oauth.completeAuthorizationFromUrl(flow,
-    'http://127.0.0.1:1/auth/callback?code=c&state=not-the-state');
+  const uri = started.redirectUri;
+  const query = '?code=c&state=' + flow.state + '&client_id=' + CLIENT;
+  for (const invalid of [uri.replace('http:', 'https:'), uri.replace('127.0.0.1', 'example.test'),
+    uri.replace(/:\d+\//, ':1/'), uri + '/other', '', '/auth/callback', uri.replace('127.', 'user@127.')]) {
+    await rejects('callback must match the exact reserved URI: ' + invalid,
+      oauth.completeAuthorizationFromUrl(flow, invalid + query), 'EBADINPUT');
+  }
+  check('wrong callback URI does not consume the attempt', !flow.callbackStarted && mock.calls.length === 0);
+  const wrong = await oauth.completeAuthorizationFromUrl(flow, uri + '?code=c&state=not-the-state');
   check('pasted callback with a wrong state fails closed without a token request',
     wrong.ok === false && mock.calls.length === 0
     && oauth.getAuthorizationFlow(started.flowId).status === 'error');
@@ -735,9 +765,12 @@ async function testRemotePastedCallback() {
     }
     throw new Error('unexpected fetch ' + String(url));
   };
-  const good = await oauth.completeAuthorizationFromUrl(flow2,
-    'http://127.0.0.1:45678/auth/callback?code=pasted-code&state='
-    + encodeURIComponent(flow2.state) + '&client_id=' + CLIENT);
+  const callback = second.redirectUri + '?code=pasted-code&state=' + encodeURIComponent(flow2.state) + '&client_id=' + CLIENT;
+  const [good, duplicate] = await Promise.all([
+    oauth.completeAuthorizationFromUrl(flow2, callback), oauth.completeAuthorizationFromUrl(flow2, callback)
+  ]);
+  check('concurrent submissions exchange the code only once', !duplicate.ok
+    && remoteCalls.filter(call => call.url === oauth.TOKEN_URL).length === 1);
   check('pasted callback completes the flow and grants plan usage',
     good.ok === true && good.planEnabled === true && !!good.account,
     JSON.stringify({ good, cause: flow2.testCause }));
@@ -745,8 +778,7 @@ async function testRemotePastedCallback() {
     remoteCalls.some((call) => call.url === oauth.TOKEN_URL
       && new URLSearchParams(call.body).get('redirect_uri') === second.redirectUri));
   check('a completed pasted flow cannot be completed again',
-    (await oauth.completeAuthorizationFromUrl(flow2,
-      'http://127.0.0.1:45678/auth/callback?code=pasted-code&state=' + encodeURIComponent(flow2.state))).ok === false);
+    (await oauth.completeAuthorizationFromUrl(flow2, callback)).ok === false);
   for (const value of ['https://evil.example/login?code=a', 'javascript:alert(1)', 'http://127.0.0.1:1/other']) {
     const third = await oauth.startAuthorizationFlow({
       fetchImpl: mock.fetchImpl, authImpl: store, settingsImpl: storeSettings,
@@ -777,6 +809,7 @@ async function main() {
     await testValidationAndTransfer();
     await testJwtVerification();
     await testLoopbackFlow();
+    await testScopeFallback();
     await testRefreshAndRevocation();
     await testCrossProcessLock();
     testRuntimeClassification();

@@ -23,9 +23,11 @@ Local sign-in is offered when the server request is loopback, no non-loopback pu
 
 OpenAI requires the callback on `127.0.0.1` of the machine running the browser, so a remote deployment cannot receive it. The browser therefore opens the same official authorization URL with an ephemeral loopback redirect URI reserved on the server, and after signing in the user copies the page address the browser ended on — a `http://127.0.0.1:<port>/auth/callback?code=…&state=…` URL — and pastes it into the form. `POST /api/auth/sign-in/codex/complete` accepts only `flowId` and that URL, rejects any other host, path or scheme, validates `state` exactly as the local listener does, and exchanges the code with the redirect URI reserved for the attempt. Only a flow started in remote mode accepts a paste; a local flow completes through its own listener. The pasted URL contains a one-time authorization code and is only sent to this server.
 
+Paste the complete URL, including the exact port reserved for the attempt. A mismatched address can be corrected before submission to OpenAI. Once a callback is claimed, concurrent submissions cannot exchange the code again.
+
 ### Plan consent
 
-Plan inference requires the exact granted scope `chatgpt.tokens.use.direct`. A valid ID token alone is not plan consent. If consent is declined, mouaif retains the validated sign-in but marks plan usage disabled; the account cannot list models or run inference. **Enable ChatGPT plan usage** repeats OAuth for that account with the complete scopes. Ordinary sign-in does not force consent every time. **Use a separate API key** opens the distinct OpenAI API-key provider without changing this connection or its billing.
+Plan inference requires the exact granted scope `chatgpt.tokens.use.direct`. A valid ID token alone is not plan consent. Only an omitted OAuth scope inherits the requested scopes at sign-in or the previous grant on refresh. Empty, malformed or oversized scope strings disable plan usage. If consent is declined, mouaif retains the validated sign-in but marks plan usage disabled; the account cannot list models or run inference. **Enable ChatGPT plan usage** repeats OAuth for that account with the complete scopes. Ordinary sign-in does not force consent every time. **Use a separate API key** opens the distinct OpenAI API-key provider without changing this connection or its billing.
 
 ## Remote VM: protected export and import
 
