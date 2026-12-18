@@ -46,6 +46,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [OpenAI Codex](codex.md) — use your ChatGPT plan with official Sign in with ChatGPT, Responses streaming, and tool calls.
 - [Model picker](model-picker.md) — search, filter by provider, and switch the chat's model.
 - [Model bookmarks](model-bookmarks.md) — pinned and recently used models at the top of the picker.
+- [Model preferences](model-preferences.md) — save model options per connection, project and chat.
 - [Thinking level](thinking-level.md) — choose how much the model reasons, when the provider supports it.
 - [Max output tokens](max-output-tokens.md) — cap how many tokens a model may write per turn.
 - [Prompt caching](prompt-caching.md) — how cached prompt prefixes lower Anthropic costs.
@@ -94,6 +95,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [Message copy](message-copy.md) — copy any message with one tap.
 - [Full-screen images in the chat](chat-image-zoom.md) — tap any picture to open it full screen.
 - [Touch taps](touch-taps.md) — every control answers a single tap on a phone; hover styling is scoped to mouse devices.
+- [Compact controls and dialogs](compact-controls.md) — action placement, touch areas, keyboard focus and confirmations.
 - [Retry and auto-retry](retry-and-auto-retry.md) — retry a failed turn, or let the app retry once automatically.
 - [Chat error surfacing](chat-error-surfacing.md) — how a failed request shows up in the chat.
 - [Screen capture](screen-capture.md) — capture a screen, take timed snapshots, review the PNGs, and attach the ones you pick.
