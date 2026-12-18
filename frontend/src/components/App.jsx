@@ -60,74 +60,68 @@ const SettingsExtensionsView = lazyNamed(() => import('./SettingsExtensions.jsx'
 const SettingsExtensionPageView = lazyNamed(() => import('./SettingsExtensions.jsx'), 'SettingsExtensionPageView');
 const ExtensionRouteView = lazyNamed(() => import('./SettingsExtensions.jsx'), 'ExtensionRouteView');
 const SettingsThemeEditView = lazyNamed(() => import('./SettingsThemeEdit.jsx'), 'SettingsThemeEditView');
+const routeEntry = (component, { props, fullPage = false, lazy = false } = {}) => ({
+  component,
+  props,
+  fullPage,
+  lazy
+});
 const ROUTES = {
-chats: [ProjectsView],
-themeMockup: [ThemeMockupView],
-chatReviewMockup: [ChatReviewMockupView],
+chats: routeEntry(ProjectsView),
+themeMockup: routeEntry(ThemeMockupView, { fullPage: true }),
+chatReviewMockup: routeEntry(ChatReviewMockupView, { fullPage: true }),
 // Dictation is a settings sub-page now (Settings → App defaults → Dictation),
 // so it is lazy like the rest of them: the mic-recording helpers the chat
 // composer shares live in `frontend/src/dictation.js`, not here, so the chat
 // path no longer pays for this page's code.
-settingsDictation: [DictationView],
-settingsLiveVoice: [LiveVoiceView],
-inspector: [InspectorView],
-picker: [ProjectPickerView, ({ dir, from }) => ({ dir, from })],
-sharedWithMe: [SharedWithMeView, ({ from }) => ({ from })],
-chat: [ChatView, ({ chatId, projectDir }) => ({ chatId, projectDir })],
-settings: [SettingsHomeView],
-settingsProviders: [SettingsProvidersView],
-settingsProviderNew: [SettingsProviderNewView, ({ type }) => ({ type })],
-settingsProviderEdit: [SettingsProviderEditView, ({ id }) => ({ id })],
-settingsProject: [SettingsProjectView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from })],
-settingsProjectTechnical: [SettingsProjectView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'technical' })],
-settingsProjectOutput: [SettingsProjectView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'output' })],
-settingsProjectPreview: [SettingsProjectView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'preview' })],
-settingsProjectAgentFiles: [SettingsProjectView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'agentFiles' })],
-settingsProjectToolView: [SettingsProjectView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'toolView' })],
-settingsProjectShellReview: [ShellReviewPageView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from })],
-settingsProjectToolOverrides: [ToolOverridesPageView, ({ projectDir, chatId, from }) => ({ projectDir, chatId, from })],
-settingsProjectHide: [SettingsHiddenContentView, ({ projectDir, chatId, from, filePath }) => ({ projectDir, chatId, from, filePath })],
-settingsDefaults: [SettingsDefaultsView],
-settingsNotifications: [SettingsNotificationsView],
-settingsPrompts: [SettingsPromptsView, ({ projectDir, id = '', scope = '', chatId, from }) => ({ projectDir, initialId: id, scope, chatId, from })],
-settingsAgents: [SettingsAgentsView, ({ projectDir, from, chatId }) => ({ projectDir, from, chatId })],
-settingsAgentEdit: [SettingsAgentEditView, ({ id, projectDir, from, chatId, returnTo, isNew }) => ({ id, projectDir, from, chatId, returnTo, isNew })],
-settingsActions: [SettingsActionsView, ({ projectDir, from, chatId, scope }) => ({ projectDir, from, chatId, scope })],
-settingsActionEdit: [SettingsActionEditView, ({ id, projectDir, from, chatId, scope }) => ({ id, projectDir, from, chatId, scope })],
-settingsMcp: [SettingsMcpView, ({ projectDir, from, chatId }) => ({ projectDir, from, chatId })],
-settingsMcpEdit: [SettingsMcpEditView, ({ id, projectDir, scope, from, chatId }) => ({ id, projectDir, scope, from, chatId })],
-settingsMcpRegistry: [SettingsMcpRegistryView, ({ projectDir, from, chatId }) => ({ projectDir, from, chatId })],
-settingsTags: [SettingsTagsView, ({ projectId, projectDir, from }) => ({ projectId, projectDir, from })],
-settingsPricing: [SettingsPricingView],
-settingsProjects: [SettingsProjectsView],
-settingsAccess: [AccessSettingsView],
-settingsAbout: [SettingsAboutView],
-settingsThemes: [SettingsThemesView],
-settingsHooks: [SettingsHooksView],
-settingsExtensions: [SettingsExtensionsView],
-settingsExtensionPage: [SettingsExtensionPageView, ({ extensionId, surfaceId }) => ({ extensionId, surfaceId })],
-settingsThemeEdit: [SettingsThemeEditView, ({ id, from }) => ({ id, from })],
-extensionRoute: [ExtensionRouteView, ({ extensionId, surfaceId }) => ({ extensionId, surfaceId })]
+settingsDictation: routeEntry(DictationView, { fullPage: true, lazy: true }),
+settingsLiveVoice: routeEntry(LiveVoiceView, { fullPage: true, lazy: true }),
+inspector: routeEntry(InspectorView, { lazy: true }),
+picker: routeEntry(ProjectPickerView, { props: ({ dir, from }) => ({ dir, from }), fullPage: true }),
+sharedWithMe: routeEntry(SharedWithMeView, { props: ({ from }) => ({ from }), fullPage: true }),
+chat: routeEntry(ChatView, { props: ({ chatId, projectDir }) => ({ chatId, projectDir }), fullPage: true }),
+settings: routeEntry(SettingsHomeView),
+settingsProviders: routeEntry(SettingsProvidersView, { fullPage: true, lazy: true }),
+settingsProviderNew: routeEntry(SettingsProviderNewView, { props: ({ type }) => ({ type }), fullPage: true, lazy: true }),
+settingsProviderEdit: routeEntry(SettingsProviderEditView, { props: ({ id }) => ({ id }), fullPage: true, lazy: true }),
+settingsProject: routeEntry(SettingsProjectView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from }), fullPage: true, lazy: true }),
+settingsProjectTechnical: routeEntry(SettingsProjectView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'technical' }), fullPage: true, lazy: true }),
+settingsProjectOutput: routeEntry(SettingsProjectView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'output' }), fullPage: true, lazy: true }),
+settingsProjectPreview: routeEntry(SettingsProjectView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'preview' }), fullPage: true, lazy: true }),
+settingsProjectAgentFiles: routeEntry(SettingsProjectView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'agentFiles' }), fullPage: true, lazy: true }),
+settingsProjectToolView: routeEntry(SettingsProjectView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from, page: 'toolView' }), fullPage: true, lazy: true }),
+settingsProjectShellReview: routeEntry(ShellReviewPageView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from }), fullPage: true, lazy: true }),
+settingsProjectToolOverrides: routeEntry(ToolOverridesPageView, { props: ({ projectDir, chatId, from }) => ({ projectDir, chatId, from }), fullPage: true, lazy: true }),
+settingsProjectHide: routeEntry(SettingsHiddenContentView, { props: ({ projectDir, chatId, from, filePath }) => ({ projectDir, chatId, from, filePath }), fullPage: true, lazy: true }),
+settingsDefaults: routeEntry(SettingsDefaultsView, { fullPage: true, lazy: true }),
+settingsNotifications: routeEntry(SettingsNotificationsView, { fullPage: true, lazy: true }),
+settingsPrompts: routeEntry(SettingsPromptsView, { props: ({ projectDir, id = '', scope = '', chatId, from }) => ({ projectDir, initialId: id, scope, chatId, from }), fullPage: true, lazy: true }),
+settingsAgents: routeEntry(SettingsAgentsView, { props: ({ projectDir, from, chatId }) => ({ projectDir, from, chatId }), fullPage: true, lazy: true }),
+settingsAgentEdit: routeEntry(SettingsAgentEditView, { props: ({ id, projectDir, from, chatId, returnTo, isNew }) => ({ id, projectDir, from, chatId, returnTo, isNew }), fullPage: true, lazy: true }),
+settingsActions: routeEntry(SettingsActionsView, { props: ({ projectDir, from, chatId, scope }) => ({ projectDir, from, chatId, scope }), fullPage: true, lazy: true }),
+settingsActionEdit: routeEntry(SettingsActionEditView, { props: ({ id, projectDir, from, chatId, scope }) => ({ id, projectDir, from, chatId, scope }), fullPage: true, lazy: true }),
+settingsMcp: routeEntry(SettingsMcpView, { props: ({ projectDir, from, chatId }) => ({ projectDir, from, chatId }), fullPage: true, lazy: true }),
+settingsMcpEdit: routeEntry(SettingsMcpEditView, { props: ({ id, projectDir, scope, from, chatId }) => ({ id, projectDir, scope, from, chatId }), fullPage: true, lazy: true }),
+settingsMcpRegistry: routeEntry(SettingsMcpRegistryView, { props: ({ projectDir, from, chatId }) => ({ projectDir, from, chatId }), fullPage: true, lazy: true }),
+settingsTags: routeEntry(SettingsTagsView, { props: ({ projectId, projectDir, from }) => ({ projectId, projectDir, from }), fullPage: true, lazy: true }),
+settingsPricing: routeEntry(SettingsPricingView, { fullPage: true, lazy: true }),
+settingsProjects: routeEntry(SettingsProjectsView, { fullPage: true, lazy: true }),
+settingsAccess: routeEntry(AccessSettingsView, { fullPage: true }),
+settingsAbout: routeEntry(SettingsAboutView, { fullPage: true, lazy: true }),
+settingsThemes: routeEntry(SettingsThemesView, { fullPage: true, lazy: true }),
+settingsHooks: routeEntry(SettingsHooksView, { fullPage: true, lazy: true }),
+settingsExtensions: routeEntry(SettingsExtensionsView, { fullPage: true, lazy: true }),
+settingsExtensionPage: routeEntry(SettingsExtensionPageView, { props: ({ extensionId, surfaceId }) => ({ extensionId, surfaceId }), fullPage: true, lazy: true }),
+settingsThemeEdit: routeEntry(SettingsThemeEditView, { props: ({ id, from }) => ({ id, from }), fullPage: true, lazy: true }),
+extensionRoute: routeEntry(ExtensionRouteView, { props: ({ extensionId, surfaceId }) => ({ extensionId, surfaceId }), lazy: true })
 };
-const FULL_PAGE_ROUTES = new Set([
-'chat', 'picker', 'sharedWithMe', 'themeMockup', 'chatReviewMockup', ...Object.keys(ROUTES).filter((name) => name.startsWith('settings') && name !== 'settings')
-]);
-// Set of route names whose view component is a Preact lazy() component.
-// Only these need a <Suspense> boundary; the eager views resolve
-// synchronously so the fallback never paints for them.
-const LAZY_ROUTE_NAMES = new Set([
-'inspector', 'settingsDictation', 'settingsLiveVoice',
-'settingsProviders', 'settingsProviderNew', 'settingsProviderEdit',
-'settingsProject', 'settingsProjectTechnical', 'settingsProjectOutput', 'settingsProjectPreview', 'settingsProjectAgentFiles', 'settingsProjectToolView', 'settingsProjectHide', 'settingsProjectShellReview', 'settingsProjectToolOverrides',
-'settingsDefaults', 'settingsNotifications', 'settingsAbout',
-'settingsPrompts', 'settingsAgents', 'settingsAgentEdit',
-'settingsActions', 'settingsActionEdit',
-'settingsMcp', 'settingsMcpEdit', 'settingsMcpRegistry',
-'settingsTags', 'settingsPricing', 'settingsProjects',
-'settingsThemes', 'settingsThemeEdit', 'settingsHooks', 'settingsExtensions', 'settingsExtensionPage', 'extensionRoute'
-]);
+function isFullPageRoute(name) {
+  return !!(ROUTES[name] && ROUTES[name].fullPage);
+}
 function renderRoute(view) {
-const [View = ProjectsView, getProps] = ROUTES[view.name] || [];
+const entry = ROUTES[view.name];
+const View = (entry && entry.component) || ProjectsView;
+const getProps = entry && entry.props;
 // Key the view on its identity parameters so navigating to the same route
 // with a different projectDir / id / scope remounts it (fresh state + refs).
 // Without this, e.g. #/settings/prompts ⇄ #/settings/prompts?projectDir=…
@@ -141,10 +135,10 @@ const viewKey = view.name + '|' +
 (view.chatId || '') + '|' + (view.isNew ? 'new' : '') + '|' +
 (view.extensionId ? view.extensionId + '/' + view.surfaceId : '');
 const node = h(View, { key: viewKey, ...(getProps ? getProps(view) : null) });
-if (!LAZY_ROUTE_NAMES.has(view.name)) return node;
+if (!(entry && entry.lazy)) return node;
 return h(Suspense, {
 key: viewKey,
-fallback: h('p', { class: 'muted', role: 'status' }, 'Loading…')
+fallback: h('p', { class: 'muted hint', role: 'status', style: 'text-align:center;padding:2rem 1rem;' }, 'Loading…')
 }, node);
 }
 // ---- The parked chat list -----------------------------------------------
@@ -286,11 +280,11 @@ export function App() {
   useEffect(() => {
     if (chatDir && chatDir !== activeProject.value.dir) setActiveProject(chatDir, '');
   }, [chatDir]);
-  const showTabBar = !FULL_PAGE_ROUTES.has(view.name);
+  const showTabBar = !isFullPageRoute(view.name);
   if (view !== shownView) { cameFrom = shownView ? (isListRoute(shownView) ? 'list' : shownView.name) : ''; shownView = view; }
   const onList = isListRoute(view);
   if (onList) keepList = true;
-  else if (!FULL_PAGE_ROUTES.has(view.name)) keepList = false;
+  else if (!isFullPageRoute(view.name)) keepList = false;
   const list = onList || keepList ? h(ProjectsView, { key: 'chat-list', parked: !onList }) : null;
   const body = onList ? null : renderRoute(view);
   return h('div', { class: 'app__shell' },
