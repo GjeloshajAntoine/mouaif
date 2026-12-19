@@ -8,6 +8,8 @@ The tools cover the common "find the file, read the file, edit the file" loop wi
 
 ## Usage
 
+In `list_files`, `**/` matches zero or more complete directories. For example, `**/a.js` finds `a.js` and `src/a.js`, but not `beta.js`.
+
 ### Availability
 
 - Native file tools are always included in the base tool declaration.

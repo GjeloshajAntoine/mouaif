@@ -195,6 +195,10 @@ function writeFile(p, content) {
   assert(r2.ok === true, 'list_files ok');
   const paths = r2.result.entries.map((e) => e.path).sort();
   assert(paths.indexOf('src/a.js') >= 0, 'list_files includes src/a.js');
+  const recursive = async pattern => (await files.runFileTool('list_files', { projectDir: root, args: { pattern } })).result.entries.map(entry => entry.path);
+  assert((await recursive('**/a.js')).includes('src/a.js'), 'recursive glob finds nested filenames');
+  assert((await recursive('src/**/a.js')).includes('src/a.js'), 'recursive glob allows zero directories');
+  assert(!(await recursive('**/ME.md')).includes('README.md'), 'recursive glob rejects partial filenames');
   assert(paths.indexOf('src/b.ts') >= 0, 'list_files includes src/b.ts');
   assert(paths.indexOf('README.md') >= 0, 'list_files includes README.md');
   assert(paths.indexOf('.next/cache.js') >= 0, 'list_files includes .next');

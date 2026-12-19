@@ -599,9 +599,13 @@ function globToRegExp(pattern) {
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
     if (c === '*' && pattern[i + 1] === '*') {
-      src += '.*';
       i++;
-      if (pattern[i + 1] === '/') i++;
+      if (pattern[i + 1] === '/') {
+      src += '(?:[^/]+/)*';
+      i++;
+      } else {
+      src += '.*';
+      }
     } else if (c === '*') {
       src += '[^/]*';
     } else if (c === '?') {
