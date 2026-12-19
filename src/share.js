@@ -1130,7 +1130,7 @@ function attach(server, serverConfig) {
   };
   const pending = new Set();
   const retry = setInterval(() => {
-    if (!process.env.MOUAIF_SHARE_SIGNAL || !enabled()) return;
+    if (!enabled()) return;
     for (const p of store.listPeers('in')) {
       if (!p.paired || p.address !== 'rtc:incoming' || online(p.id) || pending.has(p.id)) continue;
       if (!store.listShares({ direction: 'in', peerId: p.id }).length) continue;

@@ -123,9 +123,13 @@ async function main(tmp) {
   await new Promise((r) => sharer.listen(0, '127.0.0.1', r));
   const A = 'http://127.0.0.1:' + sharer.address().port;
 
-  const broker = require('../src/share-signal').start({ host: '127.0.0.1', port: 0 });
-  await new Promise(resolve => broker.once('listening', resolve));
-  process.env.MOUAIF_SHARE_SIGNAL = 'ws://127.0.0.1:' + broker.address().port;
+  let broker;
+  if (process.argv.includes('--local')) delete process.env.MOUAIF_SHARE_SIGNAL;
+  else {
+    broker = require('../src/share-signal').start({ host: '127.0.0.1', port: 0 });
+    await new Promise(resolve => broker.once('listening', resolve));
+    process.env.MOUAIF_SHARE_SIGNAL = 'ws://127.0.0.1:' + broker.address().port;
+  }
   const worker = new Worker(__filename, {
     env: Object.assign({}, process.env, { MOUAIF_HOME: path.join(tmp, 'home-adder'), MOUAIF_MACHINE_NAME: 'adder-box' })
   });
@@ -511,7 +515,7 @@ async function main(tmp) {
     ok('revoked and replayed invitations fail; the joined project serves chats over WebRTC');
     console.log('share e2e: ' + passed + ' checks');
   } finally {
-    broker.close();
+    broker?.close();
     worker.postMessage({ type: 'stop' });
     await new Promise((r) => setTimeout(r, 200));
     try { await worker.terminate(); } catch { /* stopped */ }

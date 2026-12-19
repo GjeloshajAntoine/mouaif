@@ -11,7 +11,7 @@ const error = message => Object.assign(new Error(message), { status: 409, code: 
 // advertised identity in the signed share handshake, including on reconnect.
 function rendezvous(action, room, signal, waiting, expected) {
   const url = process.env.MOUAIF_SHARE_SIGNAL;
-  if (!url) throw error('Set MOUAIF_SHARE_SIGNAL on both instances to enable invitations.');
+  if (!url) return require('./share-local').local(action, room, signal, waiting, expected, store.identity().publicKey);
   const ws = new (require('ws'))(url, { handshakeTimeout: 5000, maxPayload: 65536 });
   sessions.add(ws);
   return new Promise((resolve, reject) => {
@@ -87,6 +87,7 @@ async function handle(action, body, { offer, receive, stop }) {
 }
 
 function close() {
+  require('./share-local').close();
   for (const entry of invites.values()) entry.cancel();
   for (const ws of sessions) ws.terminate();
 }

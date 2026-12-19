@@ -6,7 +6,7 @@ Share a project from the mouaif that has its folder, and add it on another mouai
 
 - **The project runs on the machine that has the folder.** Chats, the agent loop, tools, files, git, hooks, MCP servers and skills all stay there.
 - **The mouaif you use supplies the models.** Through the mouaif it was added on, a shared project uses that mouaif's providers and subscriptions, so the sharing machine needs no provider at all. Opened directly on the sharing machine, the project uses that machine's own providers.
-- WebRTC connects the two servers using a trusted self-hosted signaling service. Neither app needs a public address. Manual WebSocket sharing still requires a reachable recipient.
+- On the same machine or IPv4 LAN, scan the QR code or enter the invitation number. No environment variables or signaling service are needed. Manual WebSocket sharing still requires a reachable recipient.
 
 [App access](authentication.md) (`--auth`) is optional on either machine. Without it, anyone who can reach the app can manage shares. Enable it before exposing the app to a network.
 
@@ -90,7 +90,11 @@ A chat of a shared project, used from the mouaif it was added on, never needs a 
 - If the same folder path is already a registered project on the adding mouaif, adding is refused (`ESHARE_DIR_CONFLICT`).
 - A live view of the sharing machine's browser is not available. NAT and firewall restrictions may prevent direct connectivity.
 
-## Set up the signaling service
+## Local discovery
+
+With `MOUAIF_SHARE_SIGNAL` unset on both servers, mouaif discovers invitations using IPv4 multicast (UDP 5734). The number stays out of discovery packets and authenticates a temporary TLS connection on a dynamic TCP port for WebRTC setup. Keep the number private. Guest Wi-Fi isolation, container networks or firewalls can block discovery or direct connections.
+
+## Optional signaling service for separate networks
 
 Run the included signaling service on a trusted host (defaults to loopback port 5733):
 
@@ -104,6 +108,6 @@ Put it behind a private TLS WebSocket proxy or VPN. Restrict access to trusted p
 export MOUAIF_SHARE_SIGNAL=wss://signal.example.org
 ```
 
-No broker is selected by default. Configure `MOUAIF_ICE_SERVERS` as a JSON array of ICE server objects for routed networks. The broker matches peers and relays negotiation, not project data. The servers then use the signed share protocol over a reliable WebRTC data channel.
+Setting a broker replaces local discovery. Configure `MOUAIF_ICE_SERVERS` as a JSON array of ICE server objects for routed networks. The broker matches peers and relays negotiation, not project data. The servers then use the signed share protocol over a reliable WebRTC data channel.
 
 `POST /api/share/invite` takes `projectDir` and `access` and returns `number` and `expiresAt`. `POST /api/share/cancel` and `POST /api/share/join` take `number`; joining returns the pending `shareId` and pairing `code` for the existing accept endpoint.
