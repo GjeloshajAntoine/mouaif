@@ -29,12 +29,9 @@ Only the card you searched changes; every other project card keeps its own list.
 
 ## Speed
 
-A search reads message text, and a substring match cannot use an index, so the work a search does is the amount of message text it has to read. Two things keep that amount small:
+For rare terms, search can use an index of three-character sequences to find likely matches. It verifies those matches against the original text and checks unindexed message ranges and oversized messages separately. When the index is complete, checking for newer messages no longer requires walking the whole project.
 
-- **The newest chats are checked first.** Results are ranked by recency like the card's own list, and the server stops as soon as it has a full page. A common word therefore answers from the most recent chats and never reaches the older part of the transcript. On a project with 286 000 stored messages and about 850 MB of text, a search for `shell` or `the` answers in well under 100 ms.
-- **A chat whose title or draft matched is never scanned.** Its snippet comes from the text that already matched, so its messages are not read at all.
-
-A term that is genuinely rare still has to read the whole transcript before it can say so, which is the price of substring search; the deep match is then found and shown like any other.
+For common terms, short queries, or a mostly unindexed history, search checks the newest chats first and stops when the page is full. Both paths return results in the same order.
 
 ## Related
 

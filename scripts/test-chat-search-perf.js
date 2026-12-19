@@ -412,7 +412,30 @@ function main() {
     'a partly built index answers exactly like the plain query'
   );
 
-  // And once it is backfilled it is covered again, so the index gets used.
+  // Leave the oldest messages outside the index, but cover enough rows to
+  // exercise the index-first plan. Inspect the actual SQL, not a copy: an
+  // empty upper range must not cost a walk of every message in the project.
+  search.backfill(d, { maxMs: 0, maxRows: BULK });
+  const partial = search.searchStats(d);
+  assert.ok(partial.backfill > 0 && partial.backfill < partial.maxRowid / 2);
+  let plan = '';
+  const traced = {
+    prepare(sql) {
+      if (sql.includes('WITH matched AS')) {
+        plan = d.prepare('EXPLAIN QUERY PLAN ' + sql).all({
+          dir: PROJECT, like: '%kumquat%', match: search.matchExpression(search.queryTrigrams('kumquat')),
+          backfill: partial.backfill, watermark: partial.watermark, limit: 20
+        }).map((row) => row.detail).join('\n');
+      }
+      return d.prepare(sql);
+    }
+  };
+  assert.deepEqual(shape(search.searchChats(traced, PROJECT, 'kumquat', {}, HELPERS)),
+    shape(reference(PROJECT, 'kumquat')), 'old messages are still found below the backfill frontier');
+  assert.match(plan, /INTEGER PRIMARY KEY \(rowid<\?\)/, 'seek below the backfill frontier');
+  assert.match(plan, /INTEGER PRIMARY KEY \(rowid>\?\)/, 'seek above the watermark');
+
+  // Finish the backfill and check the fully indexed path again.
   search.backfill(d, { maxMs: 60000, maxRows: 100000 });
   const covered = search.searchStats(d);
   assert.equal(covered.tailRowids, 0, 'backfill covers the tail');

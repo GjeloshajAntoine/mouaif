@@ -517,7 +517,7 @@ function searchStats(d) {
 
 // ---- the query -------------------------------------------------------------
 
-// matchedMessages(current, params) — the message half of the index-first plan,
+// matchedMessages(current) — the message half of the index-first plan,
 // as a CTE body.
 //
 // Both halves apply the same LIKE, so their union is exactly the unindexed
@@ -526,45 +526,34 @@ function searchStats(d) {
 // condition is answered from the row table or from a tiny lookup table — never
 // by scanning the transcript to find out what is missing.
 //
-// The overflow half is a separate SELECT joined from `search_overflow` rather
-// than `rowid IN (SELECT ...)` folded into the watermark scan: an IN-subquery
-// makes SQLite walk every row of the project and probe the small table for each
-// one, whereas driving from the (tiny) overflow table reads only those rows by
-// primary key. `UNION` rather than `UNION ALL` because a row can be in both the
-// watermark ranges and the overflow list, and the fold below only needs it once.
-//
-// Only ever called with a non-empty `params.match`: a query with no usable
-// trigram ("ab", a non-ASCII term, `%`) runs planPlain() instead, because the
-// index cannot narrow it and the plain query is already the right shape.
-function matchedMessages(current, params) {
-  const indexed = `
-    SELECT msg.project_dir AS project_dir, msg.chat_id AS chat_id, msg.seq AS seq
+// Keep each range separate. NOT INDEXED still allows a rowid seek, but stops
+// SQLite choosing the project index and walking every message even when the
+// range above the watermark is empty. Overflow rows get direct rowid lookups.
+// Overlaps cannot change MIN(seq) per chat, so UNION ALL needs no dedup sort.
+function matchedMessages(current) {
+  const parts = [`
+    SELECT msg.chat_id, msg.seq
     FROM ${SEARCH_TABLE} f
     JOIN message_store msg ON msg.rowid = f.rowid
     WHERE ${SEARCH_TABLE} MATCH @match
       AND msg.project_dir = @dir
+      AND msg.content LIKE @like ESCAPE '\\'`];
+  const tail = (range) => `
+    SELECT msg.chat_id, msg.seq
+    FROM message_store msg NOT INDEXED
+    WHERE ${range} AND msg.project_dir = @dir
       AND msg.content LIKE @like ESCAPE '\\'`;
-  const unindexed = [];
-  if (current.backfill > 0) unindexed.push('msg.rowid <= @backfill');
-  if (current.watermark > 0) unindexed.push('msg.rowid > @watermark');
-  const parts = [indexed];
-  if (unindexed.length) {
-    parts.push(`
-    SELECT msg.project_dir AS project_dir, msg.chat_id AS chat_id, msg.seq AS seq
-    FROM message_store msg
-    WHERE msg.project_dir = @dir
-      AND msg.content LIKE @like ESCAPE '\\'
-      AND (${unindexed.join(' OR ')})`);
-  }
+  if (current.backfill > 0) parts.push(tail('msg.rowid <= @backfill'));
+  if (current.watermark > 0) parts.push(tail('msg.rowid > @watermark'));
   if (current.overflow > 0) {
     parts.push(`
-    SELECT msg.project_dir AS project_dir, msg.chat_id AS chat_id, msg.seq AS seq
+    SELECT msg.chat_id, msg.seq
     FROM ${OVERFLOW_TABLE} ov
     JOIN message_store msg ON msg.rowid = ov.rowid
     WHERE ov.project_dir = @dir
       AND msg.content LIKE @like ESCAPE '\\'`);
   }
-  return parts.length === 1 ? parts[0] : `SELECT * FROM (${parts.join(' UNION ')})`;
+  return parts.join(' UNION ALL ');
 }
 
 // candidateCount(d, expr, dir, budget) -> indexed rows that could match.
@@ -599,7 +588,7 @@ function listColumns(helpers) {
 // candidate set, which is why it is only chosen when that set is bounded.
 function planIndexFirst(d, params, helpers, current) {
   return d.prepare(`
-    WITH matched AS (${matchedMessages(current, params)}),
+    WITH matched AS (${matchedMessages(current)}),
       hits AS (SELECT chat_id, MIN(seq) AS match_seq FROM matched GROUP BY chat_id)
     SELECT ${listColumns(helpers)},
            (c.title LIKE @like ESCAPE '\\') AS title_hit,
