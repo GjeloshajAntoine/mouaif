@@ -16,7 +16,7 @@ Open the chat model picker and tap the sliders beside a model. On a phone, Model
 
 The order from lowest to highest priority is **App → Project → chat header/gear fallback → matching agent → Chat model options → one-run approval**. The header's **Inherit** clears its fallback; it does not erase saved Chat options. An explicitly empty approval requests provider-default reasoning for that run. The [gear's output cap](./max-output-tokens.md) is a chat-wide fallback, not another copy of the model's Chat setting.
 
-## Implementation notes
+## Why options differ between models
 
 - The controls depend on the adapter and catalog. Refresh the picker if model-specific controls are missing. Context, pricing, dates, descriptions and defaults are informational, not request overrides. Search metadata never grants tool access.
 - Parallel tool settings are sent only when the request offers tools. OpenRouter ignores **Off** for models marked as requiring reasoning, including agent and approval overrides. Numbered reasoning budgets become `reasoning.max_tokens`, not effort names. Anthropic omits sampling during active thinking; otherwise temperature wins over Top P if both are set. Claude may reserve extra output room for a thinking budget.

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Run mouaif on the computer that holds your project. This guide takes you from the first login to a chat that can read your README with your approval.
+Run mouaif on the computer that holds your project. You’ll sign in, connect an AI provider, and open a project folder. For your first chat, ask how to run the tests and review the request to read your README. If the folder is empty, ask for a project layout instead.
 
 ## Before you start
 

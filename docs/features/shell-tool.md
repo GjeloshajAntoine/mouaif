@@ -2,7 +2,11 @@
 
 ## Overview
 
-`mouaif` ships a built-in `shell` tool the model can invoke. The tool runs a command in the project's working directory, captures stdout / stderr / exit code / duration, and returns the result to the model. Interpreter overrides are validated as executable files, and timeouts/cancellation terminate the POSIX process group so child processes do not outlive the call. Calls and results ride the chat as `tool_call` and `tool_result` SSE events (see [docs/features/ai-client.md](./ai-client.md) for the reserved event names) and are persisted with the transcript and written to the trace file when tracing is on. The tool is **off by default per project**; the user opts in through project settings and gates every call with the authorization system ([docs/features/tool-authorization.md](./tool-authorization.md)).
+Use `shell` to ask the assistant to run a command such as `git status --short` in the chat’s working folder. The result includes standard output, errors, exit code, and elapsed time. For commands that need you to answer a prompt, use the [interactive terminal](./cli-modal.md) instead.
+
+Shell access is **off by default** for each project. Choose **Ask** to review commands before they run. See [Tool authorization](./tool-authorization.md) for other options.
+
+mouaif validates interpreter overrides as executable files. On POSIX, cancellation and timeouts stop the process group. Calls and results appear as [`tool_call` and `tool_result` events](./ai-client.md) and are saved in the transcript and, when enabled, the trace file.
 
 ## Usage
 

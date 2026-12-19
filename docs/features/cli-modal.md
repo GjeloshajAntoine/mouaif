@@ -2,9 +2,9 @@
 
 ## Overview
 
-The CLI modal is a full-screen command prompt inside a chat, opened from the composer's File button → **Cli**. It runs a persistent shell for the project — the platform shell (`cmd.exe` on Windows, the user's `$SHELL` or `/bin/sh` on POSIX) — with the project directory as the working directory. Output streams into the modal; each line typed at the prompt is sent to the same running process.
+Open **File → Cli** in the chat composer to run commands yourself. The terminal starts in the project directory and keeps the same shell running between commands. For example, after you use `cd`, the next command runs in the directory you selected.
 
-The session runs on a **pseudo-terminal** on macOS, Linux, BSD, and supported Windows x64/ARM64 installations, so programs that ask a question (`npm publish` under two-factor authentication, `git commit` for a missing identity, `sudo`, `read`) can show the prompt and read the answer you type, and programs that only print full output to a terminal — npm's 2FA link — print it complete.
+The shell is `cmd.exe` on Windows and `$SHELL` or `/bin/sh` on POSIX. On macOS, Linux, BSD, and supported Windows x64/ARM64 installations, a pseudo-terminal lets you answer interactive prompts, such as a two-factor authentication request from `npm publish`.
 
 ![The CLI sheet at 390 px running npm test inside the project directory: the live shell output, suggestion chips for the session command and the project files, the command field, and two rows of small terminal keys (Esc, Tab, ^C, ^D, ^Z, ^L, Ctrl, arrows, Fn, PgUp, PgDn) above the line naming what the modifiers do.](./images/landing/terminal.png)
 

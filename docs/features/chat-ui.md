@@ -2,7 +2,7 @@
 
 ## Overview
 
-The chat view provides a mobile-first AI conversation interface with real-time streaming, interactive tool execution, markdown formatting, model selection, and token usage tracking.
+Choose a model in the header, then type your request in the composer at the bottom of the chat. Press `Enter` to send or `Shift+Enter` to start a new line. As the reply arrives, follow tool calls in the transcript and check token usage in the header.
 
 ## Interface structure
 

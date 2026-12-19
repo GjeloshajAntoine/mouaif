@@ -2,11 +2,13 @@
 
 ## Overview
 
-To send a message, mouaif needs a connection to the provider that serves the model you picked. A connection is an API key — or a browser sign-in — that you give to the provider. It does **not** log you into mouaif; for the app login see [Authentication](./authentication.md).
+Connect a provider once in **Settings → Providers** to make its models available across projects. You can sign in with a provider account, enter an API key, or connect to a model server you run yourself.
 
-Connections live at app level, not per project: you add a provider once and every project can use it.
+Provider credentials give mouaif access to models. To sign in to the app itself, see [Authentication](./authentication.md).
 
 ## Usage
+
+![Add provider screen with account sign-in and connection choices](./images/landing/providers.png)
 
 ### Connect a provider
 
@@ -16,7 +18,7 @@ Connections live at app level, not per project: you add a provider once and ever
    - **Paste an API key** — OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, DeepSeek, Azure OpenAI, or another OpenAI-compatible service.
    - **Run on your own server** — Ollama, LM Studio, or llama.cpp.
    - **Continue with ChatGPT** — official ChatGPT (Codex) sign-in for local use; see [OpenAI Codex](./codex.md). Remote VMs use protected credential transfer instead.
-3. Fill in what the next screen asks for. A name and a custom address are under **Advanced** when you don't need them.
+3. Enter the details for your connection. Open **Advanced** to give it a name or specify a custom address.
 4. Tap **Add provider**. If you signed in, the provider is added as soon as sign-in finishes.
 
 mouaif then tests the connection. If it works, you return to the list. If it doesn't, the provider is still saved and you land on its form with the reason, so you can fix it or delete it.

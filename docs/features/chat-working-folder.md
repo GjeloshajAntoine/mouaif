@@ -2,11 +2,13 @@
 
 ## Overview
 
-The `change_working_folder` chat tool gives a conversation its own working directory for isolated or partial development. It selects a directory that **already exists**, or returns the chat to the original project folder. It never creates a folder, never runs Git, and never manages branches: preparing a checkout or a workspace is an ordinary, separately authorized shell command.
+Point a chat at a subfolder to work on one package, or at a separate Git worktree to keep edits out of your main checkout. Selecting a subfolder alone doesn’t isolate changes: other chats using the same files will see your edits.
 
 ## Usage
 
-For implementation requests the built-in coding prompts tell the assistant to prepare a workspace with an authorized shell command, then point the chat at that existing folder with `change_working_folder` before editing or launching coding subagents. A folder you selected or requested is always kept, and a chat that has not switched keeps using the original project.
+`change_working_folder` selects an **existing directory**. It doesn’t create folders, run Git, or switch branches. For a new worktree, the assistant first needs permission to run a separate shell command to create it. The chat keeps using the original project folder until you switch.
+
+Try one of these requests:
 
 ```text
 Create an isolated Git worktree for this chat and implement the change there.

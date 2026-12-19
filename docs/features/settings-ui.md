@@ -2,9 +2,9 @@
 
 ## Overview
 
-Two surfaces in this commit. The REST surface is the endpoints the mobile UI calls; the mobile UI is the panel at `/` that lets a user edit app-level settings, provider connections, and raw project settings without `curl`.
+Open **Settings** to connect a provider, change defaults for all projects or adjust a single project. Choose **Projects** to change one folder without affecting the others. See [how project settings override app defaults](./app-and-project-settings.md).
 
-The endpoints build on [App and project settings](./app-and-project-settings.md). The current UI manages app-level provider connections and project settings.
+![Settings with Providers, Projects and app defaults](./images/landing/settings.png)
 
 Project settings use a simple mobile-first list. Technical details (the raw `.mouaif.json` editor and resolved values) are on a dedicated page linked at the very bottom. **Save file** applies the edited object, including removal of top-level keys: removed keys are sent through the existing `unset` field so they fall back to app defaults. Failed saves keep the draft and re-enable Save for retry. Every agent row also opens a dedicated configuration page for its instructions, model, tools, and deletion action.
 

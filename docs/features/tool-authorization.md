@@ -2,9 +2,9 @@
 
 ## Overview
 
-Every tool call the model initiates — and every `@shell` command the user types in the composer — passes through an **authorization gate** before the runner executes. The user picks one of three primary modes per tool — **Off**, **Ask**, **Allow** — from a one-tap segmented control. An allowlist is an advanced refinement of Ask, not a fourth choice. The default is `ask`, so first use prompts for approval.
+Choose **Off** to block a tool, **Ask** to review calls before they run, or **Allow** to run calls without a prompt. These checks apply to assistant tool calls and to `@shell` commands you type in the composer. An allowlist lets you approve matching calls automatically under **Ask**.
 
-The mode has **two scopes**, and the surface decides which one is written:
+For a one-chat exception, use the chat’s **Tools** card or the composer’s tool popup. To change the default for the whole project, use project settings.
 
 | Surface | Scope | Stored in |
 |---|---|---|

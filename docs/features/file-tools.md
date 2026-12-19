@@ -2,11 +2,11 @@
 
 ## Overview
 
-`mouaif` ships built-in tools the model can call to read, list, search, create, and safely edit project files — `read_file`, `list_files`, `search_files`, `write_file`, and `edit_file`. They are wired through the same tool pipeline as [`shell`](./shell-tool.md), so the model sees them as ordinary function calls and the chat UI renders them as the same tool-call / tool-result cards. Every call is gated by the per-project [authorization module](./tool-authorization.md) and refuses any path that escapes the project root.
-
-The tools cover the common "find the file, read the file, edit the file" loop without requiring an MCP server. They are not a replacement for `shell` (a model that wants to run a build, install a dep, or `git diff` still uses `shell`) and they are not a replacement for MCP (third-party tool ecosystems — Postgres, Playwright, GitHub — still come in via `mcp__<server>__<tool>`). They are the boring file primitives every agent needs.
+Ask the assistant to find and read project files (`list_files`, `search_files`, `read_file`), change a specific passage (`edit_file`), or create or replace a file (`write_file`). These tools work without an MCP server. Each call appears in the chat, follows your [tool permissions](./tool-authorization.md), and rejects paths outside the project root.
 
 ## Usage
+
+For a read-only first pass, try: “Find where the README explains installation and show me the relevant lines. Don’t edit anything.” Then ask for a specific change. To review tracked edits, run `git diff` in the [terminal](./cli-modal.md) or ask the assistant to run it with the [shell tool](./shell-tool.md).
 
 In `list_files`, `**/` matches zero or more complete directories. For example, `**/a.js` finds `a.js` and `src/a.js`, but not `beta.js`.
 

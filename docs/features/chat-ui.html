@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Chat UI — mobile shell and conversation view — mouaif docs</title>
-  <meta name="description" content="The chat view provides a mobile-first AI conversation interface with real-time streaming, interactive tool execution, markdown formatting, model selection,…" />
+  <meta name="description" content="Choose a model in the header, then type your request in the composer at the bottom of the chat. Press `Enter` to send or `Shift+Enter` to start a new line. As…" />
   <meta property="og:site_name" content="mouaif docs" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Chat UI — mobile shell and conversation view — mouaif docs" />
-  <meta property="og:description" content="The chat view provides a mobile-first AI conversation interface with real-time streaming, interactive tool execution, markdown formatting, model selection,…" />
+  <meta property="og:description" content="Choose a model in the header, then type your request in the composer at the bottom of the chat. Press `Enter` to send or `Shift+Enter` to start a new line. As…" />
   <meta property="og:url" content="https://gjeloshajantoine.github.io/mouaif/features/chat-ui.html" />
   <link rel="stylesheet" href="../assets/site.css" />
 </head>
@@ -41,7 +41,7 @@
     <main class="main">
       <h1 id="chat-ui-mobile-shell-and-conversation-view">Chat UI — mobile shell and conversation view</h1>
 <h2 id="overview">Overview</h2>
-<p>The chat view provides a mobile-first AI conversation interface with real-time streaming, interactive tool execution, markdown formatting, model selection, and token usage tracking.</p>
+<p>Choose a model in the header, then type your request in the composer at the bottom of the chat. Press <code>Enter</code> to send or <code>Shift+Enter</code> to start a new line. As the reply arrives, follow tool calls in the transcript and check token usage in the header.</p>
 <h2 id="interface-structure">Interface structure</h2>
 <ul><li><p><strong>Header bar</strong> — includes the chat switcher to jump between conversations in the same project, the active model picker button, a quick model refresh action, and options to rename, export trace, or delete the chat. The header is a compact two-line bar: the back button, chat title, and usage chips sit on the top line, while the model picker (a text-sized dropdown showing the model id only) and thinking-level select share a single second line. The picker truncates its label rather than wrapping the controls into a third line. The usage chips are <strong>Context</strong>, <strong>Total</strong>, and — when the provider reports one — <strong>Balance</strong>, the account&#39;s remaining credit (see <a href="usage-metrics.html#account-balance">Usage metrics</a>). The two header icons (project-settings gear and tool-popup wrench) stack one per line on the right, matching the top line&#39;s height. The head has no vertical padding — vertical rhythm comes only from the flex <code>gap</code> and the bottom border — so there is no visible gap between the app header and the title, and no gap between the usage chips and the model row below.</p></li><li><p><strong>Transcript area</strong> — displays conversational messages with markdown support, expandable system prompt details, inline tool run cards with live execution status, and per-message usage metrics. Every row spans the full width of the transcript&#39;s inner box, so short rows (a one-line <code>Read …</code> card) line up with long ones instead of shrinking and floating; the message bubble inside still hugs its text from that shared left edge, and user bubbles stay right-aligned.</p></li><li><p><strong>Floating composer</strong> — includes actions to attach files or images, an auto-expanding input box, keyboard shortcuts (<code>Enter</code> to send, <code>Shift+Enter</code> for newlines), and a responsive send button.</p></li></ul>
 <h2 id="features">Features</h2>

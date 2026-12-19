@@ -1,51 +1,32 @@
 # mouaif documentation
 
-New to mouaif? [Start your first chat](features/getting-started.md), [connect from a phone](features/getting-started.md#use-mouaif-from-your-phone) or [add a project](features/folder-picker.md). To debug a page, follow the [Inspector walkthrough](features/inspector.md).
+[Start your first chat](features/getting-started.md) · [Connect from a phone](features/getting-started.md#use-mouaif-from-your-phone) · [Add a project](features/folder-picker.md) · [Inspect a page](features/inspector.md)
 
 ## User guide
 
-- [Compact controls and dialogs](features/compact-controls.md) — action placement, touch areas, keyboard focus and confirmations.
-
-The guides linked from the site navigation.
-
-- [Getting started](features/getting-started.md) — step-by-step install, first login, provider, project, and chat; phone access, update, uninstall, and troubleshooting.
-- [CLI commands](features/cli-commands.md) — every `mouaif` command, `serve` option, and environment variable, with recipes.
-- [Authentication](features/authentication.md) — require a login to open mouaif, with CLI examples.
-- [App abilities](features/app-abilities.md) — projects, chats, coding tools, agents, MCP, and Inspector.
+- [Getting started](features/getting-started.md) — install, sign in, and troubleshoot setup.
+- [CLI commands](features/cli-commands.md) — find commands, options, and environment variables.
+- [Authentication](features/authentication.md) — protect access to mouaif.
+- [App abilities](features/app-abilities.md) — explore what you can do in the app.
 - [Draft Craft](features/draft-craft.md) — add selected code, annotated images, or Inspector entries to any chat draft.
+- [mouaif feature reference](features/mouaif-features.md) — scan one-line summaries of all features.
 
 ## Reference
 
-One page per feature: what it does and how to use it.
-
-- [Recursive subagent delegation](features/recursive-subagent-delegation.md) — rooted local-parent controls, finite shared budgets, subtree cancellation and descendant billing.
-- [Cooperative subagent groups](features/cooperative-subagent-groups.md) — parent-coordinated objectives, dependency readiness, artifacts, contracts and arbitration.
-- [Subagent orchestration](features/subagent-tools.md) — background handles, parent steering/cancellation and turn-scoped sibling handoffs.
-
-- [mouaif feature reference](features/mouaif-features.md) — every feature on one page, in one-line summaries, so you can hand the link to an AI agent.
-- [Editable chat view header bar](features/editable-chat-header.md) — customize the chat header elements with a drag-and-drop panel across rows, an available-elements tray with one-tap add, and per-element variants.
+[Access](#install-and-access) · [Providers](#providers-and-models) · [Projects](#projects-and-settings) · [Chat](#chat) · [Tools](#tools-and-approvals) · [Agents](#agents-and-delegation) · [Automation](#automation) · [MCP](#mcp) · [Inspector](#inspector) · [Internals](#how-it-works)
 
 ### Install and access
 
 - [npm package](features/npm-package.md) — the published package, what an install contains, and the release flow.
-- [Measuring frontend JavaScript size](features/frontend-js-size.md) — compare raw entry, startup, and total bundle bytes.
 - [Login notification](features/login-notification.md) — a browser alert on a new sign-in, sent to every subscribed device.
 - [Push notifications](features/push-notifications.md) — follow a running chat and answer approvals from a notification.
 - [Install as an app](features/pwa.md) — install the web app, the offline shell, and the update prompt.
 - [Restart from chat](features/chat-app-restart.md) — ask the assistant to relaunch the app worker.
 - [Restart API](features/restart-api.md) — restart the worker from a script with `POST /api/restart`.
-- [Background job handles](features/background-job-handles.md) — scoped async command identity with retained terminal metadata.
-- [Bounded wait foundation](features/bounded-wait-foundation.md) — internal finite observations; public wait tools remain unenabled.
-- [Long-running runs](features/long-running-runs.md) — the budget, pause/stop bar and watchdog behind recurring tasks and long jobs.
-- [Scheduled wake-ups and recurring tasks](features/scheduled-wakes.md) — `schedule_wake` runs a prompt in the same chat later or at a regular time, across restarts.
-- [Webhook turns](features/webhook-turns.md) — `webhook_create` gives a chat a secret `/hook/<uuid>` link (GET or POST) that starts a turn with the received data.
-- [Extensions](features/extensions.md) — one `.mouaif-extension.json` file with hooks, a sandboxed UI and an MCP server; imported off behind a permission screen, project ones behind a review.
-- [Share a project](features/share-project.md) — share a project with another mouaif and use it from there, with that mouaif's providers; QR/number invitations over WebRTC signaling, manual pairing as a fallback, files-only or files-and-shell, leave from either side.
-- [Hooks](features/hooks.md) — commands that run on each prompt, around each tool call, at the start, end or failure of a turn and before a notification: block, ask, rewrite arguments, add context, start a follow-up turn or silence a push; never approve.
+
+- [Share a project](features/share-project.md) — pair two instances and choose whether to share shell access.
 
 ### Providers and models
-
-- [Subagent image generation](features/subagent-image-generation.md) — delegate native OpenRouter and Gemini artwork, with image previews and parent vision feedback.
 
 - [AI providers](features/providers.md) — connect the providers mouaif calls, and where their credentials are kept.
 - [Credential storage](features/credential-storage.md) — app SQLite credentials, legacy keychain migration, and backup protection.
@@ -90,6 +71,8 @@ One page per feature: what it does and how to use it.
 
 ### Chat
 
+- [Editable chat view header bar](features/editable-chat-header.md) — choose and arrange controls in the chat header.
+- [Compact controls and dialogs](features/compact-controls.md) — action placement, touch areas, keyboard focus and confirmations.
 - [Chat](features/chat-ui.md) — the conversation view, composer, and per-chat controls.
 - [Themes](features/themes.md) — built-in and custom themes: colours, CSS and JavaScript effects, with safe mode and theme files.
 - [Chat UI themes](features/chat-ui-themes.md) — implementation guidance for the Apple shell, Material actions, Editorial answers, Neo tool actions, and feedback states.
@@ -154,6 +137,21 @@ One page per feature: what it does and how to use it.
 - [Tool feedback compaction](features/tool-feedback-compaction.md) — large results stay complete in the chat but are trimmed for the model.
 - [Agent feature prompt](features/agent-feature-prompt.md) — how the model learns which features are enabled.
 
+### Agents and delegation
+
+- [Subagent orchestration](features/subagent-tools.md) — steer or stop background agents.
+- [Recursive subagent delegation](features/recursive-subagent-delegation.md) — limit delegation depth and shared budgets.
+- [Cooperative subagent groups](features/cooperative-subagent-groups.md) — coordinate tasks and resolve conflicts.
+- [Subagent image generation](features/subagent-image-generation.md) — delegate native OpenRouter and Gemini artwork, with image previews and parent vision feedback.
+
+### Automation
+
+- [Long-running runs](features/long-running-runs.md) — pause or stop jobs and manage budgets.
+- [Scheduled wake-ups and recurring tasks](features/scheduled-wakes.md) — run a prompt later or on a schedule.
+- [Webhook turns](features/webhook-turns.md) — start a chat turn with an HTTP request.
+- [Extensions](features/extensions.md) — review permissions and enable extensions.
+- [Hooks](features/hooks.md) — run commands on prompts, tool calls, and notifications.
+
 ### MCP
 
 - [MCP servers](features/mcp.md) — connect Model Context Protocol servers as extra tools.
@@ -184,6 +182,9 @@ One page per feature: what it does and how to use it.
 
 ## How it works
 
+- [Measuring frontend JavaScript size](features/frontend-js-size.md) — compare raw entry, startup, and total bundle bytes.
+- [Background job handles](features/background-job-handles.md) — scoped async command identity with retained terminal metadata.
+- [Bounded wait foundation](features/bounded-wait-foundation.md) — internal finite observations; public wait tools remain unenabled.
 Published pages about how the app is built. They are reachable by URL but not listed on the site.
 
 - [Assistant server and CLI](features/rest-and-sse-server.md) — the local server, its REST and SSE surface.

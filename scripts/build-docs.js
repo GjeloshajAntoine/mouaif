@@ -1345,24 +1345,24 @@ function buildLandingPage(outDir) {
 const landingScreens = [
   {
     id: 'chat',
-    title: 'Follow a fix from the first search to the test run',
-    text: 'Open a tool card to see what the assistant read, changed or ran. The chat shows context usage and estimated costs as you work.',
+    title: 'Trace a fix from search to test run',
+    text: 'Open a tool card to see which files the assistant read, what it changed and which commands it ran. Track context usage and estimated costs in the same chat.',
     src: 'features/images/landing/chat-view.png',
     alt: 'A chat on Claude Opus 5.5 at 390 px: the Context, Total and Balance chips across the header, an assistant turn with its per-turn cost line, and the Read, Searched, Wrote and Ran tool cards above the composer.',
     caption: 'Chat — Claude Opus 5.5 fixing a bug end to end'
   },
   {
     id: 'agent-network',
-    title: 'See your agents work as a team',
-    text: 'When a run splits work across subagents, the chat draws it as a live graph: who delegated to whom, who is still running, and every message passed between them. Tap a node to jump to its card.',
+    title: 'Follow the work across agents',
+    text: 'A live graph shows who delegated each task and which agents are still working. Read their messages below the graph or tap an agent to open its task card.',
     src: 'features/images/landing/agent-network.png',
     alt: 'The agent network dock at 390 px over a release-check chat: the main agent with reviewer, tester and writer subagents, the tester delegating to a fuzzer, and the message feed under the graph.',
     caption: 'Agent network — a release check split across four agents'
   },
   {
     id: 'terminal',
-    title: 'Your shell, in your pocket',
-    text: 'A persistent shell in the project folder, not a log viewer. Esc, Tab, ^C, arrows and PgUp are one tap away, and Ctrl or Fn turns the next key into any control or function key — so less, vim, htop or a sudo prompt all work from a phone keyboard.',
+    title: 'Run terminal commands by touch',
+    text: 'Open a persistent shell in your project folder. Use the on-screen arrows to recall a command, tap Tab to complete a path or press Ctrl+C to stop a test run.',
     src: 'features/images/landing/terminal.png',
     alt: 'The CLI sheet at 390 px running npm test inside the project directory: the live shell output, suggestion chips for the session command and the project files, the command field, and two rows of small terminal keys (Esc, Tab, ^C, ^D, ^Z, ^L, Ctrl, arrows, Fn, PgUp, PgDn) above the line naming what the modifiers do.',
     caption: 'Terminal — a real shell, driven by touch'
@@ -1370,23 +1370,23 @@ const landingScreens = [
   {
     id: 'inspector',
     title: 'Debug a page from your phone',
-    text: 'Connect Inspector to a Chrome tab. Pick a button in the preview, try a CSS change and check the result without editing a file. If a click fails, add the request or console error to a chat draft.',
-    src: 'features/images/inspector/mobile-360-all-on.png',
+    text: 'Connect Inspector to a Chrome tab and tap an element in the preview. Try CSS changes without editing a file, or add a failed request or console error to your chat draft.',
+    src: 'features/images/landing/inspector.png',
     alt: 'Inspector showing Trail notes and the Save trail button in the Phone preview, with Styles, Console, Network and Info available above it.',
     caption: 'Inspector — Trail notes in the Phone preview'
   },
   {
     id: 'recurring',
-    title: 'Jobs that come back on their own',
-    text: 'Ask for something every weekday at 9 and the chat schedules itself. Each run starts fresh with its own prompt, the dock shows when the next one is due, and you can edit, pause or stop it from there.',
+    title: 'Schedule a weekday dependency check',
+    text: 'Ask the assistant to check for outdated packages every weekday at 9. Each run starts with a fresh context. Check the next run time, edit the prompt or pause the schedule in the Recurring panel.',
     src: 'features/images/landing/recurring.png',
     alt: 'A recurring task at 390 px: the chat that set up a weekday 09:00 dependency check, the last run with its report, and the Recurring dock with Prompt, Pause and Stop above the composer.',
     caption: 'Recurring task — a weekday dependency report'
   },
   {
     id: 'artifacts',
-    title: 'Files that belong to the chat',
-    text: 'Reports, data and images a run produces are kept with the chat as artifacts. Open them, edit them, or mention one with @ to hand it back to the agent.',
+    title: 'Reuse files from earlier runs',
+    text: 'Open reports, data files and images saved as chat artifacts. To ask a follow-up question about a report, type @ in your draft and select the file.',
     src: 'features/images/landing/artifacts.png',
     alt: 'The artifacts sheet of a chat at 390 px: deps-report.md and outdated.json with their descriptions, plus Upload files and New text.',
     caption: 'Artifacts — what each run left behind'
@@ -1394,89 +1394,89 @@ const landingScreens = [
   {
     id: 'extensions',
     title: 'Add your own panels to the chat',
-    text: 'An extension is one file: a sandboxed view, the hooks behind it and an optional MCP server. Dock it above the composer, put it in a sheet or a settings page, and switch it off with one toggle.',
+    text: 'Keep a release checklist above the composer or put it in a separate sheet. A single extension file contains the sandboxed view, its hooks and an optional MCP server.',
     src: 'features/images/landing/extension-dock.png',
     alt: 'A Release checklist extension docked above the composer of the bug-fix chat at 390 px, opened to show its checklist inside the chat.',
     caption: 'Extensions — a release checklist docked in the chat'
   },
   {
     id: 'draft-craft',
-    title: "Circle the bug, don't describe it",
-    text: 'Draw on a screenshot, drop numbered pins that carry notes, and the marked-up image lands in your draft. Code selections and Inspector entries go in the same way. Nothing is sent until you press send.',
+    title: 'Point out a bug on a screenshot',
+    text: 'Circle the problem or add numbered pins with notes. Review the marked-up image alongside code selections and Inspector entries in your draft before you send it.',
     src: 'features/images/landing/draft-craft.png',
     alt: 'The Draft Craft annotator over an image attached to a chat draft, with one pen stroke and one numbered pin carrying the text "Header wraps here", plus the marker list and toolbar beneath the canvas.',
     caption: 'Draft Craft — mark it up, then ask'
   },
   {
     id: 'subagent-images',
-    title: 'Hand off one picture, not the whole chat',
-    text: 'The main model picks exactly which attachments a subagent sees — nothing transfers by default. A vision or image model works on that one file, and the artwork it returns stays in the parent chat next to its answer.',
+    title: 'Share selected images with a subagent',
+    text: 'The main model chooses which attachments to share; nothing transfers by default. When an image model returns new artwork, it appears beside the reply in the original chat.',
     src: 'features/images/landing/subagent-images.png',
     alt: 'Illustrative fixture using the real chat renderer at 390 px: the main model shares only blue-bird.png with Artist, the nested user bubble previews that input, and the image-model reply contains refined artwork and accompanying text.',
     caption: 'Subagents — one image in, artwork back (illustrative fixture)'
   },
   {
     id: 'approvals',
-    title: 'Choose which tools need approval',
-    text: 'A call that needs you pauses the run and shows the exact command, file or delegated task. For a subagent you choose its model and thinking level for that run, then allow once, for the session, always — or deny.',
+    title: 'Review a tool request before it runs',
+    text: 'When a run pauses, inspect the command, file or delegated task. For a subagent, you can also choose its model and thinking level. Deny the request or approve it once, for the session or always.',
     src: 'features/images/landing/subagent-auth.png',
     alt: 'A subagent authorization card at 390 px: the delegated task, the per-run model picker and thinking select, and the Allow once / Allow session / Always allow / Deny buttons.',
     caption: 'Approvals — choose the model, then allow'
   },
   {
     id: 'editor',
-    title: 'A code editor that fits the screen',
-    text: 'Browse the tree, open a file with syntax highlighting, edit and save — or select a few lines and send them to the chat as context instead of pasting.',
+    title: 'Edit a file or ask about a few lines',
+    text: 'Browse the project tree and open a file with syntax highlighting. Save changes directly or select a few lines to add to your chat draft.',
     src: 'features/images/landing/editor.png',
     alt: 'The file editor at 390 px showing src/store.js: the folder path and file list above, the Draft Craft, Revert and Save actions, highlighted JavaScript with three lines selected, and the byte count in the footer.',
     caption: 'Editor — open, select, edit, save'
   },
   {
     id: 'git',
-    title: 'Review and commit without a laptop',
-    text: "Stage per file, read the diff, write the message, commit, pull and push. The agent's changes land in your working tree, and you decide what ships.",
+    title: 'Review and commit from your phone',
+    text: 'The assistant edits your working tree. Read the diff, stage only the files you want and write a commit message. You can also pull and push from the Git panel.',
     src: 'features/images/landing/git.png',
     alt: 'The Git sheet at 390 px: the branch picker with pull, push, refresh and close, one staged file above the commit bar, and unstaged files each with a Stage button.',
     caption: 'Git — stage, diff, commit, push'
   },
   {
     id: 'themes',
-    title: 'Make it look like yours',
-    text: 'Built-in themes go from Parchment and Yellow Paper to a flickering CRT, and your own themes can bring custom CSS and JavaScript effects.',
+    title: 'Choose a theme or build your own',
+    text: 'Switch between Parchment, Yellow Paper and a flickering CRT display. For a custom theme, add your own CSS and JavaScript effects.',
     src: 'features/images/landing/theme-crt.png',
     alt: 'The bug-fix chat at 390 px in the built-in CRT theme: green phosphor text on black with scanlines.',
     caption: 'Themes — the same chat in CRT'
   },
   {
     id: 'new-chat',
-    title: 'Decide what the agent may touch',
-    text: 'Every tool is listed with Off, Ask or Allow before the first message. Project instructions are already loaded and the model is picked, so the chat starts with the access you chose and no more.',
+    title: 'Set permissions before the first message',
+    text: 'Start with your project instructions already loaded. Check the model and set each tool to Off, Ask or Allow before you send the first prompt.',
     src: 'features/images/landing/chat-tools.png',
     alt: 'An empty chat at 390 px: the Context, Total and Balance pills and the model picker, then the tools list — Progress updates, File tools with its seven leaf tools, Agent files and Skills — each row carrying an Off / Ask / Allow control, above the "Start the conversation" state.',
     caption: 'New chat — Off / Ask / Allow per tool'
   },
   {
     id: 'dictate',
-    title: 'Talk instead of type',
-    text: 'Record a voice note and edit the transcript before it goes in the draft, or keep the mic on and let the chat transcribe while you walk.',
+    title: 'Dictate a prompt',
+    text: 'Record a voice note, then edit the transcript before adding it to your draft. For longer prompts, leave the microphone on to transcribe as you speak.',
     src: 'features/images/landing/dictation.png',
     alt: 'The Dictate page at 390 px: the model picker with its request-shape summary, the record button with the timer and level meter, and the transcript with its Copy, Insert and Send actions.',
     caption: 'Dictate — speak, edit, send'
   },
   {
     id: 'chats',
-    title: 'One workspace per project',
-    text: 'Each project keeps its own chats, models, agents and instructions, so switching repos switches the whole setup — not just a filter on a single list.',
+    title: 'Keep projects separate',
+    text: 'Switch repositories to pick up the chats, models, agents and instructions you set up for that project.',
     src: 'features/images/landing/chats-list.png',
-    alt: 'The Chats tab at 390 px: two project cards, each holding its own scrolling chat list with a New chat button under it.',
+    alt: 'The Chats tab at 390 px showing one example project with its project menu open.',
     caption: 'Chats — grouped by project'
   },
   {
     id: 'providers',
-    title: 'Bring any model, keep your keys',
-    text: 'Anthropic, OpenAI-compatible endpoints, Gemini, Ollama, OpenRouter, Mistral, Groq or a GitHub Copilot sign-in. Connect once for every project; keys stay on your server and never reach the browser.',
+    title: 'Connect providers once for all projects',
+    text: 'Use Ollama, Anthropic, Gemini, OpenRouter, Mistral, Groq or an OpenAI-compatible endpoint, or sign in with GitHub Copilot. API keys stay on your server, out of the browser.',
     src: 'features/images/landing/providers.png',
-    alt: 'Settings → Providers at 390 px: seven connected providers, each row naming its endpoint and whether a key is stored.',
+    alt: 'Settings → Providers at 390 px showing the available choices under Add provider.',
     caption: 'Providers — connected once, app-wide'
   }
 ];
@@ -1492,9 +1492,9 @@ const body = `
 <section class="hero">
 <p class="eyebrow">Self-hosted AI coding assistant</p>
 <h1>mouaif</h1>
-<p class="tagline">Work on your local repo from a phone or desktop browser. Ask a model to fix a bug, review the commands it proposes and check the diff before you commit.</p>
+<p class="tagline">Ask an AI assistant to fix a bug in your local repo. From your phone or desktop browser, review commands, run tests and check the diff before you commit.</p>
 <div class="hero-install">
-<p>On the computer that holds your code, run this with Node.js 20 or newer:</p>
+<p>Run this on the machine where your code lives (Node.js 20 or newer):</p>
 <pre><code class="language-bash">npx mouaif serve --auth</code></pre>
 <p>Open the setup link in your terminal. Using a phone? Follow the <a href="features/getting-started.html#use-mouaif-from-your-phone">Wi-Fi setup instructions</a>.</p>
 </div>
@@ -1509,10 +1509,10 @@ ${landingSections}
 </section>
 <section class="section" id="start">
 <h2>Install and run</h2>
-<p>Node.js 20 or newer is required. Run mouaif straight from npm, with a login:</p>
+<p>Node.js 20 or newer is required. Start mouaif from npm with authentication enabled:</p>
 <pre><code class="language-bash">npx mouaif serve --auth</code></pre>
-<p>Use the setup link or QR code printed in the terminal to create your username and password, then open <code>http://127.0.0.1:5732/</code>, add a project folder, connect a provider in <strong>Settings → Providers</strong>, and create your first chat.</p>
-<p>Or install from a checkout of the repository:</p>
+<p>Open the setup link or scan the QR code in the terminal to create a username and password. On the host machine, open <code>http://127.0.0.1:5732/</code>. Add a project folder, connect a provider in <strong>Settings → Providers</strong>, and create your first chat.</p>
+<p>To install from source instead, clone the repository and link the CLI:</p>
 <pre><code class="language-bash">git clone https://github.com/GjeloshajAntoine/mouaif.git
 cd mouaif
 npm install
@@ -1522,7 +1522,7 @@ mouaif serve --auth</code></pre>
 </section>
 <section class="section" id="auth">
 <h2>Protect app access</h2>
-<p>Generate an expiring setup link, QR code, and short code:</p>
+<p>Run this command to generate an expiring setup link, a QR code and a short code:</p>
 <pre><code class="language-bash">mouaif serve --auth-setup</code></pre>
 <p>For scripted setup, supply <code>MOUAIF_PASSWORD</code> through your secret manager. The value below is a placeholder. Avoid typing a real password into shell history.</p>
 <pre><code class="language-bash">MOUAIF_PASSWORD='a-long-password' \\
@@ -1531,18 +1531,18 @@ mouaif serve --auth</code></pre>
 </section>
 <section class="section" id="abilities">
 <h2>Also built in</h2>
-<p>More than fits in a screenshot:</p>
+<p>Automate routine checks, extend the assistant and keep a record of each run.</p>
 <ul>
 <li>Let CI, an alert or a form <strong>start a chat turn</strong> by calling a secret webhook link. <a href="features/webhook-turns.html">Webhook turns</a></li>
-<li>Give a run a <strong>budget and a watchdog</strong> so it can work for hours and stop on its own. <a href="features/long-running-runs.html">Long-running runs</a></li>
-<li>Have a second model <strong>review each shell command</strong> and auto-approve the safe ones. <a href="features/shell-review.html">CLI auto-approve</a></li>
+<li>Set a <strong>budget and a watchdog</strong> to limit unattended runs. <a href="features/long-running-runs.html">Long-running runs</a></li>
+<li>Have a second model <strong>review each shell command</strong> and automatically approve commands it judges safe. <a href="features/shell-review.html">CLI auto-approve</a></li>
 <li><strong>Share a project</strong> with another mouaif instance. <a href="features/share-project.html">Share a project</a></li>
 <li>Connect extra tools through <strong>MCP</strong> — stdio, HTTP or SSE, with OAuth sign-in, from the built-in store or by hand. <a href="features/mcp.html">MCP</a></li>
 <li>Delegate work to named <strong>agents</strong>, each with its own instructions, tool allowlist, model and thinking level. <a href="features/agents.html">Agents</a></li>
-<li>Reusable <strong>custom prompts</strong> and <strong>Agent Skills</strong> that matching chats pull in on their own.</li>
+<li>Save instructions as <strong>custom prompts</strong> or let matching chats load <strong>Agent Skills</strong> automatically.</li>
 <li>Redact secrets with <strong>hide file content</strong> rules for the agent file tools. <a href="features/hide-file-content.html">Hide file content</a></li>
 <li>Write every event of a chat to an <strong>NDJSON trace</strong> you can commit next to the project.</li>
-<li>Reach the app through <strong>push notifications</strong> and an installable PWA when a long run finishes while you are away.</li>
+<li>Install mouaif as a web app and enable <strong>push notifications</strong> to know when a long run finishes.</li>
 <li>Hand the full feature list to your own AI agent — <a href="features/mouaif-features.html">mouaif feature reference</a>.</li>
 </ul>
 <p><a href="features/app-abilities.html">See all app abilities and safety tips →</a></p>
@@ -1552,8 +1552,8 @@ mouaif serve --auth</code></pre>
 <ul>
 <li><strong>Runs on your machine.</strong> mouaif stores chats and settings locally. Your chosen provider receives prompts and tool results, which can include code.</li>
 <li><strong>No account, no cloud required.</strong> Connect a local model server to run without a hosted provider. You can also use an API key or sign in to a provider.</li>
-<li><strong>Phone first, for real.</strong> Use the same chats, terminal and project files on your phone and desktop.</li>
-<li><strong>Nothing runs unnamed.</strong> Choose Off, Ask or Allow for each project tool. Ask pauses a call for review.</li>
+<li><strong>Phone first, for real.</strong> Start a fix on your desktop and review it on your phone with the same chats, terminal and files.</li>
+<li><strong>Nothing runs unnamed.</strong> Choose Off, Ask or Allow for each project tool. With Ask, the tool waits for your approval before it runs.</li>
 <li><strong>Your repo stays yours.</strong> Changes land in your working tree for you to review and commit, not in a hosted sandbox.</li>
 </ul>
 </section>
@@ -1562,7 +1562,7 @@ const html = htmlPage({
 title: 'mouaif',
 body,
 sidebar: '',
-description: 'Install, configure, and use the mouaif AI coding assistant.',
+description: 'Run mouaif on your own machine and use an AI coding assistant from your phone or desktop browser to edit files, run tests and review diffs.',
 topnav: renderTopNav({ brand: false }),
 fullWidth: true,
 previewImage: fullPreviewImage('features/images/landing/chat-tools.png'),

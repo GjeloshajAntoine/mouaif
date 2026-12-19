@@ -1,9 +1,12 @@
 # Projects in Settings
 
 ## Overview
-The Settings tab lists every **registered project** under **Settings → Providers → Projects**. This is the same registry the Chats tab shows as project cards — it is reachable from Settings so the project list is not hidden behind the Chats tab only. Each row opens that project's settings; the row's overflow menu offers the same rename / unregister actions available on the project cards.
+Open **Settings → Projects** to browse registered folders. If you’re already in **Chats**, tap **⋯** on a project card and choose **Settings…** to go straight to that folder’s settings.
+
+![Project menu in Chats with Settings, Rename, Share project and Unregister](./images/landing/chats-list.png)
+
 ## Usage
-- Open **Settings → Providers → Projects** to see the registered folders.
+- Under **Settings**, choose **Projects** in the Providers section.
 - Tap a row to open that project's **Project settings** (prompt style, tools, agents, MCP servers).
 - Tap the `⋯` menu on a row to **Rename…** (changes the display label only) or **Unregister** (forgets the folder; the folder on disk is never touched).
 - Tap the **+** button to open the existing **new-project folder picker** and register a folder.
