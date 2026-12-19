@@ -7,6 +7,18 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.18.0] — 2026-12-19
+
+### Added
+
+- **Compact Inspector chrome** — the Inspector drops the vertical padding around the nav row, panel switcher, card headers and status pill, tightens the card gap, caps the preview at 40 dvh and the Styles card at 52 dvh (72 dvh when Styles is the only panel) so the panels get the screen; touch targets stay at `--tap`. See [Inspector](docs/features/inspector.md) and [Inspector fullscreen](docs/features/inspector-fullscreen.md).
+- **Styles focused on the selected element** — the Styles card is laid out around the selected element, with the element navigation shown by default and kept folded when it would crowd the card. See [Inspector](docs/features/inspector.md).
+- **Background CLI log viewer** — background CLI output is recovered in a dedicated log viewer, and the CLI textbox disables mobile autocorrection. See [background terminal](docs/features/background-terminal.md).
+
+### Fixed
+
+- **Shared-project ChatGPT parsing** — borrowed ChatGPT response parsing is allowed on shared projects. See [share a project](docs/features/share-project.md).
+
 ## [0.17.0] — 2026-12-18
 
 ### Added
@@ -691,6 +703,7 @@ which is the version shown by `mouaif info` and printed by `mouaif --help`.
   subagents) with per-project **Off / Ask / Allow** gating.
 - Access authentication with a setup link and QR code.
 
+[0.18.0]: https://www.npmjs.com/package/mouaif/v/0.18.0
 [0.17.0]: https://www.npmjs.com/package/mouaif/v/0.17.0
 [0.16.0]: https://www.npmjs.com/package/mouaif/v/0.16.0
 [0.9.0]: https://www.npmjs.com/package/mouaif/v/0.9.0
