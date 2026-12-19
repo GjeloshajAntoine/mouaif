@@ -15,27 +15,72 @@
 /* ---- Inspector ------------------------------------------------------ */
 
 /* ---- Inspect chrome (head, nav, panelbar) ---------------------- */
-/* The head + nav + panelbar + status strip sits above the panel
-   stack. On a phone the chrome takes ~250 px of vertical space;
-   on a wider screen it wraps tighter because the panel
-   "first-grow" behaviour kicks in and the page is shorter. Every
-   strip is padded to match the rest of the mobile UI
-   (10 px sides, 4 px vertical) and uses the standard
-   surface / border / radius tokens. */
-.inspector__viewhead { gap: 0; padding-block: 0; }
+.inspector__viewhead { gap: .25rem; padding: 0 .375rem; min-height: var(--tap); }
+.inspector__viewhead :is(.view-back, .inspector__actions-btn, .ext-menu__btn) {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  margin: 0;
+}
 .inspector__nav[hidden] { display: none; }
 .inspector__nav-toggle {
-  display: flex; align-items: center; gap: .4rem; width: 100%; min-height: var(--tap);
-  padding: 0; background: transparent; border: 0; font: inherit; color: inherit; cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  width: 100%;
+  min-height: var(--tap);
+  padding: .25rem .5rem;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.25;
 }
-.inspector__nav-toggle span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inspector__nav-toggle span:last-child { color: var(--accent); }
+@media (hover: hover) {
+  .inspector__nav-toggle:hover { background: var(--surface-2); border-color: var(--border); }
+}
+.inspector__nav-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.inspector__nav-toggle[aria-expanded="true"] { background: var(--surface-2); border-color: var(--border-strong); }
+.inspector__nav-toggle svg {
+  flex: none;
+  color: var(--fg-soft);
+  transition: transform 160ms ease, color 160ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .inspector__nav-toggle svg { transition: none; }
+}
+.inspector__nav-toggle[aria-expanded="true"] svg { transform: rotate(180deg); color: var(--accent); }
+.inspector__page-name { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.inspector__page-name > span,
+.inspector__page-name small > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inspector__page-name > span {
+  font-size: .95rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--fg);
+}
+.inspector__page-name small {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: .3rem;
+  color: var(--muted);
+  font-size: .72rem;
+  font-weight: 500;
+  line-height: 1.15;
+}
+.inspector__conn-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+.inspector__conn-dot--ok { background: var(--success); }
+.inspector__conn-dot--warn { background: var(--warning); }
+.inspector__conn-dot--danger { background: var(--danger); }
+.inspector__conn-dot--busy { background: var(--accent); }
+.inspector__conn-dot--info { background: var(--muted); }
 .inspector__viewhead .view-title {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .inspector__actions {
   position: relative;
@@ -58,55 +103,60 @@
 }
 .inspector__nav {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
-  gap: 4px;
-  padding: 2px 10px 6px;
-}
-.inspector__nav-reload {
-  flex-shrink: 0;
-  min-height: var(--tap);
-  min-width: var(--tap);
-  height: var(--tap);
-  width: var(--tap);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   background: var(--surface-2);
-  color: var(--fg-soft);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
-@media (hover: hover) {
-  .inspector__nav-reload:hover {
-  background: var(--surface-3);
-  color: var(--fg);
+.inspector__nav-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--tap);
+  flex: 1;
+  min-width: 0;
+  padding-inline: .5rem;
+  cursor: text;
 }
+.inspector__nav-actions { display: flex; }
+.inspector__nav-actions .icon-btn { padding: 0; background: transparent; border: 0; }
+.inspector__nav-row .inspector__nav-input {
+  width: 100%; min-height: 0; height: 1.1rem; flex: none;
+  padding: 0; border: none; background: transparent; box-shadow: none;
+  font-size: .78rem; color: var(--fg-soft); text-overflow: ellipsis;
 }
+.inspector__nav:has(input:focus) { outline: 2px solid var(--accent); }
+.inspector__nav-row:focus-within .inspector__page-name { display: none; }
+.inspector__nav-row input.inspector__nav-input:focus {
+  height: var(--tap); font-size: 1rem; color: var(--fg); outline: none;
+}
+.inspector__nav-reload,
 .inspector__nav-back,
 .inspector__nav-forward {
-  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: auto;
+  height: var(--tap);
   min-height: var(--tap);
   min-width: var(--tap);
-  height: var(--tap);
-  width: var(--tap);
+  padding: 0 .5rem;
+  font-size: .78rem;
+  font-weight: 500;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--fg-soft);
 }
 @media (hover: hover) {
-  .inspector__nav-back:hover,
-.inspector__nav-forward:hover {
-  background: var(--surface-3);
-  color: var(--fg);
+  .inspector__nav-actions .icon-btn:enabled:hover {
+    background: var(--surface-3);
+    color: var(--fg);
+  }
 }
-}
-/* History arrows with nowhere to go. The tab's session history is read
-  after each navigation (see refreshNavHistory), so an arrow that cannot
-  move anything is *shown* disabled instead of accepting a tap and only
-  then reporting "no page to go back to". Dimmed rather than hidden: the
-  pair keeps its position, so the URL field never jumps sideways when a
-  navigation changes what is available — the row is the same width before
-  and after. Both stay at the 44 px --tap minimum; only the opacity
-  changes. The `disabled` state is also what tells assistive tech the
-  action is unavailable, which a dimmed-but-live button would not. */
 .inspector__nav-back:disabled,
 .inspector__nav-forward:disabled {
   opacity: 0.4;

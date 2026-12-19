@@ -84,7 +84,9 @@ Console and Network each keep the newest **2,000 entries**. Disconnecting clears
 
 ## Tab management
 
-The navigation bar is visible by default. Tap the page title to hide or restore it. Use the bar to:
+The header shows the page title and editable URL alongside Back, Forward and Reload. Tap the address or title to edit in place. Press **Enter** or the keyboard’s **Go** to navigate, or **Escape** to restore the current URL.
+
+Use the bar to:
 - Enter a new URL to navigate the tab.
 - **Go back** — the back arrow icon navigates the tab one entry back in its history (CDP `Page.navigateToHistoryEntry`). If there's no previous entry the action is a friendly no-op — the status pill reads "no page to go back to" instead of an error.
 - **Go forward** — the matching arrow next to it steps the history cursor one entry the other way, for a tab you navigated back from (followed a link, tapped Back, then wanted the page again). Same no-op contract: with nothing ahead, the pill reads "no page to go forward to".

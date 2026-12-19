@@ -615,7 +615,8 @@ export function InspectorView() {
   const urlInput = useRef(null);
   const pageUrlInput = useRef(null);
   const navUrlInput = useRef(null);
-  const [navOpen, setNavOpen] = useState(true);
+
+
   const saveBtn = useRef(null);
   // status pill — Preact state instead of a DOM ref. The previous
   // design wrote text directly to a muted <span ref>; the new one is
@@ -1816,6 +1817,7 @@ return stepAttachedHistory('forward');
   }
 
   const t = currentTarget;
+  const pageHost = hostOf(t);
   const handlers = eventHandlers.current;
   // onListTap — unified tap handler for both the console and the
   // network virtual lists. Identifies the row by the `__sig` we set
@@ -2192,13 +2194,73 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
   return h(Fragment, null,
     h('div', { class: 'view-head inspector__viewhead' },
       h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to targets', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('targets'); rerender(); } }, '←'),
-      h('h2', { class: 'view-title inspector__title' },
-      h('button', { type: 'button', class: 'inspector__nav-toggle',
-      'aria-expanded': navOpen, 'aria-controls': 'inspector-navigation',
-      title: 'Toggle address and navigation', onClick: () => setNavOpen(open => !open)
-      }, h('span', null, t && (t.title || t.url || 'target')),
-      h('span', { 'aria-hidden': 'true' }, navOpen ? '▴' : '▾'))),
-      // inspector.panel views (docs/features/extensions.md): project-level, no chat.
+      h('div', { class: 'inspector__nav' },
+        h('label', { class: 'inspector__nav-row' },
+        h('span', { class: 'inspector__page-name' },
+          statusText && h('span', {
+          class: 'inspector__conn-dot inspector__conn-dot--' + classifyStatus(statusText),
+          role: 'img', 'aria-label': statusText
+          }),
+          h('span', null, (t && t.title) || pageHost || 'Inspected tab')
+        ),
+          h('input', {
+            ref: navUrlInput,
+            class: 'input inspector__nav-input',
+            'aria-label': 'Inspected page URL',
+            type: 'url',
+            placeholder: 'http://localhost:3000',
+            enterkeyhint: 'go',
+            // Navigation events sync the field; log updates must not reset a draft.
+            defaultValue: (t && t.url) || '',
+            onKeydown: (e) => {
+              if (e.key === 'Enter') navigateAttachedTarget();
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.value = (t && t.url) || '';
+                e.currentTarget.blur();
+              }
+            }
+          })
+        ),
+        h('div', { class: 'inspector__nav-actions' },
+          h('button', {
+            class: 'icon-btn inspector__nav-back',
+            type: 'button',
+            disabled: !!(navHistory && !navHistory.canGoBack),
+            title: 'Go back in this tab\'s history',
+            'aria-label': 'Go back in this tab\'s history',
+            onClick: goBackAttachedTarget
+          },
+            h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
+              h('path', { d: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z', fill: 'currentColor' })
+            )
+          ),
+          h('button', {
+            class: 'icon-btn inspector__nav-forward',
+            type: 'button',
+            disabled: !!(navHistory && !navHistory.canGoForward),
+            title: 'Go forward in this tab\'s history',
+            'aria-label': 'Go forward in this tab\'s history',
+            onClick: goForwardAttachedTarget
+          },
+            h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
+              h('path', { d: 'M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4v-2Z', fill: 'currentColor' })
+            )
+          ),
+          h('button', {
+            class: 'icon-btn inspector__nav-reload',
+            type: 'button',
+            title: 'Reload this tab',
+            'aria-label': 'Reload this tab',
+            onClick: reloadAttachedTarget
+          },
+            h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
+              h('path', { d: 'M12 4V1L7 6l5 5V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8Z', fill: 'currentColor' })
+            )
+          )
+        )
+      ),
       h(ExtensionMenu, { projectDir: (activeProject.value && activeProject.value.dir) || '', slot: 'inspector.panel' }),
       h(InspectActionsMenu, {
         onReload: reloadAttachedTarget,
@@ -2208,78 +2270,6 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
       })
     ),
     h('section', { class: 'inspector__workspace' },
-    h('div', { class: 'inspector__nav', id: 'inspector-navigation', hidden: !navOpen },
-    // Icon-only Back button — navigates the inspected tab one entry
-    // back in its history. Mirrors the reload button's glyph size so
-    // the URL field stays the widest flex child. Disabled while the
-    // attached tab is known to have nothing behind it (see navHistory),
-    // so "nowhere to go" is visible before the tap instead of being
-    // reported afterwards; an unread history leaves it enabled and the
-    // server's own verdict answers the tap.
-    h('button', {
-    class: 'icon-btn inspector__nav-back',
-    type: 'button',
-    disabled: !!(navHistory && !navHistory.canGoBack),
-    title: 'Go back in this tab\'s history',
-    'aria-label': 'Go back in this tab\'s history',
-    onClick: goBackAttachedTarget
-    },
-    h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-    h('path', { d: 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z', fill: 'currentColor' })
-    )
-    ),
-    // Forward — the other half of history navigation, for a tab the
-    // user stepped back from (followed a link, tapped Back, then wants
-    // the page again). Same 44 px glyph and same rules; the two sit
-    // side by side the way a browser pairs them.
-    h('button', {
-    class: 'icon-btn inspector__nav-forward',
-    type: 'button',
-    disabled: !!(navHistory && !navHistory.canGoForward),
-    title: 'Go forward in this tab\'s history',
-    'aria-label': 'Go forward in this tab\'s history',
-    onClick: goForwardAttachedTarget
-    },
-    h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-    h('path', { d: 'M4 11h12.17l-5.59-5.59L12 4l8 8-8 8-1.41-1.41L16.17 13H4v-2Z', fill: 'currentColor' })
-    )
-    ),
-        // Icon-only Reload button. The text-button Reload (a 44 px
-        // button labelled "Reload") was moved into the view-head
-        // overflow menu (InspectActionsMenu) so the nav row carries
-        // only what the user does every few seconds: type a URL
-        // and tap Go. The icon button keeps the 32 px glyph size
-        // so the URL field stays the widest flex child.
-        h('button', {
-          class: 'icon-btn inspector__nav-reload',
-          type: 'button',
-          title: 'Reload this tab',
-          'aria-label': 'Reload this tab',
-          onClick: reloadAttachedTarget
-        },
-          h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-            h('path', { d: 'M12 4V1L7 6l5 5V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8Z', fill: 'currentColor' })
-          )
-        ),
-        h('input', {
-          ref: navUrlInput,
-          class: 'input inspector__nav-input',
-          type: 'url',
-          placeholder: 'http://localhost:3000',
-          enterkeyhint: 'go',
-          value: (t && t.url) || '',
-          onKeydown: (e) => { if (e.key === 'Enter') navigateAttachedTarget(); }
-        }),
-        h('button', {
-          class: 'btn btn--primary inspector__nav-go',
-          type: 'button',
-          title: 'Go to this URL in the inspected tab',
-          'aria-label': 'Go to this URL in the inspected tab',
-          onClick: navigateAttachedTarget
-        }, 'Go')
-        // Close button moved to InspectActionsMenu so the nav row
-        // carries only the URL field + Go (the most common action).
-      ),
       // Panelbar — 2-line chips with a corner entry-count badge for
       // the row-shaped panels (console, network). Preview/Info are not
       // countable so they stay unbadged but still print the label under
