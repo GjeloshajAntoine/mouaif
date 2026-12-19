@@ -108,3 +108,7 @@ The retired `/api/auth/device/codex` and generic Codex `/oauth/callback` paths r
 Offline suites cover dynamic registration parameters, real loopback callbacks, generated-JWKS identity validation, consent decline, callback replay, refresh rotation and cross-process exclusion, revocation, encrypted transfer, replacement rules, public request/catalog shapes, structured errors, and terminal stream handling through the real `streamChat()` path. Offline browser tests cover local/remote UI, consent, transfer cleanup, and legacy/signed-out account states.
 
 These tests do **not** prove real ChatGPT authorization, plan eligibility, hosted remote-transfer acceptance, or inference. Validate those with an eligible ChatGPT account before release. Docker/mobile runtime verification was not run because the host lacked disk space and the Buildx endpoint was not accessible; no production server was restarted for this change.
+
+## Context window
+
+When Codex lists a larger maximum than its default window, open the model’s options in the chat picker and choose **Context window**. Select either token count for App, Project or Chat, or inherit the broader setting. The chat header and matching assistant footers show prompt usage against that window. This only changes the local meter; it sends no API parameter and does not increase the model’s limit.

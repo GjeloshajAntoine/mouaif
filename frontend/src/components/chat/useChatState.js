@@ -533,6 +533,37 @@ setCustomActions(next);
     _autoresize: () => autoresize({ promptInput })
   };
   const refs = refsRef.current;
+  const [meter, setMeter] = useState(null);
+  const { providerId, modelId } = picker.value || {};
+  const codex = providerId === 'codex' || state.providers.some(p => p?.id === providerId && p?.type === 'codex');
+  useEffect(() => {
+    setMeter(null);
+    state.contextMeter = null;
+    updateUsageSummary(state, null, refs);
+    if (!codex || !modelId || !projectDir || !chatId) return;
+    let controller;
+    async function refresh(event) {
+      if (event && (event.detail.providerId !== providerId || event.detail.modelId !== modelId)) return;
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      const query = new URLSearchParams({ projectId: projectDir, chatId, providerId, modelId });
+      const result = await fetchJson('/api/model-preferences?' + query, { signal }).catch(() => null);
+      if (signal.aborted || result?.status !== 200) return;
+      const { effective, meta } = result.body;
+      const tokens = Number(effective?.contextWindow ?? meta?.contextWindow);
+      const next = Number.isSafeInteger(tokens) && tokens > 0 ? { providerId, modelId, tokens } : null;
+      state.contextMeter = next;
+      setMeter(next);
+      updateUsageSummary(state, null, refs);
+    }
+    refresh();
+    window.addEventListener('context-window-saved', refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener('context-window-saved', refresh);
+    };
+  }, [projectDir, chatId, providerId, modelId, codex, state, refs]);
   refs.mcpAppContext = { projectDir, chatId };
 
   // ---- Bound action creators --------------------------------
@@ -1781,7 +1812,7 @@ state.syncAfterHistory = false;
 setImageAttachments, setFileEditorOpen,
   setComposerText,
   // Reactive model-picker props (rendered by ModelPickerField)
-  picker,
+  picker, meter,
   // Actions bound for direct use in the JSX
 send,
 runCustomAction: (action) => runCustomAction(action, state, refs),

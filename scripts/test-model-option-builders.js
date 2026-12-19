@@ -179,6 +179,25 @@ function responses(options) {
   return codex.buildRequest({ ...model, provider: 'codex', auth: 'oauth', __credential: credential, ...options }, messages, true, tools);
 }
 
+test('Codex: catalog gates priority and hosted search and preserves summary defaults', () => {
+  const [row] = codex.parseCatalog({ models: [{ ...catalogModel, service_tiers: [{ id: 'priority' }],
+    default_verbosity: 'low', default_reasoning_summary: 'none' }] });
+  assert.deepEqual(row.defaultParameters, { verbosity: 'low', summary: 'none' });
+  const fields = require('../src/model-fields');
+  const options = { fastMode: true, nativeWebSearch: true };
+  assert.deepEqual(fields.select(fields.describe('codex', row), options), options);
+  assert.deepEqual(fields.select(fields.describe('codex', {}), options), {});
+  const { body } = responses({ ...row, ...options, thinkingLevel: 'high' });
+  assert.equal(body.service_tier, 'priority');
+  assert.deepEqual(body.tools.map(t => t.type), ['function', 'web_search']);
+  assert.deepEqual(body.reasoning, { effort: 'high' });
+  for (const disabled of [{ ...options, supportsSearchTool: false }, { ...row, fastMode: false, nativeWebSearch: false }]) {
+    const request = responses(disabled).body;
+    assert.equal(request.service_tier, undefined);
+    assert.deepEqual(request.tools.map(t => t.type), ['function']);
+  }
+});
+
 test('Codex: parallel tools default to true but accept explicit false', () => {
   assert.equal(responses({}).body.parallel_tool_calls, true);
   assert.equal(responses({ parallelToolCalls: false }).body.parallel_tool_calls, false);

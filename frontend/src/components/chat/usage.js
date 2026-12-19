@@ -23,6 +23,11 @@ export function setChatStatus(refs, text, state) {
   else delete refs.status.current.dataset.state;
 }
 
+export function formatContext(tokens, budget) {
+  const used = formatTokens(tokens);
+  return budget ? `${used}/${formatTokens(budget)} (${Math.round(tokens / budget * 100)}%)` : used;
+}
+
 // activeContextWindow(state) -> number | null
 //
 // Token budget of the chat's current model, looked up from the live
@@ -32,6 +37,8 @@ export function setChatStatus(refs, text, state) {
 export function activeContextWindow(state) {
   const c = state.chat;
   if (!c || !c.modelId || !c.providerId) return null;
+  const meter = state.contextMeter;
+  if (meter && meter.providerId === c.providerId && meter.modelId === c.modelId) return meter.tokens;
   const live = state.liveByProvider || {};
   const arr = live[c.providerId] || [];
   for (const m of arr) {
@@ -121,7 +128,8 @@ export function updateUsageSummary(state, liveInfo, refs) {
     pill.appendChild(valueEl);
     return pill;
   };
-  el.appendChild(makePill('Context', latestContext == null ? '--' : formatTokens(latestContext)));
+  const budget = state.contextMeter && activeContextWindow(state);
+  el.appendChild(makePill('Context', latestContext == null ? '--' : formatContext(latestContext, budget)));
   el.appendChild(makePill('Total', hasKnownCost ? formatCost(totalCost) : '--'));
   if (state.providerCredit) {
     // The credit pill is informational, not a budget number, so it
@@ -156,16 +164,7 @@ export function renderUsageMeta(el, info, state) {
   const tokens = [];
   if (modelId) tokens.push(modelId);
   if (typeof usage.promptTokens === 'number') {
-    let label = 'context ' + formatTokens(usage.promptTokens);
-    // When the model's context window is known, show how much of
-    // it this turn consumed so the user can see the budget fill
-    // up (e.g. "context 14.8K/200K (7%)").
-    const win = activeContextWindow(state);
-    if (win) {
-      const pct = Math.round((usage.promptTokens / win) * 100);
-      label += '/' + formatTokens(win) + ' (' + pct + '%)';
-    }
-    tokens.push(label);
+    tokens.push('context ' + formatContext(usage.promptTokens, activeContextWindow(state)));
   }
   if (typeof usage.completionTokens === 'number') {
     tokens.push('output ' + formatTokens(usage.completionTokens));

@@ -4,8 +4,9 @@
 // is a pure Preact function component matching the exact CSS classes and
 // data-* attributes defined in chat-transcript.css and tool-cards.css.
 
-import { h } from 'preact';
-import { useState, useLayoutEffect, useRef, useMemo } from 'preact/hooks';
+import { h, createContext } from 'preact';
+import { formatContext } from './usage.js';
+import { useContext, useState, useLayoutEffect, useRef, useMemo } from 'preact/hooks';
 import { renderMarkdown } from '../../markdown.js';
 import { formatCost, formatTokens } from '../../usage.js';
 import {
@@ -117,11 +118,14 @@ function CopyButton({ message }) {
 /**
  * Assistant usage/cost footer line.
  */
-function UsageFooter({ usage, cost, streamingMs, liveRate }) {
+export const ContextMeter = createContext(null);
+
+function UsageFooter({ modelId, usage, cost, streamingMs, liveRate }) {
+  const meter = useContext(ContextMeter);
   if (!usage && !cost) return null;
   const parts = [];
   if (usage) {
-    if (usage.promptTokens) parts.push('in ' + formatTokens(usage.promptTokens));
+    if (usage.promptTokens) parts.push('in ' + formatContext(usage.promptTokens, meter?.modelId === modelId ? meter?.tokens : null));
     if (usage.completionTokens) parts.push('out ' + formatTokens(usage.completionTokens));
     if (usage.cacheReadTokens) parts.push('cache ' + formatTokens(usage.cacheReadTokens));
   }
@@ -246,6 +250,7 @@ export function AssistantMessageRow({ row, isLive = false }) {
       : null,
     !isLive
       ? h(UsageFooter, {
+        modelId: row.modelId,
         usage: row.usage,
         cost: row.cost,
         streamingMs: row.streamingMs,

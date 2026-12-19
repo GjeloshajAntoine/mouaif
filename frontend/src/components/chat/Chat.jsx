@@ -10,6 +10,7 @@ import { useRef, useEffect, useMemo, useState, useCallback } from 'preact/hooks'
 import { useChatState } from './useChatState.js';
 import { ChatHeader } from './ChatHeader.jsx';
 import { ChatScrollNav } from './ChatScrollNav.jsx';
+import { ContextMeter } from './TranscriptRows.jsx';
 import { TranscriptView } from './TranscriptView.jsx';
 import {
   mountAtMention,
@@ -616,7 +617,7 @@ h('div', { class: 'chat-view__transcript-box' },
 // Declarative virtualized Preact transcript: keeps mounted DOM rows bounded
 // regardless of chat length, pairs tool calls with results, and isolates
 // live streaming deltas in `LiveTailView`.
-h(TranscriptView, {
+h(ContextMeter.Provider, { value: s.meter }, h(TranscriptView, {
   messages: transcriptMessages,
   headerSlot: s.historyFailed && h('div', { role: 'alert' },
     h('p', null, 'Could not load messages.'),
@@ -626,7 +627,7 @@ h(TranscriptView, {
   liveTailStore,
   chatRefs: refs,
   onRetry
-}),
+})),
 h(ChatScrollNav, {
   scrollNavRef: refs.scrollNav,
   jumpBtnRef: refs.jumpBtn,

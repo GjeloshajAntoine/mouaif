@@ -171,6 +171,12 @@ function parseCatalog(json) {
     ...(Number.isSafeInteger(Number(m.max_context_window)) && Number(m.max_context_window) > 0
       ? { maxContextWindow: Number(m.max_context_window) } : {}),
     ...(m.support_verbosity === true ? { supportsVerbosity: true } : {}),
+    ...(Array.isArray(m.service_tiers) && m.service_tiers.some(t => t?.id === 'priority') ? { supportsPriority: true } : {}),
+    defaultParameters: {
+    ...(['low', 'medium', 'high'].includes(m.default_verbosity) ? { verbosity: m.default_verbosity } : {}),
+    ...(['none', 'auto', 'concise', 'detailed'].includes(m.default_reasoning_summary)
+      ? { summary: m.default_reasoning_summary } : {})
+    },
     ...(m.supports_reasoning_summary_parameter === true && m.supports_reasoning_summaries === true
       ? { supportsSummary: true } : {}),
     ...(Number(m.context_window) > 0 ? { contextWindow: Number(m.context_window) } : {}),
@@ -236,6 +242,10 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
       body.parallel_tool_calls = model.parallelToolCalls !== false;
     }
   }
+  if (model.supportsPriority === true && model.fastMode === true) body.service_tier = 'priority';
+  if (model.supportsSearchTool === true && model.nativeWebSearch === true) {
+    (body.tools ??= []).push({ type: 'web_search' });
+  }
   if (model.supportsVerbosity === true && ['low', 'medium', 'high'].includes(model.verbosity)) {
     body.text = { verbosity: model.verbosity };
   }
@@ -245,12 +255,11 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
   // Responses disables summaries by omission, not a literal "none".
   if (model.supportsSummary === true && model.summary !== 'none') {
     if (['auto', 'concise', 'detailed'].includes(model.summary)) reasoning.summary = model.summary;
-    else if (reasoning.effort && reasoning.effort !== 'none') reasoning.summary = 'auto';
+    else if (!model.defaultParameters?.summary && reasoning.effort && reasoning.effort !== 'none') reasoning.summary = 'auto';
   }
   if (Object.keys(reasoning).length) body.reasoning = reasoning;
   // prompt_cache_key is a public Responses field and preserves the existing
-  // session-affinity behavior. Cache retention/options and service-tier
-  // overrides are not added to the ChatGPT plan flow.
+  // session-affinity behavior without overriding cache retention.
   if (requestOpts?.promptCacheKey) body.prompt_cache_key = String(requestOpts.promptCacheKey);
   return {
     url: RESPONSES_URL,

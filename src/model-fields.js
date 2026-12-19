@@ -44,8 +44,14 @@ function describe(type, row = {}) {
   }
   if ((codex && row.supportsVerbosity) || (router && supports('verbosity'))) choice('verbosity', 'Verbosity', verbosity);
   if (codex && row.supportsSummary) choice('summary', 'Reasoning summary', summaries);
+  if (codex && row.supportsPriority) fields.push({ key: 'fastMode', label: 'Fast mode (higher usage)', type: 'boolean' });
+  if (codex && row.supportsSearchTool) fields.push({ key: 'nativeWebSearch', label: 'Native web search', type: 'boolean' });
   if (codex || ((openai || router) && allowed('parallel_tool_calls') && (type !== 'deepseek' || supports('parallel_tool_calls')))) {
     fields.push({ key: 'parallelToolCalls', label: 'Parallel tool calls', type: 'boolean' });
+  }
+  if (codex && Number.isSafeInteger(row.contextWindow) && row.contextWindow > 0 &&
+      Number.isSafeInteger(row.maxContextWindow) && row.maxContextWindow > row.contextWindow) {
+    choice('contextWindow', 'Context window', [String(row.contextWindow), String(row.maxContextWindow)]);
   }
   if (codex) return fields;
   if (allowed('max_tokens') || allowed('max_completion_tokens')) {
@@ -138,7 +144,9 @@ function withRequestCapabilities(model) {
   if (model.provider === 'openrouter') {
     return row.reasoningMandatory ? { ...model, reasoningMandatory: true } : model;
   }
-  return { ...model, supportsSummary: row.supportsSummary === true, supportsVerbosity: row.supportsVerbosity === true };
+  return { ...model, supportsSummary: row.supportsSummary === true, supportsVerbosity: row.supportsVerbosity === true,
+    supportsPriority: row.supportsPriority === true, supportsSearchTool: row.supportsSearchTool === true,
+    defaultParameters: row.defaultParameters };
 }
 
 module.exports = { fields, filter, warm, describe, valid, capabilities, select, verbosity, summaries, withRequestCapabilities };

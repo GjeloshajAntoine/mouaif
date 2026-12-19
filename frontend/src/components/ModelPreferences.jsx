@@ -20,6 +20,7 @@ const sourceNames = { ...scopes, manual: 'Chat control' };
 const groups = {
   Reasoning: ['thinkingLevel', 'summary'],
   Output: ['maxOutputTokens', 'verbosity', 'stop'],
+  Context: ['contextWindow'],
   Sampling: [],
   Tools: ['parallelToolCalls']
 };
@@ -162,6 +163,11 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss, onSaved
       setData(result);
       setDraft(null);
       onSaved?.(result);
+      if (fields.some(field => field.key === 'contextWindow')) {
+        window.dispatchEvent(new CustomEvent('context-window-saved', {
+          detail: { providerId: model.provider, modelId: model.id }
+        }));
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -176,7 +182,7 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss, onSaved
     const lower = priority.slice(level + 1).find(has);
     const higher = priority.slice(0, level).find(has);
     const describe = source => `${sourceNames[source]}: ${display(data[source][key])}`;
-    const provider = key === 'thinkingLevel' ? meta.defaultReasoningLevel : meta.defaultParameters?.[key];
+    const provider = key === 'contextWindow' ? meta.contextWindow : key === 'thinkingLevel' ? meta.defaultReasoningLevel : meta.defaultParameters?.[key];
     const fallback = lower ? describe(lower) : provider == null ? 'Provider default' : `Provider: ${display(provider)}`;
     const inherit = scope === 'app' ? fallback : `Inherit (${fallback})`;
     const change = next => edit({ ...values, [key]: next });
@@ -206,6 +212,7 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss, onSaved
     return h('div', { key, class: 'mo__row' },
       h('div', null, label,
         h('small', null, higher ? `In use · ${describe(higher)}` : value == null ? fallback : `Inherit: ${fallback}`),
+        key === 'contextWindow' && h('small', null, 'Usage meter only. Does not change the Codex limit.'),
         type === 'list' && h('small', null, 'Up to 4 × 128 characters. Use \\n for a newline.'),
         (numeric || isCustom) && min != null && max != null && max < 2147483647 && h('small', null, `${min} to ${max}`)),
       h('div', { class: 'mo__control' }, control, isCustom && number()));
