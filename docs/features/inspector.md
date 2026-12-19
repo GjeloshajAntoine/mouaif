@@ -25,6 +25,8 @@ The target list contains attachable Chrome targets only. Chrome's own UI entries
 3. In **Styles**, tap **+** beside `border-radius`. Check the button preview, then open **Computed** to see the value Chrome uses.
 4. Expand **Changes** and tap the undo arrow to restore the previous value. Do this before selecting another element. The edit only affects the open page, not your source files.
 
+![Pick mode active in Styles, ready to select Save trail in Preview](./images/inspector/pick-360.png)
+
 [See the Styles walkthrough](./inspector-styles.md) for the controls shown in the Trail notes example.
 
 ## Panels
