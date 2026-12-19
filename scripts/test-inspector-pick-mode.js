@@ -232,6 +232,39 @@ check('pickFromPoint reports a failed pick',
 check('the Styles panel still owns the arm action',
   /function togglePickMode\(\)/.test(stylesSource) && /onPickModeChange/.test(stylesSource));
 
+// Run the Inspector's actual panel toggle and tap callbacks without a CDP socket.
+{
+  const noop = () => {};
+  const ctx = vm.createContext({
+    visiblePanels: new Set(['preview', 'styles', 'console']), focusPanelId: '',
+    savePanelState: noop, rerender: noop, revealPanelCard: noop,
+    setVisiblePanels: next => { ctx.visiblePanels = next; },
+    stylesActive: true, setStylesActive: on => { ctx.stylesActive = on; },
+    stylesPickRef: { current: null }, settlePick: pickMode.settlePick,
+    setStatus: noop, handlers: { clickAt: async () => { clicks++; } }
+  });
+  let clicks = 0;
+  vm.runInContext(inspectorSource.slice(inspectorSource.indexOf('function togglePanel(id)'),
+    inspectorSource.indexOf('function showAllPanels()')), ctx);
+  const toggle = ctx.togglePanel;
+  const tap = vm.runInContext(inspectorSource.match(/clickAt: (\(x, y\) => \{[\s\S]*?\n  \}),/)[1], ctx);
+  tap(10, 20);
+  check('an armed tap never clicks the page while the picker ref is unavailable', clicks === 0);
+  ctx.stylesActive = true;
+  toggle('console');
+  check('hiding an unrelated panel preserves pick mode', ctx.stylesActive);
+  toggle('styles');
+  check('hiding Styles cancels picking', !ctx.stylesActive);
+  toggle('styles');
+  check('restoring Styles does not re-arm picking', !ctx.stylesActive);
+  ctx.stylesActive = true;
+  toggle('preview');
+  toggle('preview');
+  check('hiding and restoring Preview cancels picking', !ctx.stylesActive);
+  tap(10, 20);
+  check('normal taps resume after cancellation', clicks === 1);
+}
+
 // ---- D. The tap target and the cursor ---------------------------------
 
 // The message banner is gone: no rule may style it back in, and the state has

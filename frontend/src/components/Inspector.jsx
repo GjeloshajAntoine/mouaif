@@ -1067,6 +1067,7 @@ rerender();
   function rerender() { setTick(t => t + 1); }
 
   const conn = useRef(null);
+  const sessionId = useRef(0);
   const eventHandlers = useRef(null);
 
   function onTargetNavigated(newUrl, newTitle) {
@@ -1107,6 +1108,7 @@ rerender();
   }
 
   function initCdp(options) {
+    sessionId.current++;
     conn.current = createCdpConnection();
     const state = {
       consoleEntries, networkEntries, reqMap, consoleVL, networkVL,
@@ -1125,6 +1127,12 @@ rerender();
   conn.current = null;
   eventHandlers.current = null;
   setCdpReady(false);
+  setStylesActive(false);
+  // Retain a selection across panel toggles, never across CDP sessions.
+  setStylesSelection(null);
+  setSelectionStore(null);
+  setReceipt([]);
+  revealedSelectionRef.current = '';
   // Full screen is a mode of a live session, so detaching leaves it: the region
   // is about to render the targets list, and a remembered focus id would hide
   // every card of the next attach as soon as the panels came back.
@@ -1222,6 +1230,7 @@ rerender();
     if (conn.current !== c) return;
     rerender();
     setCdpReady(false);
+    setStylesActive(false);
     const code = ev && typeof ev.code === 'number' ? ev.code : 0;
     const reason = c.lastProxyError.current;
     setStatus(code === 1006 ? 'Disconnected'
@@ -1938,6 +1947,8 @@ return stepAttachedHistory('forward');
   let next;
   if (prev.has(id)) {
   if (prev.size === 1) return; // keep at least one visible
+  // Picking needs both the tap surface and the Styles panel's handler.
+  if (id === 'styles' || id === 'preview') setStylesActive(false);
   // Hiding the focused card ends full screen, and the mode is cleared *before*
   // the visibility set is written: leaving it one render longer would show the
   // overlay of a panel the user just switched off.
@@ -2024,7 +2035,13 @@ rerender();
   // outcome is settled by settlePick: a real selection disarms pick
   // mode (leaving it armed made the next tap silently select another
   // element instead of clicking the page), a miss keeps it armed.
-  if (stylesActive && stylesPickRef.current) {
+  if (stylesActive) {
+    // Never turn a selection into a page click while the panel is remounting.
+    if (!stylesPickRef.current) {
+      setStylesActive(false);
+      setStatus('Element picker unavailable. Start picking again.');
+      return;
+    }
     settlePick(stylesPickRef.current(x, y), () => setStylesActive(false));
     return;
   }
@@ -2079,6 +2096,8 @@ typeBarRef: previewTypeBarRef,
     onSizeChange: applyViewport
   });
   if (id === 'styles') return h(StylesPanel, {
+    // Reconnect can replace the socket without leaving the inspect view.
+    key: sessionId.current,
     pickNodeAt: handlers ? handlers.pickNodeAt : null,
     selectBySelector: handlers && connected ? handlers.selectBySelector : null,
     refreshNodeModel: handlers ? handlers.refreshNodeModel : null,
