@@ -34,6 +34,15 @@ function pair() {
 }
 
 async function main() {
+  await test('borrowed ChatGPT can parse but cannot authenticate locally', async () => {
+    const ai = require('../src/ai-endpoints.js');
+    const model = require('../src/share.js').borrowedModel('gpt-test', 'codex', null, { peerId: 'peer', shareId: 'share' });
+    const adapter = ai.providerFor(model);
+    assert.equal(typeof adapter.parseEvent, 'function');
+    await assert.rejects(ai.requireApiKey(model, adapter.endpoint), { code: 'EPROVIDER_DISABLED' });
+    assert.throws(() => ai.providerFor({ ...model, borrowed: null }), { code: 'EPROVIDER_DISABLED' });
+  });
+
   await test('frames round-trip with type, id and payload', () => {
     const f = mux.encodeFrame(mux.T.REQ, 7, { k: 'http', path: '/x' });
     const d = mux.decodeFrame(f);

@@ -902,7 +902,10 @@ return normalizeModelList(await def.listLiveModels(cred, signal, baseUrl));
 }
 
 function providerFor(model) {
-  checkProvider(model.provider, model.auth);
+  // Borrowed ChatGPT turns only parse here. The adding machine checks
+  // its own OAuth connection before building and sending the request.
+  const remoteChatGPT = model.provider === 'codex' && model.auth === 'borrowed' && model.borrowed;
+  if (!remoteChatGPT) checkProvider(model.provider, model.auth);
   const def = providers.get(model.provider);
   if (!def) {
     const e = new Error('Unknown provider: ' + model.provider);

@@ -54,6 +54,8 @@ There is no start flag and no separate machines page. The connection between two
 
 ## Borrowed providers
 
+For ChatGPT, use **Sign in with ChatGPT** on the machine that added the project. The machine hosting the folder parses the response without needing its own ChatGPT login.
+
 A chat of a shared project, used from the mouaif it was added on, never needs a provider on the sharing machine:
 
 1. The sharing machine runs the turn as usual, up to the provider call.
