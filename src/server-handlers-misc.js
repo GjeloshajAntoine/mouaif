@@ -321,6 +321,16 @@ return sendJSON(res, result.ok ? 200 : 409, result);
 
 }
 
+// These commands all take just a target ID and return the CDP helper's result.
+// A history step with no entry returns wentBack/wentForward: false, not an error.
+const targetCommands = new Map([
+  ['/api/inspector/close', inspector.closeInspectorTarget],
+  ['/api/inspector/reload', inspector.reloadInspectorTarget],
+  ['/api/inspector/history', inspector.historyInspectorTarget],
+  ['/api/inspector/back', inspector.goBackInspectorTarget],
+  ['/api/inspector/forward', inspector.goForwardInspectorTarget]
+]);
+
 async function handleInspector(req, res, parsed) {
   const urlPath = parsed.pathname;
   const method = req.method;
@@ -381,136 +391,32 @@ async function handleInspector(req, res, parsed) {
     }
   }
 
-  // POST /api/inspector/open  body: { url }  -> { target }
-  // Opens the page URL in a NEW tab of the debug Chrome (Chrome
-  // /json/new) and returns the fresh target record. The UI then
-  // attaches straight to it — the "inspect this URL" one-step flow.
-  if (urlPath === '/api/inspector/open' && method === 'POST') {
+  // Opening creates a new tab; navigation and all other commands need an existing target.
+  const open = urlPath === '/api/inspector/open';
+  const navigate = urlPath === '/api/inspector/navigate';
+  const command = targetCommands.get(urlPath);
+  if (method === 'POST' && (open || navigate || command)) {
     const body = await readJsonOr400(req, res);
     if (!body) return;
-    if (!body || typeof body.url !== 'string' || !body.url.trim()) {
-      return sendJSON(res, 400, { error: 'url is required' });
-    }
-    let parsedUrl;
-    try { parsedUrl = new URL(body.url.trim()); }
-    catch { return sendJSON(res, 400, { error: 'url is not a valid URL' }); }
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      return sendJSON(res, 400, { error: 'url must be http or https' });
-    }
-    try {
-      const target = await inspector.openInspectorTarget(inspector.getDebuggerUrl(), parsedUrl.href);
-      return sendJSON(res, 200, { target });
-    } catch (e) {
-      return sendJSON(res, inspectorErrorStatus(e), { error: e.message, code: e.code || 'EUPSTREAM' });
-    }
-  }
+    const targetId = qs(body, 'targetId').trim();
+    if (!open && !targetId) return sendJSON(res, 400, { error: 'targetId is required' });
 
-  // POST /api/inspector/close  body: { targetId }  -> { ok: true }
-  // Closes a tab of the debug Chrome (Target.closeTarget on the
-  // browser-level WebSocket).
-  if (urlPath === '/api/inspector/close' && method === 'POST') {
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-    if (!body || typeof body.targetId !== 'string' || !body.targetId.trim()) {
-      return sendJSON(res, 400, { error: 'targetId is required' });
+    let pageUrl;
+    if (open || navigate) {
+      const url = qs(body, 'url').trim();
+      if (!url) return sendJSON(res, 400, { error: 'url is required' });
+      try { pageUrl = new URL(url); }
+      catch { return sendJSON(res, 400, { error: 'url is not a valid URL' }); }
+      if (pageUrl.protocol !== 'http:' && pageUrl.protocol !== 'https:') {
+        return sendJSON(res, 400, { error: 'url must be http or https' });
+      }
     }
     try {
-      const result = await inspector.closeInspectorTarget(inspector.getDebuggerUrl(), body.targetId.trim());
-      return sendJSON(res, 200, result);
-    } catch (e) {
-      return sendJSON(res, inspectorErrorStatus(e), { error: e.message, code: e.code || 'EUPSTREAM' });
-    }
-  }
-
-  // POST /api/inspector/reload  body: { targetId }  -> { ok: true }
-  // Reloads a tab of the debug Chrome (Page.reload on the target's
-  // WebSocket).
-  if (urlPath === '/api/inspector/reload' && method === 'POST') {
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-    if (!body || typeof body.targetId !== 'string' || !body.targetId.trim()) {
-      return sendJSON(res, 400, { error: 'targetId is required' });
-    }
-    try {
-      const result = await inspector.reloadInspectorTarget(inspector.getDebuggerUrl(), body.targetId.trim());
-      return sendJSON(res, 200, result);
-    } catch (e) {
-      return sendJSON(res, inspectorErrorStatus(e), { error: e.message, code: e.code || 'EUPSTREAM' });
-    }
-  }
-
-  // POST /api/inspector/navigate  body: { targetId, url } -> { frameId, loaderId }
-  // Navigates a tab of the debug Chrome to a new URL (Page.navigate on
-  // the target's WebSocket).
-  if (urlPath === '/api/inspector/navigate' && method === 'POST') {
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-    if (!body || typeof body.targetId !== 'string' || !body.targetId.trim()) {
-      return sendJSON(res, 400, { error: 'targetId is required' });
-    }
-    if (typeof body.url !== 'string' || !body.url.trim()) {
-      return sendJSON(res, 400, { error: 'url is required' });
-    }
-    let parsedUrl;
-    try { parsedUrl = new URL(body.url.trim()); }
-    catch { return sendJSON(res, 400, { error: 'url is not a valid URL' }); }
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      return sendJSON(res, 400, { error: 'url must be http or https' });
-    }
-    try {
-      const result = await inspector.navigateInspectorTarget(inspector.getDebuggerUrl(), body.targetId.trim(), parsedUrl.href);
-      return sendJSON(res, 200, result);
-    } catch (e) {
-      return sendJSON(res, inspectorErrorStatus(e), { error: e.message, code: e.code || 'EUPSTREAM' });
-    }
-  }
-  // POST /api/inspector/history  body: { targetId } -> { index, canGoBack, canGoForward, entries }
-// Read-only session history for the attached tab (Page.getNavigationHistory
-  // on the target's WebSocket). The nav row uses it to enable/disable the two
-  // history arrows, so "there is nowhere to go" is visible before the tap
-  // instead of being reported as a no-op afterwards.
-  if (urlPath === '/api/inspector/history' && method === 'POST') {
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-    if (!body || typeof body.targetId !== 'string' || !body.targetId.trim()) {
-      return sendJSON(res, 400, { error: 'targetId is required' });
-    }
-    try {
-      const result = await inspector.historyInspectorTarget(inspector.getDebuggerUrl(), body.targetId.trim());
-      return sendJSON(res, 200, result);
-    } catch (e) {
-      return sendJSON(res, inspectorErrorStatus(e), { error: e.message, code: e.code || 'EUPSTREAM' });
-    }
-  }
-  // POST /api/inspector/back  body: { targetId } -> { ok, wentBack }
-  // Navigates a tab one entry back in its history (Page.navigateToHistoryEntry
-  // on the target's WebSocket). `wentBack: false` means there was no previous
-  // entry — the UI shows that as a no-op, not an error.
-  if (urlPath === '/api/inspector/back' && method === 'POST') {
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-    if (!body || typeof body.targetId !== 'string' || !body.targetId.trim()) {
-      return sendJSON(res, 400, { error: 'targetId is required' });
-    }
-    try {
-      const result = await inspector.goBackInspectorTarget(inspector.getDebuggerUrl(), body.targetId.trim());
-      return sendJSON(res, 200, result);
-    } catch (e) {
-      return sendJSON(res, inspectorErrorStatus(e), { error: e.message, code: e.code || 'EUPSTREAM' });
-    }
-  }
-  // POST /api/inspector/forward  body: { targetId } -> { ok, wentForward }
-  // The other direction of the entry above, so a tab the user stepped back
-  // from can be stepped forward again. Same no-op contract: `wentForward:
-  // false` means there was no entry ahead.
-  if (urlPath === '/api/inspector/forward' && method === 'POST') {
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-    if (!body || typeof body.targetId !== 'string' || !body.targetId.trim()) {
-      return sendJSON(res, 400, { error: 'targetId is required' });
-    }
-    try {
-      const result = await inspector.goForwardInspectorTarget(inspector.getDebuggerUrl(), body.targetId.trim());
+      const endpoint = inspector.getDebuggerUrl();
+      if (open) return sendJSON(res, 200, { target: await inspector.openInspectorTarget(endpoint, pageUrl.href) });
+      const result = navigate
+        ? await inspector.navigateInspectorTarget(endpoint, targetId, pageUrl.href)
+        : await command(endpoint, targetId);
       return sendJSON(res, 200, result);
     } catch (e) {
       return sendJSON(res, inspectorErrorStatus(e), { error: e.message, code: e.code || 'EUPSTREAM' });
