@@ -49,9 +49,12 @@ function check(name, condition, detail) {
 function serve(seen, costed, failedRun = false, failParentFollowUp = false, parentFollowUpPartialText = false) {
   let count = 0;
   const server = http.createServer((req, res) => {
-    req.resume();
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', chunk => { raw += chunk; });
     req.on('end', () => {
-      const n = count++;
+    const n = count++;
+    (seen.inputs ||= []).push(JSON.parse(raw));
       seen.requests++;
       if (failedRun && n === 2) {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -74,6 +77,7 @@ function serve(seen, costed, failedRun = false, failParentFollowUp = false, pare
       const write = (o) => res.write('data: ' + JSON.stringify(o) + '\n\n');
       const usage = (prompt, completion, cost) => {
         const u = { prompt_tokens: prompt, completion_tokens: completion };
+        if (costed && (n === 1 || n === 2)) u.prompt_tokens_details = { cached_tokens: 100 * n };
         if (costed) u.cost = cost;
         return { usage: u };
       };
@@ -224,6 +228,12 @@ async function runScenario(opts) {
     nestedFrames.some((e) => e.data.kind === 'reasoning')
     && nestedFrames.some((e) => e.data.kind === 'assistant_turn_end'));
   const delegated = events.find((e) => e.name === 'tool_result' && e.data.name === 'subagent');
+  const usage = delegated?.data.result.usage;
+  check('own prompt total spans both rounds', usage?.billedPromptTokens === 700 && usage.promptTokens === 400);
+  if (opts.costed) check('cache reads span both rounds', usage?.cacheReadTokens === 300);
+  const [, first, second] = seen.inputs;
+  check('nested request retains serialized prefix', JSON.stringify(first.messages) === JSON.stringify(second.messages.slice(0, first.messages.length)) && JSON.stringify(first.tools) === JSON.stringify(second.tools));
+  check('stable shared routing key', !!first.prompt_cache_key && first.prompt_cache_key === second.prompt_cache_key && first.prompt_cache_key === seen.inputs[0].prompt_cache_key);
   const turns = delegated && delegated.data.result.chat || [];
   check(opts.label + ': intermediate reply stays before its tool call/result',
     turns[2] && turns[2].content === 'Starting the review.' && turns[2].tool_calls.length === 1

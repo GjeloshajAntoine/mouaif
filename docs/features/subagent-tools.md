@@ -66,6 +66,8 @@ An expanded subagent card shows a muted line right under its head line, above th
 - **The line is drawn once and rewritten in place.** The values the card is showing live on the card (`_subagentMeta`), so a frame that carries only a context size keeps the model the `start` frame named, and a stream of rounds updates the existing line's text instead of removing and re-creating it per frame. A transcript rebuild re-applies the recorded values, so a running card comes back with them.
 - **Once it settles**, the line is redrawn from the final result alone (`model.id` and the last round's `usage.promptTokens`), the same as a card rebuilt from a saved chat: a value the run reported on the way does not outlive the final figure.
 
+For cache analysis, compare `usage.cacheReadTokens` with `usage.billedPromptTokens` (the subagent’s own input summed across rounds, excluding descendants). `promptTokens` tracks context, not cumulative input. Missing cache counts do not prove a cache miss.
+
 ## Retry behavior
 
 When a subagent fails, even inside another delegation, its row and the bottom notice offer **Retry**. Retry sends a new message asking the main model to delegate the failed task again, without sending or clearing an unrelated draft or attachments. If the main response is still running, the retry waits for it to finish. Tap **Cancel** to drop the queued retry without stopping the response. Stopping the response or leaving the chat also clears the queue.

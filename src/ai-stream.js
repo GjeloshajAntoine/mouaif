@@ -3118,7 +3118,8 @@ promptSize: callOpts && callOpts.promptSize,
       }
       const r = {
       ok: !!(nested && nested.ok), text, chat, toolEvents: nestedToolEvents,
-      usage: nested && nested.usage || null,
+      // Cache reads span all own rounds; promptTokens tracks context instead.
+      usage: nested && nested.usage ? { ...nested.usage, billedPromptTokens: mirror.billedPromptTokens } : null,
       providerCost: nested && nested.providerCost != null ? nested.providerCost : mirror.providerCost,
       totalCost: nested && nested.totalCost != null ? nested.totalCost : (runCostKnown ? forwarded.cost : null),
       model: nestedModelRef
