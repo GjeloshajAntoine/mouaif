@@ -56,8 +56,8 @@
 .inspector__page-name > span,
 .inspector__page-name small > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspector__page-name > span {
-  font-size: .95rem;
-  font-weight: 650;
+  font-size: .875rem;
+  font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.2;
   color: var(--fg);
@@ -283,7 +283,7 @@ color: var(--muted);
   display: flex;
   flex-direction: column;
   gap: .5rem;
-  padding: .5rem .5rem max(1rem, var(--safe-bottom));
+  padding: 0 .5rem max(1rem, var(--safe-bottom));
   min-height: 0;
 }
 .inspector__panel {

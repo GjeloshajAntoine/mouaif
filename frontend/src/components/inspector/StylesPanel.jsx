@@ -1263,11 +1263,11 @@ const previewHidden = props.previewVisible === false;
 return h('div', { class: 'inspector__styles', role: 'group', 'aria-label': 'Element styles' },
 h('div', { class: 'inspector__styles-empty' },
 h('h3', { class: 'inspector__styles-empty-title' }, 'Select an element'),
-h('p', { class: 'inspector__styles-intro' }, 'Pick an element to see its styles and try CSS changes.'),
 props.pickMode
 ? h('p', { class: 'inspector__styles-or' },
 previewHidden ? 'The Preview panel is hidden — use a selector below.' : 'Now tap the element in the live preview.')
 : null,
+h('div', { class: 'inspector__styles-choices' },
 previewHidden && props.onShowPreview && !props.pickMode
 ? h('button', { class: 'inspector__styles-tap', type: 'button', onClick: props.onShowPreview }, 'Show Preview')
 : h('button', {
@@ -1284,7 +1284,8 @@ h('path', { d: 'M5 3l14 7-6.5 1.5L10 19 5 3Z', fill: 'none', stroke: 'currentCol
 ),
 h('span', null, props.pickMode ? 'Stop picking' : 'Pick from preview')
 ),
-h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading || !props.selectBySelector, onClick: () => { setTreeOpen(true); pickBySelector('body'); } }, 'Browse element tree'),
+h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading || !props.selectBySelector, onClick: () => { setTreeOpen(true); pickBySelector('body'); } }, 'Browse element tree')
+),
 h('p', { class: 'inspector__styles-or' }, 'Or enter a CSS selector'),
 selectorField,
 error ? h('p', { class: 'inspector__style-error', role: 'alert' }, error) : null

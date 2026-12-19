@@ -33,7 +33,9 @@ The target list contains attachable Chrome targets only. Chrome's own UI entries
 
 The current URL appears in a full-width text box below the page title. Tap the title or the box to edit it. Press **Go** or **Enter** to navigate, or **Escape** to restore the current URL. The chevron returns to the target list; the arrows beside the title navigate the inspected tab’s history.
 
-Use the sticky **Preview / Styles / Console / Network / Info** bar to toggle panels. A panel’s eye button also hides it. At least one stays visible. To inspect without picking from the page, choose **Styles → Browse element tree**.
+Use the sticky **Preview / Styles / Console / Network / Info** bar to toggle panels. Highlighted icons indicate visible panels. A panel’s eye button also hides it. At least one stays visible.
+
+In **Styles**, choose **Pick from preview**, **Browse element tree**, or enter a CSS selector. Once you select an element, the header shows controls to clear the selection, refresh its styles or pick another element.
 
 Opening a panel scrolls it into view. **Pick from preview** brings the page into view; selecting an element takes you back to **Styles**. Refreshing the current selection keeps your place.
 

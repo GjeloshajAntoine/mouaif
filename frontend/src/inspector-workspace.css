@@ -33,7 +33,7 @@
   .inspector__launch-url { grid-template-columns: minmax(0, 1fr) auto; }
   .inspector__setup-actions { grid-template-columns: auto auto; justify-content: start; }
 }
-.inspector__workspace .inspector__nav .icon-btn:enabled:active { background: var(--accent-soft); border-color: var(--accent); }
+.inspector__nav-actions .icon-btn:enabled:active { background: var(--accent-soft); color: var(--accent); }
 .inspector__panel:focus-within { border-color: var(--border-strong); }
 .inspector__panel .inspector__panel-head {
   background: var(--surface-2);
@@ -49,6 +49,16 @@
   color: var(--fg);
 }
 .inspector__panel .inspector__panel-head-actions { gap: 0; }
+/* Separate panel tools from expand/hide without shrinking their tap areas. */
+.inspector__panel-head-actions button + .inspector__panel-fs { position: relative; }
+.inspector__panel-head-actions button + .inspector__panel-fs::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 1.125rem;
+  width: 1px;
+  background: var(--border);
+}
 .inspector__panel-head-actions button {
   width: var(--tap);
   min-height: var(--tap);
@@ -95,6 +105,10 @@
   height: auto;
   min-height: 0;
   max-height: none;
+  padding-bottom: .75rem;
+  background: var(--surface);
+  border: none;
+  border-radius: 0;
 }
 .inspector__panel-body .inspector__styles {
   /* Don't let browser anchoring undo the scroll position set on tool switches. */
@@ -108,15 +122,29 @@
   width: 100%;
   max-width: 30rem;
   margin: 0 auto;
-  padding: .5rem;
-  gap: .375rem;
+  padding: .375rem .25rem 0;
+  gap: .5rem;
+  text-align: left;
 }
 .inspector__styles .inspector__styles-empty-title { font-size: .95rem; }
-.inspector__styles .inspector__styles-intro { font-size: .8rem; line-height: 1.4; }
-.inspector__styles .inspector__browse { width: 100%; color: var(--fg-soft); }
+.inspector__styles-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .5rem;
+}
+.inspector__styles .inspector__styles-empty .inspector__styles-choices button {
+  min-width: 0;
+  padding-inline: .25rem;
+  gap: .25rem;
+  font-size: .8125rem;
+  white-space: normal;
+  line-height: 1.25;
+}
+.inspector__styles .inspector__browse { color: var(--fg); background: var(--surface); }
+.inspector__styles-choices svg { flex: none; }
 .inspector__styles .inspector__styles-or { color: var(--fg-soft); font-size: .78rem; }
 .inspector__styles .inspector__styles-select { min-width: 0; gap: .5rem; }
-.inspector__styles .inspector__styles-empty .inspector__styles-select { padding-top: .125rem; }
+.inspector__styles .inspector__styles-empty .inspector__styles-select { padding: 0; }
 .inspector__styles :is(.inspector__styles-sel, .inspector__filter-input):not(:focus) { background: var(--bg); }
 .inspector__styles .inspector__styles-tap:enabled:active { background: var(--accent-press); }
 .inspector__styles .inspector__styles-jump { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 0; }

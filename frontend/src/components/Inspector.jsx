@@ -361,14 +361,14 @@ h('div', { class: 'inspector__panel-head-actions' },
 // three labels were crowding it. Glyph-only, with `aria-label` + `title`,
 // like every other control in this row: `.inspector__styles-clear` and
 // friends keep them at a 44 px tap target (inspector-styles.css).
-props.stylesActions
+// Before selection the body already offers Pick, and there's nothing to clear or refresh.
+props.stylesActions?.hasElement
 ? h(Fragment, null,
 h('button', {
 class: 'icon-btn inspector__styles-clear',
 type: 'button',
 'aria-label': 'Clear selection',
 title: 'Clear selection',
-disabled: !props.stylesActions.hasElement,
 onClick: (e) => { e.stopPropagation(); props.stylesActions.onClear(); }
 },
 h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
@@ -380,7 +380,7 @@ class: 'icon-btn inspector__styles-refresh',
 type: 'button',
 'aria-label': 'Refresh styles',
 title: 'Refresh styles',
-disabled: !props.stylesActions.hasElement || props.stylesActions.busy,
+disabled: props.stylesActions.busy,
 onClick: (e) => { e.stopPropagation(); props.stylesActions.onRefresh(); }
 },
 h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
@@ -577,7 +577,7 @@ function InspectActionsMenu(props) {
       'aria-label': 'Tab actions',
       title: 'Tab actions',
       onClick: (e) => { e.stopPropagation(); setOpen(!open); }
-    }, '…'),
+    }, toolbarIcon('M4 12h.5m7.25 0h.5m7.25 0h.5')),
     h('div', {
       class: 'menu-pop inspector__actions-pop',
       hidden: !open,
@@ -593,29 +593,20 @@ function InspectActionsMenu(props) {
   );
 }
 
-// Panel chip icons. Inline SVG keeps the panelbar a single 36 px
-// row at 360 px (4 icon chips + gaps ≈ 152 px) instead of the
-// previous text-label design that wrapped the chips onto a
-// second line for "Show all" (104 px tall on a phone). Each
-// chip keeps its text label as a tooltip + aria-label for
-// screen readers; on screen only the glyph shows, the iOS
-// DevTools-style segmented-control pattern.
+// Stroke icons keep the five labelled toggles distinct at phone widths.
+function toolbarIcon(d) {
+  return h('svg', {
+    viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true',
+    fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8,
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+  }, h('path', { d }));
+}
 const PANEL_ICONS = {
-  preview: h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-    h('path', { d: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5Zm2 0v14h14V5H5Zm2 10h10v-2H7v2Zm0-4h10V9H7v2Zm0-4h6V5H7v2Z', fill: 'currentColor' })
-  ),
-  styles: h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-    h('path', { d: 'M4 4h16v3H4V4Zm0 5h14v2H4V9Zm0 4h12v3H4v-3Zm0 5h10v2H4v-2Z', fill: 'currentColor' })
-  ),
-  console: h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-    h('path', { d: 'M3 4h18v3H3V4Zm0 5h12v2H3V9Zm0 4h18v2H3v-2Zm0 4h12v3H3v-3Z', fill: 'currentColor' })
-  ),
-  network: h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-    h('path', { d: 'M12 3a9 9 0 0 0-9 9h2a7 7 0 0 1 14 0h2a9 9 0 0 0-9-9Zm0 4a5 5 0 0 0-5 5h2a3 3 0 0 1 6 0h2a5 5 0 0 0-5-5Zm0 4a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-9 6h18v2H3v-2Z', fill: 'currentColor' })
-  ),
-  overview: h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-    h('path', { d: 'M3 4h7v7H3V4Zm0 9h7v7H3v-7Zm9-9h9v4h-9V4Zm0 6h9v10h-9V10Z', fill: 'currentColor' })
-  )
+  preview: toolbarIcon('M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM12 17v4M8 21h8'),
+  styles: toolbarIcon('M3 7h3m5 0h10M3 17h10m5 0h3M6 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M13 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0'),
+  console: toolbarIcon('M4 5l7 7-7 7M12 19h8'),
+  network: toolbarIcon('M2 12h5l3-9 4 18 3-9h5'),
+  overview: toolbarIcon('M12 21.5a9.5 9.5 0 1 0 0-19 9.5 9.5 0 1 0 0 19M12 11v5m0-9v.3')
 };
 export function InspectorView() {
   const urlInput = useRef(null);
@@ -2220,7 +2211,7 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
 };
   return h(Fragment, null,
     h('div', { class: 'view-head inspector__viewhead' },
-      h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to targets', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('targets'); rerender(); } }, '←'),
+      h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to targets', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('targets'); rerender(); } }, toolbarIcon('M15 4l-8 8 8 8')),
       h('div', { class: 'inspector__nav' },
         h('label', { class: 'inspector__page-name', for: 'inspectorNavUrl' },
           statusText && h('span', {
