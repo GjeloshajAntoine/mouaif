@@ -63,9 +63,9 @@ justify-content: center;
 min-width: var(--tap);
 min-height: var(--tap);
 padding: 0;
-background: var(--surface-3);
-color: var(--fg-soft);
-border: 1px solid var(--border-strong);
+background: transparent;
+color: var(--accent);
+border: 0;
 border-radius: var(--r-sm);
 font: inherit;
 font-size: 1rem;
@@ -98,13 +98,13 @@ max-height: 32dvh;
 overflow-y: auto;
 overflow-x: hidden;
 font-family: var(--font-mono);
-font-size: 13px;
+font-size: .875rem;
 line-height: 1.5;
 }
 .inspector__jsconsole-editor .cm-content { padding: 8px 0; }
 .inspector__jsconsole-editor .cm-gutters { background: var(--surface); border-right: 1px solid var(--border); }
 .inspector__jsconsole-editor .cm-activeLine { background: var(--accent-soft); }
-.inspector__jsconsole-editor .cm-focused { outline: none; }
+.inspector__jsconsole-editor .cm-focused { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* The autocomplete picker matches the inspector's dark surfaces and
 mobile-friendly 44px touch rows (CodeMirror's default is ~1.1rem,
 which is tight on a phone). */
@@ -157,22 +157,45 @@ margin-right: 8px;
 .inspector__log-empty {
   grid-column: 1 / -1;
   margin: 0;
-  padding: 1rem .75rem;
+  padding: 1.25rem .75rem;
   font-size: .8rem;
   line-height: 1.45;
   color: var(--fg-soft);
   text-align: center;
 }
-.inspector__panel .inspector__row { padding-inline: .75rem; font-size: .77rem; cursor: pointer; }
+.inspector__log-empty strong { display: block; margin-bottom: .2rem; color: var(--fg); font-size: .9rem; }
+/* Keep both lines inside the virtual list's fixed 64 / 52px row budgets. */
+.inspector__panel .inspector__row {
+  padding-inline: .75rem;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.inspector__panel :is(.inspector__row-level, .inspector__row-method, .inspector__row-status) {
+  font: 650 .68rem/1.35 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .025em;
+  padding: .08rem .375rem;
+  border-radius: .35rem;
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inspector__panel .inspector__row-level { max-width: 100%; }
+.inspector__row--warning .inspector__row-level { background: var(--warning-soft); }
+.inspector__row--info .inspector__row-level { background: var(--accent-soft); }
+.inspector__row-status--ok { background: var(--success-soft); }
+.inspector__row-status--error, .inspector__row-status--failed { background: var(--danger-soft); }
+.inspector__row-status--redirect { background: var(--warning-soft); }
 .inspector__panel .inspector__row:active { background: var(--accent-soft); }
 .inspector__panel .inspector__row--console {
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: auto auto;
   align-content: center;
-  gap: .15rem .5rem;
+  gap: .25rem .5rem;
 }
-.inspector__panel .inspector__row-time { width: auto; font-size: .68rem; color: var(--fg-soft); }
+.inspector__panel .inspector__row-time { width: auto; font-size: .72rem; color: var(--fg-soft); }
 .inspector__panel .inspector__row-level { justify-self: start; }
 .inspector__row-body { display: flex; align-items: baseline; gap: .5rem; min-width: 0; grid-column: 1 / -1; }
 .inspector__row-body .inspector__row-text,
@@ -200,13 +223,13 @@ margin-right: 8px;
   white-space: nowrap;
 }
 .inspector__net-meta {
-  font: .7rem system-ui, sans-serif;
+  font: .74rem/1.3 var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--fg-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding-left: 2px;
+  padding-left: 0;
 }
 
 /* ---- Inspector: overview metrics ---------------------------------- */
@@ -214,7 +237,8 @@ margin-right: 8px;
 .inspector__metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .4rem;
+  gap: .5rem;
+  align-content: start;
   overflow: auto;
 }
 .inspector__metric {
@@ -222,20 +246,21 @@ margin-right: 8px;
   overflow-wrap: anywhere;
   background: var(--surface-2);
   border-radius: var(--r-sm);
-  padding: .6rem .7rem;
+  padding: .75rem;
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: .35rem;
 }
 .inspector__metric-value {
-  font-size: 1rem;
+  font-size: 1.125rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: var(--fg);
   line-height: 1.2;
 }
 .inspector__metric-key {
-  font-size: .73rem;
+  font-size: .77rem;
   font-weight: 500;
   color: var(--fg-soft);
 }

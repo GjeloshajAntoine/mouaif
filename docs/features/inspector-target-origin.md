@@ -10,7 +10,7 @@ The rest of this page documents that model: it is still the reference for how th
 
 ## Usage
 
-Connect to a page and select an element (tap the preview in pick mode, tap **Tap element**, or type a selector in the Styles panel). The Styles panel then shows:
+Connect to a page. In **Styles**, tap **Pick from preview**, then tap the element on the page. If Preview is hidden, tap **Show Preview**, choose **Browse element tree** to start at `body`, or enter a CSS selector. The Styles panel then shows:
 
 1. **Element header** — the element in DevTools notation (`div#standalone-api-panel.standalone-api-panel`) with its box size. The size is dropped when the box could not be measured, so a meaningless `— × —` is never printed.
 2. **Matched rules** — the rules that match, best answer first: `element.style` (marked as the write target), then author rules on the element, then inherited rules. Each chip carries its declaration count. Browser-default rules are **filtered out by default** — their “selector” for a `div` is the whole HTML element list, which would wrap the row to five lines on a phone; the section lists them on request through its own **Show 5 browser default rules** control (the rules themselves are chipped **browser**).

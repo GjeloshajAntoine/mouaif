@@ -722,7 +722,9 @@ if (title) setLiveTitle(title);
   // only a surviving tap reaches the page.
   if (!isTapRef.current) return;
   const rect = img.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
+  // The frame also receives taps in the gutters around a centered capture.
+  if (ev.clientX < rect.left || ev.clientX >= rect.left + rect.width ||
+      ev.clientY < rect.top || ev.clientY >= rect.top + rect.height) return;
     // Prefer the live image's natural size; if the most recent
     // screenshot is still mid-decode, fall back to the previous
     // frame's dimensions (cached in lastDims) so the tap still
@@ -745,16 +747,11 @@ if (title) setLiveTitle(title);
     props.clickAt(x, y);
   }
 
-  // Natural-size ("100%") rendering. A retina preset captures two device
-  // pixels per page CSS pixel, so painting the capture at its intrinsic width
-  // shows the page at twice its real size: wrong proportions, a soft 2x
-  // upscale of the screenshot, and a panning surface four times larger than
-  // it needs to be. Divide by the preset's device scale factor so 100% means
-  // one page CSS pixel per CSS pixel on screen (and 1:1 with the physical
-  // pixels of a screen whose ratio matches the capture). The height stays
-  // `auto`, so the image keeps its own aspect ratio.
-  const previewSizeStyle = (zoom === 'size' && dims.w)
-    ? { width: previewNaturalWidth(dims.w, currentDeviceScaleFactor(props.sizePresets, props.sizeId)) + 'px' }
+  // Both views use the page CSS width, not the capture's device pixels.
+  // Fit can shrink below that width; 100% keeps it fixed for panning.
+  const cssWidth = previewNaturalWidth(dims.w, currentDeviceScaleFactor(props.sizePresets, props.sizeId));
+  const previewSizeStyle = cssWidth
+    ? { [zoom === 'size' ? 'width' : 'maxWidth']: cssWidth + 'px' }
     : null;
 
   return h(Fragment, null,
@@ -780,17 +777,18 @@ onScroll: onPreviewScroll,
 onClick: (ev) => onPreviewClick(ev)
 },
 // A single <img> node is mounted once and its src is swapped on
-// every tick (see tick() above). The src is initialised to ''
-// so the element is in the tree and has a measurable bounding
-// rect even before the first capture lands.
+// every tick. Omit an empty src: it can resolve to the document URL
+// and fool the first-paint retry into thinking a frame has arrived.
 h('img', {
 ref: imgRef,
-src: imgSrc,
+src: imgSrc || undefined,
 class: 'inspector__preview-img' + (zoom === 'size' ? ' inspector__preview-img--size' : ''),
 style: previewSizeStyle,
 alt: 'Live page preview',
 draggable: 'false'
-})
+}),
+!imgSrc && h('div', { class: 'inspector__preview-wait', role: 'status' },
+  props.disconnected ? 'Preview disconnected' : note.startsWith('screenshot failed') ? 'Preview unavailable' : 'Capturing preview…')
 ),
 // "Type into page" bar — forward typed text to the focused element via
 // Input.insertText. Only rendered (and given a stable ref) when the
@@ -829,7 +827,7 @@ onClick: () => submitType('', true)
 )
 : h('div', { ref: typePanelRef }),
 h('div', { class: 'inspector__preview-foot' },
-h('div', { class: 'status inspector__status', 'aria-live': 'polite' }, note),
+h('div', { class: 'status inspector__status', 'aria-live': 'polite' }, props.disconnected ? 'Disconnected' : note === 'live' ? (zoom === 'size' ? 'Live · 100%' : 'Live · Fit width') : note),
 h('button', {
 class: 'inspector__zoom' + (zoom === 'size' ? ' is-on' : ''),
 type: 'button',
@@ -982,12 +980,14 @@ onClick: (ev) => onPreviewClick(ev, fsImgRef.current)
 // in-panel frame above: the is-picking outline is the whole signal.
 h('img', {
 ref: fsImgRef,
-src: imgSrc,
+src: imgSrc || undefined,
 class: 'inspector__preview-fs-img' + (zoom === 'size' ? ' inspector__preview-img--size' : ''),
 style: previewSizeStyle,
 alt: 'Live page preview',
 draggable: 'false'
-})
+}),
+!imgSrc && h('div', { class: 'inspector__preview-wait', role: 'status' },
+  props.disconnected ? 'Preview disconnected' : note.startsWith('screenshot failed') ? 'Preview unavailable' : 'Capturing preview…')
 )
 ),
 document.body

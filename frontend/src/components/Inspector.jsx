@@ -286,11 +286,11 @@ function SizeDropdown(props) {
       title: 'Preview size',
       onClick: (e) => { e.stopPropagation(); setOpen(!open); }
     },
-      h('span', { class: 'inspector__size-btn-label' },
-      h('span', { class: 'inspector__panel-title' }, 'Preview'), current.label),
-      h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
-        h('path', { d: 'M7 10l5 5 5-5z', fill: 'currentColor' })
-      )
+      h('span', { class: 'inspector__panel-title' }, 'Preview'),
+      h('span', { class: 'inspector__size-btn-label' }, current.label,
+        h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
+          h('path', { d: 'M7 10l5 5 5-5z', fill: 'currentColor' })
+        ))
     ),
     h('div', {
       class: 'inspector__size-pop',
@@ -474,8 +474,9 @@ h('path', { d: 'M2 5l2-2 18 18-2 2-3.4-3.4A12.8 12.8 0 0 1 12 19c-7 0-11-7-11-7a
 ),
 h('div', { class: 'inspector__panel-body' },
 props.entryCount === 0 && h('p', { class: 'inspector__log-empty', role: 'status' },
-  props.id === 'console' ? 'No messages yet. Page logs and results appear here.'
-    : 'No requests yet. Reload the page or interact with the preview.'),
+  h('strong', null, props.id === 'console' ? 'No messages yet.' : 'No requests yet.'),
+  props.id === 'console' ? 'Page logs and results appear here.'
+    : 'Reload the page or interact with the preview.'),
 isVisible ? props.children : null
 )
 );
@@ -541,21 +542,26 @@ return props.render(props.id);
 export function classifyStatus(msg) {
   if (!msg) return 'idle';
   const m = String(msg).toLowerCase();
-  if (/fail|error|disconnected|reject|abort|invalid|missing|denied|unknown/.test(m)) return 'danger';
+  if (m.startsWith('connected to ')) return 'ok';
+  if (/^http [45]\d\d|is required|fail|error|disconnected|reject|abort|invalid|missing|denied|unknown/.test(m)) return 'danger';
   if (/warn/.test(m)) return 'warn';
   if (/reloading|navigating|opening|closing|fetching|saving|connecting|switching|going /.test(m)) return 'busy';
   if (/connected|now using|saved|closed|opened|reloaded|navigat|targets|applied|copied/.test(m)) return 'ok';
   return 'info';
 }
 function StatusPill(props) {
-  const tone = classifyStatus(props.text);
+  const text = props.text || '';
+  if (!text.trim() && !props.onReconnect) return null;
+  if (props.hideConnected && !props.onReconnect && text.toLowerCase().startsWith('connected to ')) return null;
+  const tone = classifyStatus(text);
   return h('span', {
     class: 'inspector__statuspill inspector__statuspill--' + tone,
     role: 'status',
     'aria-live': 'polite'
   },
     h('span', { class: 'inspector__statuspill-dot', 'aria-hidden': 'true' }),
-    h('span', { class: 'inspector__statuspill-text' }, props.text || '')
+    h('span', { class: 'inspector__statuspill-text' }, text),
+    props.onReconnect && h('button', { type: 'button', class: 'btn inspector__reconnect', onClick: props.onReconnect }, 'Reconnect')
   );
 }
 function InspectActionsMenu(props) {
@@ -740,6 +746,9 @@ const fullscreenOverlayRef = useRef({ open: false });
 // remembered one would greet the next session with a screen the user cannot
 // explain.
 const [focusPanelId, setFocusPanelId] = useState('');
+
+
+
 // A hidden card cannot be the full-screen card: its body is not mounted, so the
 // mode would render an empty region with one header row in it. Closing the last
 // visible panel is already refused in togglePanel, but `showAllPanels` and
@@ -1162,6 +1171,7 @@ rerender();
     const hasPdfViewer = hasPdfViewerTarget(target, targets);
     const c = initCdp({ captureBeyondViewport: !hasPdfViewer });
     const handlers = eventHandlers.current;
+
     setCurrentTarget(target);
     setPhase('inspect');
     consoleEntries.current = [];
@@ -1174,17 +1184,22 @@ rerender();
       setStatus(result.error);
       return;
     }
-        result.ws.addEventListener('open', () => {
+    // readyState lives on a ref. Invalidate the view even when status text
+    // is unchanged; Page.enable can settle later (or fail independently).
+    const isOpen = () => conn.current === c && result.ws.readyState === WebSocket.OPEN;
+    result.ws.addEventListener('open', () => {
+        if (!isOpen()) return;
+        rerender();
         setStatus('connected to ' + (target.title || target.url || target.id));
-        c.cdpSend('Runtime.enable').catch((err) => { setStatus('Runtime.enable failed: ' + err.message); });
-        c.cdpSend('Network.enable').catch((err) => { setStatus('Network.enable failed: ' + err.message); });
+        c.cdpSend('Runtime.enable').catch((err) => { if (isOpen()) setStatus('Runtime.enable failed: ' + err.message); });
+        c.cdpSend('Network.enable').catch((err) => { if (isOpen()) setStatus('Network.enable failed: ' + err.message); });
         // DOM.enable + CSS.enable power the Styles panel (DOM.getNodeForLocation,
         // CSS.getComputedStyleForNode, CSS.getBoxModel etc.). Both are non-fatal:
         // the Styles panel degrades to "no element" if either is unavailable.
         c.cdpSend('DOM.enable').catch(() => { /* styles panel unavailable */ });
         c.cdpSend('CSS.enable').catch(() => { /* computed styles unavailable */ });
         c.cdpSend('Page.enable')
-        .then(() => setCdpReady(true))
+        .then(() => { if (isOpen()) setCdpReady(true); })
         .catch(() => { /* preview unavailable */ });
         // First history read for the tab we just attached to, so the two arrows
         // start in the right state — a tab the user arrived at by clicking a link
@@ -1214,11 +1229,15 @@ rerender();
     // on the targets screen. Only a socket still owned by this view
     // reports its own close.
     if (conn.current !== c) return;
+    rerender();
     setCdpReady(false);
     const code = ev && typeof ev.code === 'number' ? ev.code : 0;
-    setStatus('disconnected (code ' + code + ')');
+    const reason = c.lastProxyError.current;
+    setStatus(code === 1006 ? 'Disconnected'
+      : 'Disconnected (code ' + code + ')' + (reason ? ': ' + reason : ''));
     });
     result.ws.addEventListener('error', () => {
+      if (conn.current !== c) return;
       // The browser WS error event carries no message. If the server
       // rejected the upgrade it sent a typed JSON body as the close
       // reason — show that instead of the generic "WebSocket error".
@@ -1272,6 +1291,7 @@ rerender();
     // describes (see inspectorProfiles.clearActive).
     setActiveProfile((r.body && r.body.activeProfile) || null);
     setStatus('saved.');
+    await loadTargets();
   }
 
   // ---- Chrome profiles -------------------------------------------------
@@ -1687,7 +1707,7 @@ return stepAttachedHistory('forward');
       setStatus('navigate failed: ' + msg);
       return;
     }
-    setStatus('navigating to ' + wanted + '…');
+    setStatus('navigated to ' + wanted);
   }
 
   // attachByPageUrl — one-step inspect: the user types a page URL and
@@ -1719,11 +1739,14 @@ return stepAttachedHistory('forward');
 
   if (phase === 'setup') {
     return h(Fragment, null,
-      h('section', null,
-        h('p', { class: 'hint' }, 'Start Chrome with ', h('code', null, '--remote-debugging-port=9222'), ' and paste its debugger URL below.'),
+      h('section', { class: 'inspector__launch' },
+        h('div', { class: 'inspector__launch-card' },
+        h('h2', { class: 'view-title' }, 'Connect to Chrome'),
+        h('p', null, 'Start Chrome with remote debugging enabled:'),
+        h('code', null, '--remote-debugging-port=9222'),
         h('div', { class: 'row' },
         h('label', { class: 'label', for: 'inspectorUrl' }, 'Chrome debugger URL'),
-        h('input', { ref: urlInput, class: 'input', id: 'inspectorUrl', type: 'text', placeholder: 'http://127.0.0.1:9222' })
+        h('input', { ref: urlInput, class: 'input', id: 'inspectorUrl', defaultValue: debuggerUrl, type: 'url', placeholder: 'http://127.0.0.1:9222' })
         ),
         // Chrome profile entry point. Shown above the actions because it *fills*
         // the URL field above: the one thing a user with two Chrome profiles
@@ -1745,13 +1768,18 @@ return stepAttachedHistory('forward');
         : h('span', { class: 'inspector__profiles-active inspector__profiles-active--none' }, 'no profile selected')
         )
         : null,
-        h('div', { class: 'row row--actions' },
-        statusText ? h(StatusPill, { text: statusText }) : null,
-        h('button', { ref: saveBtn, class: 'btn btn--primary', type: 'button', onClick: () => { saveConfig().then(loadTargets); } }, 'Save & discover'),
+        h(StatusPill, { text: statusText }),
+        h('div', { class: 'inspector__setup-actions' },
+        h('button', { ref: saveBtn, class: 'btn btn--primary', type: 'button', onClick: saveConfig }, 'Save & discover'),
         h('button', { class: 'btn', type: 'button', onClick: loadTargets }, 'Discover')
         )
         ),
-        h('p', { class: 'hint hint--compact' }, 'Phone tip: ', h('code', null, 'adb reverse tcp:9222 tcp:9222'), ' then ', h('code', null, 'http://127.0.0.1:9222'), '.'),
+        h('aside', { class: 'inspector__setup-tip' },
+          h('strong', null, 'Android via USB'),
+          h('code', null, 'adb reverse tcp:9222 tcp:9222'),
+          h('span', null, 'Then use ', h('code', null, 'http://127.0.0.1:9222'))
+        )
+      ),
         (PROFILES_ENTRY && profilesOpen)
         ? h(InspectorProfilesSheet, {
         list: profilesList,
@@ -1779,10 +1807,10 @@ return stepAttachedHistory('forward');
         h('div', { class: 'inspector__launch-card' },
         h('label', { for: 'inspectorPageUrl' }, 'Inspect a page'),
         h('p', null, 'Open a new Chrome tab to explore elements and edit CSS.'),
-        h('div', { class: 'row' },
-          h('input', { ref: pageUrlInput, class: 'input', id: 'inspectorPageUrl', type: 'url', placeholder: 'http://localhost:3000', onKeydown: (e) => { if (e.key === 'Enter') attachByPageUrl(); } })
-        ),
-        h('button', { class: 'btn btn--primary', type: 'button', onClick: attachByPageUrl }, 'Open & inspect')
+        h('div', { class: 'inspector__launch-url' },
+          h('input', { ref: pageUrlInput, class: 'input', id: 'inspectorPageUrl', type: 'url', placeholder: 'http://localhost:3000', onKeydown: (e) => { if (e.key === 'Enter') attachByPageUrl(); } }),
+          h('button', { class: 'btn btn--primary', type: 'button', onClick: attachByPageUrl }, 'Open & inspect')
+        )
         ),
         h('div', { class: 'inspector__launch-head' },
           h('h3', null, 'Open tabs'),
@@ -1818,6 +1846,9 @@ return stepAttachedHistory('forward');
 
   const t = currentTarget;
   const pageHost = hostOf(t);
+  const socket = conn.current?.wsRef.current;
+  const disconnected = !socket || socket.readyState === WebSocket.CLOSED;
+  const connected = socket?.readyState === WebSocket.OPEN;
   const handlers = eventHandlers.current;
   // onListTap — unified tap handler for both the console and the
   // network virtual lists. Identifies the row by the `__sig` we set
@@ -1993,6 +2024,7 @@ rerender();
   // doesn't force-grow the panel past the available viewport.
   const renderPanelBody = (id) => {
   if (id === 'preview') return h(PreviewPanel, {
+  disconnected,
   capture: handlers && handlers.captureScreenshot,
   clickAt: (x, y) => {
   // When "pick mode" is on, a tap on the preview selects an element
@@ -2057,7 +2089,7 @@ typeBarRef: previewTypeBarRef,
   });
   if (id === 'styles') return h(StylesPanel, {
     pickNodeAt: handlers ? handlers.pickNodeAt : null,
-    selectBySelector: handlers ? handlers.selectBySelector : null,
+    selectBySelector: handlers && connected ? handlers.selectBySelector : null,
     refreshNodeModel: handlers ? handlers.refreshNodeModel : null,
     hideNodeHighlight: handlers ? handlers.hideNodeHighlight : null,
     setInlineStyleProperty: handlers ? handlers.setInlineStyleProperty : null,
@@ -2085,10 +2117,11 @@ readSiblingValues: handlers ? handlers.readSiblingValues : null,
     // is responsible for a value, which is what decides whether an override is
     // fixable from this panel at all.
     readMatchedRules: handlers ? handlers.readMatchedRules : null,
-    // Whether the Preview panel is on screen. Pick mode only works by tapping
-    // the live preview, so the panel uses this to disable the pick button (and
-    // say why) instead of offering an action that cannot complete.
     previewVisible: visiblePanels.has('preview'),
+    onShowPreview: () => {
+      if (focusPanelId === 'styles') exitPanelFullscreen();
+      if (!visiblePanels.has('preview')) togglePanel('preview');
+    },
     pickHandlerRef: stylesPickRef,
     panelHandlesRef: stylesHandlesRef,
     // The identity chip in the card body taps to copy the selector. The write
@@ -2186,7 +2219,7 @@ pickMode: stylesActive,
 pickLabel: stylesActive
 ? 'Stop picking — tap the preview to select'
 : 'Pick an element from the preview',
-pickDisabled: !visiblePanels.has('preview') && !stylesActive,
+pickDisabled: (!connected || !visiblePanels.has('preview')) && !stylesActive,
 onClear: () => { const acts = stylesHandlesRef.current; if (acts && acts.clear) acts.clear(); },
 onRefresh: () => { const acts = stylesHandlesRef.current; if (acts && acts.refresh) acts.refresh(); },
 onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePick) acts.togglePick(); }
@@ -2316,7 +2349,11 @@ h('span', { class: 'inspector__panelchip-icon', 'aria-hidden': 'true' }, '✎'),
 h('span', { class: 'inspector__panelchip-label' }, 'Intent')
 ) : null
 ),
-h(StatusPill, { text: statusText }),
+h(StatusPill, {
+  text: statusText,
+  hideConnected: true,
+  onReconnect: t && disconnected ? () => connect(t) : null
+}),
 // Intent (Part H) — the describe-a-change surface, directly above the panels
 // because it is a way to *make* an edit rather than a view of the page. It
 // renders from the same retained selection the target bar uses, so it works

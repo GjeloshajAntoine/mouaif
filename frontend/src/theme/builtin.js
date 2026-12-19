@@ -125,8 +125,6 @@ ${FLAT_BACKGROUND}
 
 /* Inspector loads after the theme. Scope overrides to their owning surfaces,
    leaving full-screen geometry, sticky offsets and virtual row heights alone. */
-.inspector__nav .inspector__nav-go { min-width: var(--tap); padding-inline: 0.625rem; }
-.inspector__nav .icon-btn:not(:hover, :active) { background: transparent; border-color: transparent; }
 section > .inspector__panelbar, .inspector__panels > .inspector__panel[data-panel],
 .inspector__cascade .inspector__seg { border-radius: var(--r-md); }
 section > .inspector__panels { gap: 0.5rem; padding-top: 0; }
@@ -137,29 +135,6 @@ section > .inspector__panels { gap: 0.5rem; padding-top: 0; }
 }
 .inspector__panel .inspector__panel-head { padding-block: 0; }
 .inspector__panel-head .inspector__size-btn { border-radius: var(--r-sm); border-color: transparent; }
-.inspector__panelbar .inspector__panelchip {
-  padding: 0.125rem;
-  border-radius: var(--r-sm);
-}
-.inspector__panelchip .inspector__panelchip-icon { width: 1.125rem; height: 1.125rem; }
-/* Keep counts in flow so even 999+ cannot obscure the glyph. */
-.inspector__panelbar .inspector__panelchip.has-badge {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-content: center;
-  justify-items: center;
-}
-.inspector__panelchip.has-badge .inspector__panelchip-label { grid-area: 2 / 1 / 3 / 3; }
-.inspector__panelbar .inspector__panelchip.is-on .inspector__panelchip-badge {
-  position: static;
-  padding-inline: 0.1875rem;
-  color: var(--on-accent);
-  background: var(--accent);
-  box-shadow: none;
-  font-variant-numeric: tabular-nums;
-}
-.inspector__panelbar .inspector__panelchip.is-on,
-.inspector__styles .inspector__styles-jump .inspector__styles-jump-chip.is-on,
 .inspector__cascade .inspector__seg-btn.is-on {
   background: var(--accent-soft);
   color: var(--accent);
@@ -168,7 +143,6 @@ section > .inspector__panels { gap: 0.5rem; padding-top: 0; }
 }
 .inspector__cascade .inspector__seg-btn { font-size: 0.75rem; border-radius: var(--r-sm); }
 .inspector__panel .inspector__panel-body .inspector__styles { border: 0; border-radius: 0; }
-.inspector__panel-body .inspector__styles .inspector__styles-empty { gap: 0.5rem; padding-block: 1rem; }
 .inspector__styles .inspector__styles-empty .inspector__styles-tap { border-radius: var(--r-sm); font-size: 0.875rem; }
 .inspector__row :is(.inspector__net-meta, .inspector__row-meta, .inspector__row-time) { color: var(--muted); }
 .inspector__metrics .inspector__metric { padding-block: 0.375rem; box-shadow: none; }

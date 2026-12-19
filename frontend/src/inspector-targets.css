@@ -17,7 +17,7 @@ hidden one tap away but never in the way. The list is grouped in a
 single rounded container, matching the rest of the mobile UI. */
 .inspector__row-targets {
 list-style: none;
-margin: 0 var(--page-inset);
+margin: 0;
 padding: 0;
 background: var(--surface);
 border: 1px solid var(--border);
@@ -65,8 +65,8 @@ flex: 1;
 min-width: 0;
 display: flex;
 align-items: center;
-gap: 10px;
-padding: 8px 10px;
+gap: .75rem;
+padding: .75rem;
 text-align: left;
 background: transparent;
 border: 0;
@@ -83,9 +83,11 @@ transition: background 80ms ease;
 the user can spot a service worker vs a tab at a glance. */
 .inspector__row-target-chip {
 flex-shrink: 0;
-min-width: 44px;
+min-width: 3rem;
+max-width: 25%;
+overflow-wrap: anywhere;
 text-align: center;
-font-size: 0.62rem;
+font-size: .67rem;
 font-weight: 700;
 letter-spacing: 0.06em;
 padding: 4px 0;
@@ -114,7 +116,7 @@ flex: 1;
 min-width: 0;
 display: flex;
 flex-direction: column;
-gap: 1px;
+gap: .18rem;
 }
 .inspector__row-target-title {
 color: var(--fg);
@@ -129,7 +131,7 @@ white-space: nowrap;
 .inspector__row-target-sub {
 color: var(--muted);
 font-family: var(--font-mono);
-font-size: 0.7rem;
+font-size: .75rem;
 line-height: 1.3;
 overflow: hidden;
 text-overflow: ellipsis;
@@ -182,7 +184,7 @@ padding: 6px 10px 2px;
 border-top: 1px solid var(--border);
 display: flex;
 flex-direction: column;
-gap: 1px;
+gap: .18rem;
 }
 .inspector__row-menu-meta span:first-child {
 font-size: 0.65rem;
@@ -198,8 +200,8 @@ color: var(--muted-2);
 word-break: break-all;
 }
 .inspector__row-targets-empty {
-margin: 0 var(--page-inset);
-padding: 18px 10px;
+margin: 0;
+padding: 1.25rem .75rem;
 background: var(--surface);
 border: 1px solid var(--border);
 border-radius: var(--r-md);
@@ -212,7 +214,9 @@ flex-direction: column;
 gap: 4px;
 }
 .inspector__row-targets-empty p { margin: 0; }
-.inspector__row-targets-empty-hint { color: var(--muted-2); font-size: 0.74rem; }
+.inspector__row-targets-empty p:first-child { color: var(--fg); font-weight: 600; font-size: .9rem; }
+.inspector__row-targets-empty-hint { color: var(--fg-soft); font-size: .8rem; line-height: 1.45; }
+.inspector__row-menu-btn:active { background: var(--surface-2); }
 .inspector__row-targets-empty strong { color: var(--fg-soft); font-weight: 600; }
 
 /* ---- Inspector: page preview -------------------------------------- */

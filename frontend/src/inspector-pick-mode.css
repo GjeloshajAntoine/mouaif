@@ -89,17 +89,13 @@ border-color: var(--accent);
 background: var(--surface-2);
 }
 .inspector__zoom svg { display: block; }
-.inspector__preview-img {
-display: block;
-width: 100%;
-height: auto;
-max-width: none;
-/* The image must fill the frame width (not render at device pixels —
-on high-DPR captures the raw shot is 2–3× wider than the frame and
-the user would see only a blank corner). Height flows from the
-aspect ratio; the frame scrolls vertically for tall pages and the
-tap-to-click mapping in PreviewPanel scales coordinates back via
-naturalWidth/naturalHeight. */
+/* Fit fills narrow frames up to the inline, DPR-adjusted max-width. */
+.inspector__preview-img,
+.inspector__preview-fs-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
 }
 /* Natural-size mode: a wide page shows readable text and pans horizontally
 instead of being squashed to a ~30% thumbnail. The width is set inline by the
@@ -404,10 +400,4 @@ right: 4px;
 .inspector__preview-fs-frame::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border-radius: var(--r-sm);
-}
-.inspector__preview-fs-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-width: none;
 }

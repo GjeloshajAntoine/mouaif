@@ -155,6 +155,15 @@ assert.equal(clicked, null, 'pointercancel drops the pending tap');
 frameNodeOut.attrs.onPointerDown({ button: 0, clientX, clientY });
 frameNodeOut.attrs.onClick({ clientX, clientY });
 assert.ok(clicked, 'the next real tap still reaches the page');
+// Fit on desktop centers the image. Frame gutters must not dispatch clicks.
+imgRect.left = frameLeft + 400;
+imageNode.naturalWidth = rectWidth * 2;
+clicked = null;
+for (const x of [imgRect.left - 10, imgRect.left + rectWidth + 10, imgRect.left + 50]) {
+  frameNodeOut.attrs.onPointerDown({ button: 0, clientX: x, clientY });
+  frameNodeOut.attrs.onClick({ clientX: x, clientY });
+  assert.deepEqual(clicked, x === imgRect.left + 50 ? { x: 100, y: correctY } : null);
+}
 console.log('PASS preview tap-to-page maps correctly after panning the frame');
 
 }
