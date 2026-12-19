@@ -21,44 +21,39 @@ const { sendJSON, readJsonOr400, xyToText } = require('./server-shared.js');
 // `checkout`, `cherry-pick` and `revert` take a single ref in `args` that may
 // not start with `-`; the stash actions take a `stash@{N}` ref. Options that
 // run programs or write files (`--upload-pack`, `--output`, …) are refused.
+const SAFE_ACTIONS = new Set([
+  'status', 'diff', 'log', 'add', 'unstage', 'commit', 'branch', 'checkout',
+  'stash', 'stash-apply', 'stash-pop', 'stash-drop', 'push', 'pull', 'cherry-pick', 'revert'
+]);
+
 async function handleGit(req, res, parsed) {
   const body = await readJsonOr400(req, res);
   if (!body) return;
-  const projectDir = body && typeof body.projectDir === 'string' ? body.projectDir : '';
-const action = body && typeof body.action === 'string' ? body.action : '';
-const args = body && typeof body.args === 'string' ? body.args : '';
-const message = body && typeof body.message === 'string' ? body.message : '';
-// `files` is an array of paths to operate on (used by stage/unstage). It is
-// an alternative to the string `args` form: when present, each path is passed
-// to git as a single argv element, so file names containing spaces survive
-// intact. No shell is involved either way — paths never go through a string
-// split, so spaces, quotes, and leading dashes are safe.
-const files = Array.isArray(body && body.files) ? body.files.filter((p) => typeof p === 'string' && p.length > 0) : [];
-if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
-if (!action) return sendJSON(res, 400, { error: 'action is required' });
-// These are read-safe or explicit-save commands. `cherry-pick` and `revert`
-// are explicit-save operations that create new commits (and can conflict);
-// the frontend confirms before it calls them. `revert` passes `--no-edit` so
-// it never blocks on the commit-message editor in the non-TTY child.
-const SAFE_ACTIONS = new Set(['status', 'diff', 'log', 'add', 'unstage', 'commit', 'branch', 'checkout', 'stash', 'stash-apply', 'stash-pop', 'stash-drop', 'push', 'pull', 'cherry-pick', 'revert']);
+  const { projectDir, action } = body;
+  const message = typeof body.message === 'string' ? body.message : '';
+  const args = typeof body.args === 'string' ? body.args : '';
+  const files = Array.isArray(body.files) ? body.files.filter((p) => typeof p === 'string' && p.length) : [];
+  if (typeof projectDir !== 'string' || !projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
+  if (typeof action !== 'string' || !action) return sendJSON(res, 400, { error: 'action is required' });
   if (!SAFE_ACTIONS.has(action)) {
     return sendJSON(res, 400, { error: 'unsupported action: ' + action, supported: [...SAFE_ACTIONS] });
   }
 
-  // Build an argv array (never a string + split) so values containing
-  // spaces — commit messages in particular — reach git as single
-  // arguments instead of being shattered into separate tokens.
-  const splitArgs = (s) => (s ? s.trim().split(/\s+/).filter(Boolean) : []);
-  // Free-form `args` must never smuggle in an option that runs a program or
-  // writes a file (`pull --upload-pack=<cmd>`, `diff --output=<file>`).
+  // Split only free-form args. Messages and file paths stay single argv entries.
   let tokens;
   try {
-    tokens = checkArgs(action, splitArgs(args));
+    tokens = checkArgs(action, args.match(/\S+/g) || []);
   } catch (err) {
     return sendJSON(res, 400, { error: err.message });
   }
   let argv;
   switch (action) {
+    case 'branch':
+    case 'stash':
+    case 'push':
+    case 'pull':
+      argv = [action, ...tokens];
+      break;
     case 'status':
       argv = ['status', '--short', '--branch'];
       break;
@@ -69,27 +64,16 @@ const SAFE_ACTIONS = new Set(['status', 'diff', 'log', 'add', 'unstage', 'commit
       argv = ['log', '--oneline', '-20'].concat(tokens);
       break;
     case 'add':
-      if (files.length === 0) {
-        if (!tokens.length) return sendJSON(res, 400, { error: 'files (array of paths) required for add' });
-        argv = ['add'].concat(tokens);
-      } else {
-        argv = ['add', '--'].concat(files);
-      }
+    case 'unstage': {
+      const paths = files.length ? files : tokens;
+      if (!paths.length) return sendJSON(res, 400, { error: 'files (array of paths) required for ' + action });
+      if (action === 'unstage') argv = ['reset', '-q', 'HEAD', '--', ...paths];
+      else argv = files.length ? ['add', '--', ...files] : ['add', ...tokens];
       break;
-    case 'unstage':
-      if (files.length === 0) {
-        if (!tokens.length) return sendJSON(res, 400, { error: 'files (array of paths) required for unstage' });
-        argv = ['reset', '-q', 'HEAD', '--'].concat(tokens);
-      } else {
-        argv = ['reset', '-q', 'HEAD', '--'].concat(files);
-      }
-      break;
+    }
     case 'commit':
       if (!message) return sendJSON(res, 400, { error: 'message required for commit' });
       argv = ['commit', '-m', message];
-      break;
-    case 'branch':
-      argv = ['branch'].concat(tokens);
       break;
     case 'checkout': {
       const ref = refArg(args);
@@ -100,9 +84,6 @@ const SAFE_ACTIONS = new Set(['status', 'diff', 'log', 'add', 'unstage', 'commit
       argv = body.track === true ? ['checkout', '--track', ref, '--'] : ['checkout', ref, '--'];
       break;
     }
-    case 'stash':
-      argv = ['stash'].concat(tokens);
-      break;
     case 'stash-apply':
     case 'stash-pop':
     case 'stash-drop': {
@@ -111,12 +92,6 @@ const SAFE_ACTIONS = new Set(['status', 'diff', 'log', 'add', 'unstage', 'commit
       argv = ['stash', action.slice('stash-'.length)].concat(ref ? [ref] : []);
       break;
     }
-    case 'push':
-      argv = ['push'].concat(tokens);
-      break;
-    case 'pull':
-      argv = ['pull'].concat(tokens);
-      break;
     case 'cherry-pick':
     case 'revert': {
       const ref = refArg(args);
@@ -288,6 +263,41 @@ function parseBranchRefs(stdout) {
   const remotes = remote.filter((name) => !localSet.has(name.slice(name.indexOf('/') + 1)));
   return { branches: local, remoteBranches: remotes };
 }
+
+const COMMIT_PAGE_SIZE = 20;
+const MAX_FILE_DIFFS = 12;
+const MAX_DIFF_LINES = 120;
+
+async function readCommits(run, offset = 0, count = COMMIT_PAGE_SIZE) {
+  const result = await run([
+    'log', '--format=%H%x00%h%x00%s%x00%an%x00%aI%x00', '--skip=' + offset, '-' + count, '--'
+  ]);
+  if (!result.ok) return [];
+  const fields = result.stdout.split('\0');
+  const commits = [];
+  for (let i = 0; i + 4 < fields.length; i += 5) {
+    const [hash, short, subject, author, date] = fields.slice(i, i + 5).map((field) => field.trim());
+    commits.push({ hash, short, subject, author, date });
+  }
+  return commits;
+}
+
+function capDiff(text) {
+  const lines = text.split('\n', MAX_DIFF_LINES + 1);
+  if (lines.length <= MAX_DIFF_LINES) return text;
+  return lines.slice(0, MAX_DIFF_LINES).join('\n') + '\n… diff truncated';
+}
+
+// Pass both paths for renames. Flag skipped files so the modal can distinguish
+// them from files with an empty diff (e.g. untracked files).
+async function loadDiffs(run, files, args) {
+  for (const file of files.slice(MAX_FILE_DIFFS)) file.diffSkipped = true;
+  await Promise.all(files.slice(0, MAX_FILE_DIFFS).map(async (file) => {
+    const result = await run(['diff', ...args, '--', ...file.paths]);
+    if (result.ok) file.diff = capDiff(result.stdout);
+  }));
+}
+
 // ---- Git info API ---------------------------------------------------------
 //
 // GET /api/git/info?projectDir=<abs>
@@ -354,54 +364,10 @@ async function handleGitInfo(req, res, parsed) {
   const stashRes = await run(['stash', 'list', '--format=' + STASH_FORMAT]);
   const stashes = stashRes.ok ? parseStashList(stashRes.stdout) : [];
 
-  // ---- Parse porcelain v1 -z status -------------------------------------
-  // One record per change. A renamed file is `XY old\0new\0` (the path
-  // is followed by the rename target inside the same record).
   const { staged, unstaged } = parsePorcelainStatus(statusRes.stdout);
-
-  // ---- Recent commits ----------------------------------------------------
-  const logRes = await run([
-    'log', '-20', '--format=%H%x00%h%x00%s%x00%an%x00%aI%x00', '--'
-  ]);
-  const commits = [];
-  if (logRes.ok) {
-    const logFields = logRes.stdout.split('\0');
-    for (let i = 0; i + 4 < logFields.length; i += 5) {
-      commits.push({
-        hash: logFields[i].trim(),
-        short: logFields[i + 1].trim(),
-        subject: logFields[i + 2].trim(),
-        author: logFields[i + 3].trim(),
-        date: logFields[i + 4].trim()
-      });
-    }
-  }
-
-  // ---- Diffs -----------------------------------------------------------
-  // Untracked files have no committed baseline, so no diff exists.
-  const capDiff = (text) => {
-    const lines = text.split('\n');
-    if (lines.length > 120) {
-      return lines.slice(0, 120).join('\n') + '\n… diff truncated';
-    }
-    return text;
-  };
-
-  // Files past the cap are flagged `diffSkipped` so the modal can say so
-  // instead of silently rendering them as if they had no diff. A rename
-  // diffs both sides so git can pair them (`-M` is on by default).
-  const MAX_FILE_DIFFS = 12;
-  const markSkipped = (list) => { for (const f of list.slice(MAX_FILE_DIFFS)) f.diffSkipped = true; };
-  markSkipped(staged);
-  markSkipped(unstaged);
-  await Promise.all(staged.slice(0, MAX_FILE_DIFFS).map(async (f) => {
-    const r = await run(['diff', '--cached', '--'].concat(f.paths));
-    if (r.ok) f.diff = capDiff(r.stdout);
-  }));
-  await Promise.all(unstaged.slice(0, MAX_FILE_DIFFS).map(async (f) => {
-    const r = await run(['diff', '--'].concat(f.paths));
-    if (r.ok) f.diff = capDiff(r.stdout);
-  }));
+  const commits = await readCommits(run);
+  await loadDiffs(run, staged, ['--cached']);
+  await loadDiffs(run, unstaged, []);
 
   return sendJSON(res, 200, {
     ok: true,
@@ -435,34 +401,12 @@ async function handleGitLog(req, res, parsed) {
   const queryOffset = parseInt(parsed.query.offset, 10);
   const offset = isFinite(queryOffset) && queryOffset >= 0 ? queryOffset : 0;
   const queryCount = parseInt(parsed.query.count, 10);
-  const count = isFinite(queryCount) && queryCount >= 1 && queryCount <= 100 ? queryCount : 20;
+  const count = queryCount >= 1 && queryCount <= 100 ? queryCount : COMMIT_PAGE_SIZE;
 
   const run = (args) => runGitCommand(projectDir, args);
-
-  // Get total commit count
   const totalRes = await run(['rev-list', '--count', 'HEAD']);
   const total = totalRes.ok ? parseInt(totalRes.stdout.trim(), 10) || 0 : 0;
-
-  // Fetch the page of commits
-  const logRes = await run([
-    'log', '--format=%H%x00%h%x00%s%x00%an%x00%aI%x00',
-    '--skip=' + offset,
-    '-' + count,
-    '--'
-  ]);
-  const commits = [];
-  if (logRes.ok) {
-    const logFields = logRes.stdout.split('\0');
-    for (let i = 0; i + 4 < logFields.length; i += 5) {
-      commits.push({
-        hash: logFields[i].trim(),
-        short: logFields[i + 1].trim(),
-        subject: logFields[i + 2].trim(),
-        author: logFields[i + 3].trim(),
-        date: logFields[i + 4].trim()
-      });
-    }
-  }
+  const commits = await readCommits(run, offset, count);
 
   return sendJSON(res, 200, { ok: true, commits, total, offset, count });
 }
@@ -500,38 +444,22 @@ async function handleGitCommitFiles(req, res, parsed) {
     return sendJSON(res, 200, { ok: false, error: 'unknown commit', code: 'ENOCOMMIT' });
   }
 
-  const files = [];
-  const capDiff = (text) => {
-    const lines = text.split('\n');
-    if (lines.length > 120) {
-      return lines.slice(0, 120).join('\n') + '\n… diff truncated';
-    }
-    return text;
-  };
-
-  // Diff hunks for each changed file, parsed into the same shape the
-  // Git modal already renders (statusText derived from the porcelain
-  // letter, diff capped at 120 lines per file).
+  // Status comes from --name-status; only collect the patch text here.
   const diffRes = await run(['show', '--format=', hash]);
-  let diffByPath = new Map();
+  const diffByPath = new Map();
   if (diffRes.ok) {
     let cur = null;
-    const lines = diffRes.stdout.split('\n');
-    for (const line of lines) {
-      const m = line.match(/^diff --git a\/(.*) b\/(.*)$/);
-      if (m) {
-        if (cur) diffByPath.set(cur.path, cur.diff);
-        cur = { path: m[2], diff: line + '\n' };
-        continue;
+    for (const line of diffRes.stdout.split('\n')) {
+      const header = line.match(/^diff --git a\/.* b\/(.*)$/);
+      if (header) {
+        cur = { diff: '' };
+        diffByPath.set(header[1], cur);
       }
-      if (!cur) continue;
-      if (line.startsWith('new file mode ')) cur.status = 'A';
-      else if (line.startsWith('deleted file mode ')) cur.status = 'D';
-      else if (line.startsWith('rename from ')) cur.status = 'R';
-      cur.diff += line + '\n';
+      if (cur) cur.diff += line + '\n';
     }
-    if (cur) diffByPath.set(cur.path, cur.diff);
   }
+
+  const files = [];
 
   const STATUS_TEXT = {
     A: 'Added', M: 'Modified', D: 'Deleted',
@@ -548,13 +476,8 @@ async function handleGitCommitFiles(req, res, parsed) {
       path = (fields[1] || '') + ' -> ' + (fields[2] || '');
     }
     if (!path) continue;
-    const full = diffByPath.get(path.split(' -> ')[0]) || diffByPath.get(path);
-    files.push({
-      path,
-      status,
-      statusText: STATUS_TEXT[status] || status,
-      diff: full ? capDiff(full) : ''
-    });
+    const patch = diffByPath.get(path.split(' -> ')[0]) || diffByPath.get(path);
+    files.push({ path, status, statusText: STATUS_TEXT[status] || status, diff: patch ? capDiff(patch.diff) : '' });
   }
 
   return sendJSON(res, 200, { ok: true, files });
