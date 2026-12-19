@@ -81,13 +81,13 @@ function setDebuggerUrl(url) {
 // modules — fetch is fine too but we keep dependencies low and we want
 // to surface non-2xx as typed errors.
 
-function httpGetJson(targetUrl, timeoutMs) {
+function httpRequestJson(targetUrl, method = 'GET') {
   return new Promise((resolve, reject) => {
     let parsed;
     try { parsed = new URL(targetUrl); }
     catch (e) { const err = new Error('Invalid URL: ' + targetUrl); err.code = 'EBADURL'; reject(err); return; }
     const lib = parsed.protocol === 'https:' ? https : http;
-    const req = lib.get(parsed, (res) => {
+    const req = lib.request(parsed, { method }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
@@ -117,18 +117,15 @@ function httpGetJson(targetUrl, timeoutMs) {
       err.cause = e;
       reject(err);
     });
-    if (timeoutMs) {
-      req.setTimeout(timeoutMs, () => {
-        req.destroy(new Error('timeout after ' + timeoutMs + 'ms'));
-      });
-    }
+    req.setTimeout(5000, () => req.destroy(new Error('timeout after 5000ms')));
+    req.end();
   });
 }
 
 // /json/version returns { webSocketDebuggerUrl, ... }
 async function fetchInspectorInfo(debuggerUrl) {
   const base = stripTrailingSlash(debuggerUrl || getDebuggerUrl());
-  return httpGetJson(base + '/json/version', 5000);
+  return httpRequestJson(base + '/json/version');
 }
 
 // Chrome includes browser-owned pages in /json/list alongside user tabs.
@@ -162,7 +159,7 @@ function filterInspectorTargets(list) {
 // /json/list returns the array of discoverable targets.
 async function fetchInspectorTargets(debuggerUrl) {
   const base = stripTrailingSlash(debuggerUrl || getDebuggerUrl());
-  const list = await httpGetJson(base + '/json/list', 5000);
+  const list = await httpRequestJson(base + '/json/list');
   if (!Array.isArray(list)) {
     const err = new Error('Expected array from /json/list, got ' + typeof list);
     err.code = 'EPARSE';
@@ -183,163 +180,55 @@ async function fetchInspectorTargets(debuggerUrl) {
 // dropped for CSRF reasons, so only PUT is ever attempted.
 async function openInspectorTarget(debuggerUrl, pageUrl) {
   const base = stripTrailingSlash(debuggerUrl || getDebuggerUrl());
-  // The CDP browser WS id is read fresh from /json/version each call,
-  // but Chrome may have restarted between that fetch and the moment we
-  // open the WS — the old browser-level id then returns 404 "not found"
-  // from Chrome itself. Retry once with a freshly re-fetched id before
-  // giving up; this covers the real-world "Chrome restarted" race.
-  let cdpErr = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      return await openTargetViaCdp(base, pageUrl);
-    } catch (e) {
-      cdpErr = e;
-      // "no browser is open" is not a stale id: Chrome has no window to
-      // put a tab in (typical for a headless/--incognito Chrome whose
-      // default-profile window is gone). Retrying the same call is
-      // pointless; handled below with newWindow + /json/new.
-      if (isNoBrowserError(e)) break;
-      // The fallback path is handled below; retryable errors get one
-      // more CDP attempt, everything else surfaces immediately.
-      if (!e || !e.__cdpRetryable) break;
-      await new Promise((r) => setTimeout(r, 300));
+  try {
+    return await openTargetViaCdp(base, pageUrl);
+  } catch (e) {
+    if (isNoBrowserError(e)) {
+      // Chrome has no window left to put a tab in. Try a new window once.
+      try { return await openTargetViaCdp(base, pageUrl, { newWindow: true }); }
+      catch { /* /json/new can also create a window */ }
+    } else if (!e.__cdpFallback) {
+      throw e; // Don't mask genuine CDP or network errors with a legacy 404.
     }
   }
-  if (isNoBrowserError(cdpErr)) {
-    // Ask Chrome for a new window instead of a tab in a (missing) one.
-    try { return await openTargetViaCdp(base, pageUrl, { newWindow: true }); }
-    catch (e) { cdpErr = e; }
-    // Last resort: the HTTP endpoint, which Chrome serves by creating
-    // a window when none exists.
-    cdpErr.__cdpFallback = true;
-  }
-  // Fall back to the classic HTTP endpoint for older Chrome builds —
-  // but only when the CDP path itself isn't the thing that's broken
-  // (e.g. Chrome reachable but /json/version lacks a browser WS, or a
-  // real network failure). Masking a genuine CDP error with a /json/new
-  // 404 would make the modern-path failure harder to diagnose.
-  if (cdpErr && cdpErr.__cdpFallback) {
-    try {
-      const target = await httpRequestJson(base + '/json/new?' + encodeURIComponent(pageUrl), { method: 'PUT' }, 5000);
-      if (!target || typeof target !== 'object' || !target.id) {
-        const err = new Error('Unexpected /json/new response: ' + typeof target);
-        err.code = 'EPARSE';
-        throw err;
-      }
-      return target;
-    } catch (e) {
-      // Modern Chrome 137+ removed /json/new — it 404s with "not found".
-      // If the fallback also fails, surface a clear, actionable error
-      // instead of the raw "not found" from Chrome.
-      if (e && e.status === 404) {
-        const err = new Error('This Chrome build does not expose the /json/new endpoint. Open the page manually in the debug Chrome, or use an existing tab from the target list.');
-        err.code = 'EUPSTREAM';
-        throw err;
-      }
-      throw e;
+  try {
+    const target = await httpRequestJson(base + '/json/new?' + encodeURIComponent(pageUrl), 'PUT');
+    if (!target || typeof target !== 'object' || !target.id) {
+      const err = new Error('Unexpected /json/new response: ' + typeof target);
+      err.code = 'EPARSE';
+      throw err;
     }
+    return target;
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    const err = new Error('This Chrome build does not expose the /json/new endpoint. Open the page manually in the debug Chrome, or use an existing tab from the target list.');
+    err.code = 'EUPSTREAM';
+    throw err;
   }
-  throw cdpErr;
 }
 
-// openTargetViaCdp — sends Target.createTarget over the browser-level
-// CDP WebSocket. Requires /json/version to expose webSocketDebuggerUrl;
-// returns the fresh target record (Chrome /json/new would return the
-// same shape). Rejects with a typed error on any failure.
 function isNoBrowserError(e) {
   return !!(e && /no browser is open/i.test(String(e.message || '')));
 }
 
-async function openTargetViaCdp(base, pageUrl, opts) {
-  const newWindow = !!(opts && opts.newWindow);
-  const info = await httpGetJson(base + '/json/version', 5000);
-  const wsUrl = info && info.webSocketDebuggerUrl;
-  if (!wsUrl || !String(wsUrl).trim()) {
-    // Old Chrome may expose /json/version without a browser-level WS (or
-    // a remote-debugging mode where only per-page WS is offered). That's
-    // exactly when the PUT /json/new fallback is the right call.
-    const err = new Error('Chrome /json/version has no webSocketDebuggerUrl; cannot open a tab via CDP');
-    err.code = 'EUPSTREAM';
-    err.__cdpFallback = true;
+async function openTargetViaCdp(base, pageUrl, { newWindow = false } = {}) {
+  const { targetId } = await sendBrowserCommand(base, 'Target.createTarget', { url: pageUrl, newWindow });
+  if (!targetId) {
+    const err = new Error('Target.createTarget returned no targetId');
+    err.code = 'EPARSE';
     throw err;
   }
-  const { WebSocket } = loadWs();
-  return new Promise((resolve, reject) => {
-    let ws;
-    try { ws = new WebSocket(wsUrl, { perMessageDeflate: false }); }
-    catch (e) {
-      const err = new Error('Could not open browser WebSocket at ' + wsUrl + ': ' + e.message);
-      err.code = 'ECHROME_UNREACHABLE';
-      reject(err); return;
-    }
-    const timer = setTimeout(() => {
-      try { ws.terminate(); } catch { /* ignore */ }
-      const err = new Error('Timeout waiting for browser WebSocket at ' + wsUrl);
-      err.code = 'ECHROME_UNREACHABLE';
-      reject(err);
-    }, 5000);
-    ws.on('open', () => {
-      const id = 1;
-      ws.send(JSON.stringify({
-        id,
-        method: 'Target.createTarget',
-        params: { url: pageUrl, newWindow }
-      }));
-    });
-    ws.on('message', (data) => {
-      let msg;
-      try { msg = JSON.parse(data.toString()); }
-      catch { return; }
-      if (msg.id !== 1) return;
-      clearTimeout(timer);
-      try { ws.close(); } catch { /* ignore */ }
-      if (msg.error) {
-        const err = new Error('Target.createTarget failed: ' + (msg.error.message || 'unknown CDP error'));
-        err.code = 'EUPSTREAM';
-        // A stale browser WS id (Chrome restarted between /json/version
-        // and the WS open) fails with an error like "not found" — retry
-        // once with a fresh id from /json/version.
-        err.__cdpRetryable = true;
-        reject(err);
-        return;
-      }
-      const targetId = msg.result && msg.result.targetId;
-      if (!targetId) {
-        const err = new Error('Target.createTarget returned no targetId');
-        err.code = 'EPARSE';
-        reject(err);
-        return;
-      }
-      // Return the same shape /json/new would have returned, so callers
-      // (REST handler, UI) treat both paths identically.
-      resolve({
-        id: targetId,
-        type: 'page',
-        url: pageUrl,
-        title: '',
-        webSocketDebuggerUrl: base + '/devtools/page/' + encodeURIComponent(targetId)
-      });
-    });
-    ws.on('error', (e) => {
-      clearTimeout(timer);
-      const err = new Error('Browser WebSocket error: ' + (e && e.message || e));
-      err.code = 'ECHROME_UNREACHABLE';
-      // 404 from Chrome for an unknown /devtools/browser/<id> also means
-      // the id went stale — retry with a fresh one.
-      err.__cdpRetryable = true;
-      reject(err);
-    });
-    ws.on('close', () => {
-      clearTimeout(timer);
-    });
-  });
+  // Match the legacy /json/new response for the REST handler and webpreview.
+  return {
+    id: targetId,
+    type: 'page',
+    url: pageUrl,
+    title: '',
+    webSocketDebuggerUrl: base + '/devtools/page/' + encodeURIComponent(targetId)
+  };
 }
 
-// sendBrowserCommand — sends a single CDP method over the browser-level
-// WebSocket (from /json/version) and resolves with the result. Used for
-// browser-domain commands such as Target.closeTarget. Mirrors
-// openTargetViaCdp's retry behavior for a stale browser WS id (Chrome
-// restarted) — retries once with a freshly re-fetched id.
+// Retry once with a fresh browser WebSocket id if Chrome restarted.
 async function sendBrowserCommand(debuggerUrl, method, params) {
   const base = stripTrailingSlash(debuggerUrl || getDebuggerUrl());
   let lastErr = null;
@@ -349,6 +238,7 @@ async function sendBrowserCommand(debuggerUrl, method, params) {
     } catch (e) {
       lastErr = e;
       if (!e || !e.__cdpRetryable) break;
+      if (method === 'Target.createTarget' && (params.newWindow || isNoBrowserError(e))) break;
       await new Promise((r) => setTimeout(r, 300));
     }
   }
@@ -356,25 +246,33 @@ async function sendBrowserCommand(debuggerUrl, method, params) {
 }
 
 async function sendBrowserCommandOnce(base, method, params) {
-  const info = await httpGetJson(base + '/json/version', 5000);
+  const info = await httpRequestJson(base + '/json/version');
   const wsUrl = info && info.webSocketDebuggerUrl;
   if (!wsUrl || !String(wsUrl).trim()) {
     const err = new Error('Chrome /json/version has no webSocketDebuggerUrl; cannot send browser command');
     err.code = 'EUPSTREAM';
+    if (method === 'Target.createTarget') err.__cdpFallback = true;
     throw err;
   }
+  return sendCdpCommand(wsUrl, 'browser', method, params);
+}
+
+// One request per socket. Only browser commands can retry with a fresh id.
+function sendCdpCommand(wsUrl, scope, method, params) {
+  const browser = scope === 'browser';
   const { WebSocket } = loadWs();
   return new Promise((resolve, reject) => {
     let ws;
     try { ws = new WebSocket(wsUrl, { perMessageDeflate: false }); }
     catch (e) {
-      const err = new Error('Could not open browser WebSocket at ' + wsUrl + ': ' + e.message);
+      const endpoint = browser ? 'browser WebSocket at ' + wsUrl : 'target WebSocket';
+      const err = new Error('Could not open ' + endpoint + ': ' + e.message);
       err.code = 'ECHROME_UNREACHABLE';
       reject(err); return;
     }
     const timer = setTimeout(() => {
       try { ws.terminate(); } catch { /* ignore */ }
-      const err = new Error('Timeout waiting for browser WebSocket at ' + wsUrl);
+      const err = new Error('Timeout waiting for ' + scope + ' WebSocket at ' + wsUrl);
       err.code = 'ECHROME_UNREACHABLE';
       reject(err);
     }, 5000);
@@ -391,7 +289,7 @@ async function sendBrowserCommandOnce(base, method, params) {
       if (msg.error) {
         const err = new Error(method + ' failed: ' + (msg.error.message || 'unknown CDP error'));
         err.code = 'EUPSTREAM';
-        err.__cdpRetryable = true;
+        if (browser) err.__cdpRetryable = true;
         reject(err);
         return;
       }
@@ -399,9 +297,9 @@ async function sendBrowserCommandOnce(base, method, params) {
     });
     ws.on('error', (e) => {
       clearTimeout(timer);
-      const err = new Error('Browser WebSocket error: ' + (e && e.message || e));
+      const err = new Error((browser ? 'Browser' : 'Target') + ' WebSocket error: ' + (e && e.message || e));
       err.code = 'ECHROME_UNREACHABLE';
-      err.__cdpRetryable = true;
+      if (browser) err.__cdpRetryable = true;
       reject(err);
     });
     ws.on('close', () => { clearTimeout(timer); });
@@ -414,54 +312,14 @@ async function sendBrowserCommandOnce(base, method, params) {
 // with a typed error when the target is gone or unreachable.
 async function sendTargetCommand(debuggerUrl, targetId, method, params) {
   const base = stripTrailingSlash(debuggerUrl || getDebuggerUrl());
-  const list = await httpGetJson(base + '/json/list', 5000);
+  const list = await httpRequestJson(base + '/json/list');
   const t = list.find((x) => x && x.id === targetId);
   if (!t || !t.webSocketDebuggerUrl) {
     const err = new Error('target not found: ' + targetId);
     err.code = 'ETARGET_NOT_FOUND';
     throw err;
   }
-  const { WebSocket } = loadWs();
-  return new Promise((resolve, reject) => {
-    let ws;
-    try { ws = new WebSocket(t.webSocketDebuggerUrl, { perMessageDeflate: false }); }
-    catch (e) {
-      const err = new Error('Could not open target WebSocket: ' + e.message);
-      err.code = 'ECHROME_UNREACHABLE';
-      reject(err); return;
-    }
-    const timer = setTimeout(() => {
-      try { ws.terminate(); } catch { /* ignore */ }
-      const err = new Error('Timeout waiting for target WebSocket at ' + t.webSocketDebuggerUrl);
-      err.code = 'ECHROME_UNREACHABLE';
-      reject(err);
-    }, 5000);
-    ws.on('open', () => {
-      ws.send(JSON.stringify({ id: 1, method, params: params || {} }));
-    });
-    ws.on('message', (data) => {
-      let msg;
-      try { msg = JSON.parse(data.toString()); }
-      catch { return; }
-      if (msg.id !== 1) return;
-      clearTimeout(timer);
-      try { ws.close(); } catch { /* ignore */ }
-      if (msg.error) {
-        const err = new Error(method + ' failed: ' + (msg.error.message || 'unknown CDP error'));
-        err.code = 'EUPSTREAM';
-        reject(err);
-        return;
-      }
-      resolve(msg.result || {});
-    });
-    ws.on('error', (e) => {
-      clearTimeout(timer);
-      const err = new Error('Target WebSocket error: ' + (e && e.message || e));
-      err.code = 'ECHROME_UNREACHABLE';
-      reject(err);
-    });
-    ws.on('close', () => { clearTimeout(timer); });
-  });
+  return sendCdpCommand(t.webSocketDebuggerUrl, 'target', method, params);
 }
 
 // closeInspectorTarget — closes a tab (Target.closeTarget, browser-level).
@@ -532,52 +390,6 @@ async function goBackInspectorTarget(debuggerUrl, targetId) {
 async function goForwardInspectorTarget(debuggerUrl, targetId) {
   const r = await stepHistory(debuggerUrl, targetId, 1);
   return { ok: true, wentForward: r.moved };
-}
-// httpRequestJson — httpGetJson generalized to any method (Chrome's
-// /json/new requires PUT). Same typed-error behavior as httpGetJson.
-function httpRequestJson(targetUrl, opts, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    let parsed;
-    try { parsed = new URL(targetUrl); }
-    catch (e) { const err = new Error('Invalid URL: ' + targetUrl); err.code = 'EBADURL'; reject(err); return; }
-    const lib = parsed.protocol === 'https:' ? https : http;
-    const req = lib.request(parsed, { method: (opts && opts.method) || 'GET' }, (res) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf-8');
-        if (res.statusCode < 200 || res.statusCode >= 300) {
-          const err = new Error('Chrome returned HTTP ' + res.statusCode + ' for ' + parsed.pathname);
-          err.code = 'EUPSTREAM';
-          err.status = res.statusCode;
-          err.body = text.slice(0, 2000);
-          reject(err);
-          return;
-        }
-        let json;
-        try { json = JSON.parse(text); }
-        catch (e) {
-          const err = new Error('Chrome returned non-JSON for ' + parsed.pathname + ': ' + e.message);
-          err.code = 'EPARSE';
-          reject(err);
-          return;
-        }
-        resolve(json);
-      });
-    });
-    req.on('error', (e) => {
-      const err = new Error('Could not reach Chrome at ' + targetUrl + ': ' + e.message);
-      err.code = 'ECHROME_UNREACHABLE';
-      err.cause = e;
-      reject(err);
-    });
-    if (timeoutMs) {
-      req.setTimeout(timeoutMs, () => {
-        req.destroy(new Error('timeout after ' + timeoutMs + 'ms'));
-      });
-    }
-    req.end();
-  });
 }
 
 function stripTrailingSlash(s) { return String(s || '').replace(/\/+$/, ''); }
