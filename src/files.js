@@ -119,14 +119,7 @@ async function isProbablyText(abs) {
     fd = await fsp.open(abs, 'r');
     const buf = Buffer.alloc(8192);
     const { bytesRead } = await fd.read(buf, 0, buf.length, 0);
-    if (bytesRead === 0) return true; // empty file is "text"
-    for (let i = 0; i < bytesRead; i++) {
-      if (buf[i] === 0x00) return false;
-    }
-    // Also reject if the UTF-8 decode throws - a control-heavy
-    // binary will fail the decode even without an explicit NUL.
-    buf.toString('utf8', 0, bytesRead);
-    return true;
+    return !buf.subarray(0, bytesRead).includes(0);
   } catch {
     return false;
   } finally {
@@ -143,12 +136,7 @@ function isProbablyTextSync(abs, maxBytes) {
     fd = fs.openSync(abs, 'r');
     const buf = Buffer.alloc(8192);
     const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
-    if (bytesRead === 0) return true; // empty file is "text"
-    for (let i = 0; i < bytesRead; i++) {
-      if (buf[i] === 0x00) return false;
-    }
-    buf.toString('utf8', 0, bytesRead);
-    return true;
+    return !buf.subarray(0, bytesRead).includes(0);
   } catch {
     return false;
   } finally {
@@ -287,7 +275,16 @@ function listDir(projectDir, dir) {
 
 // ---- Public: read ------------------------------------------------------
 
-async function readFile(projectDir, filePath, opts) {
+function readFile(projectDir, filePath, opts) {
+  return readEditorFile(projectDir, filePath, opts, 'text');
+}
+
+// Return a data URL so the preview needs no separate authenticated request.
+function readMedia(projectDir, filePath, opts) {
+  return readEditorFile(projectDir, filePath, opts, 'image');
+}
+
+async function readEditorFile(projectDir, filePath, opts, mode) {
   const { root, abs, rel } = resolveSafe(projectDir, filePath);
   const max = (opts && Number.isInteger(opts.maxBytes) && opts.maxBytes > 0) ? opts.maxBytes : DEFAULT_MAX_BYTES;
   let st;
@@ -298,60 +295,26 @@ async function readFile(projectDir, filePath, opts) {
   }
   if (!st.isFile()) throw err('ENOTFILE', 'Path is not a file', { path: abs });
   const ext = path.extname(abs).toLowerCase();
-  if (!isTextExt(ext) && (isImageExt(ext) || !(st.size <= max && await isProbablyText(abs)))) {
+  const image = mode === 'image';
+  if (image) {
+    if (!isImageExt(ext)) throw err('ENOTIMAGE', 'File is not a previewable image', { path: abs, ext });
+  } else if (!isTextExt(ext) && (isImageExt(ext) || st.size > max || !(await isProbablyText(abs)))) {
     throw err('EBINARY', 'Binary files cannot be edited here', { path: abs, ext });
   }
   if (st.size > max) {
-    throw err('ETOOLARGE', 'File exceeds the editor size cap', { path: abs, size: st.size, maxBytes: max });
+    const message = image ? 'Image exceeds the preview size cap' : 'File exceeds the editor size cap';
+    throw err('ETOOLARGE', message, { path: abs, size: st.size, maxBytes: max });
   }
-  let content;
-  try { content = await fsp.readFile(abs, 'utf8'); }
-  catch (e) {
+  const info = { projectDir: root, path: abs, relPath: rel, size: st.size, ext };
+  try {
+    const content = await fsp.readFile(abs, image ? 'base64' : 'utf8');
+    if (!image) return { ...info, content };
+    const mime = mimeForExt(ext);
+    return { ...info, mime, dataUrl: 'data:' + mime + ';base64,' + content };
+  } catch (e) {
     if (e.code === 'EACCES') throw err('EACCES', e.message, { path: abs });
     throw e;
   }
-  return { projectDir: root, path: abs, relPath: rel, size: st.size, ext: ext || '', content };
-}
-// ---- Public: readMedia -------------------------------------------------
-// Read an image (or any binary the modal can preview) as a
-// base64-encoded data URL. The file editor is the only caller: it
-// builds a <img src="data:..."> from the result so the preview does
-// not need a separate auth-bearing URL. Files larger than the
-// editor cap (1 MiB) are rejected with the same ETOOLARGE code the
-// text read uses, so the UI shows a consistent error pill.
-async function readMedia(projectDir, filePath, opts) {
-  const { root, abs, rel } = resolveSafe(projectDir, filePath);
-  const max = (opts && Number.isInteger(opts.maxBytes) && opts.maxBytes > 0) ? opts.maxBytes : DEFAULT_MAX_BYTES;
-  let st;
-  try { st = await fsp.stat(abs); }
-  catch (e) {
-    if (e.code === 'ENOENT') throw err('ENOENT', 'File does not exist', { path: abs });
-    throw e;
-  }
-  if (!st.isFile()) throw err('ENOTFILE', 'Path is not a file', { path: abs });
-  const ext = path.extname(abs).toLowerCase();
-  if (!isImageExt(ext)) {
-    throw err('ENOTIMAGE', 'File is not a previewable image', { path: abs, ext });
-  }
-  if (st.size > max) {
-    throw err('ETOOLARGE', 'Image exceeds the preview size cap', { path: abs, size: st.size, maxBytes: max });
-  }
-  let buf;
-  try { buf = await fsp.readFile(abs); }
-  catch (e) {
-    if (e.code === 'EACCES') throw err('EACCES', e.message, { path: abs });
-    throw e;
-  }
-  const mime = mimeForExt(ext);
-  return {
-    projectDir: root,
-    path: abs,
-    relPath: rel,
-    size: st.size,
-    ext: ext || '',
-    mime,
-    dataUrl: 'data:' + mime + ';base64,' + buf.toString('base64')
-  };
 }
 
 // ---- Public: write -----------------------------------------------------

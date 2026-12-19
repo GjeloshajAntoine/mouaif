@@ -168,68 +168,29 @@ async function handleProjects(req, res, parsed) {
 // (EBINARY -> "binary file, cannot edit", ETOOLARGE -> "file too big",
 // EOUTSIDE_PROJECT -> 403, ENOTIMAGE -> "file is not an image", etc.).
 
-function filesErrorStatus(err) {
-  return errCodeToHttpStatus(err && err.code, 400);
-}
-
 async function handleFileEditor(req, res, parsed) {
-  const urlPath = parsed.pathname;
-  const method = req.method;
-  const q = parsed.query || {};
-
-  // GET /api/files?projectDir=<abs>&dir=<abs>  -> list a folder
-  if (urlPath === '/api/files' && method === 'GET') {
-    const projectDir = qs(q, 'projectDir');
-    const dir = qs(q, 'dir');
-    try {
-      return sendJSON(res, 200, files.listDir(projectDir, dir));
-    } catch (e) {
-      return sendJSON(res, filesErrorStatus(e), { error: e.message, code: e.code, path: e.path });
+  const { pathname, query } = parsed;
+  try {
+    if (req.method === 'GET') {
+      const projectDir = qs(query, 'projectDir');
+      if (pathname === '/api/files') {
+        return sendJSON(res, 200, files.listDir(projectDir, qs(query, 'dir')));
+      }
+      if (pathname === '/api/file' || pathname === '/api/file-media') {
+        const read = pathname === '/api/file' ? files.readFile : files.readMedia;
+        return sendJSON(res, 200, await read(projectDir, qs(query, 'path')));
+      }
     }
-  }
-
-  // GET /api/file?projectDir=<abs>&path=<abs|rel>  -> read a text file
-  if (urlPath === '/api/file' && method === 'GET') {
-    const projectDir = qs(q, 'projectDir');
-    const path = qs(q, 'path');
-    try {
-      const out = await files.readFile(projectDir, path);
+    if (req.method === 'PUT' && pathname === '/api/file') {
+      const body = await readJsonOr400(req, res);
+      if (!body) return;
+      const content = typeof body.content === 'string' ? body.content : null;
+      const out = await files.writeFile(qs(body, 'projectDir'), qs(body, 'path'), content);
       return sendJSON(res, 200, out);
-    } catch (e) {
-      return sendJSON(res, filesErrorStatus(e), { error: e.message, code: e.code, path: e.path, size: e.size, maxBytes: e.maxBytes });
     }
-  }
-
-  // PUT /api/file  body { projectDir, path, content }  -> write a text file
-  if (urlPath === '/api/file' && method === 'PUT') {
-    const body = await readJsonOr400(req, res);
-    if (!body) return;
-    const projectDir = body && typeof body.projectDir === 'string' ? body.projectDir : '';
-    const path = body && typeof body.path === 'string' ? body.path : '';
-    const content = body && typeof body.content === 'string' ? body.content : null;
-    try {
-      const out = await files.writeFile(projectDir, path, content);
-      return sendJSON(res, 200, out);
-    } catch (e) {
-      return sendJSON(res, filesErrorStatus(e), { error: e.message, code: e.code, path: e.path, size: e.size, maxBytes: e.maxBytes });
-    }
-  }
-
-  // GET /api/file-media?projectDir=<abs>&path=<abs|rel>
-  // Read an image file (or other previewable binary) as a base64
-  // data URL. Used by the file editor popup to render an <img>
-  // preview for .png/.jpg/.gif/.webp/.svg/.bmp/.ico without needing
-  // a separate auth-bearing URL. The data URL is small (<= 1 MiB
-  // cap, same as the text read).
-  if (urlPath === '/api/file-media' && method === 'GET') {
-    const projectDir = qs(q, 'projectDir');
-    const path = qs(q, 'path');
-    try {
-      const out = await files.readMedia(projectDir, path);
-      return sendJSON(res, 200, out);
-    } catch (e) {
-      return sendJSON(res, filesErrorStatus(e), { error: e.message, code: e.code, path: e.path, size: e.size, maxBytes: e.maxBytes });
-    }
+  } catch (e) {
+    const { message, code, path, size, maxBytes } = e;
+    return sendJSON(res, projectsErrorStatus(e), { error: message, code, path, size, maxBytes });
   }
   return sendJSON(res, 404, { error: 'Not found', scope: 'fileEditor' });
 }
