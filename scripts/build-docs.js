@@ -1371,8 +1371,8 @@ const landingScreens = [
     id: 'inspector',
     title: 'Debug a page from your phone',
     text: 'Connect Inspector to a Chrome tab. Pick a button in the preview, try a CSS change and check the result without editing a file. If a click fails, add the request or console error to a chat draft.',
-    src: 'features/images/landing/inspector.png',
-    alt: 'Inspector showing the Save trail button on Cedar Ridge Loop in the Phone preview, with Styles, Console, Network and Info available above it.',
+    src: 'features/images/inspector/mobile-360-all-on.png',
+    alt: 'Inspector showing Trail notes and the Save trail button in the Phone preview, with Styles, Console, Network and Info available above it.',
     caption: 'Inspector — Trail notes in the Phone preview'
   },
   {

@@ -50,7 +50,7 @@ Every option and environment variable: [CLI commands](docs/features/cli-commands
 
 Open [Inspector](docs/features/inspector.md), select a Chrome tab and tap **Styles → Pick from preview**. Select a button and adjust its corners. The change appears in Chrome without modifying your source files.
 
-<img src="docs/features/images/landing/inspector.png" width="280" alt="Trail notes in the phone preview, with the Save trail button below the route map"> <img src="docs/features/images/inspector/canvas-360.png" width="258" alt="Styles panel with the Save trail button selected and its border radius set to 13px">
+<img src="docs/features/images/inspector/mobile-360-all-on.png" width="280" alt="Trail notes in the phone preview"> <img src="docs/features/images/inspector/pick-360.png" width="280" alt="Pick mode ready to select the Save trail button">
 
 See [Edit CSS in Inspector](docs/features/inspector-styles.md) for a walkthrough, including how to undo an edit.
 
