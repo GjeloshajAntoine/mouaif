@@ -2187,12 +2187,6 @@ readSiblingValues: handlers ? handlers.readSiblingValues : null,
   if (id === 'network') return h(NetworkPanel, { onRowTap: (ev) => onListTap('network', ev), onReady: vl => bindLog(networkVL, vl, handlers?.pushNetwork) });
   return h(OverviewPanel, { metrics: () => handlers ? handlers.fetchMetrics() : Promise.resolve({}) });
 };
-  // InspectActionsMenu — overflow menu attached to the right side of
-  // the view-head. Holds the less-frequent chrome actions (Reload,
-  // Open in new tab, Close tab) so the most common action — typing a
-  // URL and pressing Go — sits in the expandable nav row below.
-  // The `…` button mirrors the same overflow pattern used by the
-  // target rows in TargetMenu and the project cards in Projects.jsx.
 
 // stylesActions — the Styles panel's three card-wide actions (Clear, Refresh,
 // Pick), rendered in that card's header by PanelCard.
@@ -2228,35 +2222,14 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
     h('div', { class: 'view-head inspector__viewhead' },
       h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to targets', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('targets'); rerender(); } }, '←'),
       h('div', { class: 'inspector__nav' },
-        h('label', { class: 'inspector__nav-row' },
-        h('span', { class: 'inspector__page-name' },
+        h('label', { class: 'inspector__page-name', for: 'inspectorNavUrl' },
           statusText && h('span', {
           class: 'inspector__conn-dot inspector__conn-dot--' + classifyStatus(statusText),
           role: 'img', 'aria-label': statusText
           }),
           h('span', null, (t && t.title) || pageHost || 'Inspected tab')
         ),
-          h('input', {
-            ref: navUrlInput,
-            class: 'input inspector__nav-input',
-            'aria-label': 'Inspected page URL',
-            type: 'url',
-            placeholder: 'http://localhost:3000',
-            enterkeyhint: 'go',
-            // Navigation events sync the field; log updates must not reset a draft.
-            defaultValue: (t && t.url) || '',
-            onKeydown: (e) => {
-              if (e.key === 'Enter') navigateAttachedTarget();
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                e.currentTarget.value = (t && t.url) || '';
-                e.currentTarget.blur();
-              }
-            }
-          })
-        ),
-        h('div', { class: 'inspector__nav-actions' },
+          h('div', { class: 'inspector__nav-actions' },
           h('button', {
             class: 'icon-btn inspector__nav-back',
             type: 'button',
@@ -2300,9 +2273,29 @@ onPick: () => { const acts = stylesHandlesRef.current; if (acts && acts.togglePi
         onOpenInNewTab: openAttachedPageInNewTab,
         onShowAll: showAllPanels,
         onClose: closeAttachedTarget
+      }),
+      h('input', {
+        id: 'inspectorNavUrl',
+        ref: navUrlInput,
+        class: 'input inspector__nav-input',
+        'aria-label': 'Inspected page URL',
+        type: 'url',
+        placeholder: 'http://localhost:3000',
+        enterkeyhint: 'go',
+        // Navigation events sync the field; log updates must not reset a draft.
+        defaultValue: (t && t.url) || '',
+        onKeydown: (e) => {
+        if (e.key === 'Enter') navigateAttachedTarget();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          e.currentTarget.value = (t && t.url) || '';
+          e.currentTarget.blur();
+        }
+        }
       })
-    ),
-    h('section', { class: 'inspector__workspace' },
+      ),
+      h('section', { class: 'inspector__workspace' },
       // Panelbar — 2-line chips with a corner entry-count badge for
       // the row-shaped panels (console, network). Preview/Info are not
       // countable so they stay unbadged but still print the label under

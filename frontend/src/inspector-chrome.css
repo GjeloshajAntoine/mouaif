@@ -15,7 +15,7 @@
 /* ---- Inspector ------------------------------------------------------ */
 
 /* ---- Inspect chrome (head, nav, panelbar) ---------------------- */
-.inspector__viewhead { gap: .25rem; padding: 0 .375rem; min-height: var(--tap); }
+.inspector__viewhead { flex-wrap: wrap; gap: 0; padding: .25rem .5rem; min-height: var(--tap); }
 .inspector__viewhead :is(.view-back, .inspector__actions-btn, .ext-menu__btn) {
   min-width: var(--tap);
   min-height: var(--tap);
@@ -106,32 +106,20 @@
   flex: 1;
   min-width: 0;
   align-items: center;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  box-shadow: inset 0 0 0 1px var(--border);
 }
-.inspector__nav-row {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: var(--tap);
+.inspector__nav .inspector__page-name {
   flex: 1;
-  min-width: 0;
-  padding-inline: .5rem;
+  min-height: var(--tap);
   cursor: text;
 }
-.inspector__nav-actions { display: flex; }
+.inspector__nav-actions { display: flex; align-items: center; }
+.inspector__nav-actions::before {
+  content: '';
+  height: 1.25rem;
+  width: 1px;
+  background: var(--border);
+}
 .inspector__nav-actions .icon-btn { padding: 0; background: transparent; border: 0; }
-.inspector__nav-row .inspector__nav-input {
-  width: 100%; min-height: 0; height: 1.1rem; flex: none;
-  padding: 0; border: none; background: transparent; box-shadow: none;
-  font-size: .78rem; color: var(--fg-soft); text-overflow: ellipsis;
-}
-.inspector__nav:has(input:focus) { outline: 2px solid var(--accent); }
-.inspector__nav-row:focus-within .inspector__page-name { display: none; }
-.inspector__nav-row input.inspector__nav-input:focus {
-  height: var(--tap); font-size: 1rem; color: var(--fg); outline: none;
-}
 .inspector__nav-reload,
 .inspector__nav-back,
 .inspector__nav-forward {
@@ -170,12 +158,8 @@
 }
 }
 .inspector__nav-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  /* Shorten the URL field on narrow screens so the Go button
-     always stays visible. Without the min-width: 0 the flex item
-     would refuse to shrink past its intrinsic content width and
-     the button would spill off the edge. */
+  flex: 0 0 100%;
+  font-size: 1rem;
 }
 .inspector__nav-go {
   flex-shrink: 0;
