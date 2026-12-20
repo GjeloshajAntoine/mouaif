@@ -1490,7 +1490,7 @@ const landingSections = landingScreens
 
 const body = `
 <section class="hero">
-<p class="eyebrow">Self-hosted AI coding assistant</p>
+<p class="eyebrow">Mobile Ouaib first</p>
 <h1>mouaif</h1>
 <p class="tagline">Ask an AI assistant to fix a bug in your local repo. From your phone or desktop browser, review commands, run tests and check the diff before you commit.</p>
 <div class="hero-install">
