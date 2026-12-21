@@ -95,17 +95,6 @@ the remaining viewport. */
   margin-top: 0;
 }
 }
-@media (max-width: 480px) {
-.chat-view__head {
-  padding-inline: 8px;
-}
-.chat-view__name {
-  font-size: 1rem;
-}
-.chat-view__usage-summary {
-  font-size: 0.7rem;
-}
-}
 
 .chat-view__model-id {
 font-size: 0.8rem;
@@ -216,7 +205,8 @@ padding: 0.5rem;
 .chat-view__title-stack[data-switcher] { cursor: default; }
 .chat-view__name {
   font-weight: 600;
-  font-size: 0.82rem;
+  font-size: 1rem;
+  letter-spacing: -0.015em;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -241,7 +231,7 @@ color: inherit;
 background: transparent;
 border: 0;
 border-radius: var(--r-sm);
-padding: 2px 4px;
+padding: 2px 0;
 cursor: pointer;
 text-align: left;
 transition: background 80ms ease;
@@ -261,10 +251,8 @@ transition: background 80ms ease;
   overflow: hidden;
 }
 .chat-view__chat-switcher-caret {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-size: 0.7rem;
-  line-height: 1;
+  flex: none;
+  color: var(--fg-soft);
   margin-left: 2px;
   transition: transform 120ms ease;
 }
@@ -1113,8 +1101,8 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 .chat-view__head-slot--settings svg,
 .chat-view__head-slot--tools .tool-popup__trigger svg {
-  width: 1rem;
-  height: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
 }
 
 .chat-view__head-slot--settings,
@@ -1144,19 +1132,61 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-view__head-row--model { padding-inline: var(--rail, 0px); }
 .has-rail .chat-view__head-icons {
   position: absolute;
-  top: 0;
+  inset-block: 0;
   right: 8px;
+  justify-content: space-between;
 }
 .chat-view__head-row--model:has(> :only-child),
 .chat-view__head-row--model:has(> :nth-child(3)),
 .chat-view__head-row--model:has(.chat-view__thinking-custom:not([hidden])) {
   padding-left: 0;
 }
+/* Line the usual pair up with the title. Custom rows keep their own sizing. */
 .chat-view__head-row--model:has(> .chat-view__head-slot--model):has(> .chat-view__head-slot--thinking):not(:has(> :nth-child(3), .chat-view__thinking-custom:not([hidden]))) {
   flex-wrap: nowrap;
+  --model-grow: 1;
+  --model-limit: 100%;
 }
-.chat-view__head-slot--model .mp__trigger { padding-inline: 0.5rem; }
-.chat-view__head-slot--thinking select { font-size: 0.72rem; }
+.has-rail .chat-view__model-row > .chat-view__head-slot--model {
+  flex-grow: var(--model-grow, 0);
+  max-width: var(--model-limit, min(100%, 12.5rem));
+}
+.chat-view__head-slot--model .mp--chat { max-width: none; }
+
+/* Paint a compact surface inside the full hit area of both controls.
+   A native select cannot rely on a pseudo-element for extra tap space. */
+.chat-view__head-slot .mp--chat > .mp__trigger,
+.chat-view__head-slot select.chat-view__thinking-select {
+  height: var(--tap);
+  min-height: var(--tap);
+  border: solid transparent;
+  border-width: 6px 0;
+  border-radius: var(--r-md) / calc(var(--r-md) + 6px);
+  background-clip: padding-box;
+  padding-left: 0.625rem;
+}
+.chat-view__head-slot .mp--chat .mp__trigger .mp__id,
+.chat-view__head-slot select.chat-view__thinking-select {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-style: normal;
+}
+.chat-view__head-slot .mp__trigger.is-empty .mp__id { color: var(--fg-soft); }
+.chat-view__head-slot .mp__trigger { padding-right: 0.625rem; }
+.chat-view__head-slot select.chat-view__thinking-select {
+  padding-right: 1.625rem;
+  background-position: right 14px center, right 10px center;
+}
+.chat-view__head-slot .mp__trigger[aria-expanded="true"],
+.chat-view__head-slot select.chat-view__thinking-select:focus {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+.chat-view__head-slot :is(.mp__trigger, .chat-view__thinking-select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .chat-view__head-slot--trace .chat-view__headbtn { min-height: var(--tap); }
 
 /* ---- Addable header elements ------------------------------------- */
@@ -1270,8 +1300,9 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 
 .chat-view__head-slot.is-editable {
-  outline: 1px dashed color-mix(in srgb, var(--accent) 65%, var(--border));
-  outline-offset: -1px;
+  outline: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
   border-radius: var(--r-md);
   touch-action: none;
   user-select: none;

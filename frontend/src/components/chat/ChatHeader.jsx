@@ -127,7 +127,9 @@ export function ChatHeader({
           h('div', { ref: refs.chatName, class: 'chat-view__name' }),
           h('div', { ref: refs.chatMeta, class: 'chat-view__meta' })
         ),
-        h('span', { class: 'chat-view__chat-switcher-caret', 'aria-hidden': 'true' }, '▾')
+        h('svg', { class: 'chat-view__chat-switcher-caret', viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true' },
+        h('path', { d: 'm4 6 4 4 4-4', stroke: 'currentColor', 'stroke-width': 1.75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' })
+        )
       ),
       h('div', {
         ref: refs.chatSwitcherPop,
@@ -379,7 +381,11 @@ export function ChatHeader({
         class: 'chat-view__head-row chat-view__head-row--top' + (isTopDrop ? ' is-drop-target' : ''),
         'data-header-row': 'top',
       },
-        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to chats' }, '←'),
+        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to chats' },
+        h('svg', { viewBox: '0 0 24 24', width: 22, height: 22, 'aria-hidden': 'true' },
+        h('path', { d: 'M20 12H4m7-7-7 7 7 7', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' })
+        )
+        ),
         renderTopRowItems(headerLayout.top)
       ),
       (headerLayout.model.length > 0 || headerEditOpen)
