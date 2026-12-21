@@ -40,6 +40,7 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [Credential storage](credential-storage.md) — where API keys, sign-in tokens, and MCP secrets are kept, and how the database is protected.
 - [Cloud model providers](cloud-providers.md) — Azure OpenAI, Mistral, Groq, and DeepSeek.
 - [Local OpenAI-compatible servers](local-openai-servers.md) — connect llama.cpp's `llama-server` or LM Studio with no API key.
+- [Local command AI provider](cli-provider.md) — connect a trusted executable with a JSON/NDJSON chat protocol.
 - [OpenRouter](openrouter.md) — one key for many upstream models, with browser sign-in.
 - [Anthropic sign-in](oauth-anthropic.md) — sign in with an Anthropic account instead of an API key.
 - [GitHub Copilot](github-copilot.md) — chat with your Copilot plan's models after a one-time-code GitHub sign-in.

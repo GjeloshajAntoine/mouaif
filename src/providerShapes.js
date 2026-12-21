@@ -81,6 +81,14 @@ const OPENAI_CHAT_TOOL_PROVIDERS = Object.freeze([
   'azure', 'mistral', 'groq', 'deepseek'
 ]);
 
+// Providers whose own transport explicitly carries the OpenAI tool contract,
+// even though they do not speak HTTP /chat/completions. The CLI protocol is
+// JSON/NDJSON, so it belongs here and deliberately not in either HTTP list.
+const OPENAI_TOOL_CONTRACT_PROVIDERS = Object.freeze([
+  ...OPENAI_CHAT_TOOL_PROVIDERS,
+  'codex', 'anthropic', 'cli'
+]);
+
 // supportsOpenAIToolLoop(providerId) — does this connection chat at OpenAI's
 // `/chat/completions`, so the standard `tools` field may be attached and
 // `tool_calls` + `tool` history replayed? Absent or unknown providers are
@@ -90,9 +98,20 @@ function supportsOpenAIToolLoop(provider) {
   return id !== '' && OPENAI_CHAT_TOOL_PROVIDERS.includes(id);
 }
 
+// supportsOpenAIToolContract(providerId) — may this provider receive native
+// tool specs and replay OpenAI-shaped assistant/tool history? This is wider
+// than the HTTP /chat/completions gate: Codex, Anthropic and the local CLI
+// adapter convert or carry that contract over their own transports.
+function supportsOpenAIToolContract(provider) {
+  const id = typeof provider === 'string' ? provider : '';
+  return id !== '' && OPENAI_TOOL_CONTRACT_PROVIDERS.includes(id);
+}
+
 module.exports = {
   OPENAI_SHAPED_PROVIDERS,
   OPENAI_CHAT_TOOL_PROVIDERS,
+  OPENAI_TOOL_CONTRACT_PROVIDERS,
   isOpenAIShaped,
-  supportsOpenAIToolLoop
+  supportsOpenAIToolLoop,
+  supportsOpenAIToolContract
 };

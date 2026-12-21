@@ -37,11 +37,12 @@ export const PROVIDER_CHOICE_GROUPS = [
     ]
   },
   {
-    title: 'Run on your own server',
+    title: 'Run on your own computer',
     choices: [
       { key: 'ollama', type: 'ollama', auth: 'apikey', label: 'Ollama', detail: 'No key needed', urlFirst: true, urlRequired: true, local: true },
       { key: 'lm-studio', type: 'openai-compatible', auth: 'apikey', label: 'LM Studio', detail: 'No key needed', presetName: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1', urlFirst: true, urlRequired: true, local: true },
-      { key: 'llama-cpp', type: 'openai-compatible', auth: 'apikey', label: 'llama.cpp', detail: 'No key needed', presetName: 'llama.cpp', baseUrl: 'http://127.0.0.1:8080/v1', urlFirst: true, urlRequired: true, local: true }
+      { key: 'llama-cpp', type: 'openai-compatible', auth: 'apikey', label: 'llama.cpp', detail: 'No key needed', presetName: 'llama.cpp', baseUrl: 'http://127.0.0.1:8080/v1', urlFirst: true, urlRequired: true, local: true },
+      { key: 'cli', type: 'cli', auth: 'apikey', label: 'Local command', detail: 'Connect an executable you trust', presetName: 'Local command', local: true, command: true, hint: 'The command runs only when a chat uses it. It receives JSON on stdin and returns NDJSON. No shell is involved.' }
     ]
   }
 ];
@@ -60,7 +61,7 @@ export function providerChoice(key) {
 // OpenAI-compatible connection only needs one for OpenAI itself: another address
 // may be a local server, and if it does want a key the connection check says so.
 export function keyIsRequired(type, baseUrl) {
-  if (type === 'ollama' || type === 'codex') return false;
+  if (type === 'ollama' || type === 'codex' || type === 'cli') return false;
   if (type !== 'openai-compatible') return true;
   try { return new URL(baseUrl).hostname === 'api.openai.com'; } catch { return false; }
 }
@@ -87,6 +88,10 @@ const LIST_IGNORES_THE_KEY = new Set(['anthropic', 'openrouter']);
 export function healthWithoutAsking(connection) {
   const type = connection.type || connection.id;
   const usesKey = connection.auth !== 'oauth';
+  if (type === 'cli') {
+    if (!connection.hasCommand) return { state: 'error', text: 'Needs a command', detail: 'Enter the executable and its arguments.' };
+    return { state: 'unknown', text: 'Saved · runs in chat', detail: 'The command is not run by this check. Send a message to confirm it works.' };
+  }
   if (type === 'github-copilot') {
     return { state: 'error', text: 'Sign-in disabled', detail: 'Saved accounts are not used. Choose another provider for your chats.' };
   }

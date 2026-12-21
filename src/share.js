@@ -703,6 +703,9 @@ async function preferenceContext(projectId, chatId) {
 // Sharing machine: called from runUpstreamTurn for a model with `borrowed`.
 // Resolves a fetch()-Response-like object.
 function borrowFetch({ model, messages, specs, requestOpts, signal, chatId, agent, approvedThinking }) {
+  if (model && model.provider === 'cli') {
+    return Promise.reject(typed('ECLILOCAL', 'CLI providers run only on the computer where they are configured; shared projects cannot borrow them.'));
+  }
   const b = model && model.borrowed;
   const conn = b && state.conns.get(b.peerId);
   if (!conn) return Promise.reject(typed('ESHARE_OFFLINE', 'The mouaif this project was added on is offline, so its providers are unavailable. Open the project there again, or use it directly with this machine\'s own providers.'));
@@ -767,6 +770,7 @@ function borrowedModel(modelId, providerId, projectDir, caller) {
   const provider = typeof providerId === 'string' ? providerId.trim() : '';
   if (!provider) throw typed('EBADINPUT', 'Pick a model again: a shared project needs the provider of its model');
   if (!ai.ENDPOINTS[provider]) throw typed('EUNKNOWN_PROVIDER', 'Unknown provider: ' + provider);
+  if (provider === 'cli') throw typed('ECLILOCAL', 'CLI providers run only on the computer where they are configured; shared projects cannot borrow them.');
   const { projectModelRecord } = require('./util.js');
   let meta = {};
   try {
@@ -816,6 +820,9 @@ async function serveBorrow(conn, stream, head) {
   const providerId = String(head.providerId || '');
   const modelId = String(head.modelId || '');
   if (!providerId || !modelId || !Array.isArray(input && input.messages)) return fail('EBADINPUT', 'Missing model or messages', 400);
+  if (require('./providerConnections.js').providerTypeOf(providerId) === 'cli') {
+    return fail('ECLILOCAL', 'CLI providers run only on the computer where they are configured; shared projects cannot borrow them.');
+  }
   const offered = await offeredModel(providerId, modelId).catch(() => null);
   if (!offered) return fail('EMODEL_NOT_OFFERED', 'The mouaif this project was added on does not offer ' + providerId + ' / ' + modelId + '. Pick one of its models.');
 

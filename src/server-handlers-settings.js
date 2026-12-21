@@ -170,7 +170,7 @@ async function handleSettings(req, res, parsed) {
   }
 
   // POST /api/settings/app/providers
-  // body: { id?, type?, name?, baseUrl?, apiKey?, auth?, oauthAccount? }
+  // body: { id?, type?, name?, baseUrl?, apiKey?, auth?, oauthAccount?, command?, models? }
   // Provider connections are app-level. Project model records reference
   // them by `provider`, keeping credentials out of project files.
   //
@@ -210,17 +210,38 @@ async function handleSettings(req, res, parsed) {
       return sendJSON(res, 400, { error: 'oauthAccount must be a string' });
     }
     const merged = Object.assign({}, idx >= 0 ? providers[idx] : {}, body, {
-      id: wantedId || nextConnectionId(type, providers),
-      type
+    id: wantedId || nextConnectionId(type, providers),
+    type
     });
+    if (type === 'cli') {
+    // hasCommand is a response marker, never permission to replace the
+    // executable. An omitted command retains the saved one below.
+    delete merged.hasCommand;
+    if (!Object.prototype.hasOwnProperty.call(body, 'command') && idx >= 0) {
+      merged.command = providers[idx].command;
+    }
+    try {
+      const normalized = require('./ai-cli.js').normalizeConnection(merged);
+      merged.command = normalized.command;
+      merged.models = normalized.models || [];
+      if (!merged.command) return sendJSON(res, 400, { error: 'Enter the command that provides this model.', code: 'EBADINPUT' });
+      if (merged.auth === 'oauth') return sendJSON(res, 400, { error: 'CLI providers do not use OAuth.', code: 'EBADINPUT' });
+      for (const key of ['baseUrl', 'apiKey', 'oauthAccount']) delete merged[key];
+    } catch (e) {
+      return sendJSON(res, 400, { error: e.message, code: e.code || 'EBADINPUT' });
+    }
+    } else {
+    for (const key of ['command', 'models']) delete merged[key];
+    }
     const disabled = providerProblem(type, merged.auth);
     if (disabled) return sendJSON(res, 410, { error: disabled, code: 'EPROVIDER_DISABLED' });
     if (type === 'anthropic') delete merged.oauthAccount;
     delete merged.hasApiKey;
+    delete merged.hasCommand;
     if (typeof merged.name === 'string') merged.name = merged.name.trim();
     if (!merged.name) delete merged.name;
     if (!Object.prototype.hasOwnProperty.call(body, 'apiKey') && idx >= 0 && providers[idx].apiKey) {
-      merged.apiKey = providers[idx].apiKey;
+    merged.apiKey = providers[idx].apiKey;
     }
     if (merged.auth === 'oauth') delete merged.apiKey;
     try {

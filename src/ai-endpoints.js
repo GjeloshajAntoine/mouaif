@@ -378,6 +378,18 @@ staticHeaders: {
       authHeader: ENDPOINTS.deepseek.authHeader,
       thinkingFor: (mm) => thinkingForOpenAIModel(mm.id)
     }, cred, signal),
+  },
+  // A local executable configured in app settings. The adapter is registered
+  // below from src/ai-cli.js, keeping process code out of the HTTP adapters.
+  'cli': {
+    keyOptional: true,
+    localOnly: true,
+    streamFormat: 'ndjson',
+    listModels: async (cred, signal, baseUrl, fetchImpl, context) => context && context.connection
+    ? require('./ai-cli.js').catalogFor(context.connection) : [],
+    listTranscriptionModels: async () => [],
+    listImageModels: async () => [],
+    listLiveModels: async () => []
   }
 };
 
@@ -846,14 +858,14 @@ return dedup;
 // is meaningful for the openai-compatible family, where a local llama.cpp /
 // LM Studio server must be asked for its own models rather than the hosted
 // OpenAI default; adapters that hard-code a public URL ignore it.
-async function listModels(provider, cred, signal, baseUrl, fetchImpl) {
+async function listModels(provider, cred, signal, baseUrl, fetchImpl, context) {
 const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listModels !== 'function') {
 const e = new Error('no listModels for provider: ' + provider);
 e.code = 'ENO_LIST';
 throw e;
 }
-const models = await def.listModels(cred, signal, baseUrl, fetchImpl);
+  const models = await def.listModels(cred, signal, baseUrl, fetchImpl, context);
   return def.preserveOrder ? normalizeModelList(models, true) : normalizeModelList(models);
 }
 // listTranscriptionModels(provider, cred, signal)
@@ -870,6 +882,7 @@ const models = await def.listModels(cred, signal, baseUrl, fetchImpl);
 async function listTranscriptionModels(provider, cred, signal, baseUrl) {
 const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listTranscriptionModels !== 'function') return null;
+  if (provider === 'cli') return [];
 return normalizeModelList(await def.listTranscriptionModels(cred, signal, baseUrl));
 }
 
@@ -886,6 +899,7 @@ return normalizeModelList(await def.listTranscriptionModels(cred, signal, baseUr
 async function listImageModels(provider, cred, signal, baseUrl) {
 const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listImageModels !== 'function') return null;
+  if (provider === 'cli') return [];
 const models = normalizeModelList(await def.listImageModels(cred, signal, baseUrl));
 // These rows belong to the dedicated Image API, not chat completions.
 if (provider === 'openrouter') return models.map((m) => ({ ...m, imageEndpoint: 'images' }));
@@ -898,6 +912,7 @@ return models;
 async function listLiveModels(provider, cred, signal, baseUrl) {
 const def = providers.get(provider)?.endpoint;
 if (!def || typeof def.listLiveModels !== 'function') return null;
+  if (provider === 'cli') return [];
 return normalizeModelList(await def.listLiveModels(cred, signal, baseUrl));
 }
 
@@ -2038,7 +2053,8 @@ const BUILDERS = {
   'azure':            buildOpenAIRequest,  // OpenAI-shaped; api-version appended below
   'mistral':          buildOpenAIRequest,
   'groq':             buildOpenAIRequest,
-  'deepseek':         buildOpenAIRequest
+  'deepseek':         buildOpenAIRequest,
+  'cli':              (...args) => require('./ai-cli.js').buildRequest(...args)
 };
 
 // ---- Event parsers -----------------------------------------------------
@@ -2064,7 +2080,8 @@ const PARSERS = {
   'deepseek':         parseOpenAISSE,
   'anthropic':        parseAnthropicSSE,
   'gemini':           parseGeminiSSE,
-  'ollama':           parseOllamaNDJSON
+  'ollama':           parseOllamaNDJSON,
+  'cli':              (...args) => require('./ai-cli.js').parseEvent(...args)
 };
 
 function firstFiniteNumber(...values) {
@@ -2474,9 +2491,15 @@ listImageModels,
 listLiveModels,
 providerFor,
 endpointFor: (model) => providerFor(model).endpoint,
-createParser: (provider) => provider === 'codex' ? codex.createParser() : PARSERS[provider],
+createParser: (provider) => provider === 'codex' ? codex.createParser()
+  : provider === 'cli' ? require('./ai-cli.js').createParser() : PARSERS[provider],
 requireApiKey,
   fetchWithAuth,
+  fetchProvider: async (model, req, options) => model.provider === 'cli'
+    ? require('./ai-cli.js').fetchCli(model, req, options)
+    : fetchWithAuth(model, req.url, {
+      method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: options && options.signal
+    }),
   codexSession,
   BUILDERS,
   PARSERS,

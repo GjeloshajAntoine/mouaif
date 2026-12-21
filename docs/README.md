@@ -32,6 +32,7 @@
 - [Credential storage](features/credential-storage.md) — app SQLite credentials, legacy keychain migration, and backup protection.
 - [Cloud model providers](features/cloud-providers.md) — Azure OpenAI, Mistral, Groq, and DeepSeek.
 - [Local OpenAI-compatible servers](features/local-openai-servers.md) — connect llama.cpp's `llama-server` or LM Studio with no API key.
+- [Local command AI provider](features/cli-provider.md) — connect a trusted executable with a JSON/NDJSON chat protocol.
 - [OpenRouter](features/openrouter.md) — one key for many upstream models, with browser sign-in.
 - [Anthropic sign-in](features/oauth-anthropic.md) — sign in with an Anthropic account instead of an API key.
 - [GitHub Copilot](features/github-copilot.md) — chat with your Copilot plan's models after a one-time-code GitHub sign-in.

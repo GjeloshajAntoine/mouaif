@@ -6,6 +6,7 @@ import { fetchJson, loadApp, saveApp, appProviders, loadAccounts, loadCodexRunti
 import { baseUrlProblem, keyIsRequired, providerChoice, uniqueName } from '../providerChoices.js';
 import { back, replace } from '../router.js';
 import { SettingsProviderPicker } from './SettingsProviderPicker.jsx';
+import { addCliModelRow, cliModelPayload, cliModelRows, removeCliModelRow, updateCliModelRow } from './settings/cliProviderModels.js';
 
 const HEALTH_STATE = { ok: 'success', error: 'error' };
 const CODEX_FLOW_KEY = 'codexRemoteFlow';
@@ -88,6 +89,7 @@ export function SettingsProvidersView() {
         // Tells apart two unnamed connections of the same type.
         if (!p.name && p.id !== type) bits.push(p.id);
         if (p.baseUrl && p.baseUrl !== (def && def.defaultBaseUrl)) bits.push(p.baseUrl);
+        if (type === 'cli') bits.push((Array.isArray(p.models) ? p.models.length : 0) + (p.models?.length === 1 ? ' model' : ' models'));
         if (p.auth === 'oauth' && p.oauthAccount) bits.push(type === 'codex' ? codexAccountLabel(p.oauthAccount) : p.oauthAccount);
         if (p.hasApiKey) bits.push('API key: ••••••••');
         return h('li', { class: 'provider-row', key: p.id },
@@ -142,6 +144,8 @@ export function SettingsProviderEditView(props) {
   const [baseUrlVal, setBaseUrlVal] = useState(() => startingUrl(initialType()));
 
   const [nameVal, setNameVal] = useState('');
+  const [commandValue, setCommandValue] = useState('');
+  const [cliModels, setCliModels] = useState([]);
   const [apiKeyValue, setApiKeyValue] = useState('');
   const [oauthAccountVal, setOauthAccountVal] = useState('');
   const [copilotClientIdVal, setCopilotClientIdVal] = useState('');
@@ -178,7 +182,7 @@ export function SettingsProviderEditView(props) {
   // the values from when it began, and stops if you have left the form.
   const alive = useRef(true);
   const latest = useRef({});
-  latest.current = { name: nameVal, baseUrl: baseUrlVal, key: apiKeyValue };
+  latest.current = { name: nameVal, baseUrl: baseUrlVal, key: apiKeyValue, command: commandValue, models: cliModels };
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -242,6 +246,8 @@ export function SettingsProviderEditView(props) {
     setBaseUrlVal(pid === 'codex' ? startingUrl(pid) : ((found && found.baseUrl) || startingUrl(pid)));
 
     syncOauthAccount(pid, nextAccounts, found);
+    setCommandValue('');
+    setCliModels(cliModelRows(found && found.models));
     setApiKeyValue('');
 
     setStatusMsg('');
@@ -740,9 +746,14 @@ export function SettingsProviderEditView(props) {
     const urlRequired = !!((choice && choice.urlRequired) || !(def && def.defaultBaseUrl));
     const typed = (latest.current.baseUrl || '').trim();
     const key = (latest.current.key || '').trim();
+    const command = (latest.current.command || '').trim();
     const account = (signedInAccount || oauthAccountVal).trim();
+    const isCli = providerId === 'cli';
+    const models = isCli ? cliModelPayload(latest.current.models || []) : null;
 
-    if (!reservedFor(providerId)) {
+    if (isCli && typeof models === 'string') return refuse(models);
+    if (isCli && !command && !(current && current.hasCommand)) return refuse('Enter the command that provides this model.');
+    if (!isCli && !reservedFor(providerId)) {
       const problem = baseUrlProblem(typed, { required: urlRequired });
       if (problem) return refuse(problem);
     }
@@ -767,7 +778,7 @@ export function SettingsProviderEditView(props) {
       if (!list.length) return refuse('Sign in to ' + def.label + ' first.');
       if (list.length > 1 && !account) return refuse('Choose which account to use.');
     }
-    if (auth === 'apikey' && keyIsRequired(providerId, base) && !key && !(current && current.hasApiKey)) {
+    if (!isCli && auth === 'apikey' && keyIsRequired(providerId, base) && !key && !(current && current.hasApiKey)) {
       return refuse('Paste your API key.');
     }
     // Adding sends only the type, so a second connection of a type gets its own
@@ -776,8 +787,12 @@ export function SettingsProviderEditView(props) {
     const preset = !id && choice && choice.presetName;
     const taken = appProviders().map(p => p && p.name).filter(Boolean);
     body.name = latest.current.name.trim() || (preset ? uniqueName(preset, taken) : '');
-    if (base) body.baseUrl = base;
-    if (auth === 'apikey' && key) body.apiKey = key;
+    if (base && !isCli) body.baseUrl = base;
+    if (isCli) {
+    if (command) body.command = command;
+    body.models = models;
+    }
+    if (!isCli && auth === 'apikey' && key) body.apiKey = key;
     if (auth === 'oauth' && account) body.oauthAccount = account;
     let r;
     try {
@@ -854,7 +869,39 @@ export function SettingsProviderEditView(props) {
       placeholder: (choice && choice.presetName) || (def && def.label) || 'e.g. Work account',
       value: nameVal, onInput: (e) => setNameVal(e.target.value) })
   );
-  const urlRow = reserved ? null : h('div', { class: 'row row--base' },
+  const isCli = currentId === 'cli';
+  const commandRow = isCli ? h('div', { class: 'row' },
+    h('label', { class: 'label', for: 'sp-command' }, current && current.hasCommand ? 'Command · registered' : 'Command'),
+    current && current.hasCommand
+      ? h('p', { class: 'hint hint--compact' }, 'A command is registered and is never shown. Enter a new one to replace it; leave empty to keep it.')
+      : null,
+    h('input', { class: 'input', id: 'sp-command', type: 'text', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false',
+      placeholder: 'node /absolute/path/to/adapter.js --model local',
+      value: commandValue, onInput: (e) => setCommandValue(e.target.value) }),
+    h('p', { class: 'hint hint--compact' }, 'Executable plus arguments. Quotes group arguments; no shell, pipes, or substitution. Runs only when a chat uses this provider.')
+  ) : null;
+  const cliModelsRow = isCli ? h('fieldset', { class: 'row cli-provider__models' },
+    h('legend', { class: 'label' }, 'Chat models'),
+    h('p', { class: 'hint hint--compact' }, 'Declare the model ids this command accepts. They appear in the existing model picker without running the command.'),
+    cliModels.map((row, index) => h('div', { class: 'cli-provider__model', key: row.key },
+      h('div', { class: 'cli-provider__model-fields' },
+        h('label', { class: 'label', for: 'sp-model-id-' + row.key }, 'Model id'),
+        h('input', { class: 'input', id: 'sp-model-id-' + row.key, type: 'text', maxLength: 200, autocomplete: 'off',
+          value: row.id, onInput: (e) => setCliModels((rows) => updateCliModelRow(rows, row.key, 'id', e.target.value)) }),
+        h('label', { class: 'label', for: 'sp-model-label-' + row.key }, 'Label (optional)'),
+        h('input', { class: 'input', id: 'sp-model-label-' + row.key, type: 'text', maxLength: 200, autocomplete: 'off',
+          value: row.label, onInput: (e) => setCliModels((rows) => updateCliModelRow(rows, row.key, 'label', e.target.value)) }),
+        h('label', { class: 'label', for: 'sp-model-context-' + row.key }, 'Context window (optional)'),
+        h('input', { class: 'input', id: 'sp-model-context-' + row.key, type: 'number', min: '1', step: '1', inputmode: 'numeric',
+          value: row.contextWindow, onInput: (e) => setCliModels((rows) => updateCliModelRow(rows, row.key, 'contextWindow', e.target.value)) })
+      ),
+      h('button', { class: 'btn cli-provider__remove', type: 'button', 'aria-label': 'Remove model ' + (index + 1),
+        onClick: () => setCliModels((rows) => removeCliModelRow(rows, row.key)) }, 'Remove')
+    )),
+    h('button', { class: 'btn', type: 'button', disabled: cliModels.length >= 50,
+      onClick: () => setCliModels((rows) => addCliModelRow(rows)) }, 'Add model')
+  ) : null;
+  const urlRow = reserved || isCli ? null : h('div', { class: 'row row--base' },
     h('label', { class: 'label', for: 'sp-base' }, choice && choice.local ? 'Server address' : 'API address'),
     h('input', { class: 'input', id: 'sp-base', type: 'url', autocomplete: 'off',
       placeholder: (def && (def.defaultBaseUrl || def.urlPlaceholder)) || 'https://api.example.com/v1',
@@ -985,19 +1032,23 @@ export function SettingsProviderEditView(props) {
     ? h(Fragment, null,
         nameRow,
         authRow,
+        commandRow,
+        cliModelsRow,
         urlRow,
-        effAuth === 'apikey' ? keyRow : h(Fragment, null, accountRow, signInRow),
+        !isCli && (effAuth === 'apikey' ? keyRow : h(Fragment, null, accountRow, signInRow)),
         copilotOptions ? h('details', { class: 'provider-form__more' }, h('summary', { class: 'label' }, 'Advanced'), copilotOptions) : null
       )
     : h(Fragment, null,
+        commandRow,
+        cliModelsRow,
         choice && choice.urlFirst ? urlRow : null,
-        effAuth === 'apikey' && !(choice && choice.local) ? keyRow : null,
-        effAuth === 'oauth' ? h(Fragment, null, accountRow, signInRow) : null,
+        !isCli && effAuth === 'apikey' && !(choice && choice.local) ? keyRow : null,
+        !isCli && effAuth === 'oauth' ? h(Fragment, null, accountRow, signInRow) : null,
         h('details', { class: 'provider-form__more' },
           h('summary', { class: 'label' }, 'Advanced'),
           nameRow,
           choice && choice.urlFirst ? null : urlRow,
-          choice && choice.local ? keyRow : null,
+          !isCli && choice && choice.local ? keyRow : null,
           copilotOptions
         )
       );

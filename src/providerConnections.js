@@ -59,12 +59,24 @@ function nextConnectionId(type, connections) {
 // projectModelRecord allows. A missing connection still yields a record, which
 // then fails on its missing credential with a clear error.
 function hydrateModel(connection, record) {
-  const { type, name, ...transport } = connection || {};
+  const { type, name, models, ...transport } = connection || {};
   const providerId = record && record.provider;
-  return Object.assign({}, transport, projectModelRecord(record), {
+  const hydrated = Object.assign({}, transport, projectModelRecord(record), {
     provider: connection ? connectionType(connection) : providerId,
     providerId
   });
+  // The connection's declarative CLI catalog supplies catalog metadata only;
+  // the project record remains the selection authority and transport fields
+  // still come exclusively from the app connection.
+  if (connectionType(connection) === 'cli') {
+    const listed = (Array.isArray(models) ? models : []).find((row) => row && row.id === hydrated.id);
+    if (listed) {
+      for (const key of ['label', 'contextWindow']) {
+        if (hydrated[key] === undefined && listed[key] !== undefined) hydrated[key] = listed[key];
+      }
+    }
+  }
+  return hydrated;
 }
 
 module.exports = {

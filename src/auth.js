@@ -39,7 +39,7 @@ const SERVICE_PREFIX = 'mouaif';
 // gives an oauth-flagged record a clean ENOAUTH instead of a spurious EPROVIDER.
 const SUPPORTED_PROVIDERS = [
   'openai', 'anthropic', 'google', 'github-copilot', 'openrouter', 'codex',
-  'azure', 'mistral', 'groq', 'deepseek', 'ollama'
+  'azure', 'mistral', 'groq', 'deepseek', 'ollama', 'cli'
 ];
 
 function serviceName(provider) {
@@ -174,6 +174,7 @@ const AI_TO_AUTH_PROVIDER = Object.freeze({
   'mistral':           'mistral',
   'groq':              'groq',
   'deepseek':          'deepseek',
+  'cli':               'cli',
   // OpenRouter has its own credential namespace ('openrouter'). The
   // PKCE sign-in flow (src/oauth-openrouter.js) stores the issued
   // API key under that namespace; the apikey path uses
