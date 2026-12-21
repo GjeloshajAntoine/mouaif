@@ -146,6 +146,53 @@ try {
   assert.ok(geom.docWidth <= geom.viewport + 1, 'the panel does not overflow the phone width');
   assert.ok(geom.itemW >= 28 && geom.itemH >= 28, 'the tray item is draggable (' + geom.itemW + 'x' + geom.itemH + ')');
 
+  // ---- edit mode must not reflow the saved header -----------------------
+  // The in-place editor's whole promise is that the header you edit is the
+  // header you saved. A control that changes size or position when the editor
+  // opens makes every drop land somewhere other than where the finger aimed.
+  const boxes = `(() => {
+    const q = (s) => document.querySelector(s);
+    const box = (el) => { const r = el.getBoundingClientRect();
+      return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; };
+    return {
+      head: box(q('.chat-view__head')),
+      title: box(q('[data-header-el="title"]')),
+      usage: box(q('[data-header-el="usage"]')),
+      settings: box(q('[data-header-el="settings"]')),
+      tools: box(q('[data-header-el="tools"]')),
+      model: box(q('[data-header-el="model"]')),
+      thinking: box(q('[data-header-el="thinking"]')),
+      overflow: document.documentElement.scrollWidth
+    };
+  })()`;
+  for (const width of [360, 430]) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width, height: 844, deviceScaleFactor: 1, mobile: true
+    });
+    await evaluate(`localStorage.removeItem('mouaif_chat_header_layout_v3'); location.reload()`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const editing = await evaluate(boxes);
+    // Each drop target keeps its own box, with no overlap between neighbours.
+    const targets = await evaluate(`Array.from(document.querySelectorAll('.chat-view__head [data-header-el]')).map((el) => {
+    const r = el.getBoundingClientRect();
+    return { id: el.dataset.headerEl, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    })`);
+    await evaluate(`document.querySelector('.chat-view__head').classList.remove('is-editing');
+    document.querySelectorAll('.is-editable').forEach((e) => e.classList.remove('is-editable'));
+    document.querySelector('.chat-header-tray').style.display = 'none';`);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const saved = await evaluate(boxes);
+    assert.deepEqual(editing, saved, width + 'px edit mode leaves the saved header exactly in place');
+    assert.ok(saved.overflow <= width + 1, width + 'px header does not overflow');
+    assert.ok(targets.length >= 6, width + 'px exposes every editable header control');
+    for (const a of targets) for (const b of targets) {
+      if (a.id >= b.id) continue;
+      const overlap = a.left < b.right - 0.5 && b.left < a.right - 0.5 &&
+        a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      assert.equal(overlap, false, width + 'px ' + a.id + ' and ' + b.id + ' edit targets never overlap');
+    }
+  }
+
   console.log('header tray ui: ok (' + items.map((c) => c.id).join(', ') + ')');
 } finally {
   if (cdp) cdp.close();

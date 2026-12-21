@@ -110,8 +110,12 @@ function Harness() {
     return out;
   };
 
+  const [first, second, third, fourth] = layout.top;
+  const hasRail = layout.top.length === 4 && first === 'title' && second === 'usage' &&
+    [third, fourth].includes('settings') && [third, fourth].includes('tools');
+
   return h('section', { class: 'chat-view' },
-    h('div', { ref: headerRef, class: 'chat-view__head is-editing' },
+    h('div', { ref: headerRef, class: 'chat-view__head' + (hasRail ? ' has-rail' : '') + ' is-editing' },
       h('div', { class: 'chat-view__head-row chat-view__head-row--top', 'data-header-row': 'top' },
         h('button', { class: 'chat-view__back', type: 'button', 'aria-label': 'Back' }, '←'),
         topItems()

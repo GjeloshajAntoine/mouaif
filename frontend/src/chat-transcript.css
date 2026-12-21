@@ -521,6 +521,7 @@
 /* ---- Chat usage summary (head) ------------------------------------ */
 
 .chat-view__usage-summary {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -532,6 +533,7 @@
 .chat-view__usage-summary > span,
 .chat-view__usage-summary > a {
   display: inline-flex;
+  max-width: 100%;
   align-items: baseline;
   gap: 3px;
   color: var(--accent);
@@ -549,6 +551,8 @@
   font-weight: 500;
 }
 .chat-view__usage-summary-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: inherit;
   font-weight: 600;
 }

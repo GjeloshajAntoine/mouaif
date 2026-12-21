@@ -7,9 +7,10 @@ The chat view header bar can be customized directly in place (WYSIWYG) by long-p
 ## Usage
 
 1. Open any chat view.
-2. **Long-press** (hold for ~400 ms) anywhere on the chat header bar (outside the back button or text inputs) to enter edit mode.
+2. **Long-press** the header for about 400 ms, outside Back, inputs, and menus. Hold a control and drag it without lifting your finger, or release to enter edit mode without moving anything.
 3. The live header bar switches into WYSIWYG edit mode and a tray panel appears directly below it:
-   - **Drag any element** directly in the top row or second row to reorder it or move it to the other row.
+   - **Drag any element** in either row to reorder it or move it to the other row. Starting an edit leaves the controls in place, including the stacked Settings and Tools buttons. A line marks the insertion point. Drop on either half of a neighbouring control to swap their order, or drag an item between the title and usage to split the pair.
+   - Release outside the rows and tray to cancel the move. A tap without dragging leaves the layout unchanged.
    - **Drag an optional element into the tray** below the header to hide it from the header bar.
    - **Drag an element from the tray** back into either row to place it. The tray shows the live element, so it appears in the header in the same shape you dragged.
    - Tray elements are drag-only: tapping one does nothing, so an element whose live shape is a chat-bound button cannot fire a chat action from the tray.
@@ -31,6 +32,8 @@ One element exists but is not in the header until it is added:
 - An element is added or removed at any time; nothing here edits the chat itself, except the trace switch, which turns the chat's trace file on or off.
 - A saved layout is upgraded, not replaced: an element introduced after it was saved appears in the tray, and everything already placed stays where it is.
 - The header wraps when it holds several added elements, so no control is pushed off the edge on a phone.
+- Opening edit mode never reflows the saved header: every control keeps its exact saved position and size, so a drop lands where the finger points. Each control's dashed edit outline hugs its own box; neighbouring targets never overlap.
+- The title, usage, and model rows keep an even vertical rhythm, and the stacked Settings and Tools buttons have a real gap between them.
 
 ## Related
 
