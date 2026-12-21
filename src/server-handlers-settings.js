@@ -48,9 +48,15 @@ async function handleSettings(req, res, parsed) {
         (chatId !== undefined && typeof chatId !== 'string') || (chatId && !projectId)) {
       return sendJSON(res, 400, { error: 'Invalid project, chat, provider or model id' });
     }
-    const dir = projectId && projects.listProjects().find(p => p.id === projectId || p.path === projectId)?.path;
-    if (projectId && !dir) return sendJSON(res, 404, { error: 'Project not registered' });
-    const chat = chatId && chats.getChat(dir, chatId);
+    let dir = projectId && projects.listProjects().find(p => p.id === projectId || p.path === projectId)?.path;
+    let chat;
+    if (projectId && !dir) {
+    let shared;
+    try { shared = await require('./share').preferenceContext(projectId, chatId); }
+    catch (e) { return sendJSON(res, e.status || 502, { error: 'Could not load shared chat', code: e.code }); }
+    if (!shared) return sendJSON(res, 404, { error: 'Project not registered' });
+    ({ dir, chat } = shared);
+    } else if (chatId) chat = chats.getChat(dir, chatId);
     if (chatId && !chat) return sendJSON(res, 404, { error: 'Chat not found' });
     const preferences = require('./model-preferences');
     if (badges) return sendJSON(res, 200, { configured: preferences.configured(dir, chatId) });

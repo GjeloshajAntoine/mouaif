@@ -6,6 +6,8 @@ Save options per provider connection and model, including live models you haven'
 
 ## Usage
 
+In a [shared project](./share-project.md), edit model options on the mouaif where you added the project. Its App defaults apply, and its Project and Chat options are private to that share. Opening the folder directly on the host uses the host’s own options.
+
 On supported ChatGPT models, **Fast mode** requests priority processing and can increase usage. **Native web search** lets OpenAI search the web during a response, independently of local tools. Both are opt-in. Set either to Off to override an inherited On. The sheet shows catalog defaults for verbosity and reasoning summary when reported.
 
 Open the chat model picker and tap the sliders beside a model. On a phone, Model options opens as a bottom sheet. In **Settings → Agents**, the model picker offers Project and App defaults, not Chat. These defaults affect other callers, not just the agent you're editing.

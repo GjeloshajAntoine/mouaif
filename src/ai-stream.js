@@ -1253,6 +1253,9 @@ const skillSpec = require('./agentSkills.js').buildSpec(opts && opts.projectDir,
 // Resolve against the hydrated connection, not its adapter type. Keep the
 // result separate from the catalog model and from a parent's effective values.
 async function requestPreferences(projectDir, chatId, model, agent, manual = {}) {
+  // Only the provider machine can resolve saved options and capabilities.
+  // The host contributes manual controls, never its own preference rows.
+  if (model.borrowed) return require('./model-preferences').resolve([], {}, manual, agent).effective;
   const providerId = require('./providerConnections.js').connectionIdOf(model);
   const preferences = require('./model-preferences');
   const saved = preferences.read(projectDir, chatId, providerId, model.id);
@@ -1666,6 +1669,7 @@ async function streamChatInScope(opts) {
   const upstream = await (model.borrowed
     ? require('./share.js').borrowFetch({
       model, messages: convoMessages, specs, signal: upstreamCtl.signal,
+      chatId: opts.chatId, agent: opts.preferenceAgent, approvedThinking: opts.approvedThinking,
       requestOpts: { promptCacheKey: promptCacheKeyFor(opts) }
     })
     : fetchWithAuth(model, req.url, {

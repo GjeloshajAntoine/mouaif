@@ -19,7 +19,6 @@
 import { h } from 'preact';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'preact/hooks';
 import { useBackClose } from '../hooks/useBackClose.js';
-import { resolveProjectId } from './chat/atMention.js';
 import { fetchJson, loadApp, providerLabel } from '../api.js';
 import { ModelPreferences } from './ModelPreferences.jsx';
 
@@ -221,9 +220,7 @@ export function ModelPickerField(props) {
     const { signal } = controller;
     async function loadConfigured() {
       const params = new URLSearchParams({ configured: '1' });
-      const projectId = await resolveProjectId(projectDir);
-      if (signal.aborted || (projectDir && !projectId)) return;
-      if (projectId) params.set('projectId', projectId);
+      if (projectDir) params.set('projectId', projectDir);
       if (chatId) params.set('chatId', chatId);
       const { status, body } = await fetchJson('/api/model-preferences?' + params, { signal });
       if (signal.aborted || status !== 200 || !Array.isArray(body?.configured)) return;

@@ -292,6 +292,28 @@ async function main(tmp) {
     const chat = await call(B, asBob, 'POST', S('/api/chats'), { projectDir });
     assert.equal(chat.status, 201, chat.text);
     const chatId = chat.body.chat.id;
+    const prefs = '/api/model-preferences?providerId=openai-compatible&modelId=mock';
+    const projectPrefs = prefs + '&projectId=' + q(projectDir);
+    const chatPrefs = projectPrefs + '&chatId=' + chatId;
+    assert.equal((await call(B, asBob, 'GET', S(chatPrefs))).status, 403);
+    assert.equal((await call(B, asBob, 'GET', projectPrefs + '&chatId=missing')).status, 404);
+    const options = await call(B, asBob, 'GET', chatPrefs);
+    assert.equal(options.status, 200, options.text);
+    assert.deepEqual(options.body.scopes, ['chat', 'project', 'app']);
+    for (const [url, scope, values] of [
+    [prefs, 'app', { temperature: 1, top_p: 0.8 }],
+    [projectPrefs, 'project', { temperature: 0.4, parallelToolCalls: false }],
+    [chatPrefs, 'chat', { temperature: 0, stop: ['END'], maxOutputTokens: 321 }]
+    ]) {
+    const saved = await call(B, asBob, 'PUT', url, { scope, values });
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual(saved.body[scope], values);
+    }
+    const badges = await call(B, asBob, 'GET', chatPrefs + '&configured=1');
+    assert.deepEqual(badges.body.configured, [{ providerId: 'openai-compatible', modelId: 'mock' }]);
+    // Host defaults must not become manual overrides on the provider machine.
+    require('../src/model-preferences').replace(projectDir, chatId, 'openai-compatible', 'mock', 'chat',
+    { maxOutputTokens: 999 }, require('../src/model-fields').describe('openai-compatible'));
     worker.postMessage({ type: 'steps', steps: [{ tool: 'shell', args: { cmd: 'echo should-not-run' } }, { text: 'Borrowed answer' }] });
     providerRequests.length = 0;
     const streamed = await call(B, asBob, 'POST', S('/api/chats/' + chatId + '/messages/stream'),
@@ -301,6 +323,14 @@ async function main(tmp) {
     assert.match(streamed.text, /event: done/);
     assert.equal(providerRequests.length, 2);
     assert.equal(providerRequests[0].auth, 'Bearer sk-adder-only', 'the adding mouaif signs with its own key');
+    for (const { body } of providerRequests) {
+    assert.equal(body.temperature, 0);
+    assert.equal(body.top_p, 0.8);
+    assert.equal(body.parallel_tool_calls, false);
+    assert.equal(body.max_completion_tokens, 321);
+    assert.deepEqual(body.stop, ['END']);
+    }
+    ok('borrowed calls use the adding side’s app, project and chat model options across rounds');
     const advertised = (providerRequests[0].body.tools || []).map((t) => t.function.name);
     assert.ok(advertised.includes('read_file'), 'file tools are offered');
     assert.ok(!advertised.includes('shell'), 'the shell tool is not offered on a files-only share');
@@ -385,6 +415,7 @@ async function main(tmp) {
     assert.match(delegated.text, /Parent done/);
     assert.equal(providerRequests.length, 3, 'parent, subagent and parent again all went to the adding mouaif');
     assert.ok(providerRequests.every((r) => r.auth === 'Bearer sk-adder-only'));
+    assert.ok(providerRequests.every(r => r.body.temperature === 0.4 && !r.body.stop), 'project defaults, not another chat’s overrides');
     ok('subagents of a shared chat use the adding mouaif\'s providers too');
 
     // Cancelling a run cancels the borrowed provider call on the adding side.

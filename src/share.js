@@ -661,6 +661,38 @@ function handleForward(req, res, parsed) {
   res.on('close', () => { if (!done) stream.abort('client disconnected'); });
 }
 
+// Preference keys are local to the adding machine. Never treat a remote path
+// as a local project directory, even if the same path is registered later.
+function preferenceKey(share) {
+  return `share:${share.peerId}:${share.id}`;
+}
+
+async function preferenceContext(projectId, chatId) {
+  if (!enabled()) return null;
+  const share = store.listShares({ direction: 'in' }).find(s => s.status === 'active' && s.projectDir === projectId);
+  if (!share) return null;
+  const dir = preferenceKey(share);
+  if (!chatId) return { dir };
+  // Validate chat membership and read the header/gear fallbacks through the
+  // existing project-gated route. No preferences are forwarded to the host.
+  const conn = state.conns.get(share.peerId);
+  if (!conn) throw typed('ESHARE_OFFLINE', 'The sharing machine is offline', 503);
+  const path = '/api/chats/' + encodeURIComponent(chatId) + '?projectDir=' + encodeURIComponent(share.projectDir);
+  const stream = conn.mux.open({ k: 'http', share: share.id, method: 'GET', path });
+  let status;
+  stream.once('head', head => { status = head.status; });
+  const timer = setTimeout(() => stream.abort('Chat lookup timed out'), RPC_TIMEOUT_MS);
+  try {
+    const response = readStreamBody(stream);
+    stream.end();
+    const body = await response;
+    if (status === 404) return { dir, chat: null };
+    if (status !== 200) throw typed('ESHARE_CHAT', 'Could not load shared chat', 502);
+    const { chat } = JSON.parse(body.toString('utf8'));
+    return { dir, chat: chat?.id === chatId ? chat : null };
+  } finally { clearTimeout(timer); }
+}
+
 // ---- Phase 2: borrowed providers -------------------------------------------------------------
 // The sharing machine sends provider-neutral inputs (model id, messages, tool
 // specs); the adding mouaif runs buildRequest with its own credentials, calls
@@ -670,11 +702,12 @@ function handleForward(req, res, parsed) {
 
 // Sharing machine: called from runUpstreamTurn for a model with `borrowed`.
 // Resolves a fetch()-Response-like object.
-function borrowFetch({ model, messages, specs, requestOpts, signal }) {
+function borrowFetch({ model, messages, specs, requestOpts, signal, chatId, agent, approvedThinking }) {
   const b = model && model.borrowed;
   const conn = b && state.conns.get(b.peerId);
   if (!conn) return Promise.reject(typed('ESHARE_OFFLINE', 'The mouaif this project was added on is offline, so its providers are unavailable. Open the project there again, or use it directly with this machine\'s own providers.'));
-  const options = {};
+  const options = { chatId, approvedThinking };
+  if (agent) options.agent = { temperature: agent.temperature, verbosity: agent.verbosity, summary: agent.summary };
   if (model.thinkingLevel) options.thinkingLevel = String(model.thinkingLevel);
   if (model.maxOutputTokens) options.maxOutputTokens = String(model.maxOutputTokens);
   let stream;
@@ -802,12 +835,23 @@ async function serveBorrow(conn, stream, head) {
     delete meta.id;
     model = Object.assign({}, meta, model);
     const opts = head.options || {};
-    if (typeof opts.thinkingLevel === 'string' && opts.thinkingLevel) model.thinkingLevel = opts.thinkingLevel.slice(0, 32);
-    if (typeof opts.maxOutputTokens === 'string' && /^\d{1,7}$/.test(opts.maxOutputTokens)) model.maxOutputTokens = opts.maxOutputTokens;
+    const chatId = typeof opts.chatId === 'string' ? opts.chatId : '';
+    const manual = {
+    thinkingLevel: typeof opts.thinkingLevel === 'string' ? opts.thinkingLevel.slice(0, 32) : '',
+    maxOutputTokens: typeof opts.maxOutputTokens === 'string' && /^\d{1,7}$/.test(opts.maxOutputTokens) ? opts.maxOutputTokens : ''
+    };
+    // Only the supported agent overrides can cross the wire. In particular,
+    // provider-specific switches such as fast mode must be set locally.
+    const { temperature, verbosity, summary } = opts.agent || {};
+    const aiStream = require('./ai-stream.js');
+    const preferences = await aiStream.requestPreferences(preferenceKey(share), chatId, model,
+    { temperature, verbosity, summary }, manual);
+    aiStream.applyPreferences(model, preferences,
+    typeof opts.approvedThinking === 'string' ? opts.approvedThinking.slice(0, 32) : undefined);
     def = ai.endpointFor(model);
     await ai.requireApiKey(model, def);
     const specs = Array.isArray(input.specs) ? input.specs : [];
-    req = require('./ai-stream.js').buildUpstreamRequest(model, input.messages, specs,
+    req = aiStream.buildUpstreamRequest(model, input.messages, specs,
       { promptCacheKey: typeof input.promptCacheKey === 'string' ? input.promptCacheKey.slice(0, 64) : null });
   } catch (e) {
     return fail(e.code || 'EBORROW', e.message || String(e), 400);
@@ -1171,6 +1215,7 @@ module.exports = {
   handleForward,
   handleShareApi,
   borrowFetch,
+  preferenceContext,
   borrowedModel,
   offeredModel,
   stateForClient,

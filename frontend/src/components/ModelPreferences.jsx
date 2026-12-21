@@ -1,5 +1,4 @@
 import { h } from 'preact';
-import { resolveProjectId } from './chat/atMention.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, providerLabel } from '../api.js';
 import { useBackClose } from '../hooks/useBackClose.js';
@@ -123,17 +122,14 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss, onSaved
     setError('');
     setData(null);
     setDraft(null);
-    resolveProjectId(projectDir).then(async projectId => {
-      if (controller.signal.aborted) return;
-      if (!projectId && (projectDir || chatId)) throw new Error('Could not resolve this project.');
-      const query = new URLSearchParams({ providerId: model.provider, modelId: model.id });
-      if (projectId) query.set('projectId', projectId);
-      if (chatId) query.set('chatId', chatId);
-      const endpoint = '/api/model-preferences?' + query;
-      const result = await request(endpoint, { signal: controller.signal });
+    const query = new URLSearchParams({ providerId: model.provider, modelId: model.id });
+    if (projectDir) query.set('projectId', projectDir);
+    if (chatId) query.set('chatId', chatId);
+    const endpoint = '/api/model-preferences?' + query;
+    request(endpoint, { signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return;
       setUrl(endpoint);
-      setScope(result.scopes?.[0] ?? (chatId ? 'chat' : projectId ? 'project' : 'app'));
+      setScope(result.scopes?.[0] ?? (chatId ? 'chat' : projectDir ? 'project' : 'app'));
       setData(result);
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);

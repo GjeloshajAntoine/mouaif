@@ -59,7 +59,7 @@ For ChatGPT, use **Sign in with ChatGPT** on the machine that added the project.
 A chat of a shared project, used from the mouaif it was added on, never needs a provider on the sharing machine:
 
 1. The sharing machine runs the turn as usual, up to the provider call.
-2. It sends the provider-neutral inputs over the connection: the model id and provider, the messages, the tool list, the thinking level and the output cap.
+2. It sends the model and chat IDs, provider, messages, tool list, thinking level, output cap and any agent or approval overrides. The adding mouaif resolves [model options](./model-preferences.md) against its own catalog and saved App, Project and Chat settings. These settings stay on the adding mouaif.
 3. The adding mouaif checks that it offers that model (one of its configured models, or one in its provider's live model list), builds the request with its own credentials (refreshing an OAuth token if needed), calls the provider, and pipes the raw answer back.
 4. The sharing machine parses the stream with the same parser it uses for its own providers.
 
