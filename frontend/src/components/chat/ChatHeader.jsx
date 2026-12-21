@@ -6,6 +6,7 @@ import { ToolPopup } from './ToolPopup.jsx';
 import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
 import {
   loadHeaderLayout,
+  isDefaultHeaderLayout,
   saveHeaderLayout,
   resetHeaderLayout,
   elementVariant,
@@ -77,8 +78,8 @@ export function ChatHeader({
   }, [chatHeadStamp, refs, state]);
 
   useEffect(() => {
-    if (refs.chatName.current && state.chat) {
-    refs.chatName.current.textContent = activeChatTitle || chatId;
+    if (refs.chatName.current && activeChatTitle) {
+      refs.chatName.current.textContent = activeChatTitle;
     }
     updateMetaLine(refs, state);
     updateUsageSummary(state, null, refs);
@@ -88,19 +89,16 @@ export function ChatHeader({
     }
   }, [headerLayout, headerEditOpen, chatId, activeChatTitle, refs, state]);
 
+  const headerLongPress = useHeaderLongPress({
+    enabled: !headerEditOpen,
+    onTrigger: () => setHeaderEditOpen(true),
+  });
   const headerDrag = useHeaderWysiwygDrag({
     active: headerEditOpen,
     layout: headerLayout,
     headerRef,
     trayRef: headerTrayRef,
     onChange: onChangeHeaderLayout,
-  });
-  const headerLongPress = useHeaderLongPress({
-    enabled: !headerEditOpen,
-    onTrigger: (e, slot) => {
-      if (slot) headerDrag.startHeldDrag(e, slot);
-      setHeaderEditOpen(true);
-    },
   });
 
   const onToggleTrace = useCallback(() => {
@@ -127,9 +125,7 @@ export function ChatHeader({
           h('div', { ref: refs.chatName, class: 'chat-view__name' }),
           h('div', { ref: refs.chatMeta, class: 'chat-view__meta' })
         ),
-        h('svg', { class: 'chat-view__chat-switcher-caret', viewBox: '0 0 16 16', width: 14, height: 14, 'aria-hidden': 'true' },
-        h('path', { d: 'm4 6 4 4 4-4', stroke: 'currentColor', 'stroke-width': 1.75, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' })
-        )
+        h('span', { class: 'chat-view__chat-switcher-caret', 'aria-hidden': 'true' }, '▾')
       ),
       h('div', {
         ref: refs.chatSwitcherPop,
@@ -259,7 +255,6 @@ export function ChatHeader({
     settings: h('a', {
       key: 'settings',
       class: 'glyph-btn chat-view__iconbtn chat-view__iconbtn--round tap-target',
-      draggable: false,
       href: '#/settings/project?projectDir=' + encodeURIComponent(projectDir || '') + '&chatId=' + encodeURIComponent(chatId || ''),
       'aria-label': 'Project settings',
       title: 'Settings',
@@ -339,7 +334,7 @@ export function ChatHeader({
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
       const next = ids[i + 1];
-      if (headerLayout.stacks.title && id === 'title' && next === 'usage') {
+      if (id === 'title' && next === 'usage') {
         out.push(
           h('div', { key: 'col-title-usage', class: 'chat-view__head-col chat-view__head-col--title' },
             renderHeaderSlot('title', 'top'),
@@ -349,11 +344,9 @@ export function ChatHeader({
         i++;
         continue;
       }
-      const stackedIcons = headerLayout.stacks.icons &&
-        ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings'));
-      if (stackedIcons) {
+      if ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings')) {
         out.push(
-          h('div', { key: 'col-icons', class: 'chat-view__head-col chat-view__head-icons' },
+          h('div', { key: 'col-icons', class: 'chat-view__head-icons' },
             renderHeaderSlot(id, 'top'),
             renderHeaderSlot(next, 'top')
           )
@@ -366,17 +359,13 @@ export function ChatHeader({
     return out;
   };
 
-  const hasSeparatedLayout = headerLayout.top.join(',') === 'title,usage,settings,tools' &&
-    headerLayout.model.join(',') === 'model,thinking' &&
-    !headerLayout.stacks.title && !headerLayout.stacks.icons;
   const isTopDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'top';
   const isModelDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'model';
 
   return h('div', { class: 'chat-view__head-wrap', style: 'display:contents' },
     h('div', {
       ref: headerRef,
-      class: 'chat-view__head' + (hasSeparatedLayout ? ' has-separated-layout' : '') +
-      (headerEditOpen ? ' is-editing' : ''),
+      class: 'chat-view__head' + (headerEditOpen ? ' is-editing' : isDefaultHeaderLayout(headerLayout) ? ' is-default' : ''),
       onPointerDown: headerLongPress.onPointerDown,
       onContextMenu: (e) => { e.preventDefault(); },
     },
@@ -384,11 +373,7 @@ export function ChatHeader({
         class: 'chat-view__head-row chat-view__head-row--top' + (isTopDrop ? ' is-drop-target' : ''),
         'data-header-row': 'top',
       },
-        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to chats' },
-        h('svg', { viewBox: '0 0 24 24', width: 22, height: 22, 'aria-hidden': 'true' },
-        h('path', { d: 'M20 12H4m7-7-7 7 7 7', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' })
-        )
-        ),
+        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to chats' }, '←'),
         renderTopRowItems(headerLayout.top)
       ),
       (headerLayout.model.length > 0 || headerEditOpen)

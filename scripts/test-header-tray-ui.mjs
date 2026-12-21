@@ -45,8 +45,7 @@ const stylesheet = [
   'frontend/src/base.css',
   'frontend/src/layout.css',
   'frontend/src/forms.css',
-  'frontend/src/chat-view.css',
-  'frontend/src/chat-transcript.css'
+  'frontend/src/chat-view.css'
 ].map((rel) => fs.readFileSync(path.join(root, rel), 'utf8')).join('\n');
 
 const html = `<!doctype html><html><head><meta charset="utf-8">
@@ -147,118 +146,7 @@ try {
   assert.ok(geom.docWidth <= geom.viewport + 1, 'the panel does not overflow the phone width');
   assert.ok(geom.itemW >= 28 && geom.itemH >= 28, 'the tray item is draggable (' + geom.itemW + 'x' + geom.itemH + ')');
 
-  for (const width of [360, 430]) {
-    await evaluate(`localStorage.removeItem('mouaif_chat_header_layout_v3'); location.reload()`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width, height: 844, deviceScaleFactor: 1, mobile: true
-    });
-    await evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-    const layout = await evaluate(`(() => {
-    const rect = (el) => {
-      const r = el.getBoundingClientRect();
-      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
-    };
-    const slot = (id) => document.querySelector('[data-header-el="' + id + '"]');
-    const surface = (id) => {
-      const el = slot(id);
-      const css = getComputedStyle(el);
-      return { rect: rect(el), border: css.borderTopWidth, background: css.backgroundColor,
-      position: css.position, radius: css.borderTopLeftRadius };
-    };
-    return {
-      viewport: innerWidth,
-      documentWidth: document.documentElement.scrollWidth,
-      separated: document.querySelector('.chat-view__head').classList.contains('has-separated-layout'),
-      icons: !!document.querySelector('.chat-view__head-icons'),
-      back: rect(document.querySelector('.chat-view__back')),
-      title: surface('title'), usage: surface('usage'),
-      settings: surface('settings'), tools: surface('tools'),
-      model: surface('model'), thinking: surface('thinking'),
-      stacks: Array.from(document.querySelectorAll('.chat-header-tray__stacks button')).map((b) => b.textContent)
-    };
-    })()`);
-    assert.equal(layout.viewport, width);
-    assert.ok(layout.documentWidth <= width + 1, width + 'px header does not overflow');
-    assert.equal(layout.separated, true, width + 'px uses the separated default layout');
-    assert.equal(layout.icons, false, width + 'px has no grouped icon rail');
-    assert.deepEqual(layout.stacks, ['Stack title & usage', 'Stack icons']);
-    for (const id of ['title', 'usage', 'settings', 'tools', 'model', 'thinking']) {
-    const control = layout[id];
-    assert.equal(control.border, '1px', width + 'px ' + id + ' has a visible border');
-    assert.notEqual(control.background, 'rgba(0, 0, 0, 0)', width + 'px ' + id + ' has its own surface');
-    assert.equal(control.position, 'static', width + 'px ' + id + ' stays in normal flow');
-    assert.ok(control.rect.left >= 0 && control.rect.right <= width + 1,
-      width + 'px ' + id + ' stays inside the viewport');
-    }
-    assert.ok(layout.title.rect.bottom <= layout.usage.rect.top,
-    width + 'px usage has its own row below the title');
-    assert.ok(layout.settings.rect.left >= layout.title.rect.right && layout.tools.rect.left >= layout.settings.rect.right,
-    width + 'px title, Settings and Tools are separated horizontally');
-    assert.ok(Math.abs(layout.settings.rect.top - layout.tools.rect.top) < 1,
-    width + 'px Settings and Tools share the first row');
-    for (const id of ['title', 'usage', 'settings', 'tools', 'model', 'thinking']) {
-    assert.ok(layout[id].rect.height >= 44, width + 'px ' + id + ' keeps a 44px target');
-    }
-    assert.ok(layout.settings.rect.width >= 44 && layout.tools.rect.width >= 44,
-    width + 'px icon targets stay at least 44px wide');
-    assert.ok(layout.back.width >= 44 && layout.back.height >= 44,
-    width + 'px Back keeps its target');
-
-    await evaluate(`Array.from(document.querySelectorAll('.chat-header-tray__stacks button'))
-    .find((b) => b.textContent === 'Stack icons').click()`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const stacked = await evaluate(`(() => {
-    const icons = document.querySelector('.chat-view__head-icons');
-    const settings = document.querySelector('[data-header-el="settings"]').getBoundingClientRect();
-    const tools = document.querySelector('[data-header-el="tools"]').getBoundingClientRect();
-    return { icons: !!icons, position: icons && getComputedStyle(icons).position,
-      settingsBottom: settings.bottom, toolsTop: tools.top,
-      saved: JSON.parse(localStorage.getItem('mouaif_chat_header_layout_v3')) };
-    })()`);
-    assert.equal(stacked.icons, true, width + 'px stack restores the icon column');
-    assert.equal(stacked.position, 'static', width + 'px stacked icons never float over another row');
-    assert.ok(stacked.settingsBottom <= stacked.toolsTop, width + 'px stacked icons have a real gap');
-    assert.equal(stacked.saved.stacks.icons, true, width + 'px stacking is saved');
-  }
-
-  // Drag the real trace slot from the tray into the model row using pointer events.
-  const dragGeometry = await evaluate(`(() => {
-    const source = document.querySelector('[data-tray-el="trace"]').getBoundingClientRect();
-    const target = document.querySelector('[data-header-row="model"]').getBoundingClientRect();
-    return {
-      from: { x: source.left + source.width / 2, y: source.top + source.height / 2 },
-      to: { x: target.left + target.width / 2, y: target.top + target.height / 2 }
-    };
-  })()`);
-  const pointer = async (type, point, buttons) => cdp.send('Input.dispatchMouseEvent', {
-    type, x: point.x, y: point.y, button: type === 'mouseMoved' ? 'none' : 'left',
-    buttons, clickCount: 1, pointerType: 'mouse'
-  });
-  await pointer('mousePressed', dragGeometry.from, 1);
-  await pointer('mouseMoved', { x: dragGeometry.from.x, y: dragGeometry.from.y - 12 }, 1);
-  await pointer('mouseMoved', dragGeometry.to, 1);
-  await pointer('mouseReleased', dragGeometry.to, 0);
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.equal(await evaluate(`!!document.querySelector('[data-header-row="model"] [data-header-el="trace"]')`), true,
-    'dragging the tray element into the model row moves it there');
-  assert.equal(await evaluate(`!!document.querySelector('[data-tray-el="trace"]')`), false,
-    'the dragged element leaves the tray');
-  const added = await evaluate(`(() => ({
-    width: innerWidth,
-    documentWidth: document.documentElement.scrollWidth,
-    separated: document.querySelector('.chat-view__head').classList.contains('has-separated-layout'),
-    slots: Array.from(document.querySelectorAll('[data-header-row="model"] > [data-header-el]')).map((el) => {
-      const r = el.getBoundingClientRect();
-      return { id: el.dataset.headerEl, left: r.left, right: r.right };
-    })
-  }))()`);
-  assert.equal(added.separated, false, 'an added element leaves the exact default grid');
-  assert.ok(added.documentWidth <= added.width + 1, 'an added element does not overflow the phone');
-  assert.ok(added.slots.every((slot) => slot.left >= 0 && slot.right <= added.width + 1),
-    'every model-row control stays inside the phone: ' + JSON.stringify(added));
-
-  console.log('header tray ui: ok (' + items.map((c) => c.id).join(', ') + ', 360/430px stack + drag)');
+  console.log('header tray ui: ok (' + items.map((c) => c.id).join(', ') + ')');
 } finally {
   if (cdp) cdp.close();
   if (chrome) chrome.kill('SIGKILL');

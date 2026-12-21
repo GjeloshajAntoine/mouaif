@@ -8,11 +8,9 @@
 //   the top row, the second row, and the tray (WYSIWYG).
 
 import { h } from 'preact';
-import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'preact/hooks';
+import { useState, useRef, useEffect, useCallback } from 'preact/hooks';
 import {
   HEADER_ELEMENT_MAP,
-  availableHeaderStacks,
-  headerDropTarget,
   moveHeaderElement,
   isDefaultHeaderLayout,
   elementVariant,
@@ -34,17 +32,15 @@ export function useHeaderLongPress({ enabled, onTrigger }) {
     window.removeEventListener('pointermove', h.onMove);
     window.removeEventListener('pointerup', h.onEnd);
     window.removeEventListener('pointercancel', h.onEnd);
-    window.removeEventListener('blur', clear);
     holdRef.current = null;
   }, []);
 
   useEffect(() => clear, [clear]);
 
   const onPointerDown = useCallback((e) => {
-    if (!enabled || e.isPrimary === false) return;
+    if (!enabled) return;
     if (e.button && e.button !== 0) return;
-    if (e.target.closest('.chat-view__back, input, textarea, select:not(.chat-view__thinking-select), dialog, [role="dialog"], [role="listbox"]')) return;
-    const slot = e.target.closest('[data-header-el]');
+    if (e.target && e.target.closest('.chat-view__back, input, textarea, select')) return;
     clear();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -62,13 +58,12 @@ export function useHeaderLongPress({ enabled, onTrigger }) {
     const timer = setTimeout(() => {
       clear();
       try { if (navigator.vibrate) navigator.vibrate(12); } catch {}
-      onTrigger(e, slot);
+      onTrigger();
     }, HEADER_HOLD_MS);
     holdRef.current = { timer, onMove, onEnd };
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onEnd);
     window.addEventListener('pointercancel', onEnd);
-    window.addEventListener('blur', clear);
   }, [enabled, onTrigger, clear]);
 
   return { onPointerDown };
@@ -79,61 +74,83 @@ export function useHeaderWysiwygDrag({ active, layout, headerRef, trayRef, onCha
   const [drag, setDrag] = useState(null);
   const dragRef = useRef(null);
 
-  const computeDropTarget = useCallback((e, id) => {
+  const computeDropTarget = useCallback((clientX, clientY, dragId) => {
+    const meta = HEADER_ELEMENT_MAP[dragId];
+    const zones = [];
     const head = headerRef.current;
-    if (!head) return null;
-    const rows = Array.from(head.querySelectorAll('[data-header-row]'));
-    if (trayRef.current) rows.push(trayRef.current);
-    const zones = rows.map((row) => ({
-      zone: row.dataset.headerRow || 'hidden',
-      rect: row.getBoundingClientRect(),
-      slots: Array.from(row.querySelectorAll('[data-header-el], [data-tray-el]'), (slot) => {
-        const { left, top, right, bottom } = slot.getBoundingClientRect();
-        return {
-          left, top, right, bottom,
-          id: slot.dataset.headerEl || slot.dataset.trayEl,
-          stacked: slot.parentElement.classList.contains('chat-view__head-col'),
-        };
-      }),
-    }));
-    return headerDropTarget(zones, e.clientX, e.clientY, id);
-  }, [headerRef, trayRef]);
-
-  // Listen for the whole edit session: even a quick down/up between
-  // paints must finish the gesture. Don't show a ghost for a simple tap.
-  useLayoutEffect(() => {
-    if (!active) {
-      dragRef.current = null;
-      setDrag(null);
-      return;
+    if (head) {
+      const topRow = head.querySelector('[data-header-row="top"]');
+      const modelRow = head.querySelector('[data-header-row="model"]');
+      if (topRow) zones.push({ id: 'top', el: topRow });
+      if (modelRow) zones.push({ id: 'model', el: modelRow });
     }
-    const moved = (cur, e) => Math.hypot(e.clientX - cur.x, e.clientY - cur.y) >= HOLD_SLOP_PX;
+    if (trayRef.current && !(meta && meta.required)) {
+      zones.push({ id: 'hidden', el: trayRef.current });
+    }
+
+    let matched = null;
+    for (const z of zones) {
+      const r = z.el.getBoundingClientRect();
+      if (
+        clientX >= r.left - 10 &&
+        clientX <= r.right + 10 &&
+        clientY >= r.top - 10 &&
+        clientY <= r.bottom + 10
+      ) {
+        matched = z;
+        break;
+      }
+    }
+    if (!matched) return null;
+
+    const list = layout[matched.id] || [];
+    let targetIndex = list.length;
+    const selector = matched.id === 'hidden' ? '[data-tray-el]' : '[data-header-el]';
+    const nodes = Array.from(matched.el.querySelectorAll(selector));
+    const byId = new Map();
+    for (const node of nodes) {
+      const elId = node.getAttribute(matched.id === 'hidden' ? 'data-tray-el' : 'data-header-el');
+      if (elId) byId.set(elId, node);
+    }
+
+    for (let i = 0; i < list.length; i++) {
+      const id = list[i];
+      if (id === dragId) continue;
+      const node = byId.get(id);
+      if (!node) continue;
+      const r = node.getBoundingClientRect();
+      const sameRow = clientY >= r.top - 6 && clientY <= r.bottom + 6;
+      if (clientY < r.top - 6 || (sameRow && clientX < r.left + r.width / 2)) {
+        targetIndex = i;
+        break;
+      }
+    }
+    return { zone: matched.id, index: targetIndex };
+  }, [layout, headerRef, trayRef]);
+
+  useEffect(() => {
+    if (!drag) return;
     const onMove = (e) => {
-    const cur = dragRef.current;
-    if (!cur || e.pointerId !== cur.pointerId) return;
-    if (!cur.started && !moved(cur, e)) return;
-    cur.started = true;
-    e.preventDefault();
-    const target = computeDropTarget(e, cur.id);
-    setDrag({ ...cur, x: e.clientX, y: e.clientY, target });
-    };
-    const onCancel = (e) => {
-    const cur = dragRef.current;
-    if (!cur || (e.type !== 'blur' && e.pointerId !== cur.pointerId)) return;
-    dragRef.current = null;
-    setDrag(null);
+      const cur = dragRef.current;
+      if (!cur || e.pointerId !== cur.pointerId) return;
+      e.preventDefault();
+      const target = computeDropTarget(e.clientX, e.clientY, cur.id);
+      const next = { ...cur, x: e.clientX, y: e.clientY, target };
+      dragRef.current = next;
+      setDrag(next);
     };
     const onUp = (e) => {
-    const cur = dragRef.current;
-    if (!cur || e.pointerId !== cur.pointerId) return;
-    onCancel(e);
-    if (!cur.started && !moved(cur, e)) return;
-    // Release may be over a different row or outside the editor entirely.
-    const target = computeDropTarget(e, cur.id);
-    if (!target) return;
-    const from = layout[cur.fromZone].indexOf(cur.id);
-    if (target.zone === cur.fromZone && (target.index === from || target.index === from + 1)) return;
-    onChange(moveHeaderElement(layout, cur.id, target.zone, target.index));
+      const cur = dragRef.current;
+      if (!cur || e.pointerId !== cur.pointerId) return;
+      dragRef.current = null;
+      setDrag(null);
+      if (cur.target) {
+        onChange(moveHeaderElement(layout, cur.id, cur.target.zone, cur.target.index));
+      }
+    };
+    const onCancel = () => {
+      dragRef.current = null;
+      setDrag(null);
     };
     const onTouchMove = (e) => {
       if (dragRef.current) e.preventDefault();
@@ -144,32 +161,37 @@ export function useHeaderWysiwygDrag({ active, layout, headerRef, trayRef, onCha
     window.addEventListener('pointermove', onMove, { passive: false });
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
-    window.addEventListener('blur', onCancel);
     document.addEventListener('touchmove', onTouchMove, { passive: false });
     document.addEventListener('selectstart', onSelectStart);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('blur', onCancel);
       document.removeEventListener('touchmove', onTouchMove);
       document.removeEventListener('selectstart', onSelectStart);
     };
-  }, [active, computeDropTarget, layout, onChange]);
+  }, [drag !== null, computeDropTarget, layout, onChange]);
 
-  // Use the original slot: currentTarget is gone when the timer fires.
-  const armDrag = useCallback((e, el, id, fromZone) => {
-    if (dragRef.current || !el.isConnected) return;
+  useEffect(() => {
+    if (!active && dragRef.current) {
+      dragRef.current = null;
+      setDrag(null);
+    }
+  }, [active]);
+
+  const startDrag = useCallback((e, id, fromZone) => {
+    if (!active) return;
+    if (e.button && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
     try {
       const sel = window.getSelection && window.getSelection();
       if (sel && sel.rangeCount) sel.removeAllRanges();
     } catch {}
-    try { el.setPointerCapture(e.pointerId); } catch {}
+    const el = e.currentTarget;
     const rect = el.getBoundingClientRect();
     const clone = el.cloneNode(true);
     clone.classList.remove('is-dragging', 'is-editable');
-    clone.inert = true;
-    clone.style.width = '100%';
     clone.style.margin = '0';
     clone.style.pointerEvents = 'none';
     const next = {
@@ -183,31 +205,20 @@ export function useHeaderWysiwygDrag({ active, layout, headerRef, trayRef, onCha
       width: rect.width,
       height: rect.height,
       clone,
-      started: false,
+      target: { zone: fromZone, index: (layout[fromZone] || []).indexOf(id) },
     };
     dragRef.current = next;
-  }, []);
+    setDrag(next);
+  }, [active, layout]);
 
-  const startHeldDrag = useCallback((e, slot) => {
-    const row = slot.closest('[data-header-row]');
-    if (row) armDrag(e, slot, slot.dataset.headerEl, row.dataset.headerRow);
-  }, [armDrag]);
-
-  const startDrag = useCallback((e, id, fromZone) => {
-    if (!active || e.isPrimary === false || e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    armDrag(e, e.currentTarget, id, fromZone);
-  }, [active, armDrag]);
-
-  return { drag, startDrag, startHeldDrag };
+  return { drag, startDrag };
 }
 
 export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onStartDrag, onAdd, onCycleVariant, onChange, onReset, onClose }) {
   useBackClose(open, onClose);
   const ghostRef = useRef(null);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const host = ghostRef.current;
     if (!host) return;
     host.innerHTML = '';
@@ -229,16 +240,6 @@ export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onSt
 
   const hidden = layout.hidden || [];
   const isDefault = isDefaultHeaderLayout(layout);
-  const available = availableHeaderStacks(layout.top);
-  const stackButton = (key, label) => available[key] && h('button', {
-    type: 'button',
-    class: 'chat-header-tray__btn',
-    onClick: () => onChange({
-      ...layout,
-      stacks: { ...layout.stacks, [key]: !layout.stacks[key] },
-    }),
-  }, (layout.stacks[key] ? 'Unstack ' : 'Stack ') + label);
-  const marker = drag?.target?.marker;
   const isDropTray = drag && drag.target && drag.target.zone === 'hidden';
   const trayBlocked = drag && HEADER_ELEMENT_MAP[drag.id] && HEADER_ELEMENT_MAP[drag.id].required;
 
@@ -249,10 +250,7 @@ export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onSt
     onContextMenu: (e) => e.preventDefault(),
   },
     h('div', { class: 'chat-header-tray__bar' },
-    h('span', { class: 'chat-header-tray__hint' },
-    h('strong', null, 'Edit header'),
-    h('span', null, trayBlocked ? 'Title must stay visible' : 'Drag below to hide')
-    ),
+    h('span', { class: 'chat-header-tray__hint' }, 'Drag elements directly in the header or tray'),
     h('div', { class: 'chat-header-tray__actions' },
       h('button', {
       type: 'button',
@@ -266,10 +264,6 @@ export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onSt
       onClick: onClose,
       }, 'Done')
     )
-    ),
-    (available.title || available.icons) && h('div', { class: 'chat-header-tray__stacks' },
-    stackButton('title', 'title & usage'),
-    stackButton('icons', 'icons')
     ),
     h('div', {
     ref: trayRef,
@@ -300,15 +294,10 @@ export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onSt
         }, slotContent || h('span', { class: 'chat-header-tray__label' }, meta.label));
       })
     ),
-    marker && h('div', {
-    class: 'chat-header-editor__marker',
-    style: marker,
-    'aria-hidden': 'true',
-    }),
     drag
-    ? h('div', {
-      ref: ghostRef,
-      class: 'chat-header-editor__ghost',
+      ? h('div', {
+          ref: ghostRef,
+          class: 'chat-header-editor__ghost',
           style: {
             left: (drag.x - drag.offsetX) + 'px',
             top: (drag.y - drag.offsetY) + 'px',

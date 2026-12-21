@@ -38,17 +38,9 @@ function slotContent(id, layout) {
           h('div', { class: 'chat-view__name' }, 'Header elements review'),
           h('div', { class: 'chat-view__meta' }, chat.trace ? 'trace on' : ''))));
   }
-  if (id === 'usage') return h('div', { class: 'chat-view__usage-summary' },
-    h('span', null, h('span', { class: 'chat-view__usage-summary-label' }, 'Context'),
-      h('span', { class: 'chat-view__usage-summary-value' }, '12k')),
-    h('span', null, h('span', { class: 'chat-view__usage-summary-label' }, 'Total'),
-      h('span', { class: 'chat-view__usage-summary-value' }, '$0.04')));
-  if (id === 'model') return h('div', { class: 'chat-view__model-slot' },
-    h('div', { class: 'mp mp--chat' }, h('button', { class: 'mp__trigger', type: 'button' },
-      h('span', { class: 'mp__stack' }, h('span', { class: 'mp__id' }, 'gpt-5-codex')))));
-  if (id === 'thinking') return h('div', { class: 'chat-view__thinking-slot' },
-    h('select', { class: 'input chat-view__thinking-select', 'aria-label': 'Thinking level' },
-      h('option', null, 'Low')));
+  if (id === 'usage') return h('div', { class: 'chat-view__usage-summary' }, '12k · $0.04');
+  if (id === 'model') return h('div', { class: 'chat-view__model-slot' }, 'gpt-5-codex');
+  if (id === 'thinking') return h('div', { class: 'chat-view__thinking-slot' }, 'thinking: low');
   if (id === 'settings') return h('span', { class: 'glyph-btn chat-view__iconbtn' }, '⚙');
   if (id === 'tools') return h('span', { class: 'tool-popup__trigger' }, '🔧');
   if (id === 'trace') {
@@ -101,16 +93,14 @@ function Harness() {
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
       const next = ids[i + 1];
-      if (layout.stacks.title && id === 'title' && next === 'usage') {
+      if (id === 'title' && next === 'usage') {
         out.push(h('div', { key: 'col-title-usage', class: 'chat-view__head-col chat-view__head-col--title' },
           renderHeaderSlot('title', 'top'), renderHeaderSlot('usage', 'top')));
         i++;
         continue;
       }
-      const stackedIcons = layout.stacks.icons &&
-        ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings'));
-      if (stackedIcons) {
-        out.push(h('div', { key: 'col-icons', class: 'chat-view__head-col chat-view__head-icons' },
+      if ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings')) {
+        out.push(h('div', { key: 'col-icons', class: 'chat-view__head-icons' },
           renderHeaderSlot(id, 'top'), renderHeaderSlot(next, 'top')));
         i++;
         continue;
@@ -120,13 +110,8 @@ function Harness() {
     return out;
   };
 
-  const hasSeparatedLayout = layout.top.join(',') === 'title,usage,settings,tools' &&
-    layout.model.join(',') === 'model,thinking' &&
-    !layout.stacks.title && !layout.stacks.icons;
-
   return h('section', { class: 'chat-view' },
-    h('div', { ref: headerRef, class: 'chat-view__head' +
-    (hasSeparatedLayout ? ' has-separated-layout' : '') + (editOpen ? ' is-editing' : '') },
+    h('div', { ref: headerRef, class: 'chat-view__head is-editing' },
       h('div', { class: 'chat-view__head-row chat-view__head-row--top', 'data-header-row': 'top' },
         h('button', { class: 'chat-view__back', type: 'button', 'aria-label': 'Back' }, '←'),
         topItems()
