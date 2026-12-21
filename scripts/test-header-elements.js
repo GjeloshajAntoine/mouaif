@@ -36,7 +36,7 @@ const mod = code
 const sandbox = { module: { exports: {} }, console };
 sandbox.exports = sandbox.module.exports;
 vm.createContext(sandbox);
-vm.runInContext(mod + '\nmodule.exports = {\n  HEADER_ELEMENTS, HEADER_ELEMENT_MAP, DEFAULT_HEADER_LAYOUT,\n  cloneLayout, normalizeHeaderLayout, moveHeaderElement,\n  elementVariant, elementVariantLabel, nextElementVariant, isDefaultHeaderLayout\n};\n', sandbox);
+vm.runInContext(mod + '\nmodule.exports = {\n  HEADER_ELEMENTS, HEADER_ELEMENT_MAP, DEFAULT_HEADER_LAYOUT,\n  cloneLayout, normalizeHeaderLayout, moveHeaderElement, headerDropTarget,\n  elementVariant, elementVariantLabel, nextElementVariant, isDefaultHeaderLayout\n};\n', sandbox);
 const H = sandbox.module.exports;
 
 // ---- the new element is declared and tray-only by default ----------------
@@ -84,6 +84,70 @@ assert.ok(layout.top.includes('title') && !layout.hidden.includes('title'), 'add
 const forced = H.moveHeaderElement(layout, 'title', 'hidden');
 assert.ok(forced.top.includes('title'), 'a required element cannot be hidden');
 assert.ok(!forced.hidden.includes('title'), 'and does not appear in the tray');
+
+// ---- hit testing uses the visual line and the original slot indices ----
+const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
+const zones = [
+  { zone: 'top', rect: rect(8, 0, 352, 104), slots: [
+    rect(64, 4, 200, 48), rect(208, 4, 348, 48),
+    rect(12, 56, 56, 100), rect(64, 56, 108, 100),
+  ] },
+  { zone: 'model', rect: rect(8, 112, 352, 164), slots: [
+    rect(40, 116, 204, 160), rect(212, 116, 322, 160),
+  ] },
+  { zone: 'hidden', rect: rect(8, 220, 352, 272), slots: [] },
+];
+const target = (x, y, id = 'trace') => H.headerDropTarget(zones, x, y, id);
+assert.strictEqual(target(24, 113).zone, 'model', 'second row owns its upper edge');
+assert.strictEqual(target(150, 108), null, 'gap between rows cancels');
+assert.strictEqual(target(180, 300), null, 'outside release cancels');
+assert.strictEqual(target(160, 240, 'title'), null, 'no tray preview for a required control');
+assert.strictEqual(target(160, 240, 'tools').index, 0, 'empty tray accepts optional controls');
+assert.strictEqual(target(18, 60).index, 2, 'start of the wrapped line');
+assert.strictEqual(target(300, 75).index, 4, 'end of the wrapped line');
+const drop = target(98, 76, 'settings');
+assert.strictEqual(drop.marker.left, '110px', 'marker follows the last icon');
+assert.deepStrictEqual(Array.from(H.moveHeaderElement(H.DEFAULT_HEADER_LAYOUT, 'settings', drop.zone, drop.index).top),
+  ['title', 'usage', 'tools', 'settings'], 'moving forward skips the source once');
+const back = target(15, 80, 'tools');
+assert.deepStrictEqual(Array.from(H.moveHeaderElement(H.DEFAULT_HEADER_LAYOUT, 'tools', back.zone, back.index).top),
+  ['title', 'usage', 'tools', 'settings'], 'moving backward inserts before the target');
+
+// A compact title/usage column stays intact when the editor opens.
+const compact = [{ zone: 'top', rect: rect(8, 0, 352, 104), slots: [
+  { ...rect(60, 4, 246, 48), id: 'title', stacked: true },
+  { ...rect(60, 56, 246, 100), id: 'usage', stacked: true },
+  { ...rect(254, 4, 298, 48), id: 'settings' },
+  { ...rect(306, 4, 350, 48), id: 'tools' },
+] }];
+assert.strictEqual(H.headerDropTarget(compact, 276, 26, 'tools').index, 2, 'centre drop moves tools before settings');
+assert.strictEqual(H.headerDropTarget(compact, 328, 26, 'settings').index, 4, 'centre drop moves settings after tools');
+assert.strictEqual(H.headerDropTarget(compact, 320, 60, 'trace').index, 3, 'below an icon still favours the nearby icon');
+const between = H.headerDropTarget(compact, 70, 44, 'trace');
+assert.strictEqual(between.index, 1, 'drop between stacked controls');
+assert.strictEqual(between.marker.width, '186px', 'horizontal insertion marker spans the column');
+assert.strictEqual(H.headerDropTarget(compact, 276, 26, 'settings').marker, null, 'no insertion marker on a no-op self drop');
+assert.strictEqual(H.headerDropTarget(compact, 345, 26, 'trace').marker.left, '349px', 'right-edge marker stays clamped inside the row');
+
+// The lower icon belongs to the top row even where it extends beside the picker.
+const rail = [
+  { zone: 'top', rect: rect(8, 0, 352, 64), slots: [
+    { ...rect(56, 0, 304, 44), id: 'title', stacked: true },
+    { ...rect(56, 44, 304, 64), id: 'usage', stacked: true },
+    { ...rect(308, 0, 352, 44), id: 'settings', stacked: true },
+    { ...rect(308, 44, 352, 88), id: 'tools', stacked: true },
+  ] },
+  { zone: 'model', rect: rect(8, 66, 352, 110), slots: [
+    { ...rect(56, 66, 180, 110), id: 'model' },
+    { ...rect(186, 66, 304, 110), id: 'thinking' },
+  ] },
+];
+const lowerIcon = H.headerDropTarget(rail, 330, 78, 'settings');
+assert.strictEqual(lowerIcon.zone, 'top');
+assert.strictEqual(lowerIcon.index, 4);
+assert.strictEqual(H.headerDropTarget(rail, 330, 37, 'tools').index, 2);
+assert.strictEqual(H.headerDropTarget(rail, 197, 88, 'model').index, 2);
+assert.strictEqual(H.headerDropTarget(rail, 171, 88, 'thinking').index, 0);
 
 // ---- variants: cycle, validate, round trip, reset -----------------------
 let v = H.normalizeHeaderLayout(H.DEFAULT_HEADER_LAYOUT);

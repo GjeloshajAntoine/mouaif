@@ -6,7 +6,6 @@ import { ToolPopup } from './ToolPopup.jsx';
 import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
 import {
   loadHeaderLayout,
-  isDefaultHeaderLayout,
   saveHeaderLayout,
   resetHeaderLayout,
   elementVariant,
@@ -78,8 +77,8 @@ export function ChatHeader({
   }, [chatHeadStamp, refs, state]);
 
   useEffect(() => {
-    if (refs.chatName.current && activeChatTitle) {
-      refs.chatName.current.textContent = activeChatTitle;
+    if (refs.chatName.current && state.chat) {
+    refs.chatName.current.textContent = activeChatTitle || chatId;
     }
     updateMetaLine(refs, state);
     updateUsageSummary(state, null, refs);
@@ -89,16 +88,19 @@ export function ChatHeader({
     }
   }, [headerLayout, headerEditOpen, chatId, activeChatTitle, refs, state]);
 
-  const headerLongPress = useHeaderLongPress({
-    enabled: !headerEditOpen,
-    onTrigger: () => setHeaderEditOpen(true),
-  });
   const headerDrag = useHeaderWysiwygDrag({
     active: headerEditOpen,
     layout: headerLayout,
     headerRef,
     trayRef: headerTrayRef,
     onChange: onChangeHeaderLayout,
+  });
+  const headerLongPress = useHeaderLongPress({
+    enabled: !headerEditOpen,
+    onTrigger: (e, slot) => {
+      if (slot) headerDrag.startHeldDrag(e, slot);
+      setHeaderEditOpen(true);
+    },
   });
 
   const onToggleTrace = useCallback(() => {
@@ -255,6 +257,7 @@ export function ChatHeader({
     settings: h('a', {
       key: 'settings',
       class: 'glyph-btn chat-view__iconbtn chat-view__iconbtn--round tap-target',
+      draggable: false,
       href: '#/settings/project?projectDir=' + encodeURIComponent(projectDir || '') + '&chatId=' + encodeURIComponent(chatId || ''),
       'aria-label': 'Project settings',
       title: 'Settings',
@@ -345,27 +348,30 @@ export function ChatHeader({
         continue;
       }
       if ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings')) {
-        out.push(
-          h('div', { key: 'col-icons', class: 'chat-view__head-icons' },
-            renderHeaderSlot(id, 'top'),
-            renderHeaderSlot(next, 'top')
-          )
-        );
-        i++;
-        continue;
+      out.push(
+      h('div', { key: 'col-icons', class: 'chat-view__head-col chat-view__head-icons' },
+        renderHeaderSlot(id, 'top'),
+        renderHeaderSlot(next, 'top')
+      )
+      );
+      i++;
+      continue;
       }
       out.push(renderHeaderSlot(id, 'top'));
     }
     return out;
   };
 
+  const [first, second, third, fourth] = headerLayout.top;
+  const hasRail = headerLayout.top.length === 4 && first === 'title' && second === 'usage' &&
+    [third, fourth].includes('settings') && [third, fourth].includes('tools');
   const isTopDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'top';
   const isModelDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'model';
 
   return h('div', { class: 'chat-view__head-wrap', style: 'display:contents' },
     h('div', {
       ref: headerRef,
-      class: 'chat-view__head' + (headerEditOpen ? ' is-editing' : isDefaultHeaderLayout(headerLayout) ? ' is-default' : ''),
+      class: 'chat-view__head' + (hasRail ? ' has-rail' : '') + (headerEditOpen ? ' is-editing' : ''),
       onPointerDown: headerLongPress.onPointerDown,
       onContextMenu: (e) => { e.preventDefault(); },
     },

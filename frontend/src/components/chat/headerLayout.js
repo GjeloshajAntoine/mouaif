@@ -202,6 +202,66 @@ export function resetHeaderLayout() {
   return cloneLayout(DEFAULT_HEADER_LAYOUT);
 }
 
+// The title and usage can share a column. Use both axes so a finger
+// over an icon never targets the lower badge just because it is taller.
+export function headerDropTarget(zones, x, y, dragId) {
+  const contains = (rect) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  // The lower icon extends alongside the model row. Its visible box wins
+  // over the row underneath, even when the pointer is below the top row.
+  const match = zones.find(({ slots }) => slots.some(contains)) || zones.find(({ rect }) => contains(rect));
+  if (!match || (match.zone === 'hidden' && HEADER_ELEMENT_MAP[dragId].required)) return null;
+  const { zone, slots } = match;
+  if (!slots.length) return { zone, index: 0 };
+
+  let closest = 0;
+  let lineDistance = Infinity;
+  let distance = Infinity;
+  // A wrapped line owns its trailing whitespace. Overlapping vertical
+  // spans (the title/usage column beside icons) form one visual line.
+  for (let first = 0; first < slots.length;) {
+    let { top, bottom } = slots[first];
+    let end = first + 1;
+    while (end < slots.length && (slots[end].top < bottom ||
+      (slots[first].stacked && slots[end].stacked && slots[end].left === slots[first].left))) {
+      bottom = Math.max(bottom, slots[end++].bottom);
+    }
+    const dy = Math.max(top - y, y - bottom, 0);
+    for (let i = first; i < end; i++) {
+      const rect = slots[i];
+      const vertical = Math.max(rect.top - y, y - rect.bottom, 0);
+      const horizontal = Math.max(rect.left - x, x - rect.right, 0);
+      const d = Math.hypot(vertical, horizontal);
+      if (dy < lineDistance || (dy === lineDistance && d < distance)) {
+        closest = i;
+        lineDistance = dy;
+        distance = d;
+      }
+    }
+    first = end;
+  }
+  const sourceIndex = slots.findIndex((s) => s.id === dragId);
+  const slot = slots[closest];
+  const stacked = slot.stacked && x >= slot.left && x <= slot.right;
+  const offset = stacked ? y - (slot.top + slot.bottom) / 2 : x - (slot.left + slot.right) / 2;
+  // The whole neighbouring control is a swap target, not just a narrow
+  // strip at its midpoint. Its nearer half would otherwise be a no-op.
+  const adjacent = sourceIndex >= 0 && Math.abs(closest - sourceIndex) === 1;
+  const after = adjacent && contains(slot) ? closest > sourceIndex : offset >= 0;
+  const index = closest + (after ? 1 : 0);
+  const unchanged = sourceIndex >= 0 && (index === sourceIndex || index === sourceIndex + 1);
+  // Clamp the marker inside the row's width so the first/last edge stays visible.
+  const clampLeft = (px) => Math.max(match.rect.left, Math.min(match.rect.right - 3, px));
+  return {
+    zone,
+    index,
+    marker: unchanged
+      ? null
+      : stacked
+        ? { left: slot.left + 'px', top: (after ? slot.bottom + 2 : slot.top - 4) + 'px', width: (slot.right - slot.left) + 'px', height: '3px' }
+        : { left: clampLeft(after ? slot.right + 2 : slot.left - 5) + 'px', top: slot.top + 'px', height: (slot.bottom - slot.top) + 'px' },
+  };
+}
+
 // Move `id` into `targetZone` ('top' | 'model' | 'hidden') at `targetIndex`
 // (optional; defaults to appending). Required elements cannot be moved to
 // 'hidden'.

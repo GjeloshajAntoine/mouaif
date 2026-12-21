@@ -81,39 +81,7 @@ transition: background var(--dur-fast) ease, opacity var(--dur-fast) ease;
 
 /* ---- Model row + picker ------------------------------------------ */
 
-/* Two-line header: the back button, title/usage stack and the icon
-   column share the top line; the model options (model picker + thinking
-   level) drop onto a full-width second line below them. flex `order`
-   keeps the icons visually on the top row even though the model row
-   sits before them in the DOM. */
-.chat-view__back { order: 0; flex: 0 0 auto; }
-.chat-view__title-stack { order: 1; }
-.chat-view__head-icons { order: 2; }
-.chat-view__model-row {
-order: 3;
-flex: 1 1 100%;
-width: 100%;
-display: flex;
-/* Keep the model field and thinking control on the same row. A wrapped
-  model field makes the head consume a third row on a phone, leaving a
-  short empty chat with no visible composer context. The picker is allowed
-  to shrink; its trigger truncates the model label instead of wrapping the
-  whole row. */
-flex-wrap: nowrap;
-align-items: center;
-justify-content: flex-start;
-padding-left: var(--tap);
-gap: 4px 6px;
-min-width: 96px;
-}
-/* Each header slot reserves its own full hit area. */
-.chat-view__head-icons {
-  flex: 0 0 auto;
-  align-self: flex-start;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-}
+.chat-view__back { flex: 0 0 auto; }
 
 /* A chat's header is a control strip, not a content card. Keep its controls
 legible at the supplied phone scale while leaving the transcript to own
@@ -244,7 +212,7 @@ padding: 0.5rem;
 .chat-view__picker-maxout-input:focus { border-color: var(--accent); }
 /* ---- Title / meta / settings pop --------------------------------- */
 
-.chat-view__title-stack { flex: 1 1 96px; min-width: 0; display: flex; flex-direction: column; gap: 2px; position: relative; }
+.chat-view__title-stack { flex: 1 1 96px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .chat-view__title-stack[data-switcher] { cursor: default; }
 .chat-view__name {
   font-weight: 600;
@@ -266,8 +234,7 @@ display: flex;
 align-items: center;
 gap: 4px;
 min-width: 0;
-/* Custom layouts can place the title beside other compact controls. */
-min-height: var(--tap-sm);
+min-height: var(--tap);
 flex: 1;
 font: inherit;
 color: inherit;
@@ -289,7 +256,7 @@ transition: background 80ms ease;
   outline-offset: -1px;
 }
 .chat-view__chat-switcher-title {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
 }
@@ -311,8 +278,7 @@ transition: background 80ms ease;
   top: 100%;
   left: 50%;
   transform: translateX(-50%);
-  min-width: 220px;
-  max-width: min(90vw, 360px);
+  width: min(90vw, 24rem);
   max-height: 60vh;
   overflow-y: auto;
   background: color-mix(in srgb, var(--surface-3) 96%, var(--surface));
@@ -1043,15 +1009,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   justify-content: flex-start;
   /* Keep the title high even when the usage summary wraps. */
   align-items: flex-start;
-  /* A user-added element (the trace switch) can make the top row wider than a
-     390 px phone. Wrapping keeps every control reachable instead of clipping
-     the last one off the edge; the model row keeps `flex: 1 1 100%` and order
-     3, so it stays below whatever the top row needed. */
   flex-wrap: wrap;
-}
-
-.chat-view__head-row--top > .chat-view__back {
-  order: 0;
 }
 
 .chat-view__head-col--title {
@@ -1068,8 +1026,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 
 .chat-view__head-row--model {
-  order: 0;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 2px 6px;
 }
@@ -1082,6 +1039,18 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   border-radius: var(--r-sm, 8px);
 }
 
+/* Touch browsers decide whether a gesture can pan at pointerdown,
+   before the hold timer opens the editor. Leave popovers and inputs alone. */
+.chat-view__head-slot :is(.chat-view__chat-switcher-trigger, .chat-view__usage-summary,
+  .mp--chat > .mp__trigger, .chat-view__iconbtn, .tool-popup__trigger, .chat-view__headbtn,
+  .chat-view__thinking-select),
+.chat-view__head-slot--usage {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .chat-view__head-slot--title {
   flex: 1 1 96px;
   min-width: 0;
@@ -1090,7 +1059,6 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-view__head-slot--title > .chat-view__title-stack {
   width: 100%;
   min-width: 0;
-  order: 0;
 }
 
 .chat-view__head-slot--usage {
@@ -1098,12 +1066,16 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   max-width: 100%;
 }
 
+/* Give long model names the remaining space, but wrap extra controls
+   rather than letting them squeeze the picker down to its caret. */
 .chat-view__head-slot--model {
   flex: 0 1 auto;
-  min-width: 0;
+  min-width: var(--tap);
+  max-width: min(100%, 12.5rem);
 }
 
 .chat-view__model-slot {
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -1113,11 +1085,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   flex: 0 0 auto;
 }
 
-/* The extra input is inside two non-shrinking wrappers. Only let the
-   model row wrap while editing a custom value; keep the usual pair tight. */
-.chat-view__head-row--model:has(.chat-view__thinking-custom:not([hidden])) {
-  flex-wrap: wrap;
-}
+/* Let the extra input shrink inside both wrappers on a narrow row. */
 .chat-view__head-slot--thinking:has(.chat-view__thinking-custom:not([hidden])) {
   flex: 0 1 17rem;
 }
@@ -1135,12 +1103,18 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 
 .chat-view__head-slot--settings > .chat-view__iconbtn.glyph-btn,
 .chat-view__head-slot--tools .tool-popup__trigger {
-  width: var(--tap-xs);
-  height: var(--tap-xs);
-  min-width: var(--tap-xs);
-  min-height: var(--tap-xs);
+  width: var(--tap);
+  height: var(--tap);
+  min-width: var(--tap);
+  min-height: var(--tap);
   text-decoration: none;
-  margin: var(--compact-pad);
+  margin: 0;
+  color: var(--fg-soft);
+}
+.chat-view__head-slot--settings svg,
+.chat-view__head-slot--tools .tool-popup__trigger svg {
+  width: 1rem;
+  height: 1rem;
 }
 
 .chat-view__head-slot--settings,
@@ -1148,35 +1122,42 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   flex: 0 0 auto;
 }
 
-/* The default icon rail can use the space beside the model picker. Its
-   two hit areas no longer push that picker down. Keep the actual row
-   boxes in edit mode, where they are drag targets. */
-.chat-view__head.is-default {
-  display: grid;
-  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap);
-  align-items: start;
-  --badge-row: 1.25rem;
+.chat-view__head-icons {
+  display: flex;
+  flex-direction: column;
+  flex: none;
 }
-.is-default > .chat-view__head-row--top { display: contents; }
-.is-default .chat-view__head-col--title { gap: 0; }
-.is-default .chat-view__chat-switcher-trigger { min-height: var(--tap); }
-.is-default .chat-view__head-slot--usage { min-height: var(--badge-row); }
-.is-default .chat-view__head-icons {
-  grid-column: 3;
-  grid-row: 1 / span 2;
+.chat-view__head-col--title { gap: 0; }
+.chat-view__head-slot--usage { min-height: 1.25rem; }
+.chat-view__head-slot--model,
+.chat-view__head-slot--thinking,
+.chat-view__head-slot--trace { min-height: var(--tap); }
+
+/* The trailing icon rail shares the height of both rows. Keep real row
+   boxes for hit testing, including while editing and after an icon swap. */
+.chat-view__head.has-rail {
+  --rail: calc(var(--tap) + 4px);
+  align-content: flex-start;
+  min-height: calc(2 * var(--tap));
 }
-.is-default > .chat-view__head-row--model {
-  grid-column: 2;
-  grid-row: 2;
+.chat-view__head-row--top { padding-right: var(--rail, 0px); }
+.chat-view__head-row--model { padding-inline: var(--rail, 0px); }
+.has-rail .chat-view__head-icons {
+  position: absolute;
+  top: 0;
+  right: 8px;
 }
-/* Align the wrench with the first badge line. Extend its hit area down
-   the reserved rail, not up into the gear or across the picker. */
-.is-default .chat-view__head-slot--tools .tool-popup__trigger {
-  height: var(--tap);
-  width: var(--tap);
-  margin: 0;
-  padding-bottom: calc(var(--tap) - var(--badge-row));
+.chat-view__head-row--model:has(> :only-child),
+.chat-view__head-row--model:has(> :nth-child(3)),
+.chat-view__head-row--model:has(.chat-view__thinking-custom:not([hidden])) {
+  padding-left: 0;
 }
+.chat-view__head-row--model:has(> .chat-view__head-slot--model):has(> .chat-view__head-slot--thinking):not(:has(> :nth-child(3), .chat-view__thinking-custom:not([hidden]))) {
+  flex-wrap: nowrap;
+}
+.chat-view__head-slot--model .mp__trigger { padding-inline: 0.5rem; }
+.chat-view__head-slot--thinking select { font-size: 0.72rem; }
+.chat-view__head-slot--trace .chat-view__headbtn { min-height: var(--tap); }
 
 /* ---- Addable header elements ------------------------------------- */
 /* The trace switch. A compact pill so a header holding it still fits a
@@ -1275,11 +1256,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   -webkit-touch-callout: none;
 }
 
-.chat-view__head.is-editing .chat-view__head-row {
-  outline: 1px dashed var(--border);
-  outline-offset: 1px;
-  min-height: var(--tap-sm, 36px);
-}
+.chat-view__head-row:has(.chat-view__head-row-empty) { min-height: var(--tap); }
 
 .chat-view__head.is-editing .chat-view__head-row.is-drop-target {
   outline: 2px solid var(--accent);
@@ -1293,8 +1270,9 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 
 .chat-view__head-slot.is-editable {
-  outline: 1px dashed color-mix(in srgb, var(--accent) 60%, var(--border));
-  outline-offset: 1px;
+  outline: 1px dashed color-mix(in srgb, var(--accent) 65%, var(--border));
+  outline-offset: -1px;
+  border-radius: var(--r-md);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1339,12 +1317,20 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  flex-wrap: wrap;
 }
 
 .chat-header-tray__hint {
+  flex: 1;
+  min-width: 0;
   font-size: 0.78rem;
   color: var(--muted);
+}
+
+.chat-header-tray__hint strong {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--fg);
+  margin-bottom: 0.15rem;
 }
 
 .chat-header-tray__actions {
@@ -1381,8 +1367,8 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-header-tray__drop {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
+  align-items: stretch;
+  gap: 0.5rem;
   min-height: var(--tap);
   padding: 0.45rem 0.55rem;
   border: 1px dashed var(--border);
@@ -1408,7 +1394,9 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 
 .chat-header-tray__item {
-  flex: 0 1 auto;
+  min-height: var(--tap);
+  max-width: 100%;
+  flex: 0 0 auto;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1434,6 +1422,15 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   padding: 0 0.2rem;
 }
 
+.chat-header-editor__marker {
+  position: fixed;
+  z-index: 71;
+  pointer-events: none;
+  width: 3px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
 .chat-header-editor__ghost {
   position: fixed;
   z-index: 70;
@@ -1444,5 +1441,6 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   outline: 2px solid var(--accent);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
-  opacity: 0.94;
+  opacity: 0.78;
+  transform: translateY(-0.65rem);
 }
