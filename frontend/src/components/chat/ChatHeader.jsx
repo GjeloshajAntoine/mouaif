@@ -339,7 +339,7 @@ export function ChatHeader({
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
       const next = ids[i + 1];
-      if (id === 'title' && next === 'usage') {
+      if (headerLayout.stacks.title && id === 'title' && next === 'usage') {
         out.push(
           h('div', { key: 'col-title-usage', class: 'chat-view__head-col chat-view__head-col--title' },
             renderHeaderSlot('title', 'top'),
@@ -349,31 +349,34 @@ export function ChatHeader({
         i++;
         continue;
       }
-      if ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings')) {
-      out.push(
-      h('div', { key: 'col-icons', class: 'chat-view__head-col chat-view__head-icons' },
-        renderHeaderSlot(id, 'top'),
-        renderHeaderSlot(next, 'top')
-      )
-      );
-      i++;
-      continue;
+      const stackedIcons = headerLayout.stacks.icons &&
+        ((id === 'settings' && next === 'tools') || (id === 'tools' && next === 'settings'));
+      if (stackedIcons) {
+        out.push(
+          h('div', { key: 'col-icons', class: 'chat-view__head-col chat-view__head-icons' },
+            renderHeaderSlot(id, 'top'),
+            renderHeaderSlot(next, 'top')
+          )
+        );
+        i++;
+        continue;
       }
       out.push(renderHeaderSlot(id, 'top'));
     }
     return out;
   };
 
-  const [first, second, third, fourth] = headerLayout.top;
-  const hasRail = headerLayout.top.length === 4 && first === 'title' && second === 'usage' &&
-    [third, fourth].includes('settings') && [third, fourth].includes('tools');
+  const hasSeparatedLayout = headerLayout.top.join(',') === 'title,usage,settings,tools' &&
+    headerLayout.model.join(',') === 'model,thinking' &&
+    !headerLayout.stacks.title && !headerLayout.stacks.icons;
   const isTopDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'top';
   const isModelDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'model';
 
   return h('div', { class: 'chat-view__head-wrap', style: 'display:contents' },
     h('div', {
       ref: headerRef,
-      class: 'chat-view__head' + (hasRail ? ' has-rail' : '') + (headerEditOpen ? ' is-editing' : ''),
+      class: 'chat-view__head' + (hasSeparatedLayout ? ' has-separated-layout' : '') +
+      (headerEditOpen ? ' is-editing' : ''),
       onPointerDown: headerLongPress.onPointerDown,
       onContextMenu: (e) => { e.preventDefault(); },
     },

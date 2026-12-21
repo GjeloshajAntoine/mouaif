@@ -11,6 +11,7 @@ import { h } from 'preact';
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'preact/hooks';
 import {
   HEADER_ELEMENT_MAP,
+  availableHeaderStacks,
   headerDropTarget,
   moveHeaderElement,
   isDefaultHeaderLayout,
@@ -228,6 +229,15 @@ export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onSt
 
   const hidden = layout.hidden || [];
   const isDefault = isDefaultHeaderLayout(layout);
+  const available = availableHeaderStacks(layout.top);
+  const stackButton = (key, label) => available[key] && h('button', {
+    type: 'button',
+    class: 'chat-header-tray__btn',
+    onClick: () => onChange({
+      ...layout,
+      stacks: { ...layout.stacks, [key]: !layout.stacks[key] },
+    }),
+  }, (layout.stacks[key] ? 'Unstack ' : 'Stack ') + label);
   const marker = drag?.target?.marker;
   const isDropTray = drag && drag.target && drag.target.zone === 'hidden';
   const trayBlocked = drag && HEADER_ELEMENT_MAP[drag.id] && HEADER_ELEMENT_MAP[drag.id].required;
@@ -256,6 +266,10 @@ export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onSt
       onClick: onClose,
       }, 'Done')
     )
+    ),
+    (available.title || available.icons) && h('div', { class: 'chat-header-tray__stacks' },
+    stackButton('title', 'title & usage'),
+    stackButton('icons', 'icons')
     ),
     h('div', {
     ref: trayRef,

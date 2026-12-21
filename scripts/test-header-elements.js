@@ -36,7 +36,7 @@ const mod = code
 const sandbox = { module: { exports: {} }, console };
 sandbox.exports = sandbox.module.exports;
 vm.createContext(sandbox);
-vm.runInContext(mod + '\nmodule.exports = {\n  HEADER_ELEMENTS, HEADER_ELEMENT_MAP, DEFAULT_HEADER_LAYOUT,\n  cloneLayout, normalizeHeaderLayout, moveHeaderElement, headerDropTarget,\n  elementVariant, elementVariantLabel, nextElementVariant, isDefaultHeaderLayout\n};\n', sandbox);
+vm.runInContext(mod + '\nmodule.exports = {\n  HEADER_ELEMENTS, HEADER_ELEMENT_MAP, DEFAULT_HEADER_LAYOUT,\n  cloneLayout, normalizeHeaderLayout, moveHeaderElement, headerDropTarget,\n  availableHeaderStacks, elementVariant, elementVariantLabel, nextElementVariant, isDefaultHeaderLayout\n};\n', sandbox);
 const H = sandbox.module.exports;
 
 // ---- the new element is declared and tray-only by default ----------------
@@ -148,6 +148,33 @@ assert.strictEqual(lowerIcon.index, 4);
 assert.strictEqual(H.headerDropTarget(rail, 330, 37, 'tools').index, 2);
 assert.strictEqual(H.headerDropTarget(rail, 197, 88, 'model').index, 2);
 assert.strictEqual(H.headerDropTarget(rail, 171, 88, 'thinking').index, 0);
+
+// Independent controls are the default; old saves retain their grouping.
+assert.deepStrictEqual({ ...H.DEFAULT_HEADER_LAYOUT.stacks }, { title: false, icons: false });
+const old = H.normalizeHeaderLayout({ top: ['title', 'usage', 'tools', 'settings'] });
+assert.ok(old.stacks.title && old.stacks.icons);
+const split = H.normalizeHeaderLayout({ ...H.DEFAULT_HEADER_LAYOUT, stacks: { title: false, icons: true } });
+assert.ok(!H.isDefaultHeaderLayout(split), 'Reset is available even when only stacking changed');
+assert.ok(!H.normalizeHeaderLayout(JSON.parse(JSON.stringify(split))).stacks.title);
+const away = H.moveHeaderElement(old, 'tools', 'model', 0);
+const backInRow = H.moveHeaderElement(away, 'tools', 'top', 2);
+assert.ok(backInRow.stacks.title && !backInRow.stacks.icons, 'returning an icon does not recreate its old stack');
+const inserted = H.moveHeaderElement(old, 'trace', 'top', 1);
+const removed = H.moveHeaderElement(inserted, 'trace', 'hidden');
+assert.ok(!removed.stacks.title && removed.stacks.icons, 'removing a separator cannot recreate a stack');
+assert.ok(old.stacks.title && old.stacks.icons, 'moving does not mutate the source');
+
+// Stack controls only pair actual neighbours; explicit splits survive reloads.
+assert.deepStrictEqual({ ...H.availableHeaderStacks(['title', 'trace', 'usage', 'settings', 'tools']) },
+  { title: false, icons: true }, 'a separator prevents only the title stack');
+assert.deepStrictEqual({ ...H.availableHeaderStacks(['title', 'usage', 'settings', 'trace', 'tools']) },
+  { title: true, icons: false }, 'a separator prevents only the icon stack');
+assert.ok(!H.normalizeHeaderLayout({ ...split, stacks: { title: false, icons: true } }).stacks.title,
+  'an explicit split survives normalization');
+const restacked = H.normalizeHeaderLayout({ ...split, stacks: { title: true, icons: true } });
+assert.ok(restacked.stacks.icons, 'the stack action can restore adjacent icons');
+assert.ok(!H.normalizeHeaderLayout({ ...restacked, top: ['title', 'usage', 'settings', 'trace', 'tools'] }).stacks.icons,
+  'moving an element away clears an unavailable stack');
 
 // ---- variants: cycle, validate, round trip, reset -----------------------
 let v = H.normalizeHeaderLayout(H.DEFAULT_HEADER_LAYOUT);

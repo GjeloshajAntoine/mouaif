@@ -81,6 +81,8 @@ export const DEFAULT_HEADER_LAYOUT = {
   model: ['model', 'thinking'],
   // Elements that exist but are not in the header until the user adds them.
   hidden: ['trace'],
+  // Independent bordered controls are the default. Stacking is opt-in.
+  stacks: { title: false, icons: false },
   variants: { trace: 'label' },
 };
 
@@ -119,11 +121,32 @@ export function nextElementVariant(layout, id) {
   });
 }
 
+// Saved layouts keep their explicit grouping choice. Only legacy saves
+// without `stacks` inherit the old adjacency-based presentation.
+export function availableHeaderStacks(top) {
+  const title = top.indexOf('title');
+  const settings = top.indexOf('settings');
+  const tools = top.indexOf('tools');
+  return {
+    title: title >= 0 && top[title + 1] === 'usage',
+    icons: settings >= 0 && tools >= 0 && Math.abs(settings - tools) === 1,
+  };
+}
+
+function headerStacks(top, saved) {
+  const available = availableHeaderStacks(top);
+  return {
+    title: available.title && (saved == null || saved.title === true),
+    icons: available.icons && (saved == null || saved.icons === true),
+  };
+}
+
 export function cloneLayout(layout) {
   return {
     top: [...layout.top],
     model: [...layout.model],
     hidden: [...layout.hidden],
+    stacks: headerStacks(layout.top, layout.stacks),
     variants: Object.assign({}, layout.variants),
   };
 }
@@ -170,7 +193,7 @@ export function normalizeHeaderLayout(raw) {
     if (!Array.isArray(item.variants) || !item.variants.length) continue;
     variants[item.id] = elementVariant({ variants: rawVariants }, item.id);
   }
-  return { top, model, hidden, variants };
+  return { top, model, hidden, stacks: headerStacks(top, raw.stacks), variants };
 }
 
 export function loadHeaderLayout() {
@@ -293,6 +316,7 @@ export function moveHeaderElement(layout, id, targetZone, targetIndex) {
   }
   insertAt = Math.max(0, Math.min(dest.length, insertAt));
   dest.splice(insertAt, 0, id);
+  next.stacks = headerStacks(next.top, next.stacks);
   return next;
 }
 
@@ -303,6 +327,7 @@ export function isDefaultHeaderLayout(layout) {
     n.top.join(',') === d.top.join(',') &&
     n.model.join(',') === d.model.join(',') &&
     n.hidden.join(',') === d.hidden.join(',') &&
+    n.stacks.title === d.stacks.title && n.stacks.icons === d.stacks.icons &&
     HEADER_ELEMENTS.every((item) => elementVariant(n, item.id) === elementVariant(d, item.id))
   );
 }
