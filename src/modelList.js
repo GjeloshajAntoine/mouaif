@@ -115,8 +115,7 @@ async function liveModelsFor(provider, opts) {
     : null;
     // A provider with no realtime slice has no live models: falling back to
     // its chat list would offer models the Live API cannot open.
-    const models = sliced || (purpose === 'live' ? [] : await ai.listModels(type, cred || null, ac.signal, baseUrl, session?.fetch,
-    { connection, providerId: provider }));
+    const models = sliced || (purpose === 'live' ? [] : await ai.listModels(type, cred || null, ac.signal, baseUrl, session?.fetch));
     clearTimeout(timer);
     // Discard the late result: the caller already saw the timeout.
     if (timedOut) {

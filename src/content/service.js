@@ -31,10 +31,10 @@ events.setMaxListeners(50);
 
 // ---- Secrets -------------------------------------------------------------
 
-// Response-only markers (`hasApiKey`, `hasCommand`) are dropped; a stored
-// secret is carried over to an entry re-sent without it, unless the field it
-// is bound to changed — that would send the stored key to a host the user
-// never entered it for.
+// Response-only markers (`hasApiKey`) are dropped; a stored secret is carried
+// over to an entry re-sent without it, unless the field it is bound to (the
+// URL it is sent to) changed — that would send the stored key to a host the
+// user never entered it for.
 function carrySecrets(type, entries, existing) {
   if (!Array.isArray(entries)) return entries;
   const secrets = policy.secretFields(type);

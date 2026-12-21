@@ -144,13 +144,8 @@ function sendJSON(res, status, data) {
 function connectionForClient(connection) {
   if (!connection || typeof connection !== 'object') return connection;
   const safe = { ...connection };
-  const hasCommand = typeof safe.command === 'string' && safe.command.length > 0;
   safe.hasApiKey = typeof safe.apiKey === 'string' && safe.apiKey.length > 0;
   delete safe.apiKey;
-  delete safe.command;
-  // Only CLI connections expose the marker; unrelated provider and model
-  // projections keep their existing shape.
-  if (hasCommand || safe.type === 'cli' || safe.id === 'cli' || /^cli-\d+$/.test(safe.id || '')) safe.hasCommand = hasCommand;
   return safe;
 }
 
@@ -408,11 +403,6 @@ function resolveModel(modelId, projectDir, providerId) {
   // call is built and signed on the adding side (src/share.js → borrowFetch).
   const shareCaller = require('./share-gate.js').currentCaller();
   if (shareCaller && shareCaller.borrow) {
-    if (providerTypeOf(providerId) === 'cli') {
-      const e = new Error('CLI providers run only on the computer where they are configured; shared projects cannot borrow them.');
-      e.code = 'ECLILOCAL';
-      throw e;
-    }
     return require('./share.js').borrowedModel(modelId, providerId, projectDir, shareCaller);
   }
   const resolved = settings.getResolved(projectDir || null);
@@ -469,13 +459,6 @@ function resolveModel(modelId, projectDir, providerId) {
 // cache. Reuses credentialForProvider so resolveModel and the live endpoint
 // agree on which cache entry is current.
 function credHashFor(provider) {
-  const connection = findConnection(provider);
-  if (connectionType(connection) === 'cli') {
-    // Declarative CLI catalogs change without a credential or URL. Include
-    // their command and model rows so editing a connection invalidates its
-    // cached picker entries just like rotating an API key does.
-    return hashShort(JSON.stringify({ command: connection.command || '', models: connection.models || [] }));
-  }
   let cred = null;
   try { cred = credentialForProvider(provider); }
   catch { /* listModels will surface ENO_APIKEY if the provider requires a credential */ }

@@ -209,8 +209,6 @@ const TYPES = [
       baseUrl: { type: 'string', label: 'Base URL' },
       auth: { type: 'enum', label: 'Sign-in', options: ['apikey', 'oauth'] },
       oauthAccount: { type: 'string', label: 'Account' },
-      command: { type: 'string', label: 'Command', secret: true },
-      models: { type: 'list', label: 'CLI models' },
       apiKey: { type: 'string', label: 'API key', secret: true, boundTo: 'baseUrl' }
     },
     label: 'Providers', itemNoun: 'Provider', description: 'Connections to AI services: API keys and sign-ins.',

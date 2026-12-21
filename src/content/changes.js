@@ -106,7 +106,7 @@ function fieldChanges(type, before, after, { addedOnly = false } = {}) {
   const out = [];
   for (const key of keys) {
     if (type.container === 'array' && key === type.itemId) continue;
-    if (key === 'hasApiKey' || key === 'hasCommand') continue;
+    if (key === 'hasApiKey') continue;
     if (same(b[key], a[key])) continue;
     if (addedOnly && (a[key] === undefined || a[key] === '' || a[key] === null)) continue;
     const field = (type.fields || {})[key];

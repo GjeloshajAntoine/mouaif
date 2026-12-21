@@ -8,7 +8,7 @@
 // Provider definitions, request builders and event parsers live in
 // src/ai-endpoints.js; the public facade is src/ai.js.
 
-const { providerFor, requireApiKey, fetchProvider, createParser, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
+const { providerFor, requireApiKey, fetchWithAuth, createParser, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
 const { supportsOpenAIToolLoop, isOpenAIShaped } = require('./providerShapes.js');
 const { projectModelRecord, firstStringValue: firstStringArgument } = require('./util.js');
 const toolFeedback = require('./toolFeedback.js');
@@ -82,15 +82,6 @@ function parseSSEFrame(frame) {
 
 // Walks an NDJSON byte stream and yields one parsed object per line.
 async function* readNDJSON(stream, onChunk) {
-  for await (const line of readNDJSONLines(stream, onChunk)) {
-    try { yield JSON.parse(line); }
-    catch { /* ignore malformed line, upstream is responsible */ }
-  }
-}
-
-// Raw NDJSON lines for adapters that must reject malformed input themselves.
-// The tolerant readNDJSON above remains the default for existing providers.
-async function* readNDJSONLines(stream, onChunk) {
   const decoder = new TextDecoder('utf-8');
   let buf = '';
   for await (const chunk of stream) {
@@ -100,11 +91,14 @@ async function* readNDJSONLines(stream, onChunk) {
     while ((idx = buf.indexOf('\n')) !== -1) {
       const line = buf.slice(0, idx).trim();
       buf = buf.slice(idx + 1);
-      if (line) yield line;
+      if (!line) continue;
+      try { yield JSON.parse(line); }
+      catch { /* ignore malformed line, upstream is responsible */ }
     }
   }
-  buf += decoder.decode();
-  if (buf.trim()) yield buf.trim();
+  if (buf.trim()) {
+    try { yield JSON.parse(buf); } catch { /* ignore */ }
+  }
 }
 
 // ---- Single tool-call runner ---------------------------------------------
@@ -863,8 +857,6 @@ function buildUpstreamRequest(model, messages, specs, requestOpts, build) {
   if (supportsOpenAIToolLoop(model.provider) && specs && specs.length && !req.expectsImage) {
     const builderBody = req.body;
     if (builderBody && typeof builderBody === 'object') builderBody.tools = specs;
-  } else if (model.provider === 'cli' && specs && specs.length && req.body && typeof req.body === 'object') {
-    req.body.tools = specs;
   }
   return req;
 }
@@ -1294,10 +1286,6 @@ async function streamChatInScope(opts) {
   // subagents that inherit it and with the shell reviewer, and writing onto
   // it leaked one run's thinking level into the next.
   const model = opts && opts.model && typeof opts.model === 'object' ? Object.assign({}, opts.model) : (opts && opts.model);
-  if (model && model.provider === 'cli' && !model.cwd) {
-    try { model.cwd = require('./chatWorkingFolder.js').resolveForCall(opts.projectDir, opts.chatId, opts.workspaceChatId); }
-    catch { /* the process reports an unusable working folder */ }
-  }
   const orchestration = require('./tools/subagent-orchestration.js');
   const scope = opts.orchestrationScope;
   if (!model || !model.provider) {
@@ -1684,7 +1672,12 @@ async function streamChatInScope(opts) {
       chatId: opts.chatId, agent: opts.preferenceAgent, approvedThinking: opts.approvedThinking,
       requestOpts: { promptCacheKey: promptCacheKeyFor(opts) }
     })
-    : fetchProvider(model, req, { signal: upstreamCtl.signal })).catch((e) => {
+    : fetchWithAuth(model, req.url, {
+      method: 'POST',
+      headers: req.headers,
+      body: JSON.stringify(req.body),
+      signal: upstreamCtl.signal
+    })).catch((e) => {
     return { __networkError: e };
   });
   if (model.borrowed && upstream && !upstream.__networkError) {
@@ -1827,15 +1820,11 @@ async function streamChatInScope(opts) {
     } else if (isNDJSON) {
     // resetIdle runs per chunk read: any upstream byte proves the
     // provider is alive.
-    const lines = model.provider === 'cli' ? readNDJSONLines(stream, resetIdle) : null;
-    for await (const obj of lines || readNDJSON(stream, resetIdle)) {
-    for (const ev of parseTurn('', lines ? obj : JSON.stringify(obj))) {
-      apply(ev);
-    }
-    // A provider error is terminal. Stop reading now instead of draining a
-    // child that may keep its stdout open; the CLI cleanup below kills it.
-    if (model.provider === 'cli' && sawError) break;
-    }
+    for await (const obj of readNDJSON(stream, resetIdle)) {
+        for (const ev of parseTurn('', JSON.stringify(obj))) {
+          apply(ev);
+        }
+      }
     } else {
       for await (const ev of readSSE(stream, resetIdle)) {
         for (const out of parseTurn(ev.eventName, ev.data)) {
@@ -1845,9 +1834,6 @@ async function streamChatInScope(opts) {
     }
   } catch (e) {
     stopIdle();
-    if (model.provider === 'cli' && upstream && typeof upstream.cancel === 'function') {
-      try { await upstream.cancel(e); } catch { /* process cleanup is best-effort */ }
-    }
     if (signal && outerAbort) signal.removeEventListener('abort', outerAbort);
     // A stream that dies after Anthropic's message_start (Stop, an idle
     // timeout, a dropped connection) was already billed for its input,
@@ -1864,15 +1850,10 @@ async function streamChatInScope(opts) {
       if (!clientGone) onEvent('error', { code: 'EABORTED', message: 'aborted' });
       return { ok: false, error: { code: 'EABORTED', message: 'aborted' } };
     }
-    const code = model.provider === 'cli' && e && typeof e.code === 'string' && e.code ? e.code : 'EUPSTREAM';
-    const message = e && e.message ? e.message : 'stream error';
-    onEvent('error', { code, message });
-    return { ok: false, error: { code, message } };
+    onEvent('error', { code: 'EUPSTREAM', message: e.message || 'stream error' });
+    return { ok: false, error: { code: 'EUPSTREAM', message: e.message || 'stream error' } };
   }
   stopIdle();
-  if (model.provider === 'cli' && upstream && typeof upstream.cancel === 'function') {
-    try { await upstream.cancel(); } catch { /* process cleanup is best-effort */ }
-  }
   if (signal && outerAbort) signal.removeEventListener('abort', outerAbort);
 
   // Commit the round's usage exactly once. Providers that stamp usage
@@ -3391,7 +3372,6 @@ module.exports = {
   parseSSEFrame,
   readSSE,
   readNDJSON,
-  readNDJSONLines,
   // OpenAI prompt-cache routing key derivation, exported for tests
   promptCacheKeyFor,
   reminderFoldsIntoSystemPrefix,

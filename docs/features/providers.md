@@ -16,7 +16,7 @@ Provider credentials give mouaif access to models. To sign in to the app itself,
 2. Choose how you want to connect:
    - **Sign in with an account** — ChatGPT or OpenRouter.
    - **Paste an API key** — OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, DeepSeek, Azure OpenAI, or another OpenAI-compatible service.
-   - **Run on your own computer** — Ollama, LM Studio, llama.cpp, or a trusted [local command](./cli-provider.md).
+   - **Run on your own server** — Ollama, LM Studio, or llama.cpp.
    - **Continue with ChatGPT** — official ChatGPT (Codex) sign-in for local use; see [OpenAI Codex](./codex.md). Remote VMs use protected credential transfer instead.
 3. Enter the details for your connection. Open **Advanced** to give it a name or specify a custom address.
 4. Tap **Add provider**. If you signed in, the provider is added as soon as sign-in finishes.
@@ -45,7 +45,6 @@ The built-in providers are:
 - **Anthropic** — API key only. See [replacing legacy Claude sign-in](./oauth-anthropic.md).
 - **Google Gemini** — API key. The connection's base URL drives both chat and the model catalog (a proxy, gateway, or regional host works), and OAuth accounts for Gemini are indexed under the `google` namespace the server uses.
 - **Ollama** — local server, no API key required. The connection's base URL is used for both chat and its model catalog, so a server on another host (or a non-default port) lists *its* models.
-- **Local command** — a trusted executable that receives chat JSON on stdin and returns NDJSON. Its declarative models appear without running it; only chat starts the process. See [Local command AI provider](./cli-provider.md).
 - **OpenRouter** — one key for many upstream models, or browser sign-in, see [OpenRouter](./openrouter.md).
 - **Azure OpenAI**, **Mistral**, **Groq**, **DeepSeek** — API key, see [Cloud model providers](./cloud-providers.md).
 - **ChatGPT (Codex)** — official ChatGPT sign-in with dynamic client registration and a loopback callback on the local installation, followed by the public OpenAI model catalog and Responses API. A remote VM uses authenticated, passphrase-protected credential export/import instead of the browser's loopback; the destination host ID is replaced. Only valid version-2 credentials with the granted plan scope are eligible. Real-account behavior still requires validation with an eligible ChatGPT account; see [OpenAI Codex](./codex.md).

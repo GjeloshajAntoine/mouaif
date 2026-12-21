@@ -194,11 +194,7 @@ async function handleTranscribe(req, res, parsed) {
 
     const app = settings.getApp();
     const connections = (Array.isArray(app.providers) ? app.providers : []).filter(Boolean);
-    // Local command providers are chat-only. Exclude them before both the
-    // project-model fallback and live catalog reads: their unknown output
-    // modalities would otherwise make every CLI row look dictation-eligible.
-    const dictationConnections = connections.filter((p) => connectionType(p) !== 'cli');
-    const connectedIds = dictationConnections.map((p) => p.id).filter(Boolean);
+    const connectedIds = connections.map((p) => p.id).filter(Boolean);
 
     // The classifiers branch on the wire shape, so they read a row's connection
     // type. The row itself still answers with the connection id it came from.
@@ -206,8 +202,7 @@ async function handleTranscribe(req, res, parsed) {
       const connection = connections.find((p) => p.id === m.provider);
       return Object.assign({}, m, { providerId: m.provider, provider: connection ? connectionType(connection) : m.provider });
     };
-    const projectModels = transcribe.transcriptionCandidates(all.filter(Boolean).map(shaped)
-    .filter((m) => m.provider !== 'cli'));
+    const projectModels = transcribe.transcriptionCandidates(all.filter(Boolean).map(shaped));
 
     // Project models always come first: they are the user's own records, they
     // carry their descriptor, and a hand-configured model must win over the
@@ -339,9 +334,6 @@ async function handleTranscribe(req, res, parsed) {
     // capability report directly and the user chose the model on that basis.
     if (KIND_IDS.includes(body.kind)) model.kind = body.kind;
 
-    if (model.provider === 'cli') {
-    return sendJSON(res, 400, { error: 'CLI providers support chat only, not dictation.', code: 'EBADINPUT' });
-    }
     const kind = transcribe.kindForModel(model);
     const descriptor = model.transcription && typeof model.transcription === 'object' ? model.transcription : {};
     // The credential the *request* needs, not necessarily the stored one: a
