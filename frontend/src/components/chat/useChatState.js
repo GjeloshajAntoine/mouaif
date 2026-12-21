@@ -15,7 +15,8 @@
 // living on `state`.
 
 import { useState, useRef, useEffect, useCallback } from 'preact/hooks';
-import { fetchJson, loadModels, loadApp } from '../../api.js';
+import { connectionType, fetchJson, loadModels, loadApp } from '../../api.js';
+import { cliProvider } from '../../providerChoices.js';
 import { takePrefetchedChat, chatUrl, chatMessagesUrl } from '../../chatPrefetch.js';
 import { nav, back as goBack } from '../../router.js';
 import {
@@ -1264,12 +1265,13 @@ state._setCustomActions(rActions.status === 200 && Array.isArray(rActions.body.a
         })();
         // Fire live model fetches in the background (no await).
         (function fireLiveFetches() {
-          if (activeProviderId(state)) {
-            refreshActiveProvider(state, refs).catch(() => {});
-          } else {
-            const ps = state.providers.map((p) => p && p.id).filter(Boolean);
-            if (ps.length) {
-              Promise.all(ps.map((p) => fetchLiveForProviderLocal(p).catch(() => {}))).catch(() => {});
+          const active = activeProviderId(state);
+          if (active) refreshActiveProvider(state, refs).catch(() => {});
+          // A configured CLI has a built-in default, even with no project models.
+          // Ask for it rather than inventing a row when the binary is missing.
+          for (const p of state.providers || []) {
+            if (p?.id && p.id !== active && (!active || cliProvider(connectionType(p)))) {
+              fetchLiveForProviderLocal(p.id).catch(() => {});
             }
           }
         })();

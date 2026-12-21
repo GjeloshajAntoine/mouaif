@@ -2,7 +2,7 @@
 
 ## Overview
 
-**Disabled.** Choose another connection in **Settings → Providers**. Existing GitHub credentials are not exchanged or refreshed. A custom OAuth client ID does not enable this legacy integration. The [official Copilot SDK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/github-oauth) is not integrated.
+**Legacy device sign-in is disabled.** To use the standalone command instead, see [Native CLI providers](./cli-providers.md). Existing GitHub credentials are not exchanged or refreshed. A custom OAuth client ID does not enable this legacy integration. The [official Copilot SDK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/setup/github-oauth) is not integrated.
 
 ## Historical implementation (no longer available)
 

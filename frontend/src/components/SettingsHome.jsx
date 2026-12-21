@@ -4,7 +4,7 @@ import { useState, useEffect } from 'preact/hooks';
 import { loadApp, appProviders, activeProject } from '../api.js';
 
 export function SettingsHomeView() {
-  const [providerSummary, setProviderSummary] = useState('API keys & sign-ins');
+  const [providerSummary, setProviderSummary] = useState('API keys, sign-ins & CLIs');
   const [promptSize, setPromptSize] = useState('prompt style');
 
   // Rows that only make sense against a project. Their href picks up the
@@ -17,7 +17,7 @@ export function SettingsHomeView() {
     try {
       const app = await loadApp({ force: true });
       const nProviders = appProviders().length;
-      setProviderSummary(nProviders ? (nProviders === 1 ? '1 connected' : nProviders + ' connected') : 'none yet — tap to add');
+      setProviderSummary(nProviders ? nProviders + ' configured' : 'none yet — tap to add');
       
       setPromptSize((app.app && app.app.promptSize) || 'average');
     } catch (e) { /* summaries fall back to their static defaults */ }

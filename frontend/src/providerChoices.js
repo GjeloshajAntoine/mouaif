@@ -2,9 +2,24 @@
 // the form applies to it. No DOM and no imports, so scripts/test-provider-choices.mjs
 // can run it directly.
 //
-// A choice is one way to connect, not one provider type. Anthropic appears twice
-// (a Claude plan, an API key), and OpenAI, LM Studio and llama.cpp are presets of
-// the `openai-compatible` type. `type` must be a SETTINGS_PROVIDERS id.
+// These are fixed server executables, not commands supplied by the user.
+// A CLI connection is stored as 'apikey' without a key; mouaif never signs in.
+export const CLI_PROVIDERS = [
+  { id: 'claude-cli', label: 'Claude Code', binary: 'claude' },
+  { id: 'codex-cli', label: 'Codex CLI', binary: 'codex' },
+  { id: 'gemini-cli', label: 'Gemini CLI', binary: 'gemini' },
+  { id: 'copilot-cli', label: 'GitHub Copilot CLI', binary: 'copilot' }
+].map((provider) => ({
+  ...provider,
+  hint: `Saving lets mouaif run ${provider.binary} on the server using the CLI’s existing sign-in and billing. Text chat only. In the chat model picker, select this provider and choose “default” (CLI default) or enter a native model ID in search.`
+}));
+
+export function cliProvider(type) {
+  return CLI_PROVIDERS.find((p) => p.id === type);
+}
+
+// A choice is one way to connect, not one provider type. OpenAI, LM Studio and
+// llama.cpp are presets of `openai-compatible`. `type` must be a SETTINGS_PROVIDERS id.
 //
 //   key        the route segment: #/settings/providers/new/<key>
 //   auth       how this choice connects: 'apikey' or 'oauth'
@@ -43,6 +58,13 @@ export const PROVIDER_CHOICE_GROUPS = [
       { key: 'lm-studio', type: 'openai-compatible', auth: 'apikey', label: 'LM Studio', detail: 'No key needed', presetName: 'LM Studio', baseUrl: 'http://127.0.0.1:1234/v1', urlFirst: true, urlRequired: true, local: true },
       { key: 'llama-cpp', type: 'openai-compatible', auth: 'apikey', label: 'llama.cpp', detail: 'No key needed', presetName: 'llama.cpp', baseUrl: 'http://127.0.0.1:8080/v1', urlFirst: true, urlRequired: true, local: true }
     ]
+  },
+  {
+    title: 'Use a CLI on the server',
+    choices: CLI_PROVIDERS.map(({ id, label, hint }) => ({
+      key: id, type: id, auth: 'apikey', label, presetName: label, hint,
+      detail: 'Existing CLI sign-in and billing · Text chat only'
+    }))
   }
 ];
 
@@ -60,7 +82,7 @@ export function providerChoice(key) {
 // OpenAI-compatible connection only needs one for OpenAI itself: another address
 // may be a local server, and if it does want a key the connection check says so.
 export function keyIsRequired(type, baseUrl) {
-  if (type === 'ollama' || type === 'codex') return false;
+  if (type === 'ollama' || type === 'codex' || cliProvider(type)) return false;
   if (type !== 'openai-compatible') return true;
   try { return new URL(baseUrl).hostname === 'api.openai.com'; } catch { return false; }
 }
@@ -118,7 +140,21 @@ export function healthWithoutAsking(connection) {
 //   state  'ok', 'unknown' (couldn't tell, not a failure) or 'error'
 //   text   a few words for the provider list
 //   detail what the server said, for the form
-export function connectionHealth(status, body, { auth = 'apikey', hasApiKey = false } = {}) {
+export function connectionHealth(status, body, connection = {}) {
+  const { auth = 'apikey', hasApiKey = false } = connection;
+  const cli = cliProvider(connection.type || connection.id);
+  if (cli) {
+    // The catalog checks the binary, not the CLI's credentials or model access.
+    if (status === 200) return {
+      state: 'unknown', text: 'CLI found · sign-in not checked',
+      detail: 'Send a text message to confirm access.'
+    };
+    return {
+      state: 'error',
+      text: body?.code === 'EUNREACHABLE' ? `${cli.binary} not found on the server` : 'Could not check CLI',
+      detail: body?.error || ''
+    };
+  }
   if (status === 200) {
     const count = Array.isArray(body && body.models) ? body.models.length : 0;
     return { state: 'ok', text: 'Connected · ' + count + (count === 1 ? ' model' : ' models'), detail: '' };

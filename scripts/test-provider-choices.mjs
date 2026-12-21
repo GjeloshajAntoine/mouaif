@@ -2,10 +2,16 @@
 // names a real provider, nothing pre-fills an address that can't work, and an
 // answer from the model list reads as the right connection status.
 import assert from 'node:assert/strict';
-import { SETTINGS_PROVIDERS, browserIsLoopback, codexLocalRuntime, codexAccountLabel, codexAccountStatus, codexTransferEligible, loadAccounts } from '../frontend/src/api.js';
-import {
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { h, Fragment, toChildArray } from 'preact';
+import * as api from '../frontend/src/api.js';
+import * as rules from '../frontend/src/providerChoices.js';
+import { parseHash } from '../frontend/src/routes.js';
+const { SETTINGS_PROVIDERS, browserIsLoopback, codexLocalRuntime, codexAccountLabel, codexAccountStatus, codexTransferEligible, loadAccounts } = api;
+const {
   PROVIDER_CHOICE_GROUPS, baseUrlProblem, connectionHealth, healthWithoutAsking, keyIsRequired, providerChoice, uniqueName
-} from '../frontend/src/providerChoices.js';
+} = rules;
 
 const choices = PROVIDER_CHOICE_GROUPS.flatMap((group) => group.choices);
 const def = (type) => SETTINGS_PROVIDERS.find((p) => p.id === type);
@@ -24,6 +30,11 @@ for (const p of SETTINGS_PROVIDERS) {
 }
 for (const c of choices) {
   const start = c.baseUrl !== undefined ? c.baseUrl : (def(c.type).defaultBaseUrl || '');
+  if (def(c.type).binary) {
+    assert.equal(start, '');
+    assert.ok(!c.urlFirst && !c.urlRequired && !def(c.type).oauth);
+    continue;
+  }
   const required = !!c.urlRequired || !def(c.type).defaultBaseUrl;
   if (start) assert.equal(baseUrlProblem(start, { required }), '', c.key + ' starts from a usable address');
   if (!start) assert.ok(required, c.key + ' starts empty, so it has to ask for an address');
@@ -94,6 +105,125 @@ assert.equal(healthWithoutAsking({ id: 'github-copilot-2', type: 'github-copilot
 assert.equal(healthWithoutAsking({ id: 'anthropic-2', type: 'anthropic', auth: 'oauth' }).text, 'Needs an API key');
 assert.equal(healthWithoutAsking({ id: 'codex', type: 'codex', auth: 'oauth' }), null, 'Codex status comes from codexAccounts');
 
+// ---- Native CLI connections -------------------------------------------
+
+const clis = [
+  ['claude-cli', 'Claude Code', 'claude'], ['codex-cli', 'Codex CLI', 'codex'],
+  ['gemini-cli', 'Gemini CLI', 'gemini'], ['copilot-cli', 'GitHub Copilot CLI', 'copilot']
+];
+assert.deepEqual(SETTINGS_PROVIDERS.filter(p => p.binary).map(p => [p.id, p.label, p.binary]), clis);
+assert.equal(keyIsRequired('unknown-cli'), true, 'not a suffix-based opt-in');
+
+// Like the project-picker render test, retain hook state and run mount effects once.
+async function mount(file, component, props) {
+  const source = readFileSync(new URL('../frontend/src/components/' + file + '.jsx', import.meta.url), 'utf8')
+    .replace(/^import .*;$/gm, '').replace(/^export \{.*;$/gm, '').replace(/^export /gm, '');
+  const slots = [], effects = [];
+  let cursor, mounted = false;
+  const render = runInNewContext(source + '\n' + component, {
+    ...api, ...rules, h, Fragment, back() {}, useBackClose() {}, useLayoutEffect() {},
+    useMemo: fn => fn(), useCallback: fn => fn, useRef: current => ({ current }),
+    useEffect(fn) { if (!mounted) effects.push(fn); },
+    useState(initial) {
+      const i = cursor++;
+      if (!mounted) slots[i] = typeof initial === 'function' ? initial() : initial;
+      return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }];
+    }
+  });
+  function flatten(node) {
+    return node?.props ? [node, ...toChildArray(node.props.children).flatMap(flatten)] : [];
+  }
+  function draw() {
+    cursor = 0;
+    return flatten(render(props));
+  }
+  draw();
+  mounted = true;
+  for (const effect of effects) effect();
+  await new Promise(resolve => setImmediate(resolve));
+  return draw;
+}
+
+const originalFetch = globalThis.fetch;
+try {
+  for (const [type, label, binary] of clis) {
+    const choice = providerChoice(type);
+    assert.equal(choice.label, label);
+    assert.equal(choice.auth, 'apikey');
+    assert.equal(choice.hint, def(type).hint);
+    assert.match(choice.hint, new RegExp(binary + ' on the server.*existing sign-in and billing.*Text chat only.*CLI default.*native model ID'));
+    assert.equal(keyIsRequired(type), false);
+    const id = type + '-2';
+    const saved = { id, type, name: label, auth: 'apikey', hasApiKey: false };
+    assert.equal(healthWithoutAsking(saved), null, 'ask the catalog about the binary');
+    const catalog = { models: [{ id: 'default' }] };
+    const found = connectionHealth(200, catalog, saved);
+    assert.equal(found.state, 'unknown');
+    assert.match(found.text, /CLI found.*sign-in not checked/);
+    assert.equal(connectionHealth(200, catalog, { id: type }).text, found.text);
+    const missing = connectionHealth(503, { code: 'EUNREACHABLE', error: 'Check PATH' }, saved);
+    assert.deepEqual(missing, { state: 'error', text: binary + ' not found on the server', detail: 'Check PATH' });
+
+    for (const editing of [false, true]) {
+      const route = parseHash('#/settings/providers/' + (editing ? id : 'new/' + type));
+      assert.equal(route.name, editing ? 'settingsProviderEdit' : 'settingsProviderNew');
+      const requests = [], writes = [];
+      globalThis.fetch = async (url, init) => {
+        requests.push(url);
+        if (url === '/api/settings') return Response.json({ app: { providers: editing ? [saved] : [] } });
+        if (init?.method === 'POST') {
+          writes.push(JSON.parse(init.body));
+          return Response.json({ provider: saved });
+        }
+        return Response.json(catalog);
+      };
+      const draw = await mount('SettingsProviders', 'SettingsProviderEditView', route);
+      const nodes = draw();
+      const live = '/api/ai/models/live?provider=' + id;
+      assert.deepEqual(requests, editing ? ['/api/settings', live] : ['/api/settings'], 'no automatic setup or sign-in');
+      assert.deepEqual(nodes.filter(n => n.type === 'input' || n.type === 'select').map(n => n.props.id), ['sp-name']);
+      const submit = nodes.find(n => n.type === 'button' && n.props.children === (editing ? 'Save' : 'Add provider'));
+      assert.ok(submit && !submit.props.disabled);
+      await submit.props.onClick();
+      assert.deepEqual(writes, [{ ...(editing ? { id } : { type }), auth: 'apikey', name: label }]);
+      assert.deepEqual(requests.slice(-2), ['/api/settings/app/providers', live + '&_bust=1']);
+    }
+  }
+
+  // The shared field is also used for voice and dictation. Only a chat that
+  // explicitly supplies a configured CLI gets free-form model selection.
+  globalThis.fetch = async () => Response.json({ app: { providers: [] } });
+  const provider = 'claude-cli-2';
+  const nativeId = 'Vendor/Model_v1.2:Plus+[1m]';
+  for (const nativeModelProviders of [undefined, [provider]]) {
+    let selected;
+    const draw = await mount('ModelPickerField', 'ModelPickerField', {
+      open: true, variant: 'chat', nativeModelProviders,
+      models: [{ id: 'default', provider }],
+      onChange: value => { selected = value; }
+    });
+    const search = value => draw().find(n => n.type === 'input').props.onInput({ currentTarget: { value } });
+    const row = id => draw().find(n => n.props['aria-label'] === 'Select model ' + id);
+    assert.equal(draw().some(n => n.props.children === 'CLI default'), !!nativeModelProviders);
+    search(nativeId);
+    assert.ok(!row(nativeId), 'no inferred provider on All');
+    draw().find(n => n.props.class === 'mp__chip').props.onClick();
+    assert.equal(!!row(nativeId), !!nativeModelProviders);
+    if (!nativeModelProviders) continue;
+    row(nativeId).props.onClick();
+    assert.equal(selected.providerId, provider);
+    assert.equal(selected.modelId, nativeId);
+    for (const invalid of ['--model', 'a;b', 'a b', 'a'.repeat(201)]) {
+      search(invalid);
+      assert.ok(!row(invalid));
+    }
+    search('a'.repeat(200));
+    assert.ok(row('a'.repeat(200)));
+  }
+} finally {
+  globalThis.fetch = originalFetch;
+}
+
 // ---- Official ChatGPT deployment and account status -------------------
 
 for (const hostname of ['127.0.0.1', '127.0.0.2', 'localhost', 'foo.localhost', '[::1]']) {
@@ -156,4 +286,4 @@ assert.equal(uniqueName('LM Studio', []), 'LM Studio');
 assert.equal(uniqueName('LM Studio', ['LM Studio']), 'LM Studio 2');
 assert.equal(uniqueName('LM Studio', ['LM Studio', 'LM Studio 2']), 'LM Studio 3');
 
-console.log('PASS provider choices: official ChatGPT catalog, consent/legacy status, local-vs-remote runtime, key rule, addresses, connection status, names');
+console.log('PASS provider choices: native CLI forms and model picker, official ChatGPT catalog, consent/legacy status, local-vs-remote runtime, key rule, addresses, connection status, names');

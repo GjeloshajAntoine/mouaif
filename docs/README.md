@@ -34,7 +34,8 @@
 - [Local OpenAI-compatible servers](features/local-openai-servers.md) — connect llama.cpp's `llama-server` or LM Studio with no API key.
 - [OpenRouter](features/openrouter.md) — one key for many upstream models, with browser sign-in.
 - [Anthropic sign-in](features/oauth-anthropic.md) — sign in with an Anthropic account instead of an API key.
-- [GitHub Copilot](features/github-copilot.md) — chat with your Copilot plan's models after a one-time-code GitHub sign-in.
+- [Native CLI providers](features/cli-providers.md) — use Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI with an existing server login.
+- [GitHub Copilot](features/github-copilot.md) — legacy device sign-in is disabled.
 - [Model preferences](features/model-preferences.md) — save model options per connection, project and chat.
 - [OpenAI Codex](features/codex.md) — use your ChatGPT plan with official Sign in with ChatGPT, Responses streaming, and tool calls.
 - [Model picker](features/model-picker.md) — search, filter by provider, and switch the chat's model.

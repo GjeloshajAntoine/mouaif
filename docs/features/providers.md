@@ -17,6 +17,7 @@ Provider credentials give mouaif access to models. To sign in to the app itself,
    - **Sign in with an account** — ChatGPT or OpenRouter.
    - **Paste an API key** — OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, DeepSeek, Azure OpenAI, or another OpenAI-compatible service.
    - **Run on your own server** — Ollama, LM Studio, or llama.cpp.
+   - **Use a CLI on the server** — [Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI](./cli-providers.md) with an existing server login. Text chat only.
    - **Continue with ChatGPT** — official ChatGPT (Codex) sign-in for local use; see [OpenAI Codex](./codex.md). Remote VMs use protected credential transfer instead.
 3. Enter the details for your connection. Open **Advanced** to give it a name or specify a custom address.
 4. Tap **Add provider**. If you signed in, the provider is added as soon as sign-in finishes.
@@ -31,6 +32,7 @@ The provider list shows how each connection is doing. Connections with a saved A
 | Status | What it means |
 |--------|---------------|
 | **Connected · 42 models** | The provider answered and listed its models. |
+| **CLI found · sign-in not checked** | The server found the executable. Send a message to confirm access. |
 | **Saved · can't be tested** | mouaif can't test this provider without sending a message: Anthropic and OpenRouter list their models whatever the key or sign-in. Send a message to confirm it works. |
 | **Needs an API key** / **Needs sign-in** | The connection has no credential, and this provider requires one. |
 | **API key rejected** / **Sign-in rejected** | The provider refused the credential. |

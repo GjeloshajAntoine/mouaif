@@ -1,6 +1,8 @@
 // mouaif web — Chat view header + customizable header layout
 import { h } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { connectionType } from '../../api.js';
+import { cliProvider } from '../../providerChoices.js';
 import { ModelPickerField } from '../ModelPickerField.jsx';
 import { ToolPopup } from './ToolPopup.jsx';
 import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
@@ -112,6 +114,10 @@ export function ChatHeader({
       .then(() => setTraceBusy(false));
   }, [chatId, traceBusy, traceOn, updateChat]);
 
+  const nativeModelProviders = useMemo(() => (state.providers || [])
+    .filter(p => cliProvider(connectionType(p)))
+    .map(p => p.id), [state.providers]);
+
   const headerSlots = {
     title: h('div', { key: 'title', class: 'chat-view__title-stack', 'data-switcher': '1' },
       h('button', {
@@ -174,11 +180,12 @@ export function ChatHeader({
         preferenceContext: { projectDir, chatId },
         open: picker.open,
         onOpenChange: onPickerOpenChange,
-        noProviders: !state.providers.length,
+        noProviders: !state.providers?.length,
         pinned: picker.pinned,
         onTogglePin: onPickerTogglePin,
         recent: picker.recent,
         extraProviders: picker.providers,
+        nativeModelProviders,
         refresh: onRefreshAllProviders,
         refreshEmpty: 'Refresh models',
         ariaLabel: 'Pick model',

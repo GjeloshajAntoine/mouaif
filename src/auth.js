@@ -39,7 +39,8 @@ const SERVICE_PREFIX = 'mouaif';
 // gives an oauth-flagged record a clean ENOAUTH instead of a spurious EPROVIDER.
 const SUPPORTED_PROVIDERS = [
   'openai', 'anthropic', 'google', 'github-copilot', 'openrouter', 'codex',
-  'azure', 'mistral', 'groq', 'deepseek', 'ollama'
+  'azure', 'mistral', 'groq', 'deepseek', 'ollama',
+  'claude-cli', 'codex-cli', 'gemini-cli', 'copilot-cli'
 ];
 
 function serviceName(provider) {
@@ -159,6 +160,11 @@ function listAccounts() {
 // can serve an openai-compatible model. New AI clients that should
 // re-use an existing auth flow register here.
 const AI_TO_AUTH_PROVIDER = Object.freeze({
+  // Isolated namespaces, never aliases for mouaif-managed OAuth accounts.
+  'claude-cli':        'claude-cli',
+  'codex-cli':         'codex-cli',
+  'gemini-cli':        'gemini-cli',
+  'copilot-cli':       'copilot-cli',
   'openai-compatible': 'openai',
   'anthropic':         'anthropic',
   'gemini':            'google',

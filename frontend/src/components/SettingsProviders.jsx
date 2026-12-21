@@ -87,9 +87,13 @@ export function SettingsProvidersView() {
         const bits = [];
         // Tells apart two unnamed connections of the same type.
         if (!p.name && p.id !== type) bits.push(p.id);
-        if (p.baseUrl && p.baseUrl !== (def && def.defaultBaseUrl)) bits.push(p.baseUrl);
-        if (p.auth === 'oauth' && p.oauthAccount) bits.push(type === 'codex' ? codexAccountLabel(p.oauthAccount) : p.oauthAccount);
-        if (p.hasApiKey) bits.push('API key: ••••••••');
+        if (def?.binary) {
+          bits.push(providerChoice(type).detail);
+        } else {
+          if (p.baseUrl && p.baseUrl !== (def && def.defaultBaseUrl)) bits.push(p.baseUrl);
+          if (p.auth === 'oauth' && p.oauthAccount) bits.push(type === 'codex' ? codexAccountLabel(p.oauthAccount) : p.oauthAccount);
+          if (p.hasApiKey) bits.push('API key: ••••••••');
+        }
         return h('li', { class: 'provider-row', key: p.id },
           h('a', { class: 'provider-row__main', href: '#/settings/providers/' + encodeURIComponent(p.id) },
             h('div', { class: 'provider-row__body' },
@@ -201,34 +205,36 @@ export function SettingsProviderEditView(props) {
   async function load() {
     let app;
     let nextAccounts;
+    let found;
+    let pid;
     try {
       app = await loadApp({ force: true });
-      nextAccounts = await loadAccounts({ force: true });
+      found = id ? appProviders().find(p => p && p.id === id) : null;
+      pid = found ? connectionType(found) : currentId;
+      nextAccounts = providerDef(pid)?.binary ? {} : await loadAccounts({ force: true });
       setAccountsMap(nextAccounts);
-      if ((id ? connectionType(appProviders().find(p => p && p.id === id)) : currentId) === 'codex' || (!id && choice && choice.type === 'codex')) {
-      try {
-      setCodexRuntime(await loadCodexRuntime({ force: true }));
-      setCodexRuntimeError('');
-      } catch (e) {
-      // Unknown deployment capabilities fail closed to protected transfer,
-      // never to a callback on the browser's own loopback interface.
-      setCodexRuntime(null);
-      setCodexRuntimeError('Local sign-in availability could not be confirmed. Use protected transfer or try again.');
-      }
+      if (pid === 'codex') {
+        try {
+          setCodexRuntime(await loadCodexRuntime({ force: true }));
+          setCodexRuntimeError('');
+        } catch (e) {
+          // Unknown deployment capabilities fail closed to protected transfer,
+          // never to a callback on the browser's own loopback interface.
+          setCodexRuntime(null);
+          setCodexRuntimeError('Local sign-in availability could not be confirmed. Use protected transfer or try again.');
+        }
       }
     } catch (e) {
       setStatusMsg('Couldn\'t load this provider: ' + e.message);
       setStatusType('error');
       return;
     }
-    const found = id ? appProviders().find(p => p && p.id === id) : null;
     if (id && !found) {
       setMissing(true);
       return;
     }
     setMissing(false);
     setCurrent(found || null);
-    const pid = found ? connectionType(found) : currentId;
     setCurrentId(pid);
     setNameVal((found && found.name) || '');
 
@@ -736,13 +742,13 @@ export function SettingsProviderEditView(props) {
     setStatusType('busy');
     const providerId = currentId;
     const def = providerDef(providerId);
-    const auth = (def && def.reserved) ? 'oauth' : authMode;
+    const auth = effAuth;
     const urlRequired = !!((choice && choice.urlRequired) || !(def && def.defaultBaseUrl));
     const typed = (latest.current.baseUrl || '').trim();
     const key = (latest.current.key || '').trim();
     const account = (signedInAccount || oauthAccountVal).trim();
 
-    if (!reservedFor(providerId)) {
+    if (!isCli && !reservedFor(providerId)) {
       const problem = baseUrlProblem(typed, { required: urlRequired });
       if (problem) return refuse(problem);
     }
@@ -776,9 +782,11 @@ export function SettingsProviderEditView(props) {
     const preset = !id && choice && choice.presetName;
     const taken = appProviders().map(p => p && p.name).filter(Boolean);
     body.name = latest.current.name.trim() || (preset ? uniqueName(preset, taken) : '');
-    if (base) body.baseUrl = base;
-    if (auth === 'apikey' && key) body.apiKey = key;
-    if (auth === 'oauth' && account) body.oauthAccount = account;
+    if (!isCli) {
+      if (base) body.baseUrl = base;
+      if (auth === 'apikey' && key) body.apiKey = key;
+      if (auth === 'oauth' && account) body.oauthAccount = account;
+    }
     let r;
     try {
       r = await fetchJson('/api/settings/app/providers', {
@@ -831,6 +839,7 @@ export function SettingsProviderEditView(props) {
 
   const def = providerDef(currentId);
   const titleText = id ? ((current && current.name) || (def && def.label) || id) : (choice ? choice.label : 'Add provider');
+  const isCli = !!def?.binary;
   const reserved = !!(def && def.reserved);
   const canOAuth = oauthCapable(currentId);
   const effAuth = reserved ? 'oauth' : (canOAuth ? authMode : 'apikey');
@@ -981,7 +990,8 @@ export function SettingsProviderEditView(props) {
 
   // Adding asks only for what this choice can't work without; the rest waits in
   // Advanced. Editing shows it all, because you came here to change something.
-  const fields = id
+  // CLI credentials, billing and the executable all belong to the server.
+  const fields = isCli ? nameRow : id
     ? h(Fragment, null,
         nameRow,
         authRow,
@@ -1036,10 +1046,10 @@ export function SettingsProviderEditView(props) {
             !isChecking && health.state !== 'ok' && health.detail ? h('span', { class: 'provider-health__detail' }, health.detail) : null
           )
         : null,
-      disabled ? h('a', { class: 'btn', href: '#/settings/providers/new' }, 'Add another provider') : fields,
-      h('div', { class: 'provider-form__actions provider-form__actions--submit' },
+      id && !current ? null : disabled ? h('a', { class: 'btn', href: '#/settings/providers/new' }, 'Add another provider') : fields,
+      id && !current ? null : h('div', { class: 'provider-form__actions provider-form__actions--submit' },
         showSubmit ? h('button', { class: 'btn btn--primary', type: 'button', disabled: isSaving, onClick: () => save() }, id ? 'Save' : 'Add provider') : null,
-        id && !disabled ? h('button', { class: 'btn', type: 'button', disabled: isChecking || isSaving, onClick: () => current && runCheck(current, { force: true }) }, 'Test saved settings') : null,
+        id && !disabled ? h('button', { class: 'btn', type: 'button', disabled: isChecking || isSaving, onClick: () => current && runCheck(current, { force: true }) }, isCli ? 'Check for CLI' : 'Test saved settings') : null,
         id ? h('button', { class: 'btn btn--danger', type: 'button', disabled: isDeleting, onClick: deleteProvider }, 'Delete') : null
       ),
       h('p', { class: 'status provider-form__status', 'data-state': statusType || undefined, 'aria-live': 'polite' }, statusMsg)

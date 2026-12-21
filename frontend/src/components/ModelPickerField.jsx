@@ -123,6 +123,7 @@ function PinIcon({ pinned }) {
 //                     recent are dropped so nothing is listed twice.
 //   extraProviders  — Array<string> provider ids to show as chips even
 //                     when they currently have zero models
+//   nativeModelProviders — configured chat connections accepting unlisted model IDs
 //   onOpen          — () => void, called when the sheet opens
 //   children        — optional slot rendered between the head and chips
 export function ModelPickerField(props) {
@@ -149,6 +150,7 @@ export function ModelPickerField(props) {
     recent,
     recommended,
     extraProviders,
+    nativeModelProviders,
     onOpen,
     children
   } = props;
@@ -159,11 +161,14 @@ export function ModelPickerField(props) {
       const p = value.providerId || '';
       const id = value.modelId;
       if (!normalized.some((m) => m.id === id && (m.provider || '') === p)) {
-        return [{ id, provider: p, label: '', ghost: true }, ...normalized];
+        normalized.unshift({ id, provider: p, label: '', ghost: !nativeModelProviders?.includes(p) });
       }
     }
+    for (const row of normalized) {
+      if (row.id === 'default' && nativeModelProviders?.includes(row.provider)) row.label = 'CLI default';
+    }
     return normalized;
-  }, [models, value && value.providerId, value && value.modelId]);
+  }, [models, value && value.providerId, value && value.modelId, nativeModelProviders]);
   const [open, setOpen] = useState(false);
   // Support both uncontrolled (internal state, the default for the auth
   // card / Agents editor) and controlled (chat head's `open` +
@@ -370,13 +375,21 @@ export function ModelPickerField(props) {
     return c;
   }, [list, extraProviders]);
 
+  // Only offer an unlisted ID after the user picks a specific CLI connection.
+  // Keep the original case: search is case-insensitive, model IDs aren't.
+  const native = nativeModelProviders?.includes(providerFilter);
   const filtered = useMemo(() => {
     let rows = list;
     if (providerFilter !== 'all') rows = rows.filter((m) => m.provider === providerFilter);
-    const qq = q.trim().toLowerCase();
+    const id = q.trim();
+    const qq = id.toLowerCase();
     if (qq) rows = rows.filter((m) => matches(m, qq));
+    // Match src/ai-cli.js: only model IDs, never flags or command lines.
+    if (native && id !== 'default' && /^[a-zA-Z0-9][a-zA-Z0-9._:/+\[\]-]{0,199}$/.test(id) && !rows.some(m => m.id === id)) {
+      rows.push({ provider: providerFilter, id, label: 'Use native ID' });
+    }
     return rows;
-  }, [list, providerFilter, q]);
+  }, [list, providerFilter, q, native]);
 
   const groups = useMemo(() => groupByProvider(filtered), [filtered]);
   const selectedKey = sel ? (sel.providerId + '\u0000' + sel.modelId) : null;
@@ -482,8 +495,8 @@ export function ModelPickerField(props) {
           ref: searchRef,
           class: 'mp__search',
           type: 'search',
-          placeholder: 'Search models',
-          'aria-label': 'Search models',
+          placeholder: native ? 'Search or enter native model ID' : 'Search models',
+          'aria-label': native ? 'Search or enter native model ID' : 'Search models',
           value: q,
           onInput: (e) => setQ(e.currentTarget.value)
         }),

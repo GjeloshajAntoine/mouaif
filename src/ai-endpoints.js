@@ -17,6 +17,7 @@
 
 const { joinUrl, firstStringField } = require('./util.js');
 const codex = require('./ai-codex.js');
+const cli = require('./ai-cli.js');
 const { checkProvider } = require('./providerPolicy.js');
 const { providers, PRIORITIES } = require('./registry');
 
@@ -96,6 +97,7 @@ function azureModelsUrl(baseUrl) {
 }
 
 const ENDPOINTS = {
+  ...cli.endpoints,
   'codex': codex.endpoint,
   'openai-compatible': {
     baseUrl: 'https://api.openai.com/v1',
@@ -912,6 +914,9 @@ function providerFor(model) {
     e.code = 'EUNKNOWN_PROVIDER';
     throw e;
   }
+  if (def.endpoint.localOnly && (model.borrowed || require('./share-gate.js').currentCaller())) {
+    throw Object.assign(new Error('CLI connections cannot be shared.'), { code: 'ECLILOCAL' });
+  }
   return def;
 }
 
@@ -928,6 +933,15 @@ async function requireApiKey(model, def, rejectedToken) {
   // Official v2 credentials are validated after the parent-owned shared
   // loader resolves them. Never fall back to a bare token or an API key.
   checkProvider(model.provider, model.auth);
+  if (def?.localOnly) {
+    // A project record alone must never authorize use of the server's CLI login.
+    const { findConnection, connectionType } = require('./providerConnections.js');
+    const connection = findConnection(model.providerId || model.provider);
+    if (connectionType(connection) !== model.provider || connection.auth === 'oauth') {
+      throw Object.assign(new Error('Add this CLI in Settings → Providers first.'), { code: 'EPROVIDER_NOT_FOUND' });
+    }
+    return true;
+  }
   if (def && def.oauthOnly && model.auth !== 'oauth') {
     throw Object.assign(new Error('ChatGPT requires official Sign in with ChatGPT. Use OpenAI compatible for API keys.'), { code: 'ENOAUTH' });
   }
@@ -2028,6 +2042,7 @@ function buildOllamaRequest(model, messages, stream) {
 }
 
 const BUILDERS = {
+  ...cli.builders,
   'codex': codex.buildRequest,
   'openai-compatible': buildOpenAIRequest,
   'anthropic': buildAnthropicRequest,
@@ -2052,6 +2067,7 @@ const BUILDERS = {
 // the UI can render it for debugging.
 
 const PARSERS = {
+  ...cli.parsers,
   // Parent integration: use codex.createParser() per upstream turn and call
   // finish() after EOF. A module-level stateful parser would mix chats.
   'codex': codex.parseEvent,
@@ -2474,7 +2490,8 @@ listImageModels,
 listLiveModels,
 providerFor,
 endpointFor: (model) => providerFor(model).endpoint,
-createParser: (provider) => provider === 'codex' ? codex.createParser() : PARSERS[provider],
+createParser: (provider) => provider === 'codex' ? codex.createParser()
+  : Object.hasOwn(cli.endpoints, provider) ? cli.createParser(provider) : PARSERS[provider],
 requireApiKey,
   fetchWithAuth,
   codexSession,

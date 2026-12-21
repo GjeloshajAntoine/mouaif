@@ -223,8 +223,17 @@ async function handleSettings(req, res, parsed) {
       merged.apiKey = providers[idx].apiKey;
     }
     if (merged.auth === 'oauth') delete merged.apiKey;
+    if (ai.ENDPOINTS[type].localOnly) {
+    if (actorOf() !== 'ui') return sendJSON(res, 403, { error: 'Local access required' });
+    if (merged.auth === 'oauth' || merged.apiKey || merged.oauthAccount || merged.baseUrl || body.command || body.args) {
+      return sendJSON(res, 400, { error: 'CLI connections use the installed program and its own sign-in.' });
+    }
+    for (const key of Object.keys(merged)) {
+      if (!['id', 'type', 'auth', 'name'].includes(key)) delete merged[key];
+    }
+    }
     try {
-      const r = collection.put('providers', 'app', undefined, merged);
+    const r = collection.put('providers', 'app', undefined, merged);
       return sendJSON(res, 200, {
         provider: connectionForClient(merged),
         providers: r.value.map(connectionForClient)

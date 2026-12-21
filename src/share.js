@@ -786,7 +786,8 @@ function borrowedModel(modelId, providerId, projectDir, caller) {
 async function offeredModel(providerId, modelId) {
   const settings = require('./settings.js');
   const providers = settings.getApp().providers || [];
-  if (!providers.some((p) => p && p.id === providerId)) return null;
+  const connection = providers.find(p => p && p.id === providerId);
+  if (!connection || require('./ai.js').ENDPOINTS[connection.type || connection.id]?.localOnly) return null;
   const configured = (settings.getResolved(null).models || []).find((m) => m && m.id === modelId && m.provider === providerId);
   if (configured) return configured;
   const modelList = require('./modelList.js');

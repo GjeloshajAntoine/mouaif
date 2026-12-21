@@ -81,7 +81,7 @@ function parseSSEFrame(frame) {
 }
 
 // Walks an NDJSON byte stream and yields one parsed object per line.
-async function* readNDJSON(stream, onChunk) {
+async function* readNDJSON(stream, onChunk, strict = false) {
   const decoder = new TextDecoder('utf-8');
   let buf = '';
   for await (const chunk of stream) {
@@ -93,11 +93,11 @@ async function* readNDJSON(stream, onChunk) {
       buf = buf.slice(idx + 1);
       if (!line) continue;
       try { yield JSON.parse(line); }
-      catch { /* ignore malformed line, upstream is responsible */ }
+      catch { if (strict) throw new Error('Invalid CLI response. Update the CLI and check its sign-in.'); }
     }
   }
   if (buf.trim()) {
-    try { yield JSON.parse(buf); } catch { /* ignore */ }
+    try { yield JSON.parse(buf); } catch { if (strict) throw new Error('Incomplete CLI response.'); }
   }
 }
 
@@ -1672,6 +1672,7 @@ async function streamChatInScope(opts) {
       chatId: opts.chatId, agent: opts.preferenceAgent, approvedThinking: opts.approvedThinking,
       requestOpts: { promptCacheKey: promptCacheKeyFor(opts) }
     })
+    : def.openStream ? def.openStream(req, upstreamCtl.signal)
     : fetchWithAuth(model, req.url, {
       method: 'POST',
       headers: req.headers,
@@ -1820,7 +1821,7 @@ async function streamChatInScope(opts) {
     } else if (isNDJSON) {
     // resetIdle runs per chunk read: any upstream byte proves the
     // provider is alive.
-    for await (const obj of readNDJSON(stream, resetIdle)) {
+    for await (const obj of readNDJSON(stream, resetIdle, def.localOnly)) {
         for (const ev of parseTurn('', JSON.stringify(obj))) {
           apply(ev);
         }

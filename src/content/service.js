@@ -165,6 +165,17 @@ function applyPatch({ scope, projectDir, patch, unset, actor = 'ui', remote = fa
     const next = { ...current };
     for (const key of Object.keys(body)) {
       const value = prepareValue(key, clone(body[key]), current[key]);
+      if (key === 'providers' && (actor !== 'ui' || remote) && Array.isArray(value)) {
+        // Unlike an API provider, adding a keyless CLI grants immediate access
+        // to the server user's login. Only the local UI may grant that access.
+        const { endpoints } = require('../ai-cli.js');
+        for (const p of value) {
+          const type = p && (p.type || p.id);
+          if (Object.hasOwn(endpoints, type) && !current[key]?.some(old => old?.id === p.id && (old.type || old.id) === type)) {
+            throw policy.refusal('Connect the CLI in Settings → Providers first.');
+          }
+        }
+      }
       // Only validate changed values; an unchanged hand edit doesn't block a save.
       if (!same(value, current[key])) validateKey(key, value, scope);
       next[key] = value;

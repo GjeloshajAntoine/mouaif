@@ -146,6 +146,8 @@ function connectionForClient(connection) {
   const safe = { ...connection };
   safe.hasApiKey = typeof safe.apiKey === 'string' && safe.apiKey.length > 0;
   delete safe.apiKey;
+  // Legacy command connections may contain secrets in their arguments.
+  delete safe.command;
   return safe;
 }
 

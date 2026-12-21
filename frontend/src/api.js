@@ -1,6 +1,6 @@
 // mouaif web — shared API client and settings helpers
 import { signal } from '@preact/signals';
-import { connectionHealth, healthWithoutAsking } from './providerChoices.js';
+import { CLI_PROVIDERS, connectionHealth, healthWithoutAsking } from './providerChoices.js';
 
 // ---- API client --------------------------------------------------------
 
@@ -214,8 +214,8 @@ export function invalidateLiveModelsCache(provider) {
 export const SETTINGS_PROVIDERS = [
   // `oauth: true` means the server has an OAuth sign-in flow registered for
   // this provider (see src/index.js → oauth*.register()). ONLY those may show
-  // the OAuth auth option; the others are API-key only, and offering OAuth for
-  // them just leads to a 404 from POST /api/auth/sign-in/<id>. `reserved`
+  // the OAuth auth option; the others use 'apikey' (including keyless CLIs).
+  // Offering OAuth for them leads to a 404 at /api/auth/sign-in/<id>. `reserved`
   // implies OAuth-only (no API-key alternative).
   //
   // `signInWith` names the service on a browser sign-in button. Azure has no
@@ -232,7 +232,8 @@ export const SETTINGS_PROVIDERS = [
   { id: 'azure',             label: 'Azure OpenAI',       urlPlaceholder: 'https://<resource>.openai.azure.com/openai/deployments/<deployment>', hint: 'Enter your deployment URL with your own resource and deployment names, then paste its key.' },
   { id: 'mistral',           label: 'Mistral',            defaultBaseUrl: 'https://api.mistral.ai/v1',                hint: 'Paste an API key from console.mistral.ai.' },
   { id: 'groq',              label: 'Groq',               defaultBaseUrl: 'https://api.groq.com/openai/v1',           hint: 'Paste an API key from console.groq.com.' },
-  { id: 'deepseek',          label: 'DeepSeek',           defaultBaseUrl: 'https://api.deepseek.com',                 hint: 'Paste an API key from platform.deepseek.com.' }
+  { id: 'deepseek',          label: 'DeepSeek',           defaultBaseUrl: 'https://api.deepseek.com',                 hint: 'Paste an API key from platform.deepseek.com.' },
+  ...CLI_PROVIDERS
 ];
 
 export function providerDef(id) {
