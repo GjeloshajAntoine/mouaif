@@ -1329,6 +1329,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // in their own shape (Responses function_call/function_call_output,
   // Messages tool_use/tool_result).
   const supportsOpenAIToolHistory = supportsOpenAIToolLoop(model.provider)
+    || ai.ENDPOINTS[model.provider]?.localOnly // Replay paired calls as CLI transcript context.
     || model.provider === 'codex'
     || model.provider === 'anthropic';
   let toolFeedbackMaxBytes;

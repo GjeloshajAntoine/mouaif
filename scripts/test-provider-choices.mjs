@@ -151,7 +151,7 @@ try {
     assert.equal(choice.label, label);
     assert.equal(choice.auth, 'apikey');
     assert.equal(choice.hint, def(type).hint);
-    assert.match(choice.hint, new RegExp(binary + ' on the server.*existing sign-in and billing.*Text chat only.*CLI default.*native model ID'));
+    assert.match(choice.hint, new RegExp(binary + ' on the server.*existing sign-in and billing.*Tools follow mouaif permissions.*CLI default.*native model ID'));
     assert.equal(keyIsRequired(type), false);
     const id = type + '-2';
     const saved = { id, type, name: label, auth: 'apikey', hasApiKey: false };

@@ -10,7 +10,7 @@ Available providers:
 - **Anthropic** — Claude Messages API. Anthropic Console API key only.
 - **Google Gemini** — Google AI Studio. Chat, image and Live model lists send the key in `x-goog-api-key`, not the URL. Configure the final catalog host directly; redirects are refused.
 - **Ollama** — local server. No key.
-- **[Native CLI providers](./cli-providers.md)** — text chat via the server’s Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI login.
+- **[Native CLI providers](./cli-providers.md)** — chat and MCP tool calls via the server’s Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI login.
 - **OpenRouter** — one API key, many models (Anthropic, OpenAI, Google, Meta, Mistral, etc.) over an OpenAI-shaped endpoint. API key, or PKCE sign-in (the server stores the issued key).
 - **Azure OpenAI** — deployment-based OpenAI endpoint. `api-key` header + `api-version` query param. API key.
 - **Mistral** — La Plateforme, OpenAI-shaped. API key.

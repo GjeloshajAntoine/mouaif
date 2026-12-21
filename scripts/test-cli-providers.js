@@ -54,7 +54,13 @@ const secret = process.env.OPENAI_API_KEY;
 const core = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/settings.json')).tools.core : null;
 fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, cwd, secret, core })+'\\n');
 const rows = ${JSON.stringify(samples[binary])};
-if (args.includes('hang')) { setInterval(()=>{},1000); }
+if (args.includes('exercise')) {
+  require(${JSON.stringify(require.resolve('./cli-mcp-fixture.js'))}).exercise(${JSON.stringify(binary)}, args, rows).catch(e => {
+    console.log(JSON.stringify({ type: 'error', message: e.message }));
+    process.exitCode = 1;
+  });
+}
+else if (args.includes('hang')) { setInterval(()=>{},1000); }
 else if (args.includes('bad')) { console.log('garbage'); }
 else if (args.includes('error')) { console.log(JSON.stringify({type:'turn.failed',error:{message:'login required'}})); }
 else {
@@ -118,7 +124,7 @@ async function run() {
       assert.notEqual(last.cwd, project);
       assert.ok(!fs.existsSync(last.cwd));
       if (binary === 'gemini') assert.deepEqual(last.core, []);
-      if (binary === 'copilot') assert.ok(last.args.includes('--available-tools='));
+      if (binary === 'copilot') assert.ok(last.args.includes('--available-tools=mouaif/*'));
       if (binary === 'claude') assert.equal(last.args[last.args.indexOf('--tools') + 1], '');
       if (binary === 'codex') assert.ok(last.args.includes('read-only'));
       const result = await ai.chat({ id: 'custom', provider }, messages);
@@ -128,7 +134,69 @@ async function run() {
       assert.equal(custom.args[custom.args.indexOf('--model') + 1], 'custom');
       assert.ok(!custom.prompt.includes('@file'));
     }
-    assert.throws(() => [...ai.PARSERS[type]('', JSON.stringify({ type: 'item.started', item: { type: 'command_execution' } }))], /text-only/);
+    const work = path.join(project, 'work');
+    fs.mkdirSync(work);
+    fs.writeFileSync(path.join(work, 'note.txt'), 'working folder content');
+    chats.updateChat(project, chat.id, { workingDir: work, tools: ['read_file', 'shell'] });
+    const auth = require('../src/tools/authorization.js');
+    auth.setAuthorization(project, { tools: { file: { mode: 'allow' }, shell: { mode: 'ask' } } });
+    for (const binary of Object.keys(samples)) {
+    const events = [];
+    const approved = binary === 'claude';
+    const result = await ai.streamChat({
+      model: { id: 'exercise', provider: binary + '-cli' }, projectDir: project, chatId: chat.id,
+      enabledTools: ['read_file', 'shell'], messages, signal: AbortSignal.timeout(10000),
+      onEvent(name, data) {
+      events.push({ name, data });
+      if (name === 'authorization_required') auth.recordDecision(project, chat.id, data.callId, approved ? 'allow-once' : 'deny');
+      }
+    });
+    assert.ok(result.ok, JSON.stringify(result.error));
+    assert.deepEqual(events.filter(e => e.name === 'tool_call').map(e => e.data.name), ['read_file', 'shell']);
+    assert.deepEqual(events.filter(e => e.name === 'tool_result').map(e => e.data.ok), [true, approved]);
+    assert.equal(events.filter(e => e.name === 'authorization_required').length, 1);
+    assert.equal(events.filter(e => e.name === 'message').map(e => e.data.delta).join(''), (approved ? 'approved:' : 'denied:') + binary);
+    assert.equal(fs.existsSync(path.join(work, 'unexpected')), false);
+    const output = path.join(work, 'result.txt');
+    assert.equal(fs.existsSync(output), approved);
+    if (approved) fs.unlinkSync(output);
+    }
+    const cancel = new AbortController();
+    const stopped = await ai.streamChat({
+    model: { id: 'exercise', provider: type }, projectDir: project, chatId: chat.id,
+    enabledTools: ['read_file', 'shell'], messages, signal: cancel.signal,
+    onEvent(name) { if (name === 'authorization_required') cancel.abort(); }
+    });
+    assert.equal(stopped.error.code, 'EABORTED');
+    assert.equal(fs.existsSync(path.join(work, 'result.txt')), false);
+    assert.equal(fs.existsSync(readCalls().at(-1).cwd), false);
+
+    // Exercise persistence and the next turn through the actual SSE route.
+    auth.setAuthorization(project, { tools: { shell: { mode: 'allow' } } });
+    const post = modelId => call(`chats/${chat.id}/messages/stream`, {
+    projectDir: project, chatId: chat.id, providerId: type, modelId, content: 'check tools'
+    });
+    const mcp = require('../src/mcp.js');
+    const { listComposedToolSpecs, callTool } = mcp;
+    chats.updateChat(project, chat.id, { tools: ['read_file', 'shell', 'mcp__test__echo'] });
+    auth.setChatAuthorization(project, chat.id, { mcp: { servers: { test: { mode: 'allow' } } } });
+    mcp.listComposedToolSpecs = () => [{ name: 'mcp__test__echo', parameters: { type: 'object' } }];
+    mcp.callTool = async (dir, server, name, args) => {
+    assert.deepEqual([dir, server, name, args.text], [project, 'test', 'echo', 'ping']);
+    return { ok: true, content: [{ type: 'text', text: 'pong' }] };
+    };
+    let stream;
+    try { stream = await post('exercise'); }
+    finally { Object.assign(mcp, { listComposedToolSpecs, callTool }); }
+    assert.match(stream, /pong/);
+    assert.match(stream, /approved:codex/);
+    assert.match(stream, /event: tool_call[\s\S]*event: tool_result/);
+    await post('default');
+    const history = readCalls().at(-1).prompt;
+    assert.match(history, /tool_calls/);
+    assert.match(history, /working folder content/);
+    assert.match(history, /tool_call_id/);
+    assert.throws(() => [...ai.PARSERS[type]('', JSON.stringify({ type: 'item.started', item: { type: 'command_execution' } }))], /unexpected tool/);
     assert.equal((await send('--unsafe')).error.code, 'EBADMODEL');
     assert.equal((await ai.chat({ id: 'default', provider: type, borrowed: {} }, messages)).error.code, 'ECLILOCAL');
     assert.equal((await ai.chat({ id: 'default', provider: type }, [{ role: 'user', content: [{ type: 'image_url' }] }])).error.code, 'EBADINPUT');
@@ -147,7 +215,7 @@ async function run() {
     assert.equal((await task).error.code, 'EABORTED');
     assert.ok(readCalls().at(-1).args.includes('hang'));
     assert.ok(!fs.existsSync(readCalls().at(-1).cwd));
-    console.log('PASS native CLI settings, catalogs, HTTP chats, provider streams, usage, failures, permissions and cancellation');
+    console.log('PASS native CLI settings, catalogs, HTTP chats, MCP tools, working folders, approvals, history, usage, failures and cancellation');
   } finally {
     app.closeAllConnections();
     await new Promise(resolve => app.close(resolve));

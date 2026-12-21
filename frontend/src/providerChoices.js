@@ -11,7 +11,7 @@ export const CLI_PROVIDERS = [
   { id: 'copilot-cli', label: 'GitHub Copilot CLI', binary: 'copilot' }
 ].map((provider) => ({
   ...provider,
-  hint: `Saving lets mouaif run ${provider.binary} on the server using the CLI’s existing sign-in and billing. Text chat only. In the chat model picker, select this provider and choose “default” (CLI default) or enter a native model ID in search.`
+  hint: `Saving lets mouaif run ${provider.binary} on the server using the CLI’s existing sign-in and billing. Tools follow mouaif permissions. In the chat model picker, select this provider and choose “default” (CLI default) or enter a native model ID in search.`
 }));
 
 export function cliProvider(type) {
@@ -63,7 +63,7 @@ export const PROVIDER_CHOICE_GROUPS = [
     title: 'Use a CLI on the server',
     choices: CLI_PROVIDERS.map(({ id, label, hint }) => ({
       key: id, type: id, auth: 'apikey', label, presetName: label, hint,
-      detail: 'Existing CLI sign-in and billing · Text chat only'
+      detail: 'Existing CLI sign-in · mouaif tools and approvals'
     }))
   }
 ];

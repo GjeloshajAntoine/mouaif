@@ -1387,9 +1387,9 @@ async function streamChatInScope(opts) {
     });
   }
 
-  if (opts && opts.singleToolCall) {
-    return runSingleToolCall(opts.singleToolCall, {
-      opts, onEvent, convo: null, toolSpecs, visibleToolSpecs, toolOverrides,
+  function executeCall(call, options, emit, history) {
+    return runSingleToolCall(call, {
+      opts: options, onEvent: emit, convo: history, toolSpecs, visibleToolSpecs, toolOverrides,
       promptProfilesMod, discoveredToolNames, modelContentForTool,
       dispatchTool, firstStringArgument, toolResultImageParts,
       getLastToolCallKey: () => lastToolCallKey,
@@ -1399,6 +1399,8 @@ async function streamChatInScope(opts) {
       REPEATED_TOOL_CALL_LIMIT
     });
   }
+
+  if (opts.singleToolCall) return executeCall(opts.singleToolCall, opts, onEvent, null);
 
   // A root turn of a real chat runs on the chat's long-lived scope, whose
   // background runs outlive the turn; only a turn-local root is settled at
@@ -1556,25 +1558,7 @@ async function streamChatInScope(opts) {
       ? (name, data) => onEvent(name, name === 'tool_call' ? Object.assign({}, data, { round: roundKey }) : data)
       : onEvent;
     const runOneCall = async (c) => {
-      const out = await runSingleToolCall(c, {
-        opts,
-        onEvent: roundEvent,
-        convo,
-        toolSpecs,
-        visibleToolSpecs,
-        toolOverrides,
-        promptProfilesMod,
-        discoveredToolNames,
-        modelContentForTool,
-        dispatchTool,
-        firstStringArgument,
-        toolResultImageParts,
-        getLastToolCallKey: () => lastToolCallKey,
-        setLastToolCallKey: (k) => { lastToolCallKey = k; },
-        getRepeatedToolCallCount: () => repeatedToolCallCount,
-        setRepeatedToolCallCount: (n) => { repeatedToolCallCount = n; },
-        REPEATED_TOOL_CALL_LIMIT
-      });
+      const out = await executeCall(c, opts, roundEvent, convo);
       const imageParts = out && out.imageParts;
       if (imageParts && imageParts.length) {
         postToolImageMessages.push({
@@ -1618,7 +1602,11 @@ async function streamChatInScope(opts) {
   // Terminal parser state belongs to one upstream response, not the whole
   // multi-round tool loop. A completed tool round must not make a later
   // truncated response look successful.
-  const turnParser = createParser(model.provider);
+  // The headless client owns its model loop. Only expose tools in a real
+  // chat, not in utility prompts (review, titles, summaries, etc.).
+  const cliTools = def.localOnly && opts.projectDir && opts.chatId && !opts.noTools && visibleToolSpecs.length
+    ? { specs: visibleToolSpecs, invoke: invokeCliTool } : null;
+  const turnParser = createParser(model.provider, !!cliTools);
   const finishParser = typeof turnParser.finish === 'function' ? turnParser.finish : null;
   // A borrowed model's request is built on the adding mouaif, with its own
   // credentials, from the same provider-neutral inputs (src/share.js).
@@ -1651,7 +1639,9 @@ async function streamChatInScope(opts) {
   const UPSTREAM_IDLE_MS = 180000; // 3 min of total silence = stuck
   const upstreamCtl = new AbortController();
   let idleTimer = null;
+  let waitingForTool = false;
   const resetIdle = () => {
+    if (waitingForTool) return;
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       try { upstreamCtl.abort(new Error('provider idle timeout')); } catch { /* already settled */ }
@@ -1672,7 +1662,7 @@ async function streamChatInScope(opts) {
       chatId: opts.chatId, agent: opts.preferenceAgent, approvedThinking: opts.approvedThinking,
       requestOpts: { promptCacheKey: promptCacheKeyFor(opts) }
     })
-    : def.openStream ? def.openStream(req, upstreamCtl.signal)
+    : def.openStream ? def.openStream(req, upstreamCtl.signal, cliTools)
     : fetchWithAuth(model, req.url, {
       method: 'POST',
       headers: req.headers,
@@ -1744,6 +1734,28 @@ async function streamChatInScope(opts) {
   let assistantText = '';
   let reasoningText = '';
   const images = [];
+
+  async function invokeCliTool(call, toolSignal) {
+    // MCP calls happen while the CLI is still streaming. Pause its watchdog
+    // during the approval wait and execution; the tool has its own timeout.
+    waitingForTool = true;
+    stopIdle();
+    try {
+      onEvent('assistant_turn_end', { content: assistantText, hasToolCalls: true });
+      assistantText = '';
+      turnParser.nextSegment();
+      const history = [];
+      const { exec } = await executeCall(call, { ...opts, signal: toolSignal }, onEvent, history);
+      // The runner's model-facing message includes compaction and hook
+      // redactions. Never substitute the unredacted UI result here.
+      const content = history.at(-1)?.content;
+      const text = typeof content === 'string' ? content : JSON.stringify(content ?? { ok: exec.ok });
+      return { ok: exec.ok, text };
+    } finally {
+      waitingForTool = false;
+      if (!upstreamCtl.signal.aborted) resetIdle();
+    }
+  }
   // OpenAI tool-call accumulator. Deltas arrive split across frames;
   // we assemble by `index`. The accumulator lives only for the
   // duration of one turn.

@@ -2490,8 +2490,8 @@ listImageModels,
 listLiveModels,
 providerFor,
 endpointFor: (model) => providerFor(model).endpoint,
-createParser: (provider) => provider === 'codex' ? codex.createParser()
-  : Object.hasOwn(cli.endpoints, provider) ? cli.createParser(provider) : PARSERS[provider],
+createParser: (provider, cliTools) => provider === 'codex' ? codex.createParser()
+  : Object.hasOwn(cli.endpoints, provider) ? cli.createParser(provider, cliTools) : PARSERS[provider],
 requireApiKey,
   fetchWithAuth,
   codexSession,
