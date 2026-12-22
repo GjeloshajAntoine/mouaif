@@ -369,10 +369,10 @@ transition: background 80ms ease;
 /* ---- Small screens / desktop fallback ---------------------------- */
 
 @media (max-width: 360px) {
-  /* Squeeze chat bubbles only — never the full-width transcript
-     cards (system prompt, tools, agent-files), which must stay
-     flush with the transcript edges. */
-  .chat-msg:not(.chat-msg--system) .chat-msg__body { max-width: 78%; }
+  /* Squeeze the user's own bubbles only. Replies hold tables and code,
+     which need the whole width, and the transcript cards (system prompt,
+     tools, agent-files) must stay flush with the transcript edges. */
+  .chat-msg:not(.chat-msg--system, .chat-msg--assistant) .chat-msg__body { max-width: 78%; }
 }
 
 /* ---- Shared model picker field (.mp) -------------------------------
@@ -1170,12 +1170,10 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 .chat-view__head-slot--model .mp__trigger { padding-inline: 0.5rem; }
 .chat-view__head-slot--thinking select { font-size: 0.72rem; }
-.chat-view__head-slot--trace .chat-view__headbtn { min-height: var(--tap); }
 
 /* ---- Addable header elements ------------------------------------- */
 /* The trace switch. A compact pill so a header holding it still fits a
-   360 px row: a 28 px control on a phone, a 44 px tap target on a wide
-   frame, with the variant deciding whether the label is rendered. */
+   360 px row, with the variant deciding whether the label is rendered. */
 .chat-view__head-slot--trace {
   /* Never shrink: a squeezed slot keeps its border box but lets its button
      overflow onto the icon column (measured: 8.9 px of slot under 28 px of
@@ -1190,15 +1188,17 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-height: var(--tap-sm);
+  /* Same height as the model and thinking pills beside it. */
+  height: var(--tap-xs);
+  min-height: var(--tap-xs);
   min-width: var(--tap-sm);
   padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
   color: var(--fg);
   font: inherit;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
@@ -1248,17 +1248,6 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-view__headbtn--trace.is-on .chat-view__headbtn-dot {
   background: var(--success, #2e9e5b);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--success, #2e9e5b) 22%, transparent);
-}
-
-/* Any of these controls grows to a full tap target once there is room. */
-@media (min-width: 481px) {
-  .chat-view__headbtn {
-    min-height: var(--tap, 44px);
-    min-width: var(--tap, 44px);
-  }
-  .chat-view__headbtn--icon {
-    width: var(--tap, 44px);
-  }
 }
 
 .chat-view__head.is-editing {

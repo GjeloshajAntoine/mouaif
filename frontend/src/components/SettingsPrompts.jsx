@@ -18,6 +18,7 @@
 // use) and synthetic `agent-files` / `skills` groups that mirror
 // the chat's ToolPopup.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
@@ -755,9 +756,9 @@ scope: effectiveScope
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back' }, '←'),
-      h('h2', { class: 'view-title' }, projectDir ? 'Custom prompts · this project' : 'Custom prompts · app defaults'),
-      h('button', { type: 'button', class: 'page-bar__add tap-target', onClick: startNewPrompt }, '+ New prompt')
+      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back' }, h(Icon, { name: 'back', size: 20 })),
+      h('h2', { class: 'view-title' }, 'Custom prompts'),
+      h('button', { type: 'button', class: 'page-bar__add page-bar__add--label tap-target', onClick: startNewPrompt }, '+ New prompt')
     ),
     h('section', null,
       h('p', { class: 'hint hint--compact' },
@@ -786,7 +787,7 @@ onClick: () => setPickerOpen((open) => {
 })
 },
 h('span', { class: 'prompts__select-label' }, pickerLabel),
-h('span', { class: 'prompts__select-caret', 'aria-hidden': 'true' }, '⌄')
+h('span', { class: 'prompts__select-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevron-down', size: 16 }))
 ),
 pickerOpen ? h('div', {
 class: 'prompts__picker-menu',
@@ -800,7 +801,7 @@ role: 'option',
 'aria-selected': String(isNew),
 onClick: () => handleSelectPrompt(NEW_PROMPT_ID)
 },
-h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, isNew ? '✓' : ''),
+h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, isNew ? h(Icon, { name: 'check', size: 14 }) : null),
 h('span', null, '+ New prompt')
 ),
 prompts.length === 0
@@ -815,7 +816,7 @@ role: 'option',
 'aria-selected': String(selected),
 onClick: () => handleSelectPrompt(p.id)
 },
-h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, selected ? '✓' : ''),
+h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, selected ? h(Icon, { name: 'check', size: 14 }) : null),
 h('span', { class: 'prompts__picker-option-label' },
 h(PromptIcon, { name: p.icon, size: 17, class: 'prompts__picker-icon' }),
 h('span', null, p.title || p.id),
@@ -837,7 +838,7 @@ role: 'option',
 'aria-selected': String(selected),
 onClick: () => handleSelectPrompt(id)
 },
-h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, selected ? '✓' : ''),
+h('span', { class: 'prompts__picker-check', 'aria-hidden': 'true' }, selected ? h(Icon, { name: 'check', size: 14 }) : null),
 h('span', { class: 'prompts__picker-option-label' },
 h(PromptIcon, { name: eff.icon, size: 17, class: 'prompts__picker-icon' }),
 h('span', null, p.label),

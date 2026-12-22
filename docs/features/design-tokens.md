@@ -11,6 +11,7 @@ Nothing to configure. What you can expect:
 - **Aligned lists.** Chats, Add project, Settings → Projects and Providers keep the same side insets when you change themes. Share and Join use matching sheet headers and close controls.
 - **Visible focus and status.** Tab through a list or use the arrow keys in a segmented control to see which option has focus. Loading, success and error messages use the active theme's accent, success and danger colours.
 - **One overflow menu.** The **⋯** menu on a project card, in **Settings → Projects**, on a Git commit row, and in the Inspector's tab actions and target rows share the same look: 44 px rows, rounded corners, and destructive items (**Unregister**, **Close tab**) in red with a red tint when you press them.
+- **One toggle switch.** On/off preferences across **App defaults**, **Dictation**, **Notifications**, **Hooks**, **Extensions**, **Agent files** and **CLI auto-approve** use the shared 44 px `.switch` control rather than mixing checkboxes and switches.
 - **One spinner motion.** Tool cards, the Git refresh button and dictation all spin the same way.
 - **One monospace font.** File paths, the file editor, hints, and the Inspector's rule and property names all use the same code font.
 - **One system font.** The app's body text uses the platform's native font stack, and form fields inherit it so typing never falls back to a different face.
@@ -39,6 +40,10 @@ Nothing to configure. What you can expect:
 - **Elevation is tokenised.** Panels, profile cards, the pick banner, sheet surfaces and popovers all take a `--shadow-*` token instead of a one-off `rgba(0, 0, 0, …)` blur.
 - **Reduced-motion is honoured.** Spinners stop animating when the operating system asks for less motion.
 - **Nothing depends on hover.** The overflow menu and its destructive items work on tap first.
+
+### Icons
+
+Interface glyphs come from `Icon` in `frontend/src/components/Icon.jsx`, for example `h(Icon, { name: 'back', size: 20 })`. They are SVG and use `currentColor`, so they look the same on every device and follow the theme. Don't use text characters such as `←` or `⋯` for controls: a device whose fonts lack them shows an empty box. The file menu and the Artifacts list are the exception: they keep colorful emoji on purpose. Add a new icon as one path in `ICON_PATHS`.
 
 ## Exceptions
 

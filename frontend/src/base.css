@@ -366,6 +366,7 @@ body {
   max-width: 100%;
   color: inherit;
 }
+.icon { display: block; flex: none; }
 .pill-dot {
   width: 8px; height: 8px; padding: 0; border-radius: 50%; border: 0;
   overflow: hidden; white-space: nowrap; text-indent: 200%;

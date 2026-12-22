@@ -4,6 +4,7 @@
 // file, or start a new one. Selecting a card applies it at once and saves it
 // app-wide; the editor lives in SettingsThemeEdit.jsx.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { nav } from '../router.js';
 import { BUILTIN_THEMES, DEFAULT_THEME_ID } from '../theme/builtin.js';
@@ -53,7 +54,7 @@ export function SettingsThemesView() {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Themes')
     ),
     h('section', { class: 'settings-themes' },
@@ -103,7 +104,7 @@ export function SettingsThemesView() {
         )
       ),
 
-      h('p', { class: 'status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text),
+      h('p', { class: 'status settings-themes__status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text),
       h('p', { class: 'hint hint--compact' },
         'The theme applies to every device signed in to this mouaif. A custom theme can run its own JavaScript for animations and effects. If a script ever breaks the app, open ',
         h('code', null, window.location.origin + '/?safe#/settings/themes'),

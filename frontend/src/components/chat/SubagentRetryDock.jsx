@@ -8,6 +8,7 @@
 // Only in-flight child results need a DOM observer. Settled delegations
 // come from the transcript even when the virtual list unmounts their rows.
 import { h } from 'preact';
+import { Icon } from '../Icon.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { latestSubagentFailures } from './subagentRetry.js';
 
@@ -67,8 +68,9 @@ export function SubagentRetryDock({ transcriptRef, onJumpToToolCard, messages, q
   const first = failed[0];
   const label = failed.length === 1 ? 'Subagent failed' : failed.length + ' subagents failed';
   return h('div', { class: 'subagent-retry-dock', role: 'alert' },
+    h(Icon, { name: 'warning', size: 16, class: 'subagent-retry-dock__icon' }),
     h('span', { class: 'subagent-retry-dock__text' },
-      h('strong', null, '⚠ ' + label),
+      h('strong', null, label),
       first.message ? ': ' + first.message : ''),
     onJumpToToolCard && first.id
       ? h('button', { class: 'btn btn--small', type: 'button', onClick: () => onJumpToToolCard(first.id, card => revealFailure(card, first.prompt)) }, 'Show')

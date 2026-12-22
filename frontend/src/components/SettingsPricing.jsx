@@ -10,6 +10,7 @@
 // SettingsProject). A future revision can add per-row editors; the
 // data shape on the server is already what the chat UI reads.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useState, useEffect } from 'preact/hooks';
 import { loadApp, saveApp, fetchJson } from '../api.js';
 
@@ -133,7 +134,7 @@ export function SettingsPricingView() {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Model pricing')
     ),
     h('section', null,

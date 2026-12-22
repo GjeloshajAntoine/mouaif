@@ -133,7 +133,7 @@ function harness(globals) {
 {
   const h = harness({
     activeProject: { value: { dir: '' } }, setActiveProject() {},
-    Fragment: 'fragment', ToolTree: 'tree', McpAuthSeg: 'seg', ToolAuthSeg: 'seg',
+    Fragment: 'fragment', Icon: 'icon', ToolTree: 'tree', McpAuthSeg: 'seg', ToolAuthSeg: 'seg',
     TOOL_MODE_CHOICES: [], ASK_USER_MODE_CHOICES: [], segMode: (m) => m,
     AgentFileList: 'file-list', AgentFilePicker: 'picker', WebpreviewModal: 'modal', PreviewUrlPrompt: 'prompt',
     ToolViewEditor: 'tool-view-editor', normalizeToolView: (v) => v || { enabled: false, groups: [] }, toolViewSummary: () => '',
@@ -174,7 +174,7 @@ function harness(globals) {
 {
   const h = harness({
     activeProject: { value: { dir: '' } }, nav() {},
-    Fragment: 'fragment', AgentFilePicker: 'picker', HiddenContentEditor: 'editor',
+    Fragment: 'fragment', Icon: 'icon', AgentFilePicker: 'picker', HiddenContentEditor: 'editor',
     AbortController, sectionIcon: () => null,
     fetchJson: async () => ({ status: 200, body: { rules: [] } })
   });
@@ -197,7 +197,7 @@ function harness(globals) {
 {
   const h = harness({
     activeProject: { value: { dir: '' } }, setActiveProject() {}, nav() {},
-    Fragment: 'fragment', McpErrorModal: 'modal', InstantMcpApp: 'instant-app',
+    Fragment: 'fragment', Icon: 'icon', McpErrorModal: 'modal', InstantMcpApp: 'instant-app',
     McpJsonImportSheet: 'import-sheet',
     fetchJson: async () => ({ status: 200, body: { servers: [], projects: [], mcp: { mode: 'ask', servers: {}, tools: {} } } })
   });
@@ -221,7 +221,7 @@ function harness(globals) {
 
 {
   const h = harness({
-    nav() {}, Fragment: 'fragment',
+    nav() {}, Fragment: 'fragment', Icon: 'icon',
     fetchJson: async () => ({ status: 200, body: { actions: [], servers: [] } })
   });
   h.evalFile('components/settings/projectNavigation.js');
@@ -242,7 +242,7 @@ function harness(globals) {
 
 {
   const h = harness({
-    nav() {}, Fragment: 'fragment', ToolTree: 'tree',
+    nav() {}, Fragment: 'fragment', Icon: 'icon', ToolTree: 'tree',
     activeProject: { value: { dir: '' } },
     AgentFilePicker: 'picker', ModelPickerField: 'model', ThinkingSelectField: 'thinking',
     loadPinned: () => [], loadRecent: () => [], loadRecentFromServer: async () => [], touchRecent() {}, togglePin() {},
@@ -269,7 +269,7 @@ function harness(globals) {
 
 {
   const h = harness({
-    nav() {}, Fragment: 'fragment', ToolTree: 'tree', PromptIcon: 'icon',
+    nav() {}, Fragment: 'fragment', Icon: 'icon', ToolTree: 'tree', PromptIcon: 'icon',
     PROMPT_ICONS: [], buildToolGroups: () => [], presetToolSelection: () => null, applyToolToggle: (s) => s,
     PROFILE_PREFIX: 'profile:',
     readLaunchers: () => ({}), launcherSource: () => '', effectiveLauncher: (l) => l || {}, withLauncher: (l) => l,
@@ -294,7 +294,7 @@ function harness(globals) {
 // --- file tags ------------------------------------------------------------
 
 {
-  const h = harness({ Fragment: 'fragment', createVirtualList: () => ({ destroy() {} }), render() {}, fetchJson: async () => ({ status: 200, body: {} }) });
+  const h = harness({ Fragment: 'fragment', Icon: 'icon', createVirtualList: () => ({ destroy() {} }), render() {}, fetchJson: async () => ({ status: 200, body: {} }) });
   h.evalFile('components/SettingsTags.jsx');
   const fromProject = h.renderView('SettingsTagsView', { projectDir: PROJECT, from: 'settings/projects' }, { fresh: true });
   assert.equal(fromProject.nodes.find((n) => n.attrs.class === 'view-back').attrs.href, '#/settings/projects',

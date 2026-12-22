@@ -1,5 +1,6 @@
 // mouaif web — SettingsAboutView
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect } from 'preact/hooks';
 import { loadApp, resetAppKeys } from '../api.js';
@@ -34,7 +35,7 @@ export function SettingsAboutView() {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'About')
     ),
     h('section', null,
@@ -47,8 +48,8 @@ export function SettingsAboutView() {
       h('h3', { class: 'group__title settings__caption' }, 'Destructive actions'),
       h('p', { class: 'hint hint--compact' }, 'Reset all app-level keys. Project files on disk are not touched.'),
       h('div', { class: 'row row--actions' },
-        h('button', { class: 'btn btn--danger', type: 'button', onClick: reset, disabled: isResetting }, 'Reset all app settings'),
-        h('span', { class: `status${status.type ? ' status--' + status.type : ''}`, 'aria-live': 'polite' }, status.message)
+      h('button', { class: 'btn btn--danger', type: 'button', onClick: reset, disabled: isResetting }, 'Reset all app settings'),
+      h('span', { class: `status${status.type ? ' status--' + status.type : ''}`, 'aria-live': 'polite' }, status.message)
       )
     )
   );

@@ -1,6 +1,7 @@
 // ThemeCard — one theme in Settings → Themes: a miniature of the app in the
 // theme's own tokens, its name, and a tap target that makes it active.
 import { h } from 'preact';
+import { Icon } from '../Icon.jsx';
 import { COLOR_TOKENS } from '../../theme/builtin.js';
 
 const DEFAULTS = Object.fromEntries(COLOR_TOKENS.map((t) => [t.name, t.value]));
@@ -43,7 +44,7 @@ export function ThemeCard({ theme, selected, onSelect, editHref, editLabel }) {
         h('span', { class: 'theme-card__name' }, theme.name),
         h('span', { class: 'theme-card__note' }, detail || ' ')
       ),
-      selected ? h('span', { class: 'theme-card__check', 'aria-hidden': 'true' }, '✓') : null
+      selected ? h('span', { class: 'theme-card__check', 'aria-hidden': 'true' }, h(Icon, { name: 'check', size: 14, strokeWidth: 3 })) : null
     ),
     h('a', { class: 'theme-card__edit', href: editHref }, editLabel)
   );

@@ -73,10 +73,11 @@ function createList(seed) {
   const writes = [];
   let failNext = false, hold = false, release = null;
   const context = vm.createContext({
-    URLSearchParams, AbortController, setTimeout, clearTimeout,
+    Icon: 'icon', URLSearchParams, AbortController, setTimeout, clearTimeout,
     requestAnimationFrame: (fn) => fn(),
     activeProject: { value: { dir: '' } },
     window: { confirm: () => confirmAnswer },
+    confirmAction: async () => confirmAnswer,
     nav() {},
     Fragment: 'fragment', AgentFilePicker: 'file-picker', HiddenContentEditor: 'hidden-editor',
     sectionIcon: () => null,

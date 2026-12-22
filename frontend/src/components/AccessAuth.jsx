@@ -1,4 +1,5 @@
-import { h } from 'preact';
+import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 
@@ -216,6 +217,13 @@ export function AccessGate({ children }) {
   return children;
 }
 
+function accessSummary(status) {
+  if (!status) return 'Loading…';
+  if (!status.user) return ['No account is set up, so this mouaif does not ask for a login. To create one, start it with ', h('code', null, '--auth-setup'), '.'];
+  if (!status.enabled) return ['Sign-in is off for this run. To use the account ' + status.user + ', start mouaif with ', h('code', null, '--auth'), '.'];
+  return 'Signed in as ' + status.user + '. Changing the password signs out other devices and removes passkeys.';
+}
+
 export function AccessSettingsView() {
   const [status, setStatus] = useState(null);
   const [passkeys, setPasskeys] = useState([]);
@@ -263,10 +271,15 @@ export function AccessSettingsView() {
     await fetchJson('/api/access/logout', { method: 'POST' }); window.location.hash = '#/login'; window.location.reload();
   }
 
+  // Every action below needs a signed-in session, so there is nothing to show
+  // without an account or while this run does not ask for a login.
+  const canManage = !!(status && status.user && status.enabled);
+
   return h('section', { class: 'view settings-page' },
-    h('header', { class: 'view-head' }, h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back' }, '←'), h('h2', { class: 'view-title' }, 'Access & passkeys')),
+    h('header', { class: 'view-head' }, h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back' }, h(Icon, { name: 'back', size: 20 })), h('h2', { class: 'view-title' }, 'Access & passkeys')),
     h('div', { class: 'settings-section' },
-      h('p', { class: 'hint' }, status ? 'Signed in as ' + status.user + '. Changing the password signs out other devices and removes passkeys.' : 'Loading…'),
+      h('p', { class: 'hint' }, accessSummary(status)),
+      canManage && h(Fragment, null,
       h('form', { class: 'settings-section__form', onSubmit: changePassword },
         h('div', { class: 'row' },
           h('label', { class: 'label', htmlFor: 'current-password' }, 'Current password'),
@@ -295,6 +308,7 @@ export function AccessSettingsView() {
           h('div', null, h('strong', null, key.name), h('small', null, 'Added ' + new Date(key.createdAt).toLocaleDateString())),
           h('button', { class: 'btn btn--danger', disabled: busy, onClick: () => remove(key.id) }, 'Remove')
         )) : h('p', { class: 'hint' }, 'No passkeys yet. Password sign-in remains available.')
+      )
       ),
       message && h('p', { class: 'status', role: 'status' }, message)
     )

@@ -1,5 +1,6 @@
 // mouaif web — project custom action list + editor
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
@@ -42,9 +43,9 @@ return () => { cancelled = true; };
 if (!projectDir) return h(NoProjectNotice, { title: 'Custom actions' });
 return h(Fragment, null,
 h('div', { class: 'view-head' },
-h('a', { href: projectHref, class: 'view-back', 'aria-label': 'Back to project settings' }, '←'),
+h('a', { href: projectHref, class: 'view-back', 'aria-label': 'Back to project settings' }, h(Icon, { name: 'back', size: 20 })),
 h('h2', { class: 'view-title' }, 'Custom actions'),
-h('a', { class: 'page-bar__add tap-target', href: settingsLink('settings/actions/new', ctx, { scope: listScope }) }, '+ Add action')
+h('a', { class: 'page-bar__add page-bar__add--label tap-target', href: settingsLink('settings/actions/new', ctx, { scope: listScope }) }, '+ Add action')
 ),
 h('section', null,
 h('p', { class: 'hint hint--compact' }, 'Project shortcuts backed by a CLI command or MCP tool. Pick one by name from the composer menu or type ', h('code', null, '@action-id'), '.'),
@@ -134,7 +135,7 @@ else setStatus((r.body && r.body.error) || ('HTTP ' + r.status));
 if (!projectDir) return h(NoProjectNotice, { title: isNew ? 'Add action' : 'Edit action' });
 return h(Fragment, null,
 h('div', { class: 'view-head' },
-h('a', { href: actionsListHref, class: 'view-back', 'aria-label': 'Back to custom actions' }, '←'),
+h('a', { href: actionsListHref, class: 'view-back', 'aria-label': 'Back to custom actions' }, h(Icon, { name: 'back', size: 20 })),
 h('h2', { class: 'view-title' }, isNew ? 'Add action' : (form.label || form.id || 'Edit action'))
 ),
 h('section', null,

@@ -10,6 +10,7 @@
 //   (defaulting to Built-in vs selected set), with Swap and per-tool Copy.
 // - Everything edits a draft; nothing is written until Save in the sticky bar.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { back as goBack } from '../router.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -771,7 +772,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref(context), class: 'view-back', 'aria-label': back.label, onClick: guardLeave }, '←'),
+      h('a', { href: backHref(context), class: 'view-back', 'aria-label': back.label, onClick: guardLeave }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Tool wording')
     ),
     h('section', { class: 'settings-project tool-ov-page' },

@@ -1,5 +1,6 @@
 // mouaif web — App shell, Header, BottomTab
 import { h } from 'preact';
+import { Icon } from './Icon.jsx';
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import { route, activeProject, setActiveProject } from '../api.js';
@@ -118,6 +119,18 @@ extensionRoute: routeEntry(ExtensionRouteView, { props: ({ extensionId, surfaceI
 function isFullPageRoute(name) {
   return !!(ROUTES[name] && ROUTES[name].fullPage);
 }
+// The page's code is still loading. Keep the head and a way back on screen, at
+// the height the page will have. The page's own Back target is not known yet,
+// so go to the previous screen, or to Settings on a direct link.
+function RouteLoading() {
+  return h('section', null,
+    h('div', { class: 'view-head' },
+      h('a', {
+        href: '#/settings', class: 'view-back', 'aria-label': 'Back',
+        onClick: (e) => { if (window.history.length > 1) { e.preventDefault(); window.history.back(); } }
+      }, h(Icon, { name: 'back', size: 20 })),
+      h('h2', { class: 'view-title', role: 'status' }, 'Loading…')));
+}
 function renderRoute(view) {
 const entry = ROUTES[view.name];
 const View = (entry && entry.component) || ProjectsView;
@@ -138,7 +151,7 @@ const node = h(View, { key: viewKey, ...(getProps ? getProps(view) : null) });
 if (!(entry && entry.lazy)) return node;
 return h(Suspense, {
 key: viewKey,
-fallback: h('p', { class: 'muted hint', role: 'status', style: 'text-align:center;padding:2rem 1rem;' }, 'Loading…')
+fallback: h(RouteLoading)
 }, node);
 }
 // ---- The parked chat list -----------------------------------------------

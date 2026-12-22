@@ -138,6 +138,10 @@ inset: 0;
   stroke-linejoin: round;
   paint-order: stroke;
 }
+/* Without git counts to hold, the folder shrinks clear of its chevrons. */
+.file-toolbar:not(.file-toolbar--orb) .file-toolbar__folder:not(:has(.file-toolbar__git-stats)) > svg {
+  transform: scale(0.72);
+}
 /* The count ink is dark on both variants. In a light theme --fg is dark
    too, so use a pale face for the flat folder, like the orb artwork. */
 [data-theme-base="light"] .file-toolbar:not(.file-toolbar--orb) .file-toolbar__folder > svg path {

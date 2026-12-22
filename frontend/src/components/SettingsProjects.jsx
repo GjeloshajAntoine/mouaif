@@ -6,6 +6,7 @@
 // unregister — the same two actions available from the project cards on the
 // Chats tab. "Add project" opens the existing folder picker.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchJson } from '../api.js';
@@ -23,7 +24,7 @@ type: 'button',
 'aria-expanded': String(open),
 'aria-label': 'Project options for ' + (project.name || project.path),
 onClick: (e) => { e.stopPropagation(); setOpen(!open); }
-}, '⋯'),
+}, h(Icon, { name: 'more', size: 20 })),
 h('div', {
 class: 'menu-pop sprojects__menu-pop',
 hidden: !open,
@@ -54,7 +55,7 @@ return;
 const list = r.body.projects || [];
 setProjects(list);
 setStatusText(list.length + (list.length === 1 ? ' project' : ' projects'));
-setStatusType(list.length ? 'success' : '');
+setStatusType('');
 } catch {
 setStatusText('network error');
 setStatusType('error');
@@ -82,9 +83,9 @@ load();
 
 return h(Fragment, null,
 h('div', { class: 'view-head' },
-h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
 h('h2', { class: 'view-title' }, 'Projects'),
-h('a', { href: '#/projects/new?from=settings%2Fprojects', class: 'page-bar__add tap-target' }, '+ Add project')
+h('a', { href: '#/projects/new?from=settings%2Fprojects', class: 'page-bar__add page-bar__add--label tap-target' }, '+ Add project')
 ),
 // The scroll container. Flush routes (no tab bar) only scroll when
 // <main> has a single root <section> child — `.app__main--flush >

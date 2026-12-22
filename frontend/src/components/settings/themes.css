@@ -10,7 +10,7 @@
 }
 
 .settings-themes__notice {
-  margin: 0 10px 12px;
+  margin: 0 var(--page-inset) 12px;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -21,6 +21,10 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+.settings-themes__status,
+.settings-theme-edit__status { margin: 8px var(--page-inset) 0; }
+.settings-themes__status:empty,
+.settings-theme-edit__status:empty { display: none; }
 .settings-themes__notice strong { color: var(--fg); }
 .settings-themes__notice a { color: var(--accent); }
 .settings-themes__notice--error {
@@ -33,7 +37,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 10px 10px 0;
+  margin: 10px var(--page-inset) 0;
 }
 .settings-themes__actions .btn,
 .settings-theme-edit__bar .btn {
@@ -49,7 +53,7 @@
 .theme-grid {
   list-style: none;
   margin: 0;
-  padding: 0 10px;
+  padding: 0 var(--page-inset);
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
   gap: 10px;
@@ -184,7 +188,7 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  margin: 0 10px 10px;
+  margin: 0 var(--page-inset) 10px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);

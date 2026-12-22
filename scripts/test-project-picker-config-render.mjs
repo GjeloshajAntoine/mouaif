@@ -23,6 +23,7 @@ function createView({ dirConfigLayout = null, dir = DIR, from } = {}) {
   const requests = [];
   const navigations = [];
   const context = vm.createContext({
+    Icon: 'icon',
     URLSearchParams, TextEncoder, setTimeout, clearTimeout,
     shareState: { value: { incoming: [{ status: 'pending' }] } },
     loadShareState: () => {},

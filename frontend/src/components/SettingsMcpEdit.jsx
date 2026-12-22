@@ -1,5 +1,6 @@
 // mouaif web — SettingsMcpEditView (MCP server editor + live status/tools/logs)
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
@@ -444,7 +445,7 @@ export function SettingsMcpEditView(props) {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back to MCP servers' }, '←'),
+      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back to MCP servers' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, title)
     ),
     h('section', { class: 'mcp-edit' },
@@ -489,7 +490,7 @@ export function SettingsMcpEditView(props) {
                         title: 'Re-discover tools',
                         'aria-label': 'Refresh tools',
                         onClick: refreshDiscoveredTools
-                      }, lifecycleBusy === 'refresh' ? '…' : '↻')
+                      }, lifecycleBusy === 'refresh' ? '…' : h(Icon, { name: 'refresh', size: 16 }))
                     : null,
                   h('button', {
                     class: 'btn btn--small',

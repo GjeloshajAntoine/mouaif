@@ -1,8 +1,8 @@
 // mouaif web — Chat view header + customizable header layout
 import { h } from 'preact';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { connectionType } from '../../api.js';
-import { cliProvider } from '../../providerChoices.js';
+import { Icon } from '../Icon.jsx';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { modelLabel } from '../../api.js';
 import { ModelPickerField } from '../ModelPickerField.jsx';
 import { ToolPopup } from './ToolPopup.jsx';
 import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
@@ -114,10 +114,6 @@ export function ChatHeader({
       .then(() => setTraceBusy(false));
   }, [chatId, traceBusy, traceOn, updateChat]);
 
-  const nativeModelProviders = useMemo(() => (state.providers || [])
-    .filter(p => cliProvider(connectionType(p)))
-    .map(p => p.id), [state.providers]);
-
   const headerSlots = {
     title: h('div', { key: 'title', class: 'chat-view__title-stack', 'data-switcher': '1' },
       h('button', {
@@ -133,7 +129,7 @@ export function ChatHeader({
           h('div', { ref: refs.chatName, class: 'chat-view__name' }),
           h('div', { ref: refs.chatMeta, class: 'chat-view__meta' })
         ),
-        h('span', { class: 'chat-view__chat-switcher-caret', 'aria-hidden': 'true' }, '▾')
+        h('span', { class: 'chat-view__chat-switcher-caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevron-down', size: 14 }))
       ),
       h('div', {
         ref: refs.chatSwitcherPop,
@@ -153,7 +149,7 @@ export function ChatHeader({
             onClick: () => onSwitchChat(c.id),
           },
             h('span', { class: 'chat-view__chat-switcher-item-title' }, (c.title && c.title.trim()) ? c.title : 'New chat'),
-            h('span', { class: 'chat-view__chat-switcher-item-model' }, c.modelId || ''),
+            h('span', { class: 'chat-view__chat-switcher-item-model' }, modelLabel(c.modelId, c.providerId) || ''),
             c.id === chatId && runningVisible
               ? h('span', { class: 'chat-view__chat-switcher-running', 'aria-hidden': 'true' })
               : null
@@ -185,7 +181,7 @@ export function ChatHeader({
         onTogglePin: onPickerTogglePin,
         recent: picker.recent,
         extraProviders: picker.providers,
-        nativeModelProviders,
+        allowNativeIds: true,
         refresh: onRefreshAllProviders,
         refreshEmpty: 'Refresh models',
         ariaLabel: 'Pick model',
@@ -386,7 +382,7 @@ export function ChatHeader({
         class: 'chat-view__head-row chat-view__head-row--top' + (isTopDrop ? ' is-drop-target' : ''),
         'data-header-row': 'top',
       },
-        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to chats' }, '←'),
+        h('button', { ref: refs.back, class: 'chat-view__back', type: 'button', onClick: onBack, 'aria-label': 'Back to chats' }, h(Icon, { name: 'back', size: 20 })),
         renderTopRowItems(headerLayout.top)
       ),
       (headerLayout.model.length > 0 || headerEditOpen)

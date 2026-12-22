@@ -19,6 +19,7 @@
 // affordances, and a `dvh`-based height so the iOS keyboard does not push the
 // actions off-screen (style notes live in dictation.css).
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
 import { fetchJson, activeProject, appProviders, connectionType, providerDef, saveApp } from '../api.js';
 import {
@@ -701,7 +702,7 @@ export function DictationView() {
 
   return h('section', { class: 'dictation' },
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Dictation')
     ),
     h('p', { class: 'dictation__intro' },

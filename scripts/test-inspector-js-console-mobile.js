@@ -159,6 +159,7 @@ function mountConsole() {
     // command is CodeMirror's, and the wiring is what matters here.
     insertNewlineAndIndent: function insertNewlineAndIndent() { return true; },
     defaultKeymap: [], historyKeymap: [], completionKeymap: [], closeBracketsKeymap: [],
+    Icon: () => null,
     h: (type, props, ...children) => ({ type, props: props || {}, children }),
     useState: (initial) => {
       const i = hookIndex++;

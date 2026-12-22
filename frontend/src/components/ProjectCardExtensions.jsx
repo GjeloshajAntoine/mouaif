@@ -5,6 +5,7 @@
 // no chat (ExtensionSheet, loaded on first use so the project list stays
 // light). `?safe` shows none.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { safeMode } from '../theme/runtime.js';
@@ -37,6 +38,6 @@ export function ProjectCardExtensions({ projectDir }) {
     h('div', { class: 'project-card__extensions', role: 'group', 'aria-label': 'Extensions' },
       list.map((s) => h('button', { key: s.extensionId + '/' + s.surfaceId, type: 'button', class: 'project-card__extension',
         'aria-haspopup': 'dialog', onClick: () => setOpen(s), title: s.extensionName },
-      h('span', { class: 'project-card__extension-icon', 'aria-hidden': 'true' }, '\u{1F9E9}'), s.title))),
+      h('span', { class: 'project-card__extension-icon', 'aria-hidden': 'true' }, h(Icon, { name: 'puzzle', size: 14 })), s.title))),
     open && Sheet ? h(Sheet, { projectDir, surface: open, onClose: () => setOpen(null) }) : null);
 }

@@ -5,6 +5,7 @@
 // set to Ask, reports its effects with a SAFE / CAUTION / DANGER verdict, and
 // auto-allows SAFE commands to run without waiting for a manual tap.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, fetchLiveModels, activeProject } from '../api.js';
 import { ModelPickerField } from './ModelPickerField.jsx';
@@ -185,7 +186,7 @@ export function ShellReviewPageView({ projectDir = '', from = '', chatId = '' } 
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref(context), class: 'view-back', 'aria-label': back.label }, '←'),
+      h('a', { href: backHref(context), class: 'view-back', 'aria-label': back.label }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'CLI auto-approve')
     ),
     h('section', { class: 'settings-project' },
@@ -195,7 +196,7 @@ export function ShellReviewPageView({ projectDir = '', from = '', chatId = '' } 
           h('li', { class: 'settings-project__item settings-project__item--col' },
             h('div', { class: 'model-row' },
               h(ModelPickerField, {
-                models, extraProviders: providers, variant: 'chat',
+                models, extraProviders: providers, variant: 'chat', allowNativeIds: true,
                 pinned, recent, onOpen: refreshRecent,
                 onTogglePin: model => {
                   togglePin(model.provider, model.id);
@@ -258,18 +259,27 @@ export function ShellReviewPageView({ projectDir = '', from = '', chatId = '' } 
               onChange: onModeChange
             }, SHELL_REVIEW_MODES.map((m) => h('option', { key: m.value, value: m.value }, m.label)))
           ),
-          h('li', { class: 'settings-project__item' },
-            h('div', { class: 'settings-project__item-main' },
-              h('label', { class: 'settings-project__item-title', for: 'sr-auto-allow' }, 'Auto-approve SAFE commands')
-            ),
-            h('input', {
-              type: 'checkbox',
-              id: 'sr-auto-allow',
-              checked: config ? config.autoAllow !== false : true,
-              disabled: !config,
-              onChange: onAutoAllowChange,
-              'aria-label': 'Auto-approve SAFE commands'
-            })
+          h('li', { class: 'settings-project__item settings-project__item--col' },
+          h('div', { class: 'settings-project__item-row' },
+          h('div', { class: 'settings-project__item-main' },
+          h('label', { class: 'settings-project__item-title', for: 'sr-auto-allow' }, 'Auto-approve SAFE commands')
+          ),
+          h('label', { class: 'switch' },
+          h('input', {
+          type: 'checkbox',
+          role: 'switch',
+          id: 'sr-auto-allow',
+          checked: config ? config.autoAllow !== false : true,
+          'aria-checked': String(config ? config.autoAllow !== false : true),
+          disabled: !config,
+          onChange: onAutoAllowChange,
+          'aria-label': 'Auto-approve SAFE commands'
+          }),
+          h('span', { class: 'switch__track', 'aria-hidden': 'true' },
+          h('span', { class: 'switch__thumb' })
+          )
+          )
+          )
           )
         )
       ),

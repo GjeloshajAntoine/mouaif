@@ -9,6 +9,7 @@
 // one, and an offer made before scanning existed still lists here) and what is
 // already added.
 import { h } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect } from 'preact/hooks';
 import { shareState, loadShareState, shareApi, projectsReload } from '../api.js';
@@ -125,7 +126,7 @@ export function SharedWithMeView({ from } = {}) {
 
   return h('section', { class: 'shared-in' },
     h('div', { class: 'view-head' },
-      h('a', { href: '#/projects/new' + (from ? '?from=' + encodeURIComponent(from) : ''), class: 'view-back', 'aria-label': 'Back to Add project' }, '←'),
+      h('a', { href: '#/projects/new' + (from ? '?from=' + encodeURIComponent(from) : ''), class: 'view-back', 'aria-label': 'Back to Add project' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Join shared project')),
     state.loaded && !state.enabled ? h('p', { class: 'share-sheet__warn' },
       'Adding a shared project needs app access. Start mouaif with --auth and set up an account.') : null,

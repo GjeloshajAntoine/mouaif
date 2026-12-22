@@ -63,6 +63,11 @@
   margin: 4px 0 2px 0;
   font-weight: 650;
   line-height: 1.2;
+  /* The chat is a <section>, so undo the caption style of `section h2`
+     (layout.css). */
+  color: inherit;
+  letter-spacing: normal;
+  text-transform: none;
 }
 :is(.chat-msg--assistant, .chat-msg--system) .chat-msg__body h1 { font-size: 0.96rem; }
 :is(.chat-msg--assistant, .chat-msg--system) .chat-msg__body h2 { font-size: 0.9rem; }
@@ -145,6 +150,9 @@
   overflow-x: auto;
   display: block;
 }
+/* Whole words: the bubble's own `word-break: break-word` lets a column shrink
+   to one letter, so the table would never get wide enough to scroll. */
+:is(.chat-msg--assistant, .chat-msg--system) .chat-msg__body :is(th, td) { word-break: normal; }
 :is(.chat-msg--assistant, .chat-msg--system) .chat-msg__body th {
   background: var(--surface-2);
   font-weight: 700;

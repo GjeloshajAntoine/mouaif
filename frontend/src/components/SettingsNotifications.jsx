@@ -1,5 +1,6 @@
 // mouaif web — browser notification settings
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson, loadApp, saveApp } from '../api.js';
 import {
@@ -117,24 +118,33 @@ export function SettingsNotificationsView() {
   useEffect(() => { load(); }, []);
 
   function eventRow(key, label, detail) {
-    return h('label', { class: 'group__row settings-notifications__event' },
+    const id = 'notif-' + key;
+    const checked = prefs[key] === true;
+    return h('div', { class: 'group__row settings-notifications__event' },
       h('span', { class: 'group__row-body' },
-        h('span', { class: 'group__row-label' }, label),
+        h('label', { class: 'group__row-label', for: id }, label),
         h('span', { class: 'group__row-detail' }, detail)
       ),
-      h('input', {
-        type: 'checkbox',
-        class: 'checkbox',
-        checked: prefs[key] === true,
-        disabled: busy,
-        onChange: (event) => changePreference(key, event.currentTarget.checked)
-      })
+      h('label', { class: 'switch' },
+        h('input', {
+          id,
+          type: 'checkbox',
+          role: 'switch',
+          'aria-checked': String(checked),
+          checked,
+          disabled: busy,
+          onChange: (event) => changePreference(key, event.currentTarget.checked)
+        }),
+        h('span', { class: 'switch__track', 'aria-hidden': 'true' },
+          h('span', { class: 'switch__thumb' })
+        )
+      )
     );
   }
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Notifications')
     ),
     h('section', { class: 'settings-notifications' },

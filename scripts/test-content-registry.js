@@ -35,6 +35,7 @@ const EXPECTED_DEFAULTS = {
   enterForNewline: true,
   autoRetry: true,
   fileOrbButton: false,
+  settingsIcons: false,
   dictationButton: true,
   imageButton: true,
   statusBar: true,
@@ -51,7 +52,7 @@ const EXPECTED_DEFAULTS = {
 
 const EXPECTED_CLIENT_KEYS = [
   'providers', 'models', 'projects', 'promptSize', 'enterForNewline', 'autoRetry',
-  'fileOrbButton', 'dictationButton', 'imageButton', 'statusBar', 'dictation', 'liveVoice', 'prompts',
+  'fileOrbButton', 'settingsIcons', 'dictationButton', 'imageButton', 'statusBar', 'dictation', 'liveVoice', 'prompts',
   'profileLaunchers', 'githubCopilot', 'modelPricing', 'authAccounts', 'tools',
   'toolFeedbackMaxBytes', 'toolOutput', 'notifications', 'flags', 'subagentLimits'
 ];

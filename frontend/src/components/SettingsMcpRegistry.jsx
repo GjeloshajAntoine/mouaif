@@ -7,6 +7,7 @@
 // that asks only for what the server needs (McpStoreSheet).
 // See docs/features/mcp-registry-browser.md.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { settingsLink } from './settings/projectNavigation.js';
@@ -200,7 +201,7 @@ export function SettingsMcpRegistryView(props = {}) {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back to MCP servers' }, '←'),
+      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back to MCP servers' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'MCP store' + (projectDir ? ' · ' + projectDir.split(/[/\\]/).filter(Boolean).pop() : ''))
     ),
     h('section', { class: 'mcps' },

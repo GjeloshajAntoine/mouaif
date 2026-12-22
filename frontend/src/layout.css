@@ -144,6 +144,10 @@ padding-bottom: 0;
   padding: 0;
   border: 0;
 }
+/* A group or form row has already applied the side inset, so whatever it
+   holds (hints, rows, action bars) must not add it a second time. */
+.group > *,
+.row > * { --page-inset: 0px; }
 .group:first-of-type { margin-top: 6px; }
 .group__title {
   display: flex;
@@ -229,6 +233,18 @@ padding-bottom: 0;
 /* Rounded lists and the viewport clip an outside keyboard ring. */
 .group__row:focus-visible, .app__tab:focus-visible { outline-offset: -2px; }
 .group__row[disabled] { opacity: 0.5; cursor: not-allowed; }
+/* Leading icon tile (Settings home). */
+.group__row-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: 2px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .group__row-label {
   flex: 1;
   min-width: 0;
@@ -294,6 +310,8 @@ chat view's fixed model-picker sheet. */
    (App.jsx, docs/features/chat-list-return.md). `hidden` alone loses to
    the `display: flex` the list section takes on a tall screen. */
 .app__main > section[hidden] { display: none !important; }
+/* ...and it must not push that page down through `section + section`. */
+.app__main > section[hidden] + section { margin-top: 0; }
 /* A chat opened from the list slides in from the right; Back slides the
    list in from the left, so the two read as one stack. Both are short,
    and the transform is gone once they end, so the chat's fixed sheets
@@ -617,6 +635,13 @@ box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 32%, transparent), inset 
   text-transform: none;
   color: var(--fg);
 }
+/* A page head is one line tall. A wrapped title grew past it and its first
+   line slid under the opaque .app__ios-top-strip. */
+.view-head > .view-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .page-bar__status {
   flex: 1;
   font-size: 0.78rem;
@@ -829,6 +854,11 @@ section + .group { margin-top: 10px; }
   margin: 0 var(--page-inset) 4px;
   color: var(--muted);
 }
+/* A footnote under a card, or a card under an intro line, needs a gap: the
+   card's border otherwise touches the text. */
+.group + .hint,
+.group__list + .hint { margin-top: 8px; }
+.hint--compact + :is(.projects__list, .sprojects__list, .providers__list) { margin-top: 8px; }
 .hint code {
   font-family: var(--font-mono);
   font-size: 0.85em;

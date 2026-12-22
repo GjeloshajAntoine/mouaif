@@ -1,11 +1,12 @@
 // mouaif web — SettingsDefaultsView
 //
-// Renders Settings → App defaults → Chat defaults. Seven settings:
+// Renders Settings → App defaults → Chat defaults. Eight settings:
 //
 //   - Default prompt style       (very-small / average / extensive / chat)
 //   - Enter inserts a newline    (boolean switch)
 //   - Auto-retry failed sends    (boolean switch)
 //   - Glass orb file button      (boolean switch)
+//   - Icons on Settings page     (boolean switch, off by default)
 //   - Dictation microphone       (boolean switch — hides the composer mic)
 //   - Image button               (boolean switch — hides the attach button)
 //   - Status line                (boolean switch — hides the composer status row text)
@@ -14,7 +15,7 @@
 // behind them stay open and a pasted image still attaches (see
 // ./chat/composerTools.js and docs/features/composer-tool-buttons.md).
 //
-// All seven auto-save on change via the shared `saveApp` helper, matching
+// All eight auto-save on change via the shared `saveApp` helper, matching
 // the rest of the app (Settings → Project toggles, Settings → Agents, etc.).
 // No Save button: the previous version required a manual commit, which was
 // inconsistent and an extra tap for the user.
@@ -25,6 +26,7 @@
 // (mirrors SettingsProject's "Prompt style" row); the rest are
 // switch-in-a-card rows with title / note / per-row status.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { loadApp, saveApp } from '../api.js';
 import { fileOrbFromApp } from './chat/fileOrb.js';
@@ -49,6 +51,7 @@ export function SettingsDefaultsView() {
   const [enterForNewline, setEnterForNewline] = useState(true);
   const [autoRetry, setAutoRetry] = useState(true);
 const [fileOrb, setFileOrb] = useState(false);
+  const [settingsIcons, setSettingsIcons] = useState(false);
   const [dictationButton, setDictationButton] = useState(true);
   const [imageButton, setImageButton] = useState(true);
   const [statusBar, setStatusBar] = useState(true);
@@ -60,6 +63,7 @@ const [fileOrb, setFileOrb] = useState(false);
   const [enterMsg, setEnterMsg] = useState('');
   const [retryMsg, setRetryMsg] = useState('');
 const [fileOrbMsg, setFileOrbMsg] = useState('');
+  const [settingsIconsMsg, setSettingsIconsMsg] = useState('');
   const [dictationButtonMsg, setDictationButtonMsg] = useState('');
   const [imageButtonMsg, setImageButtonMsg] = useState('');
   const [statusBarMsg, setStatusBarMsg] = useState('');
@@ -72,7 +76,7 @@ const [fileOrbMsg, setFileOrbMsg] = useState('');
   // Track in-flight saves per field so a fast toggle flip doesn't race
   // an earlier in-flight request. Latest write wins; older writes' status
   // messages are dropped so the user only sees the most recent outcome.
-  const inflight = useRef({ promptSize: 0, enterForNewline: 0, autoRetry: 0, fileOrbButton: 0, dictationButton: 0, imageButton: 0, statusBar: 0 });
+  const inflight = useRef({ promptSize: 0, enterForNewline: 0, autoRetry: 0, fileOrbButton: 0, settingsIcons: 0, dictationButton: 0, imageButton: 0, statusBar: 0 });
 
   useEffect(() => {
     (async () => {
@@ -83,6 +87,7 @@ const [fileOrbMsg, setFileOrbMsg] = useState('');
         setEnterForNewline(app.app && typeof app.app.enterForNewline === 'boolean' ? app.app.enterForNewline : true);
         setAutoRetry(app.app && typeof app.app.autoRetry === 'boolean' ? app.app.autoRetry : true);
         setFileOrb(fileOrbFromApp(app));
+        setSettingsIcons(!!(app.app && app.app.settingsIcons === true));
         // Both optional composer tools read from the same snapshot, so the switch and
         // the chat that obeys it cannot disagree about what the store says.
         const tools = composerToolsFromApp(app);
@@ -136,6 +141,13 @@ saveField('fileOrbButton', { fileOrbButton: v }, setFileOrbMsg,
 v ? 'the file button is now a glass orb (open a chat to see it)' : 'the file button is back to the flat circle');
 }
 
+function onSettingsIconsChange(e) {
+const v = e.currentTarget.checked;
+setSettingsIcons(v);
+saveField('settingsIcons', { settingsIcons: v }, setSettingsIconsMsg,
+v ? 'the Settings page now shows icons' : 'the Settings page icons are hidden');
+}
+
 // The two optional composer tools. Off *hides* the button; nothing behind it
 // is disabled (see composerTools.js), which is what the status line says so
 // the effect of the switch is not something the user has to discover in a chat.
@@ -160,7 +172,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'App defaults')
     ),
     // The scroll container. Flush routes (no tab bar) only scroll when
@@ -180,9 +192,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
           h('div', { class: 'settings-project__item-main' },
             h('label', { class: 'settings-project__item-title', for: 'sd-prompt-size' }, 'Default prompt style'),
             h('div', { class: 'settings-project__item-note' },
-              'How much tool schema and instruction text the model receives. ' +
-              'Smaller = less context used, faster replies. ' +
-              'A project or a single chat can pick a different style for itself.'),
+              'How much tool and instruction text the model receives. Smaller styles use less context.'),
             h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, promptSizeMsg)
           ),
           h('select', {
@@ -203,8 +213,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
               h('label', { class: 'settings-project__item-title', for: 'sd-enter-newline' },
                 'Enter inserts a newline instead of sending'),
               h('div', { class: 'settings-project__item-note' },
-                'When on, Enter adds a new line and you send with the send button or Ctrl/Cmd+Enter. ' +
-                'Turn it off to send with Enter (Shift+Enter for a new line).'),
+                'Send with the send button or Ctrl/Cmd+Enter. When off, Enter sends and Shift+Enter adds a line.'),
               h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, enterMsg)
             ),
             h('label', { class: 'switch' },
@@ -229,8 +238,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
               h('label', { class: 'settings-project__item-title', for: 'sd-auto-retry' },
                 'Auto-retry failed sends'),
               h('div', { class: 'settings-project__item-note' },
-                'When a message fails before a response starts (network error or HTTP rejection), ' +
-                'automatically resend it once. You can still retry any failed message from its inline error card.'),
+                'Resends a message once if it fails before the reply starts.'),
               h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, retryMsg)
             ),
             h('label', { class: 'switch' },
@@ -255,11 +263,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
                 h('label', { class: 'settings-project__item-title', for: 'sd-file-orb' },
                 'Glass orb file button'),
                 h('div', { class: 'settings-project__item-note' },
-                'Draws the button beside the message box as a shaded glass orb: the file and git ' +
-                'counts sit on a 3D folder that tilts slowly, and the sphere picks up a moving ' +
-                'highlight. It opens the same Files / Preview / Git / Cli menu either way, and the ' +
-                'tap target is unchanged. Off keeps the flat circle that matches the other ' +
-                'composer buttons.'),
+                'Shows the file button as an animated 3D orb instead of a flat circle.'),
                 h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, fileOrbMsg)
                 ),
                 h('label', { class: 'switch' },
@@ -277,6 +281,31 @@ v ? 'the status line under the composer is shown again' : 'the status line under
                 )
               )
               ),
+              // ---- Settings page icons: switch-in-a-card ---------------
+              h('li', { class: 'settings-project__item settings-project__item--col' },
+              h('div', { class: 'settings-project__item-row' },
+                h('div', { class: 'settings-project__item-main' },
+                h('label', { class: 'settings-project__item-title', for: 'sd-settings-icons' },
+                'Icons on the Settings page'),
+                h('div', { class: 'settings-project__item-note' },
+                'Shows an icon beside each row on the Settings page.'),
+                h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, settingsIconsMsg)
+                ),
+                h('label', { class: 'switch' },
+                h('input', {
+                id: 'sd-settings-icons',
+                type: 'checkbox',
+                role: 'switch',
+                'aria-checked': String(settingsIcons),
+                checked: settingsIcons,
+                onChange: onSettingsIconsChange
+                }),
+                h('span', { class: 'switch__track', 'aria-hidden': 'true' },
+                h('span', { class: 'switch__thumb' })
+                )
+                )
+              )
+              ),
               // ---- Composer dictation button: switch-in-a-card -----------
               h('li', { class: 'settings-project__item settings-project__item--col' },
                 h('div', { class: 'settings-project__item-row' },
@@ -284,10 +313,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
                     h('label', { class: 'settings-project__item-title', for: 'sd-dictation-button' },
                     'Composer microphone'),
                     h('div', { class: 'settings-project__item-note' },
-                      'Draws the microphone button beside the message box. Turn it off if you never ' +
-                      'dictate: the composer keeps the button out of the row. Hiding it disables ' +
-                      'nothing — the dictation page and every other surface still work, and the ' +
-                      'dictation model you picked is untouched. On by default.'),
+                      'Shows the microphone beside the message box. The Dictation page works either way.'),
                     h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, dictationButtonMsg)
                   ),
                   h('label', { class: 'switch' },
@@ -312,9 +338,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
                     h('label', { class: 'settings-project__item-title', for: 'sd-image-button' },
                       'Image button in the composer'),
                     h('div', { class: 'settings-project__item-note' },
-                      'Draws the picture-attachment button beside the message box. Turn it off if you ' +
-                      'never attach images. Hiding it disables nothing: pasting an image into the ' +
-                      'composer still attaches it. On by default.'),
+                      'Shows the attach button beside the message box. Pasting an image works either way.'),
                     h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, imageButtonMsg)
                   ),
                   h('label', { class: 'switch' },
@@ -339,10 +363,7 @@ v ? 'the status line under the composer is shown again' : 'the status line under
                     h('label', { class: 'settings-project__item-title', for: 'sd-status-bar' },
                       'Status line under the composer'),
                     h('div', { class: 'settings-project__item-note' },
-                      'Shows the small line below the message box ("streaming…", the turn cost, ' +
-                      '"dictation added"). Turn it off for a cleaner chat: the composer keeps its ' +
-                      'space above the home indicator, and an error still appears there so a failed ' +
-                      'send never goes silent. On by default.'),
+                      'Shows progress and turn cost below the message box. Errors always appear.'),
                     h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, statusBarMsg)
                   ),
                   h('label', { class: 'switch' },

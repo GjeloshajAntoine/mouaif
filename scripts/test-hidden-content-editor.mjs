@@ -82,7 +82,7 @@ console.log('PASS range merging, splitting, validation, char-span merge/contain/
 let hooks = [], cursor = 0, nodes = [], effects = [], first = true;
 let requests = 0, closed = 0, fail = true, release;
 const context = vm.createContext({
-  ...helpers, URLSearchParams, AbortController,
+  ...helpers, Icon: 'icon', URLSearchParams, AbortController,
   window: { confirm: () => true, addEventListener() {}, removeEventListener() {} },
   fetchJson: async () => ({ status: 200, body: { content: 'one\ntwo\nthree' } }),
   useRef: (value) => { const i = cursor++; if (first) hooks[i] = { current: value }; return hooks[i]; },

@@ -9,6 +9,7 @@
 // on-the-fly MCP apps.
 // See docs/features/mcp.md.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { projectQS } from './settings/projectQS.js';
@@ -483,7 +484,7 @@ export function SettingsMcpView(props = {}) {
                 'aria-label': 'Refresh tools',
                 'aria-busy': busyAction[s.id] === 'refresh' ? 'true' : undefined,
                 onClick: () => refreshTools(s.id)
-              }, busyAction[s.id] === 'refresh' ? '…' : '↻')
+              }, busyAction[s.id] === 'refresh' ? '…' : h(Icon, { name: 'refresh', size: 16 }))
             : null,
           s.stderr && s.stderr.text && status !== 'errored'
             ? h('button', {
@@ -532,9 +533,9 @@ export function SettingsMcpView(props = {}) {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back' }, '←'),
+      h('a', { href: backHref, class: 'view-back', 'aria-label': 'Back' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, projectDir ? 'MCP · ' + projectName : 'MCP · App defaults'),
-      h('a', { href: newHref, class: 'page-bar__add tap-target', 'aria-label': 'Add MCP server' }, '+ Add server')
+      h('a', { href: newHref, class: 'page-bar__add page-bar__add--label tap-target', 'aria-label': 'Add MCP server' }, '+ Add server')
     ),
     // The scroll container. Flush routes (no tab bar) rely on a single
     // root <section> matching `.app__main--flush > section` to scroll
@@ -646,7 +647,7 @@ export function SettingsMcpView(props = {}) {
                     title: 'Reload server statuses',
                     disabled: isRefreshing || !!batchBusy,
                     onClick: () => load()
-                  }, '↻')
+                  }, h(Icon, { name: 'refresh', size: 16 }))
                 )
               )
             )
@@ -690,7 +691,7 @@ export function SettingsMcpView(props = {}) {
           h('span', { class: 'mcp-hub__app-summary-title' }, 'Add a chat app'),
           h('span', { class: 'mcp-hub__app-summary-sub' }, 'Generate in a new chat or import a single file')
         ),
-        h('span', { class: 'mcp-hub__app-summary-chev', 'aria-hidden': 'true' }, instantAppOpen ? '▴' : '▾')
+        h('span', { class: 'mcp-hub__app-summary-chev', 'aria-hidden': 'true' }, h(Icon, { name: instantAppOpen ? 'chevron-up' : 'chevron-down', size: 16 }))
         ),
         h(InstantMcpApp, { key: projectDir, projectDir, embedded: true, onImported: load })
         )

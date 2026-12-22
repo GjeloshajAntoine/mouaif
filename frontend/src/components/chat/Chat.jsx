@@ -6,6 +6,7 @@
 // file's only job is to wire props, return the JSX, and forward
 // the action callbacks to the right elements.
 import { h } from 'preact';
+import { Icon } from '../Icon.jsx';
 import { useRef, useEffect, useMemo, useState, useCallback } from 'preact/hooks';
 import { useChatState } from './useChatState.js';
 import { ChatHeader } from './ChatHeader.jsx';
@@ -706,7 +707,7 @@ terminalMentioned ? h('div', { key: '@terminal', class: 'chat-view__file-chip' }
     class: 'chat-view__file-chipbody chat-view__file-chipbody--static',
     title: 'The agent will look at your open terminal; it asks before it reads it'
   },
-    h('span', { class: 'chat-view__file-chipicon', 'aria-hidden': 'true' }, '\ud83d\udda5\ufe0f'),
+    h('span', { class: 'chat-view__file-chipicon', 'aria-hidden': 'true' }, h(Icon, { name: 'terminal', size: 14 })),
     h('span', { class: 'chat-view__file-chippath' }, 'Terminal')
   ),
   h('button', {

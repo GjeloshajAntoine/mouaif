@@ -3,17 +3,20 @@
 // since): say so and offer the project picker, instead of a list or form
 // whose requests the server refuses with "projectDir is required".
 import { h, Fragment } from 'preact';
+import { Icon } from '../Icon.jsx';
 
 export function NoProjectNotice({ title, backHref = '#/settings', backLabel = 'Back to settings' }) {
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref, class: 'view-back', 'aria-label': backLabel }, '←'),
+      h('a', { href: backHref, class: 'view-back', 'aria-label': backLabel }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, title)
     ),
     h('section', null,
-      h('p', { class: 'hint' }, 'No project selected. Open a chat to pick a project, or use the picker to add a new one.'),
-      h('div', { class: 'row row--actions' },
-        h('a', { href: '#/projects/new', class: 'btn btn--primary' }, 'Open project picker')
+      h('div', { class: 'projects__empty no-project' },
+        h('span', { class: 'projects__empty-icon' }, h(Icon, { name: 'folder', size: 22 })),
+        h('p', { class: 'projects__empty-title' }, 'No project selected'),
+        h('p', { class: 'projects__empty-text' }, 'Open a chat to pick its project, or add a new one.'),
+        h('a', { href: '#/projects/new', class: 'btn btn--primary btn--small' }, 'Open project picker')
       )
     )
   );

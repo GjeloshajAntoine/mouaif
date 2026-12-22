@@ -1,4 +1,5 @@
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
@@ -106,16 +107,16 @@ export function SettingsHiddenContentView({ projectDir = '', from = '', chatId =
   // a one-line lede, then one titled group whose "?" holds the long help.
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { class: 'view-back', href: settingsLink('settings/project', context), 'aria-label': 'Back to project settings' }, '←'),
+      h('a', { class: 'view-back', href: settingsLink('settings/project', context), 'aria-label': 'Back to project settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Hide file content')
     ),
     h('section', { class: 'settings-project hidden-content-list', 'aria-label': 'Hidden files' },
       h('p', { class: 'settings-project__lede' }, 'Hide lines or text from the agent’s file tools. Your files stay unchanged.'),
       // The limits stay on the page itself, never only behind the "?".
       h('p', { class: 'settings-project__lede hidden-content-list__scope' },
-        h('strong', null, 'Not a security boundary: '),
-        'only ', h('code', null, 'read_file'), ', ', h('code', null, 'search_files'),
-        ', and tag or @ attachments are filtered. Shell and MCP still read the original.'
+      h('strong', null, 'Not a security boundary: '),
+      'only ', h('code', null, 'read_file'), ', ', h('code', null, 'search_files'),
+      ', and tag or @ attachments are filtered. Shell and MCP still read the original.'
       ),
       h('div', { class: 'group settings-project__section' },
         h('div', { class: 'group__title settings-project__section-title' },

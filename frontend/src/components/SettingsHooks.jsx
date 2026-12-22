@@ -9,6 +9,7 @@
 // The list is saved as one JSON config through /api/hooks, and the server
 // validates every save. Recent runs come from /api/hooks/runs.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
 import './settings/hooks.css';
@@ -386,7 +387,7 @@ export function SettingsHooksView() {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings/extensions', class: 'view-back', 'aria-label': 'Back to extensions' }, '←'),
+      h('a', { href: '#/settings/extensions', class: 'view-back', 'aria-label': 'Back to extensions' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Hooks')
     ),
     h('section', { class: 'settings-hooks' },
@@ -430,8 +431,8 @@ export function SettingsHooksView() {
               ? h(HookEditor, { key: 'edit-' + hook.id, initial: hook, isNew: false, projectDir, onSave: saveHook, onCancel: () => setEditing(null), onDelete: () => removeHook(hook.id) })
               : h('div', { class: 'hook-card__actions' },
                   h('button', { type: 'button', class: 'btn', onClick: () => setEditing({ id: hook.id, hook, isNew: false }) }, 'Edit'),
-                  h('button', { type: 'button', class: 'btn', disabled: index === 0, 'aria-label': 'Move up', onClick: () => move(index, -1) }, '↑'),
-                  h('button', { type: 'button', class: 'btn', disabled: index === list.length - 1, 'aria-label': 'Move down', onClick: () => move(index, 1) }, '↓'))
+                  h('button', { type: 'button', class: 'btn', disabled: index === 0, 'aria-label': 'Move up', onClick: () => move(index, -1) }, h(Icon, { name: 'arrow-up', size: 16 })),
+                  h('button', { type: 'button', class: 'btn', disabled: index === list.length - 1, 'aria-label': 'Move down', onClick: () => move(index, 1) }, h(Icon, { name: 'arrow-down', size: 16 })))
           ))
         ) : null,
         editing && editing.isNew ? h('div', { class: 'hook-card hook-card--new' },
@@ -461,7 +462,7 @@ export function SettingsHooksView() {
                 h('button', { type: 'button', class: 'btn', onClick: () => setJson(null) }, 'Cancel')))
       ) : null,
 
-      h('p', { class: 'status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text),
+      h('p', { class: 'status settings-hooks__status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text),
 
       projectDir ? h('div', { class: 'group' },
         h('div', { class: 'group__title' }, 'This project', h('span', { class: 'group__title-note' },

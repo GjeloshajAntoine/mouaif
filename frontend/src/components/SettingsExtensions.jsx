@@ -9,6 +9,7 @@
 // The page starts with a row to the hooks you add yourself
 // (SettingsHooks.jsx, #/settings/extensions/hooks).
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
 import { ExtensionSummary } from './settings/ExtensionSummary.jsx';
@@ -167,9 +168,9 @@ export function SettingsExtensionsView() {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Extensions'),
-      h('button', { type: 'button', class: 'page-bar__add tap-target', onClick: () => fileRef.current && fileRef.current.click() }, '+ Import'),
+      h('button', { type: 'button', class: 'page-bar__add page-bar__add--label tap-target', onClick: () => fileRef.current && fileRef.current.click() }, '+ Import'),
       h('input', { ref: fileRef, type: 'file', accept: '.json,application/json', hidden: true, onChange: onFile })),
     h('section', { class: 'settings-hooks' },
       h('p', { class: 'hint settings-hooks__intro' },
@@ -206,7 +207,7 @@ export function SettingsExtensionsView() {
       h('li', { class: 'prompts__empty' }, 'No project extensions yet. Add .mouaif/extensions/<id>.mouaif-extension.json; they stay off until reviewed here.')) : null,
       project.length ? h('ul', { class: 'hook-list' }, project.map((ext) => h(ProjectExtension, { key: ext.id, ext, projectDir, onChanged: reload, setStatus }))) : null) : null,
 
-      h('p', { class: 'status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text)));
+      h('p', { class: 'status settings-hooks__status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text)));
 }
 
 // #/settings/extensions/<id>/<surface> — an extension's settings page
@@ -223,7 +224,7 @@ export function SettingsExtensionPageView({ extensionId, surfaceId }) {
   }, [projectDir, extensionId, surfaceId]);
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings/extensions', class: 'view-back', 'aria-label': 'Back to extensions' }, '←'),
+      h('a', { href: '#/settings/extensions', class: 'view-back', 'aria-label': 'Back to extensions' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, surface ? surface.title : 'Extension')),
     h('section', { class: 'settings-hooks ext-page' },
       surface === undefined ? h('p', { class: 'hint hint--compact' }, 'Loading…')

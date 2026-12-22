@@ -5,6 +5,7 @@
 // and CSS only); the script runs once the theme is saved and in use, because
 // the page CSP only lets same-origin script files execute.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { nav } from '../router.js';
@@ -108,7 +109,7 @@ function ColorRow({ token, value, onChange }) {
       spellcheck: false,
       onInput: (e) => onChange(e.currentTarget.value)
     }),
-    value ? h('button', { type: 'button', class: 'btn btn--ghost theme-color__reset', 'aria-label': 'Reset ' + token.label, onClick: () => onChange('') }, '×') : null
+    value ? h('button', { type: 'button', class: 'btn btn--ghost theme-color__reset', 'aria-label': 'Reset ' + token.label, onClick: () => onChange('') }, h(Icon, { name: 'close', size: 15 })) : null
   );
 }
 
@@ -171,10 +172,10 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
   if (!draft) {
     return h(Fragment, null,
       h('div', { class: 'view-head' },
-        h('a', { href: '#/settings/themes', class: 'view-back', 'aria-label': 'Back to themes' }, '←'),
-        h('h2', { class: 'view-title' }, 'Theme')
+      h('a', { href: '#/settings/themes', class: 'view-back', 'aria-label': 'Back to themes' }, h(Icon, { name: 'back', size: 20 })),
+      h('h2', { class: 'view-title' }, 'Theme')
       ),
-      h('p', { class: 'status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text || 'Loading…')
+      h('p', { class: 'status hint', 'data-state': status.kind, 'aria-live': 'polite' }, status.text || 'Loading…')
     );
   }
 
@@ -248,7 +249,7 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings/themes', class: 'view-back', 'aria-label': 'Back to themes' }, '←'),
+      h('a', { href: '#/settings/themes', class: 'view-back', 'aria-label': 'Back to themes' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, isNew ? 'New theme' : draft.name || 'Theme')
     ),
     h('section', { class: 'settings-theme-edit' },
@@ -336,12 +337,12 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
       ),
 
       h('div', { class: 'settings-theme-edit__bar' },
-        h('button', { type: 'button', class: 'btn btn--primary', disabled: busy || (!dirty && !isNew), onClick: () => save() }, 'Save'),
-        !isActive ? h('button', { type: 'button', class: 'btn', disabled: busy, onClick: () => save({ use: true }) }, dirty || isNew ? 'Save & use' : 'Use') : null,
-        h('button', { type: 'button', class: 'btn', disabled: busy, onClick: () => downloadThemeFile(draft) }, 'Export'),
-        !isNew ? h('button', { type: 'button', class: 'btn btn--danger', disabled: busy, onClick: remove }, 'Delete') : null
+      h('button', { type: 'button', class: 'btn btn--primary', disabled: busy || (!dirty && !isNew), onClick: () => save() }, 'Save'),
+      !isActive ? h('button', { type: 'button', class: 'btn', disabled: busy, onClick: () => save({ use: true }) }, dirty || isNew ? 'Save & use' : 'Use') : null,
+      h('button', { type: 'button', class: 'btn', disabled: busy, onClick: () => downloadThemeFile(draft) }, 'Export'),
+      !isNew ? h('button', { type: 'button', class: 'btn btn--danger', disabled: busy, onClick: remove }, 'Delete') : null
       ),
-      h('p', { class: 'status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text || (dirty && !isNew ? 'Unsaved changes.' : ''))
+      h('p', { class: 'status settings-theme-edit__status', 'data-state': status.kind, 'aria-live': 'polite' }, status.text || (dirty && !isNew ? 'Unsaved changes.' : ''))
     )
   );
 }

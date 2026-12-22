@@ -21,6 +21,7 @@
 
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
+import { Icon } from '../Icon.jsx';
 import { ToolTree } from '../ToolTree.jsx';
 import { sectionIcon } from '../settingsProjectUi.js';
 import {
@@ -162,17 +163,17 @@ export function ToolViewEditor({ view, groups = [], loading = false, status = ''
         }, cat.tools.length + (cat.tools.length === 1 ? ' tool' : ' tools')),
         h('div', { class: 'tve-cat__tools', role: 'group', 'aria-label': 'Arrange ' + label },
           h('button', {
-            class: 'glyph-btn tve-cat__icon', type: 'button', disabled: index === 0,
-            onClick: () => moveCategory(index, -1), 'aria-label': 'Move ' + label + ' up', title: 'Move up'
-          }, '↑'),
+          class: 'glyph-btn tve-cat__icon', type: 'button', disabled: index === 0,
+          onClick: () => moveCategory(index, -1), 'aria-label': 'Move ' + label + ' up', title: 'Move up'
+          }, h(Icon, { name: 'arrow-up', size: 15 })),
           h('button', {
-            class: 'glyph-btn tve-cat__icon', type: 'button', disabled: index === categories.length - 1,
-            onClick: () => moveCategory(index, 1), 'aria-label': 'Move ' + label + ' down', title: 'Move down'
-          }, '↓'),
+          class: 'glyph-btn tve-cat__icon', type: 'button', disabled: index === categories.length - 1,
+          onClick: () => moveCategory(index, 1), 'aria-label': 'Move ' + label + ' down', title: 'Move down'
+          }, h(Icon, { name: 'arrow-down', size: 15 })),
           h('button', {
-            class: 'glyph-btn tve-cat__icon tve-cat__icon--danger', type: 'button',
-            onClick: () => removeCategory(index), 'aria-label': 'Remove ' + label, title: 'Remove category'
-          }, '×')
+          class: 'glyph-btn tve-cat__icon tve-cat__icon--danger', type: 'button',
+          onClick: () => removeCategory(index), 'aria-label': 'Remove ' + label, title: 'Remove category'
+          }, h(Icon, { name: 'close', size: 15 }))
         )
       ),
       cat.tools.length
@@ -184,10 +185,10 @@ export function ToolViewEditor({ view, groups = [], loading = false, status = ''
                 grp ? h('span', { class: 'tve-chip__group' }, grp) : null,
                 h('span', { class: 'tve-chip__label', title: id }, chipName),
                 h('button', {
-                  class: 'tve-chip__x', type: 'button',
-                  onClick: () => setTools(index, [id], false),
-                  'aria-label': 'Remove ' + chipName + ' from ' + label
-                }, '×')
+                class: 'tve-chip__x', type: 'button',
+                onClick: () => setTools(index, [id], false),
+                'aria-label': 'Remove ' + chipName + ' from ' + label
+                }, h(Icon, { name: 'close', size: 13 }))
               );
             })
           )
@@ -223,13 +224,13 @@ export function ToolViewEditor({ view, groups = [], loading = false, status = ''
                       onInput: (e) => setPickerQuery(e.currentTarget.value)
                     }),
                     pickerQuery
-                      ? h('button', {
-                          class: 'glyph-btn tve-picker-bar__clear',
-                          type: 'button',
-                          'aria-label': 'Clear tool filter',
-                          onClick: () => setPickerQuery('')
-                        }, '×')
-                      : null
+                    ? h('button', {
+                    class: 'glyph-btn tve-picker-bar__clear',
+                    type: 'button',
+                    'aria-label': 'Clear tool filter',
+                    onClick: () => setPickerQuery('')
+                    }, h(Icon, { name: 'close', size: 14 }))
+                    : null
                   ),
                   filteredGroups.length
                     ? h(ToolTree, {

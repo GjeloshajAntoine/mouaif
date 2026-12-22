@@ -16,7 +16,12 @@ export function sectionIcon(kind) {
   switch (kind) {
     case 'general': return h('span', attrs, h('span', { class: 'ico-sliders' }));
     case 'chat': return h('span', attrs, h('span', { class: 'ico-chat' }));
-    case 'tools': return h('span', attrs, h('span', { class: 'ico-wrench' }));
+    case 'tools': return h('span', attrs, h('svg', {
+      viewBox: '0 0 24 24', width: 12, height: 12, fill: 'none', stroke: 'currentColor',
+      'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+    },
+    // The same wrench as the chat header's Tools button (ToolPopup.jsx).
+    h('path', { d: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0L21.4 5.6a6 6 0 0 1-7.9 7.9l-6.8 6.8a2.1 2.1 0 0 1-3-3l6.8-6.8a6 6 0 0 1 7.9-7.9l-3.7 3.7Z' })));
     case 'files': return h('span', attrs, h('span', { class: 'ico-doc' }));
     case 'agents': return h('span', attrs, h('span', { class: 'ico-people' }));
     case 'skills': return h('span', attrs, h('span', { class: 'ico-spark' }));

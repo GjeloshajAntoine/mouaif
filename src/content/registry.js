@@ -280,6 +280,14 @@ const TYPES = [
     clientVisible: true, resettable: true, writers: ALL_WRITERS
   },
   {
+    id: 'settingsIcons', shape: 'value', scopes: ['app'], doc: 'settings', path: 'settingsIcons',
+    field: bool(false),
+    label: 'Icons on the Settings page', description: 'Show an icon beside each row on the Settings page.',
+    keywords: ['icons', 'settings', 'appearance'],
+    group: 'Chat defaults', page: 'settings/defaults',
+    clientVisible: true, resettable: true, writers: ALL_WRITERS
+  },
+  {
     id: 'dictationButton', shape: 'value', scopes: ['app'], doc: 'settings', path: 'dictationButton',
     field: bool(true),
     label: 'Microphone button', description: 'Show the dictation button in the composer.',

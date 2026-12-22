@@ -159,6 +159,9 @@
   letter-spacing: 1px;
   border-radius: var(--r-sm);
 }
+.no-project { margin: 6px var(--page-inset) 0; }
+.picker__up { gap: 4px; }
+.no-project > .btn { margin-top: 6px; }
 .project-card__menu-btn[aria-expanded="true"], .sprojects__menu-btn[aria-expanded="true"] { background: var(--surface-2); color: var(--fg); }
 @media (hover: hover) {
   .project-card__menu-btn:hover, .sprojects__menu-btn:hover { background: var(--surface-2); color: var(--fg); }

@@ -54,11 +54,11 @@ clipped with no way to reach it.
 | `SettingsProvidersView` | `#/settings/providers` | Long provider list clipped | wrapped hint + list + page-bar in a root `<section>` |
 | `SettingsTagsView` | `#/settings/tags` | Hint rows and the **Scan** bar clipped under the tag list | wrapped the hints + `.tags__list` + page-bar in a root `<section>` |
 
-`SettingsTagsView` owns an internal scroller (`.tags__list`, a fixed-height
-virtual list at `height: min(62dvh, 34rem)`). Its root `<section>` is therefore a
-plain non-scrolling child in practice — the section reports `overflow-y: auto`
-but is sized to `<main>`, and the inner list's own height keeps the outer
-section from overflowing. The two do not become competing scroll layers.
+`SettingsTagsView` owns an internal scroller (`.tags__list`, a virtual list with
+fixed-height rows). Its root `<section class="tags-view">` is a flex column: the
+list takes the height the page has left and the **Scan** bar sits at the bottom.
+Below the list's `min-height: 15rem` (a very short window) the section scrolls
+instead, so the bar stays reachable.
 
 ### Guards
 

@@ -1,5 +1,6 @@
 // mouaif web — ProjectPickerView
 import { h } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useState, useEffect } from 'preact/hooks';
 import { fetchJson, projectsReload, shareState, loadShareState } from '../api.js';
 import { nav, back } from '../router.js';
@@ -162,7 +163,7 @@ export function ProjectPickerView(props) {
   const addLabel = adding ? 'Adding…' : currentDir ? 'Add “' + folderName + '”' : 'Add project';
   return h('section', { class: 'picker' },
     h('div', { class: 'view-head' },
-      h('a', { href: '#/' + origin, class: 'view-back', 'aria-label': from ? 'Back to project list' : 'Back to chats' }, '←'),
+      h('a', { href: '#/' + origin, class: 'view-back', 'aria-label': from ? 'Back to project list' : 'Back to chats' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Add project'),
       h('button', {
         type: 'button', class: 'picker__shared-link',
@@ -179,11 +180,11 @@ export function ProjectPickerView(props) {
         h('strong', { class: 'picker__current' }, folderName),
         h('span', { class: 'picker__path' }, currentDir)
         ),
-        h('button', {
+      h('button', {
         class: 'btn picker__up', type: 'button', onClick: goUp,
         disabled: busy || !currentDir || parentDir() == null,
         'aria-label': 'Go to parent folder'
-        }, '↑ Up')
+      }, h(Icon, { name: 'arrow-up', size: 15 }), ' Up')
       ),
       h('div', { class: 'picker__toolbar' },
         h('span', { class: 'group__title', 'aria-live': 'polite' },

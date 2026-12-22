@@ -9,7 +9,7 @@ Imported by style.css. */
    .group__list: one inset rounded container, rows split by a hairline. */
 .prompts__list {
   list-style: none;
-  margin: 0 10px 8px;
+  margin: 0 var(--page-inset) 8px;
   padding: 0;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -140,7 +140,7 @@ color: var(--fg-soft); cursor: pointer;
 /* Save / Create / Delete stay pinned to the bottom of the scroller. */
 .prompts__actions {
   position: sticky; bottom: 0; z-index: 5;
-  margin: 10px 0 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  margin: 10px 0 0; padding: 8px var(--page-inset) calc(8px + env(safe-area-inset-bottom, 0px));
   background: var(--bg); border-top: 1px solid var(--border);
 }
 .prompts__profile-pick { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
@@ -261,14 +261,15 @@ cursor: pointer;
 padding-block: 8px;
 }
 .settings-notifications__event .group__row-body { min-width: 0; }
-.settings-notifications__event .checkbox { flex: 0 0 auto; }
+.settings-notifications__event .group__row-label { cursor: pointer; }
+.settings-notifications__event .switch { flex: 0 0 auto; }
 .settings-notifications__actions {
 display: flex;
-margin: 10px 10px 0;
+margin: 10px var(--page-inset) 0;
 }
 .settings-notifications__actions .btn { width: 100%; min-height: var(--tap); }
-.settings-notifications > .status { margin: 6px 10px 0; }
-.settings-notifications > .hint { margin-inline: 10px; }
+.settings-notifications > .status { margin: 6px var(--page-inset) 0; }
+.settings-notifications > .hint { margin-inline: var(--page-inset); }
 .settings-notifications__value {
 overflow-wrap: anywhere;
 font-family: var(--font-mono);
@@ -314,17 +315,11 @@ font-size: 0.78rem;
   font-size: 0.9rem;
 }
 .provider-row__health { margin-top: 1px; }
-.provider-picker__group {
-  margin: 12px 10px 6px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--muted);
-}
 .provider-health {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 0 10px 8px;
+  margin: 0 var(--page-inset) 8px;
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-left-width: 3px;
@@ -348,10 +343,10 @@ font-size: 0.78rem;
   gap: 6px;
 }
 .provider-form__actions > .btn { flex: 1 1 auto; text-decoration: none; }
-.provider-form__actions--submit { margin: 10px 10px 6px; }
-.provider-form__status { display: block; margin: 0 10px 10px; }
+.provider-form__actions--submit { margin: 10px var(--page-inset) 6px; }
+.provider-form__status { display: block; margin: 0 var(--page-inset) 10px; }
 .provider-form__more { margin: 8px 0; }
-.provider-form__more > summary { margin: 0 10px; }
+.provider-form__more > summary { margin: 0 var(--page-inset); }
 .provider-row__meta {
   color: var(--muted);
   font-size: 0.72rem;
@@ -383,10 +378,10 @@ font-size: 0.78rem;
 }
 
 /* A bare <pre> straight inside a page section (About), not in a .row. */
-.settings__out--inset { margin: 0 10px 4px; }
+.settings__out--inset { margin: 0 var(--page-inset) 4px; }
 /* A section caption inside a page (About, Model pricing): the same small
    uppercase title as a .group__title, at the page's 14px caption inset. */
-.settings__caption { margin: 14px 14px 4px; }
+.settings__caption { margin: 14px var(--page-inset) 4px; }
 
 /* ---- Settings: project page ------------------------------------- */
 
@@ -407,7 +402,7 @@ font-size: 0.78rem;
 
 /* Compact page header: path + save status on one line, one-line lede. */
 .settings-project__intro {
-  margin: 0 10px 8px;
+  margin: 0 var(--page-inset) 8px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
@@ -428,8 +423,8 @@ font-size: 0.78rem;
 .settings-project__path code,
 .settings-project__code {
   font-family: var(--font-mono);
-  margin: 4px 10px 0;
-  width: calc(100% - 20px);
+  margin: 4px var(--page-inset) 0;
+  width: calc(100% - 2 * var(--page-inset));
   font-size: 0.8rem;
   line-height: 1.45;
 }
@@ -456,7 +451,7 @@ font-size: 0.78rem;
   margin: 2px 0 0;
 }
 /* Straight under the page title (no intro wrapper): same side gutter as the groups below. */
-.settings-project > .settings-project__lede { margin: 2px 12px 0; }
+.settings-project > .settings-project__lede { margin: 2px var(--page-inset) 0; }
 
 /* Section title row: icon + name + optional inline help ("?"). */
 .settings-project__section-title {
@@ -491,12 +486,11 @@ font-size: 0.78rem;
 }
 /* CSS glyph icons (kept monochrome; recolored per section below). */
 .settings-project__section-icon > span { display: block; position: relative; }
+.settings-project__section-icon > svg { display: block; }
 .ico-sliders { width: 12px; height: 10px; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor; }
 .ico-sliders::before { content: ''; position: absolute; top: -4px; left: 2px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; box-shadow: 4px 8px 0 currentColor; }
 .ico-chat { width: 12px; height: 9px; border: 2px solid currentColor; border-radius: var(--r-sm); }
 .ico-chat::after { content: ''; position: absolute; bottom: -5px; left: 1px; border: 3px solid transparent; border-top-color: currentColor; border-left-color: currentColor; }
-.ico-wrench { width: 11px; height: 11px; border: 2px solid currentColor; border-radius: 50%; border-right-color: transparent; border-bottom-color: transparent; transform: rotate(45deg); }
-.ico-wrench::after { content: ''; position: absolute; right: -6px; bottom: -6px; width: 7px; height: 3px; border-radius: 2px; background: currentColor; }
 .ico-doc { width: 9px; height: 12px; border: 2px solid currentColor; border-radius: 2px; }
 .ico-doc::before { content: ''; position: absolute; top: 2px; left: 1px; right: 1px; height: 2px; background: currentColor; box-shadow: 0 3px 0 currentColor; }
 .ico-people { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: -5px 4px 0 -1px currentColor, 5px 4px 0 -1px currentColor; }
@@ -699,7 +693,7 @@ transform: rotate(45deg); }
   top: 0;
   z-index: 2;
   background: var(--bg);
-  padding: 2px 10px 8px;
+  padding: 2px var(--page-inset) 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -774,7 +768,7 @@ transform: rotate(45deg); }
    description and a quiet fact row at full width. The name button's
    ::after covers the whole card, so a tap anywhere opens the details; the
    CTA sits above that layer. */
-.mcps-list { list-style: none; margin: 0; padding: 0 10px; display: flex; flex-direction: column; gap: 8px; }
+.mcps-list { list-style: none; margin: 0; padding: 0 var(--page-inset); display: flex; flex-direction: column; gap: 8px; }
 .mcps-card {
   position: relative;
   display: flex;
@@ -1248,7 +1242,7 @@ textarea#projectEditor {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px 0;
+  padding: 10px var(--page-inset) 0;
 }
 .tool-ov__deck {
   display: flex;
@@ -1319,7 +1313,7 @@ textarea#projectEditor {
 }
 
 .tool-ov__banner {
-  margin: 8px 12px 0;
+  margin: 8px var(--page-inset) 0;
   padding: 8px 10px;
   border-radius: var(--r-sm);
   font-size: 0.78rem;
@@ -1334,7 +1328,7 @@ textarea#projectEditor {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin: 10px 12px 12px;
+  margin: 10px var(--page-inset) 12px;
   padding: 12px;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -1394,7 +1388,7 @@ textarea#projectEditor {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px 4px;
+  padding: 10px var(--page-inset) 4px;
 }
 .tool-ov__filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .tool-ov__fpill {
@@ -1415,7 +1409,7 @@ textarea#projectEditor {
   color: var(--fg);
 }
 
-.tool-ov__list { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 12px; }
+.tool-ov__list { display: flex; flex-direction: column; gap: 6px; padding: 6px var(--page-inset) 12px; }
 .tool-ov__row {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -1951,11 +1945,14 @@ textarea#projectEditor {
 .plinks__time { font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .plinks__remove {
   flex: none;
-  width: 32px;
+  width: var(--tap);
+  min-width: var(--tap);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 1.1rem;
   cursor: pointer;
 }
 .plinks__remove:hover { color: var(--danger); }

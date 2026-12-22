@@ -8,6 +8,7 @@
 // collapsed "Advanced" section for power users who want to hand-edit the
 // file (decisions §1 — the project file is meant to be editable by hand).
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, setActiveProject, activeProject, projectsReload, getProjectStorage, setProjectStorage, requestWebpreview } from '../api.js';
@@ -1169,7 +1170,7 @@ if (struct === 'json') {
 
   if (page === 'output') return h(Fragment, null,
 h('div', { class: 'view-head' },
-h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, '←'),
+h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, h(Icon, { name: 'back', size: 20 })),
 h('h2', { class: 'view-title' }, 'File tool options')
 ),
     h('section', { class: 'settings-project' },
@@ -1178,8 +1179,7 @@ h('h2', { class: 'view-title' }, 'File tool options')
           sectionIcon('tools'),
           h('span', null, 'Tool output')
         ),
-              h('p', { class: 'hint hint--compact' }, 'How each tool result is structured before it reaches the model. Applies to file tools and all native/MCP tool output.')
-),
+              h('p', { class: 'hint hint--compact' }, 'How each tool result is structured before it reaches the model. Applies to file tools and all native/MCP tool output.'),
 h('ul', { class: 'group__list' },
 h('li', { class: 'settings-project__item' },
 h('div', { class: 'settings-project__item-main' },
@@ -1200,6 +1200,7 @@ h('div', { class: 'settings-project__item-status', 'aria-live': 'polite' }, outp
             Object.entries(OUTPUT_STRUCTURES).map(([value, meta]) => h('option', { value }, meta.label))
           )
         )
+      )
       ),
       h('div', { class: 'group settings-project__section' },
         h('div', { class: 'group__title' }, 'Stored value'),
@@ -1219,7 +1220,7 @@ h('a', {
 href: settingsLink('settings/project', navContext()),
 class: 'view-back',
 'aria-label': 'Back to project settings'
-}, '←'),
+}, h(Icon, { name: 'back', size: 20 })),
 h('h2', { class: 'view-title' }, 'Web preview')
 ),
   h('section', { class: 'settings-project' },
@@ -1270,7 +1271,7 @@ h('h2', { class: 'view-title' }, 'Web preview')
   sectionIcon('tools'),
   h('span', null, 'Links'),
   previewLinks.length ? h('span', { class: 'plinks__count' }, String(previewLinks.length)) : null,
-  h('button', { class: 'plinks__add', type: 'button', onClick: () => setAddLinkOpen(true), 'aria-label': 'Add a link' }, '+ Add')
+  h('button', { class: 'plinks__add tap-target', type: 'button', onClick: () => setAddLinkOpen(true), 'aria-label': 'Add a link' }, '+ Add')
   ),
   previewLinks.length
   ? h('ul', { class: 'plinks', 'aria-label': 'Previewed links' },
@@ -1286,7 +1287,7 @@ h('h2', { class: 'view-title' }, 'Web preview')
   link.addedAt ? h('span', { class: 'plinks__time' }, timeAgo(link.addedAt)) : null
   )
   ),
-  h('button', { class: 'plinks__remove', type: 'button', onClick: () => removePreviewLink(link.url), 'aria-label': 'Remove ' + (link.title || link.url) }, '×')
+  h('button', { class: 'plinks__remove', type: 'button', onClick: () => removePreviewLink(link.url), 'aria-label': 'Remove ' + (link.title || link.url) }, h(Icon, { name: 'close', size: 15 }))
   ))
   )
   : h('div', { class: 'plinks__empty' },
@@ -1315,7 +1316,7 @@ h('h2', { class: 'view-title' }, 'Web preview')
 ;
 if (page === 'toolView') return h(Fragment, null,
   h('div', { class: 'view-head' },
-    h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, '←'),
+    h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, h(Icon, { name: 'back', size: 20 })),
     h('h2', { class: 'view-title' }, 'Chat tool list')
   ),
   h('section', { class: 'settings-project' },
@@ -1330,7 +1331,7 @@ if (page === 'toolView') return h(Fragment, null,
 );
 if (page === 'agentFiles') return h(Fragment, null,
   h('div', { class: 'view-head' },
-    h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, '←'),
+    h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, h(Icon, { name: 'back', size: 20 })),
     h('h2', { class: 'view-title' }, 'Agent files')
   ),
   h('section', { class: 'settings-project' },
@@ -1409,7 +1410,7 @@ if (page === 'agentFiles') return h(Fragment, null,
 );
 if (page === 'technical') return h(Fragment, null,
 h('div', { class: 'view-head' },
-h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, '←'),
+h('a', { href: settingsLink('settings/project', navContext()), class: 'view-back', 'aria-label': 'Back to project settings' }, h(Icon, { name: 'back', size: 20 })),
 h('h2', { class: 'view-title' }, 'Technical details')
 ),
     h('section', { class: 'settings-project' },
@@ -1508,7 +1509,7 @@ h('h2', { class: 'view-title' }, 'Technical details')
 href: backHref(mainBack),
 class: 'view-back',
 'aria-label': backTarget(mainBack).label
-}, '←'),
+}, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Project settings')
     ),
     h('section', { class: 'settings-project' },

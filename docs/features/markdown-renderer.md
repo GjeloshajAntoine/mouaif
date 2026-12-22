@@ -89,7 +89,7 @@ Each rendered diagram includes:
 
 ## Mobile considerations
 
-- Tables are wrapped in `overflow-x: auto` on the `<table>` itself so narrow viewports can scroll horizontally rather than breaking layout.
+- Tables are wrapped in `overflow-x: auto` on the `<table>` itself so narrow viewports can scroll horizontally rather than breaking layout. Cells wrap between words only, never inside one.
 - Code blocks use `overflow-x: auto` and a compact `font-size: 0.7rem` to fit more text on small screens.
 - Touch targets (checkboxes, links) are at least 44×44 px.
 - No hover-only affordances — everything works on tap.

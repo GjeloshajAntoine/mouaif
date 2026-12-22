@@ -19,7 +19,7 @@ async function main() {
     window.pickerTest = { h, render, ModelPickerField,
     loadPinned, togglePin, migrateProjectScopedBookmarks };`,
       resolveDir: root, sourcefile: 'model-picker-test.js'
-    }, bundle: true, write: false, format: 'iife', platform: 'browser'
+    }, bundle: true, write: false, format: 'iife', platform: 'browser', loader: { '.css': 'empty' }
   });
   const target = await (await fetch(endpoint + '/json/new?about:blank', { method: 'PUT' })).json();
   const ws = new WebSocket(target.webSocketDebuggerUrl);

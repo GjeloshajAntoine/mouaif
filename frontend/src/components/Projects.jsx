@@ -1,5 +1,6 @@
 // mouaif web — ProjectsView
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { fetchJson, projectsReload, shareState, loadShareState, shareApi } from '../api.js';
@@ -51,7 +52,7 @@ function ProjectMenu({ project, onRename, onUnregister, onMove, canMoveUp, canMo
       buttonClassName: 'project-card__menu-btn',
       menuClassName: 'menu-pop project-card__menu-pop',
       ariaLabel: 'Shared project options',
-      trigger: '⋯',
+      trigger: h(Icon, { name: 'more', size: 20 }),
     }, (close) => [
       project.shared.online ? h('button', { key: 'settings', type: 'button', onClick: () => { close(); nav('settings/project?projectDir=' + encodeURIComponent(project.path) + '&from=projects'); } }, 'Settings…') : null,
       h('button', { key: 'leave', type: 'button', 'data-danger': '1', onClick: () => { close(); onUnregister(project); } }, 'Leave shared project'),
@@ -63,7 +64,7 @@ function ProjectMenu({ project, onRename, onUnregister, onMove, canMoveUp, canMo
     buttonClassName: 'project-card__menu-btn',
     menuClassName: 'menu-pop project-card__menu-pop',
     ariaLabel: 'Project options',
-    trigger: '⋯',
+    trigger: h(Icon, { name: 'more', size: 20 }),
   }, (close) => [
     h('button', { key: 'settings', type: 'button', onClick: () => { close(); nav('settings/project?projectDir=' + encodeURIComponent(project.path) + '&from=projects'); } }, 'Settings…'),
     h('button', { key: 'rename', type: 'button', onClick: () => { close(); onRename(project); } }, 'Rename…'),
@@ -361,7 +362,7 @@ const r = await fetchJson('/api/chats', { method: 'POST', headers: { 'Content-Ty
   // is why this row is in the list when the title alone does not explain it.
   function chatRow(c, match) {
 const costBits = c.totalCost || { total: 0, known: false, currency: 'USD' };
-const costStr = costBits.known ? formatCost(costBits.total) : '--';
+const costStr = costBits.known ? formatCost(costBits.total) : '';
 const dateBits = fmtChatDate(c);
 const dateStr = (dateBits.kind === 'created' ? 'new · ' : '') + dateBits.text;
 const traceStr = c.trace ? ' · trace' : '';
@@ -450,7 +451,7 @@ class: 'project-card__chat-meta',
 'data-running': c.running ? '1' : undefined,
 'data-draft': draftOnly ? '1' : undefined,
 'data-cost-known': costBits.known ? '1' : '0'
-}, costStr + ' · ' + dateStr + traceStr),
+}, (costStr ? costStr + ' · ' : '') + dateStr + traceStr),
 // chat.list.action views (docs/features/extensions.md): this chat's id.
 project.shared ? null : h(ExtensionMenu, { projectDir: project.path, chatId: c.id, slot: 'chat.list.action',
   class: 'project-card__chat-ext', label: 'Extension actions for ' + titleStr }),
@@ -459,7 +460,7 @@ class: 'project-card__chat-delete',
 type: 'button',
 'aria-label': 'Delete chat ' + titleStr,
 onClick: (e) => { e.stopPropagation(); deleteChat(c); }
-}, '×')
+}, h(Icon, { name: 'close', size: 14 }))
 );
   }
 
@@ -819,7 +820,7 @@ export function ProjectsView({ parked = false }) {
       h('div', { class: 'page-bar__title' }, 'Chats'),
       h('span', {
         class: 'status page-bar__status',
-        'data-state': (statusText === COUNT_STATUS ? (cards.length ? 'success' : null) : statusState) || undefined,
+        'data-state': (statusText === COUNT_STATUS ? null : statusState) || undefined,
         'aria-live': 'polite'
       }, statusText === COUNT_STATUS ? projectCountText(cards) : statusText),
       h('button', { class: 'page-bar__add tap-target', type: 'button', onClick: () => nav('projects/new'), 'aria-label': 'Add project' }, '+')
@@ -836,7 +837,7 @@ export function ProjectsView({ parked = false }) {
           const costBits = shared
             ? { total: shared.usage ? shared.usage.cost : 0, known: !!(shared.usage && shared.usage.known) }
             : (p.totalCost || { total: 0, known: false, currency: 'USD' });
-          const costStr = costBits.known ? formatCost(costBits.total) : '--';
+          const costStr = costBits.known ? formatCost(costBits.total) : '';
           const sharedOut = shared ? 0 : outgoingCount(p.path);
           return h('li', {
             key: p.id, class: 'project-card' + (shared ? ' project-card--shared' : ''), 'data-project-id': p.id,
@@ -858,7 +859,7 @@ export function ProjectsView({ parked = false }) {
                     'Shared from ' + shared.machine + (shared.online ? '' : ' · offline'))
                   : h('div', { class: 'project-card__path' }, p.path)
               ),
-              h('span', { class: 'project-card__cost', title: shared ? 'Provider cost on this mouaif' : undefined }, costStr),
+              costStr ? h('span', { class: 'project-card__cost', title: shared ? 'Provider cost on this mouaif' : undefined }, costStr) : null,
               shared && !shared.online ? null : h(ProjectFilter, { project: p, value: filters[p.id] || 'all', onChange: (f) => setFilters((prev) => Object.assign({}, prev, { [p.id]: f })) }),
               h(ProjectMenu, { project: p, onRename: renameProject, onUnregister: unregisterProject, onMove: shared ? null : moveProject, canMoveUp: index > 0, canMoveDown: index < projects.length - 1, onShare: shared ? null : setSharing })
             ),

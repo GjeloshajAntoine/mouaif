@@ -63,7 +63,7 @@ function createView(project, catalog = [], { saveStatus = 200, saveError = '', a
   const context = vm.createContext({
     URLSearchParams, TextEncoder, setTimeout, clearTimeout,
     activeProject: { value: { dir: '' } }, setActiveProject() {},
-    Fragment: 'fragment', ToolTree: 'tool-tree', McpAuthSeg: 'mcp-auth',
+    Fragment: 'fragment', Icon: 'icon', ToolTree: 'tool-tree', McpAuthSeg: 'mcp-auth',
 // The shared per-tool authorization control and its helpers. The
 // component files are evaluated with their imports stripped, so the
 // names they reference have to exist on the context.
@@ -74,6 +74,7 @@ TOOL_MODE_CHOICES: [{ value: 'off', label: 'Off' }, { value: 'ask', label: 'Ask'
 ASK_USER_MODE_CHOICES: [{ value: 'off', label: 'Off' }, { value: 'ask', label: 'Ask' }],
 segMode: (mode) => (mode === 'allowlist' ? 'ask' : mode),
     ToolViewEditor: 'tool-view-editor',
+    AgentFileList: 'agent-file-list',
     AgentFilePicker: 'file-picker', WebpreviewModal: 'preview-modal', PreviewUrlPrompt: 'preview-prompt',
     useState: (initial) => {
       const i = cursor++;

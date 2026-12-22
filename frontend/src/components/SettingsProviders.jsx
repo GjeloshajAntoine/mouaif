@@ -1,5 +1,6 @@
 // mouaif web — SettingsProvidersView, SettingsProviderNewView + SettingsProviderEditView
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson, loadApp, saveApp, appProviders, loadAccounts, loadCodexRuntime, codexAccountLabel, codexAccountStatus, codexTransferEligible, codexLocalRuntime, checkConnection, providerDef, connectionType, authNsForProvider } from '../api.js';
@@ -65,9 +66,9 @@ export function SettingsProvidersView() {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Providers'),
-      h('a', { href: '#/settings/providers/new', class: 'page-bar__add tap-target' }, '+ Add provider')
+      h('a', { href: '#/settings/providers/new', class: 'page-bar__add page-bar__add--label tap-target' }, '+ Add provider')
     ),
     // The scroll container. Flush routes (no tab bar) only scroll when
     // <main> has a single root <section> child — `.app__main--flush >
@@ -1018,7 +1019,7 @@ export function SettingsProviderEditView(props) {
     const addChoice = providerChoice(id);
     return h(Fragment, null,
       h('div', { class: 'view-head' },
-        h('a', { href: '#/settings/providers', class: 'view-back', 'aria-label': 'Back to providers' }, '←'),
+        h('a', { href: '#/settings/providers', class: 'view-back', 'aria-label': 'Back to providers' }, h(Icon, { name: 'back', size: 20 })),
         h('h2', { class: 'view-title' }, addChoice ? addChoice.label : 'Provider not found')
       ),
       h('section', null,
@@ -1034,7 +1035,7 @@ export function SettingsProviderEditView(props) {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: id ? '#/settings/providers' : '#/settings/providers/new', class: 'view-back', 'aria-label': id ? 'Back to providers' : 'Back to the provider list' }, '←'),
+      h('a', { href: id ? '#/settings/providers' : '#/settings/providers/new', class: 'view-back', 'aria-label': id ? 'Back to providers' : 'Back to the provider list' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, titleText)
     ),
     h('section', null,

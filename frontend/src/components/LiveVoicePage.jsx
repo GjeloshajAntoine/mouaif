@@ -16,6 +16,7 @@
 // Mobile-first: one column, the dictation page's cards and 56px primary
 // button, and no hover-only affordances (style notes in live-voice.css).
 import { h } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchJson, activeProject, appProviders, connectionType, providerDef, saveApp } from '../api.js';
 import { nav } from '../router.js';
@@ -424,7 +425,7 @@ export function LiveVoiceView() {
 
   return h('section', { class: 'dictation live-voice' },
     h('div', { class: 'view-head' },
-      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, '←'),
+      h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Live voice')
     ),
     h('p', { class: 'dictation__intro' },

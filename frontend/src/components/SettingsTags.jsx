@@ -10,7 +10,8 @@
 //   POST   /api/projects/:id/tags/scan
 //   DELETE /api/projects/:id/tags/files/<relPath>
 import { h, Fragment, render } from 'preact';
-import { useState, useEffect } from 'preact/hooks';
+import { Icon } from './Icon.jsx';
+import { useState, useEffect, useRef } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { createVirtualList } from '../virtual-list.js';
 import { NoProjectNotice } from './settings/NoProjectNotice.jsx';
@@ -79,6 +80,11 @@ export function SettingsTagsView(props) {
   }
 
   async function persist(newMap) {
+    const failed = (text) => {
+      setStatusMsg({text, kind: 'error'});
+      setTagMap(m => ({ ...m })); // redraw the rows from what is really saved
+      return false;
+    };
     let r;
     try {
       r = await fetchJson(base(), {
@@ -86,9 +92,11 @@ export function SettingsTagsView(props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tags: newMap })
       });
-    } catch { setStatusMsg({text: 'network error', kind: 'error'}); return false; }
-    if (r.status !== 200) { setStatusMsg({text: 'save failed: HTTP ' + r.status, kind: 'error'}); return false; }
-    setTagMap(r.body.tags || {});
+    } catch { return failed('network error'); }
+    if (r.status !== 200) return failed('save failed: HTTP ' + r.status);
+    const saved = r.body.tags || {};
+    setTagMap(saved);
+    setStatusMsg({text: files.length + ' files · ' + Object.keys(saved).length + ' tagged', kind: 'success'});
     return true;
   }
 
@@ -124,6 +132,19 @@ export function SettingsTagsView(props) {
     const entry = tagMap[f.path] || null;
     const isTagged = !!entry;
     const pathParts = taggedPathParts(f.path);
+    // Save the line range once both ends make sense, or clear it once both are
+    // empty. Saving a half-typed range would redraw the row and blank it.
+    // Bound as onChangeCapture: preact/compat turns onChange on a text field
+    // into `input`, which would save on every keystroke.
+    const saveExcerpt = async (e) => {
+      const [from, to] = [...e.target.parentNode.querySelectorAll('input')].map(el => el.value.trim());
+      const start = parseInt(from, 10);
+      const end = parseInt(to, 10);
+      const cleared = !from && !to;
+      if (cleared ? !(entry && entry.excerpt) : !(start >= 1 && end >= start)) return;
+      const cur = { ...(entry || { tags: [], includeInChat: true }), excerpt: cleared ? null : { start, end } };
+      await persist({ ...tagMap, [f.path]: cur });
+    };
     
     return h('div', { class: 'tags__row' + (isTagged ? ' is-tagged' : '') + (f.binary ? ' is-binary' : '') },
       h('div', { class: 'tags__row-head' },
@@ -147,12 +168,11 @@ export function SettingsTagsView(props) {
               'aria-label': 'Remove tag ' + t,
               onClick: async () => {
                 const newMap = { ...tagMap };
-                const cur = newMap[f.path];
-                if (!cur) return;
+                if (!newMap[f.path]) return;
+                const cur = { ...newMap[f.path] };
                 cur.tags = cur.tags.filter(x => x !== t);
-                if (!cur.tags.length && cur.excerpt == null && cur.includeInChat) {
-                  delete newMap[f.path];
-                }
+                if (!cur.tags.length && cur.excerpt == null && cur.includeInChat) delete newMap[f.path];
+                else newMap[f.path] = cur;
                 await persist(newMap);
               }
             }, '×')
@@ -167,8 +187,8 @@ export function SettingsTagsView(props) {
                 const val = ev.target.value.trim().replace(/,+$/, '');
                 if (!val) return;
                 const newMap = { ...tagMap };
-                const cur = newMap[f.path] || { tags: [], excerpt: null, includeInChat: true };
-                if (!cur.tags.includes(val)) cur.tags.push(val);
+                const cur = { ...(newMap[f.path] || { tags: [], excerpt: null, includeInChat: true }) };
+                if (!cur.tags.includes(val)) cur.tags = [...cur.tags, val];
                 newMap[f.path] = cur;
                 ev.target.value = '';
                 await persist(newMap);
@@ -181,12 +201,15 @@ export function SettingsTagsView(props) {
             h('input', {
               type: 'checkbox',
               class: 'checkbox',
-              checked: entry ? entry.includeInChat !== false : true,
+              // The server sends only files that have an entry.
+              checked: !!entry && entry.includeInChat !== false,
               onChange: async (e) => {
                 const newMap = { ...tagMap };
-                const cur = newMap[f.path] || { tags: [], excerpt: null, includeInChat: true };
+                const cur = { ...(newMap[f.path] || { tags: [], excerpt: null, includeInChat: true }) };
                 cur.includeInChat = e.target.checked;
-                newMap[f.path] = cur;
+                // Unticking a file that has nothing else set clears its entry.
+                if (!cur.includeInChat && !cur.tags.length && cur.excerpt == null && !cur.note) delete newMap[f.path];
+                else newMap[f.path] = cur;
                 await persist(newMap);
               }
             }),
@@ -200,43 +223,16 @@ export function SettingsTagsView(props) {
               class: 'tags__excerpt-num',
               placeholder: 'start',
               value: entry && entry.excerpt ? entry.excerpt.start : '',
-              onChange: async (e) => {
-                const newMap = { ...tagMap };
-                const cur = newMap[f.path] || { tags: [], excerpt: null, includeInChat: true };
-                const s = parseInt(e.target.value, 10);
-                const exEnd = document.getElementById(`tags-ex-end-${encodeURIComponent(f.path)}`);
-                const ev = exEnd ? exEnd.value : (entry && entry.excerpt ? entry.excerpt.end : '');
-                const end = parseInt(ev, 10);
-                if (Number.isInteger(s) && Number.isInteger(end) && s >= 1 && end >= s) {
-                  cur.excerpt = { start: s, end };
-                } else {
-                  cur.excerpt = null;
-                }
-                newMap[f.path] = cur;
-                await persist(newMap);
-              }
+              onChangeCapture: saveExcerpt
             }),
             '–',
             h('input', {
-              id: `tags-ex-end-${encodeURIComponent(f.path)}`,
               type: 'number',
               min: '1',
               class: 'tags__excerpt-num',
               placeholder: 'end',
               value: entry && entry.excerpt ? entry.excerpt.end : '',
-              onChange: async (e) => {
-                const newMap = { ...tagMap };
-                const cur = newMap[f.path] || { tags: [], excerpt: null, includeInChat: true };
-                const end = parseInt(e.target.value, 10);
-                const s = entry && entry.excerpt ? entry.excerpt.start : '';
-                if (Number.isInteger(s) && Number.isInteger(end) && s >= 1 && end >= s) {
-                  cur.excerpt = { start: s, end };
-                } else {
-                  cur.excerpt = null;
-                }
-                newMap[f.path] = cur;
-                await persist(newMap);
-              }
+              onChangeCapture: saveExcerpt
             })
           ),
           h('button', {
@@ -262,19 +258,26 @@ export function SettingsTagsView(props) {
     );
   }
 
+  // The virtual list keeps the callback it was created with, so it reads the
+  // current renderRow from here. The first render's own copy has no project id
+  // and an empty tag map, and saving from it would drop every other tag.
+  const renderRowRef = useRef(renderRow);
+  renderRowRef.current = renderRow;
+
   useEffect(() => {
     const listEl = document.getElementById('tags-list-container');
     if (!listEl) return;
     const vl = createVirtualList({
       scroller: listEl,
-      itemHeight: 248,
+      // One line each for name, folder, chips and controls (features.css).
+      itemHeight: 156,
       overscan: 3,
       data: [],
       render: (file, node) => {
         // Preact requires explicit rendering into the dom node for virtualization, 
         // but now we'll pass our vnode to Preact's render
         node.className = 'tags__virtual-slot';
-        render(renderRow(file), node);
+        render(renderRowRef.current(file), node);
       }
     });
     setVirtualList(vl);
@@ -302,10 +305,11 @@ export function SettingsTagsView(props) {
         // use local override for id() function scope issues inside effects where state may lag
         const originalId = id;
         const tempBase = () => '/api/projects/' + encodeURIComponent(runId) + '/tags';
+        let loadedTags = {};
         const loadTagsTemp = async () => {
           try {
             const r = await fetchJson(tempBase());
-            if (r.status === 200) setTagMap(r.body.tags || {});
+            if (r.status === 200) { loadedTags = r.body.tags || {}; setTagMap(loadedTags); }
             else setStatusMsg({text: 'HTTP ' + r.status, kind: 'error'});
           } catch { setStatusMsg({text: 'network error', kind: 'error'}); }
         };
@@ -317,7 +321,7 @@ export function SettingsTagsView(props) {
             setIsScanning(false);
             if (r.status === 200) {
               setFiles(r.body.files || []);
-              setStatusMsg({text: r.body.files.length + ' files · ' + Object.keys(tagMap).length + ' tagged', kind: 'success'});
+              setStatusMsg({text: r.body.files.length + ' files · ' + Object.keys(loadedTags).length + ' tagged', kind: 'success'});
             } else setStatusMsg({text: 'HTTP ' + r.status, kind: 'error'});
           } catch { setStatusMsg({text: 'network error', kind: 'error'}); setIsScanning(false); }
         };
@@ -336,16 +340,16 @@ export function SettingsTagsView(props) {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: '#/' + back.path, class: 'view-back', 'aria-label': back.label }, '←'),
+      h('a', { href: '#/' + back.path, class: 'view-back', 'aria-label': back.label }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'File tags')
     ),
     // The scroll container. Flush routes (no tab bar) only scroll when
     // <main> has a single root <section> child — `.app__main--flush >
     // section` is the rule that turns it into the internal scroll
     // container. This view previously returned a bare Fragment, so the
-    // hint rows and page bar below the fixed-height tag list were clipped
+    // hint rows and page bar below the tag list were clipped
     // with no way to reach them.
-    h('section', null,
+    h('section', { class: 'tags-view' },
     projectDir ? h('p', { class: 'hint hint--compact' }, projectDir) : null,
     h('p', { class: 'hint hint--compact' }, 'Tag project files, then toggle “Include in chat” to auto-inject them into every chat send. Reference one explicitly with @path in the composer.'),
     h('div', { id: 'tags-list-container', class: 'tags__list', role: 'list', 'aria-label': 'Project files' }),

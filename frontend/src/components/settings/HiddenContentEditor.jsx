@@ -1,4 +1,5 @@
 import { h, Fragment } from 'preact';
+import { Icon } from '../Icon.jsx';
 import { confirmAction } from '../ActionConfirmation.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
@@ -467,7 +468,7 @@ if (draftVal && draftVal.ranges === ranges && draftVal.chars === chars) drafts.d
   const hasHiddenItems = normalized.length > 0 || normalizedChars.length > 0;
   return h(Fragment, null,
     h('div', { class: 'view-head hidden-content__head' },
-      h('button', { class: 'view-back', type: 'button', disabled: saving, onClick: onBack, 'aria-label': 'Back to hidden files' }, '←'),
+      h('button', { class: 'view-back', type: 'button', disabled: saving, onClick: onBack, 'aria-label': 'Back to hidden files' }, h(Icon, { name: 'back', size: 20 })),
       h('div', { class: 'hidden-content__titles' },
         h('h2', { class: 'view-title hidden-content__title', tabIndex: -1, ref: heading, title: filePath }, fileName),
         h('p', { class: 'hidden-content__subtitle' }, 'Select hidden content', fileDir && h('span', { class: 'hidden-content__dir' }, ' · ' + fileDir))
