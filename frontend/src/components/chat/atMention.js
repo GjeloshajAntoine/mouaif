@@ -8,7 +8,7 @@
 // user dismisses it with Escape, taps outside, or completes a
 // selection with Enter/Tab.
 
-import { fetchJson, providerLabel, shareUrl } from '../../api.js';
+import { fetchJson, modelLabel, providerLabel, shareUrl } from '../../api.js';
 import { parseDirectRestartInvocation } from './tools.js';
 
 // ---- Categories ---------------------------------------------------------
@@ -448,7 +448,7 @@ params: null
         out.push({
           id: 'agent:' + a.name,
           label: a.name,
-          subtitle: (a.modelId ? a.modelId + ' · ' : '') + 'agent',
+          subtitle: (a.modelId ? modelLabel(a.modelId, a.providerId) + ' · ' : '') + 'agent',
           category: CATEGORY.AGENTS, icon: 'agent',
           insert: a.name,
           searchText: (a.name + ' agent ' + (a.content || '')).toLowerCase().slice(0, 200)
@@ -462,7 +462,7 @@ params: null
   if (chat && chat.modelId) {
     out.push({
       id: 'model:current',
-      label: chat.modelId,
+      label: modelLabel(chat.modelId, chat.providerId),
       subtitle: providerLabel(chat.providerId) || 'model',
       category: CATEGORY.MODEL, icon: 'model',
       insert: chat.modelId,

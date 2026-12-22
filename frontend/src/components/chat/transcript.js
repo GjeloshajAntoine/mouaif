@@ -32,7 +32,7 @@ import {
   zoomableImage
 } from './toolRender.js';
 import { publish as publishWebPreview } from './webpreviewState.js';
-import { fetchJson } from '../../api.js';
+import { fetchJson, modelLabel } from '../../api.js';
 import { applyReviewToCard } from './shellReview.js';
 import { cssEscape, copyText, messageCopyText } from './utils.js';
 import { formatCost, formatTokens } from '../../usage.js';
@@ -461,7 +461,7 @@ export function appendMessageToTranscript(m, isLive, refs, state) {
   // older transcript saved before modelId was tracked).
   if (m.role === 'assistant') {
     const modelId = m.modelId || (state.chat && state.chat.modelId) || 'assistant';
-    role.textContent = modelId;
+    role.textContent = modelLabel(modelId);
   } else {
     role.textContent = m.role;
   }

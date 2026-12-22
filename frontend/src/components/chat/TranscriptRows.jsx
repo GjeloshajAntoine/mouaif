@@ -5,6 +5,7 @@
 // data-* attributes defined in chat-transcript.css and tool-cards.css.
 
 import { h, createContext } from 'preact';
+import { modelLabel } from '../../api.js';
 import { formatContext } from './usage.js';
 import { useContext, useState, useLayoutEffect, useRef, useMemo } from 'preact/hooks';
 import { renderMarkdown } from '../../markdown.js';
@@ -202,7 +203,7 @@ export function AssistantMessageRow({ row, isLive = false }) {
     'aria-live': isLive ? 'polite' : undefined
   },
     h('div', { class: 'chat-msg__head' },
-      h('div', { class: 'chat-msg__role' }, row.modelId || 'assistant'),
+      h('div', { class: 'chat-msg__role' }, modelLabel(row.modelId) || 'assistant'),
       h('span', { class: 'chat-msg__ts', hidden: !time }, time)
     ),
     h('div', { class: 'chat-msg__body' },

@@ -21,6 +21,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
+import { modelLabel } from '../../api.js';
 import { useModal } from '../../hooks/useModal.js';
 import { getAgentNetwork, subscribeAgentNetwork } from './agentNetworkState.js';
 import { ROOT, NODE_H, layoutNetwork, edgePath, treeRoute, agentCount, activeCount, latestTurnFailed, topLevelAncestor, byDelegation } from './agentNetwork.js';
@@ -438,7 +439,7 @@ export function AgentNetworkDock({ transcriptRef, onJumpToToolCard }) {
       h('strong', null, nodeLabel(sel.id)),
       h('span', { class: 'agent-net__chip agent-net__chip--' + sel.status }, STATUS_TEXT[sel.status] || sel.status),
       sel.agent && sel.agent !== baseLabel(sel) ? h('span', { class: 'agent-net__meta' }, sel.agent) : null,
-      sel.model ? h('span', { class: 'agent-net__meta' }, sel.model) : null,
+      sel.model ? h('span', { class: 'agent-net__meta' }, modelLabel(sel.model, sel.provider)) : null,
       sel.groupId && net.groups.get(sel.groupId) && net.groups.get(sel.groupId).name
         ? h('span', { class: 'agent-net__meta' }, 'group ' + net.groups.get(sel.groupId).name) : null,
       sel.ghost ? null : h('button', {

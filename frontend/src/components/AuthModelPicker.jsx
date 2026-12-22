@@ -3,7 +3,7 @@ import { h } from 'preact';
 import { useState, useMemo, useCallback, useEffect } from 'preact/hooks';
 import { ModelPickerField } from './ModelPickerField.jsx';
 import { ThinkingSelectField } from './ThinkingSelectField.jsx';
-import { providerLabel } from '../api.js';
+import { modelIdentity } from '../api.js';
 import {
 loadPinned, loadRecent, loadRecentFromServer, touchRecent, togglePin,
 migrateProjectScopedBookmarks, liveModelUnion
@@ -103,7 +103,7 @@ setPinned(loadPinned());
 setRecent(loadRecent(bookmarks));
 }, [bookmarks]);
 const effective = value || initialValue;
-const identity = (m) => m ? providerLabel(m.providerId) + ' / ' + m.modelId : 'the chat model';
+const identity = (m) => m ? modelIdentity(m.modelId, m.providerId) : 'the chat model';
 // Server sources read as-is ("agent", "chat default"…) except `call`: the
 // model asked for this model in its subagent call.
 const sourceLabel = modelSource === 'call' ? 'chosen by the model' : modelSource;
@@ -123,6 +123,7 @@ models,
 value,
 variant: 'chat',
 extraProviders: providerIds,
+allowNativeIds: true,
 refresh: providerIds.length ? refresh : undefined,
 allowClear: true,
 clearLabel,

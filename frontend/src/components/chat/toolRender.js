@@ -13,6 +13,7 @@ import {
   normalizeToolName,
   parsePlainFileToolResult
 } from './tools.js';
+import { modelLabel } from '../../api.js';
 import { openBackLayer } from '../../backLayers.js';
 import { renderSettingsChanges } from './settingsChanges.js';
 // Caps for the expanded write_file content preview. The tool itself
@@ -642,7 +643,7 @@ function renderMouaifToolResult(body, r, args, name) {
       title.textContent = String(c.title || c.id || 'chat');
       const meta = document.createElement('span');
       meta.className = 'tool-preview__chat-meta';
-      meta.textContent = [c.modelId || 'no model', c.draftSnippet || null]
+      meta.textContent = [modelLabel(c.modelId, c.providerId) || 'no model', c.draftSnippet || null]
         .filter(Boolean).join(' \u00b7 ');
       row.appendChild(title);
       row.appendChild(meta);

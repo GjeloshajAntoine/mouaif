@@ -31,7 +31,7 @@ const stripModule = (text) => text
 const read = (rel) => stripModule(fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8'));
 
 // ---- 1. the shared choice model -----------------------------------------
-const helpersContext = vm.createContext({ document: { createElement: () => ({}) }, providerLabel: (id) => String(id || '') });
+const helpersContext = vm.createContext({ document: { createElement: () => ({}) }, modelIdentity: (id, provider, sep) => [provider, id].filter(Boolean).join(sep) });
 // `const` bindings in a vm script are not context properties, so the module
 // is evaluated with an explicit export list appended — the same trick the
 // render test uses for the component files.
@@ -85,7 +85,7 @@ function renderShellReviewPage({ resolved, saveStatus = 200, models = [], provid
   const bookmarks = new Set();
   const context = vm.createContext({
     h,
-    Fragment: 'fragment',
+    Fragment: 'fragment', Icon: 'icon',
     ModelPickerField: 'model-picker',
     ThinkingSelectField: 'thinking-select',
     SHELL_REVIEW_MODES: [
@@ -346,7 +346,7 @@ function makeDomNode(tag) {
   };
 }
 function renderReviewBlock(review) {
-  const context = vm.createContext({ document: { createElement: makeDomNode }, providerLabel: (id) => String(id || '') });
+  const context = vm.createContext({ document: { createElement: makeDomNode }, modelIdentity: (id, provider, sep) => [provider, id].filter(Boolean).join(sep) });
   vm.runInContext(read('frontend/src/components/chat/shellReview.js')
     + '\n;globalThis.__block = buildReviewBlock; globalThis.__apply = applyReviewToCard;', context);
   return context.__block(review);
@@ -370,7 +370,7 @@ function renderReviewBlock(review) {
   // Approval card placement: applyReviewToCard inserts the review block ABOVE
   // `.tool-card__actions` (and never inside the `<pre class="tool-card__body">`
   // command detail or below the decision buttons).
-  const context = vm.createContext({ document: { createElement: makeDomNode }, providerLabel: (id) => String(id || '') });
+  const context = vm.createContext({ document: { createElement: makeDomNode }, modelIdentity: (id, provider, sep) => [provider, id].filter(Boolean).join(sep) });
   vm.runInContext(read('frontend/src/components/chat/shellReview.js')
     + '\n;globalThis.__apply = applyReviewToCard;', context);
   const authCard = makeDomNode('div');
@@ -412,7 +412,7 @@ function renderReviewBlock(review) {
   assert.match(routes, /settings\/project\/shell-review/, 'the router has the shell-review page');
   assert.match(routes, /name: 'settingsProjectShellReview'/);
   const app = fs.readFileSync(new URL('../frontend/src/components/App.jsx', import.meta.url), 'utf8');
-  assert.match(app, /settingsProjectShellReview: \[ShellReviewPageView/);
+  assert.match(app, /settingsProjectShellReview: routeEntry\(ShellReviewPageView/);
   const project = fs.readFileSync(new URL('../frontend/src/components/SettingsProject.jsx', import.meta.url), 'utf8');
   assert.match(project, /settingsLink\(['"]settings\/project\/shell-review['"]/, 'the project page links through the centralized settings link builder');
   assert.match(project, /shellReviewSummary/, 'the link row names the current choice');

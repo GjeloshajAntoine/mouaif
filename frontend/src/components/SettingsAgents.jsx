@@ -9,12 +9,13 @@
 // the edit view keeps the auto-save behavior agents always had — field
 // edits PATCH on a short debounce, no Save button.
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { createAgentAutosave } from './settings/agentAutosave.js';
 import { agentQuery, agentEditorPath } from './settings/agentNavigation.js';
 import { backHref, backTarget } from './settings/projectNavigation.js';
-import { fetchJson, activeProject, providerLabel } from '../api.js';
+import { fetchJson, activeProject, loadApp, modelIdentity } from '../api.js';
 import { back as goBack, replace, replaceUrl } from '../router.js';
 import { ToolTree, buildAgentToolGroups } from './ToolTree.jsx';
 import { sectionIcon } from './settingsProjectUi.js';
@@ -31,6 +32,9 @@ const AGENT_LIMIT_FIELDS = [
   { key: 'maxNesting', label: 'Nesting', min: 0 },
   { key: 'maxRuns', label: 'Total', min: 1 }
 ];
+
+// An older pin may name a project model without its provider.
+const runsOn = (agent) => (agent.providerId ? '' : 'project model / ') + modelIdentity(agent.modelId, agent.providerId);
 
 function resolveProjectDir(view) {
   if (view && view.projectDir) return view.projectDir;
@@ -176,6 +180,8 @@ export function SettingsAgentsView(props) {
     catch (err) { setStatusMsg({ text: 'network error', kind: 'error' }); return; }
     if (r.status !== 200) { setStatusMsg({ text: 'HTTP ' + r.status, kind: 'error' }); return; }
     const list = r.body.agents || [];
+    // Connection names come from the app settings.
+    await loadApp().catch(() => {});
     setAgents(list);
     try {
       const dr = await fetchJson('/api/agents/_default?projectDir=' + encodeURIComponent(projectDir));
@@ -192,9 +198,9 @@ export function SettingsAgentsView(props) {
   // one — so it resolves the shared chain inline.
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref(context), class: 'view-back', 'aria-label': backTarget(context).label }, '←'),
+      h('a', { href: backHref(context), class: 'view-back', 'aria-label': backTarget(context).label }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Agents'),
-      h('a', { href: '#/settings/agents/new?' + agentQuery(context), class: 'page-bar__add tap-target' }, '+ Add agent')
+      h('a', { href: '#/settings/agents/new?' + agentQuery(context), class: 'page-bar__add page-bar__add--label tap-target' }, '+ Add agent')
     ),
     h('section', null,
       h('p', { class: 'hint hint--compact' }, 'Subagent delegation personas, saved in the project\'s .mouaif.json. The subagent tool and @-mentions can delegate to them.'),
@@ -205,7 +211,7 @@ export function SettingsAgentsView(props) {
             h('div', { class: 'prompt-row__title' }, 'Default subagent'),
             h('div', { class: 'prompt-row__meta' }, 'Used when the subagent tool is called without an agent'),
             h('div', { class: 'prompt-row__meta' }, defaultAgent && defaultAgent.modelId
-            ? 'Runs on: ' + (providerLabel(defaultAgent.providerId) || 'project model') + ' / ' + defaultAgent.modelId
+            ? 'Runs on: ' + runsOn(defaultAgent)
             : 'Uses the chat model'),
             h('div', { class: 'prompt-row__chev' }, '›')
           )
@@ -217,7 +223,7 @@ export function SettingsAgentsView(props) {
           if (a.toolModes) bits.push('custom permissions');
           else if (a.tools?.includes(AGENT_NONE_SENTINEL)) bits.push('no tools');
           else bits.push(a.tools?.length ? a.tools.length + (a.tools.length === 1 ? ' tool' : ' tools') : 'inherited tools');
-          bits.push(a.modelId ? 'Runs on: ' + (providerLabel(a.providerId) || 'project model') + ' / ' + a.modelId
+          bits.push(a.modelId ? 'Runs on: ' + runsOn(a)
           : 'Uses the chat model');
           const snippet = (a.content || '').trim().replace(/\s+/g, ' ');
           if (snippet) bits.push(snippet.length > 48 ? snippet.slice(0, 48) + '…' : snippet);
@@ -478,7 +484,7 @@ export function SettingsAgentEditView(props) {
   if (!agent) {
     return h(Fragment, null,
       h('div', { class: 'view-head' },
-        h('a', { href: backHref(context), onClick: onBack, class: 'view-back', 'aria-label': back.label }, '←'),
+        h('a', { href: backHref(context), onClick: onBack, class: 'view-back', 'aria-label': back.label }, h(Icon, { name: 'back', size: 20 })),
         h('h2', { class: 'view-title' }, isNew ? 'Add agent' : (isDefault ? 'Default subagent' : 'Edit agent'))
       ),
       h('section', null, h('span', { class: 'status' + (statusMsg.kind ? ' status--' + statusMsg.kind : ''), 'aria-live': 'polite' }, statusMsg.text || 'loading…'))
@@ -515,7 +521,7 @@ export function SettingsAgentEditView(props) {
 
   return h(Fragment, null,
     h('div', { class: 'view-head' },
-      h('a', { href: backHref(context), onClick: onBack, class: 'view-back', 'aria-label': back.label }, '←'),
+      h('a', { href: backHref(context), onClick: onBack, class: 'view-back', 'aria-label': back.label }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, isNew ? 'Add agent' : (isDefault ? 'Default subagent' : agent.name))
     ),
     h('section', { class: 'agent-editor' },
@@ -560,6 +566,7 @@ export function SettingsAgentEditView(props) {
                 : null,
               variant: 'chat',
               extraProviders: modelProviders,
+              allowNativeIds: true,
               pinned,
               recent,
               onTogglePin: (m) => {

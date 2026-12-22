@@ -17,9 +17,10 @@
 // imperative chat picker module. Bookmark state (pinned/recent) is
 // owned by the caller and passed in, so the field stays a pure view.
 import { h } from 'preact';
+import { Icon } from './Icon.jsx';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'preact/hooks';
 import { useBackClose } from '../hooks/useBackClose.js';
-import { fetchJson, loadApp, providerLabel } from '../api.js';
+import { appProviders, fetchJson, isCliConnection, loadApp, modelLabel, providerLabel } from '../api.js';
 import { ModelPreferences } from './ModelPreferences.jsx';
 
 // modelsForField(list) — normalize a flat model list into
@@ -123,7 +124,7 @@ function PinIcon({ pinned }) {
 //                     recent are dropped so nothing is listed twice.
 //   extraProviders  — Array<string> provider ids to show as chips even
 //                     when they currently have zero models
-//   nativeModelProviders — configured chat connections accepting unlisted model IDs
+//   allowNativeIds  — bool, let a CLI connection take a model ID it doesn't list
 //   onOpen          — () => void, called when the sheet opens
 //   children        — optional slot rendered between the head and chips
 export function ModelPickerField(props) {
@@ -147,13 +148,20 @@ export function ModelPickerField(props) {
     pinned,
     onTogglePin,
     preferenceContext,
-    recent,
+    recent: recentProp,
     recommended,
     extraProviders,
-    nativeModelProviders,
+    allowNativeIds = false,
     onOpen,
     children
   } = props;
+
+  // providerLabel and the CLI check read the app settings, which a settings page
+  // opened directly may not have loaded yet. Render again once they arrive.
+  const [appLoaded, setAppLoaded] = useState(false);
+  useEffect(() => { loadApp().then(() => setAppLoaded(true)).catch(() => {}); }, []);
+  const takesNativeIds = (provider) => allowNativeIds && isCliConnection(provider);
+  const nativeKey = appProviders().map(p => p && p.id).filter(takesNativeIds).join('\n');
 
   const list = useMemo(() => {
     const normalized = normalizeModels(models);
@@ -161,14 +169,22 @@ export function ModelPickerField(props) {
       const p = value.providerId || '';
       const id = value.modelId;
       if (!normalized.some((m) => m.id === id && (m.provider || '') === p)) {
-        normalized.unshift({ id, provider: p, label: '', ghost: !nativeModelProviders?.includes(p) });
+        normalized.unshift({ id, provider: p, label: '', ghost: !takesNativeIds(p) });
       }
     }
     for (const row of normalized) {
-      if (row.id === 'default' && nativeModelProviders?.includes(row.provider)) row.label = 'CLI default';
+      if (row.id === 'default' && takesNativeIds(row.provider)) row.label = 'CLI default';
     }
     return normalized;
-  }, [models, value && value.providerId, value && value.modelId, nativeModelProviders]);
+  }, [models, value && value.providerId, value && value.modelId, nativeKey]);
+  // Recents outlive the connection they ran on. Once the settings are loaded,
+  // drop the ones whose provider is gone: picking one could only fail.
+  const extraKey = (extraProviders || []).join('\n');
+  const recent = useMemo(() => {
+    if (!recentProp || !appLoaded) return recentProp;
+    const live = new Set([...appProviders().map(p => p && p.id), ...(extraProviders || []), ...list.filter(m => !m.ghost).map(m => m.provider)]);
+    return recentProp.filter(r => !r.provider || live.has(r.provider));
+  }, [recentProp, appLoaded, extraKey, list]);
   const [open, setOpen] = useState(false);
   // Support both uncontrolled (internal state, the default for the auth
   // card / Agents editor) and controlled (chat head's `open` +
@@ -180,10 +196,6 @@ export function ModelPickerField(props) {
     if (isControlled) { if (onOpenChange) onOpenChange(v); }
     else setOpen(v);
   }, [isControlled, onOpenChange]);
-  // providerLabel reads the app settings, which a settings page opened directly
-  // may not have loaded yet. Render again once they arrive.
-  const [, setLabelsLoaded] = useState(false);
-  useEffect(() => { loadApp().then(() => setLabelsLoaded(true)).catch(() => {}); }, []);
   const [q, setQ] = useState('');
   const [providerFilter, setProviderFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
@@ -377,7 +389,7 @@ export function ModelPickerField(props) {
 
   // Only offer an unlisted ID after the user picks a specific CLI connection.
   // Keep the original case: search is case-insensitive, model IDs aren't.
-  const native = nativeModelProviders?.includes(providerFilter);
+  const native = takesNativeIds(providerFilter);
   const filtered = useMemo(() => {
     let rows = list;
     if (providerFilter !== 'all') rows = rows.filter((m) => m.provider === providerFilter);
@@ -435,7 +447,7 @@ export function ModelPickerField(props) {
     if (searchRef.current) searchRef.current.focus({ preventScroll: true });
   }
 
-  const trigId = sel ? sel.modelId : (allowClear ? clearLabel : placeholder);
+  const trigId = sel ? modelLabel(sel.modelId, sel.providerId) : (allowClear ? clearLabel : placeholder);
   const trigProvider = sel ? providerLabel(sel.providerId) : (noProviders ? 'add a provider in Settings → Providers' : '');
   const isEmpty = !sel && !allowClear;
   const rootClass = 'mp'
@@ -458,7 +470,7 @@ export function ModelPickerField(props) {
       h('span', { class: 'mp__id' }, trigId),
       h('span', { class: 'mp__provider' }, trigProvider)
     ),
-    h('span', { class: 'mp__caret', 'aria-hidden': 'true' }, '▾')
+    h('span', { class: 'mp__caret', 'aria-hidden': 'true' }, h(Icon, { name: 'chevron-down', size: 12 }))
     ),
     effectiveOpen ? h(isSheet ? 'dialog' : 'div', {
       class: 'mp__pop',
@@ -705,7 +717,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
       seen.add(key);
       if (pinnedSet && pinnedSet.has(key)) continue;
       const m = (fullList || []).find((x) => keyOf(x) === key);
-      rows.push(m || { id: r.id, provider: r.provider || '', label: '' });
+      rows.push(m || { id: r.id, provider: r.provider || '', label: r.id === 'default' && takesNativeIds(r.provider) ? 'CLI default' : '' });
       if (rows.length >= 5) break;
     }
     if (!rows.length) return null;

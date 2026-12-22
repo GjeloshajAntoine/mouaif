@@ -1,6 +1,6 @@
 // mouaif web — shared API client and settings helpers
 import { signal } from '@preact/signals';
-import { CLI_PROVIDERS, connectionHealth, healthWithoutAsking } from './providerChoices.js';
+import { CLI_PROVIDERS, cliProvider, connectionHealth, healthWithoutAsking } from './providerChoices.js';
 
 // ---- API client --------------------------------------------------------
 
@@ -252,6 +252,27 @@ export function connectionType(connection) {
 export function providerLabel(id) {
   const connection = appProviders().find(p => p && p.id === id);
   return (connection && connection.name) || id;
+}
+
+// isCliConnection(id) — does this connection run a CLI on the server?
+export function isCliConnection(id) {
+  return !!cliProvider(connectionType(appProviders().find(p => p && p.id === id)));
+}
+
+// modelLabel(modelId, providerId) — a CLI's own default is stored as the bare
+// ID 'default', which says nothing once its provider is out of sight.
+// Saved replies carry no provider, so they get the neutral form.
+export function modelLabel(modelId, providerId) {
+  if (modelId !== 'default') return modelId;
+  if (providerId) return isCliConnection(providerId) ? providerLabel(providerId) + ' default' : modelId;
+  return appProviders().some(p => p && isCliConnection(p.id)) ? 'CLI default' : modelId;
+}
+
+// modelIdentity(modelId, providerId, separator) — provider and model on one
+// line. A CLI default's label already names its provider, so it stands alone.
+export function modelIdentity(modelId, providerId, separator = ' / ') {
+  const model = modelLabel(modelId, providerId);
+  return model !== modelId ? model : [providerLabel(providerId), model].filter(Boolean).join(separator);
 }
 
 // authNsForProvider(id) — the *auth* (keyring) namespace a provider connection

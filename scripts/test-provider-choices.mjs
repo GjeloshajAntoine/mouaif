@@ -121,7 +121,7 @@ async function mount(file, component, props) {
   const slots = [], effects = [];
   let cursor, mounted = false;
   const render = runInNewContext(source + '\n' + component, {
-    ...api, ...rules, h, Fragment, back() {}, useBackClose() {}, useLayoutEffect() {},
+    ...api, ...rules, h, Fragment, Icon: 'icon', back() {}, useBackClose() {}, useLayoutEffect() {},
     useMemo: fn => fn(), useCallback: fn => fn, useRef: current => ({ current }),
     useEffect(fn) { if (!mounted) effects.push(fn); },
     useState(initial) {
@@ -190,26 +190,42 @@ try {
     }
   }
 
-  // The shared field is also used for voice and dictation. Only a chat that
-  // explicitly supplies a configured CLI gets free-form model selection.
-  globalThis.fetch = async () => Response.json({ app: { providers: [] } });
+  // The shared field is also used for voice and dictation. Only callers that
+  // opt in get free-form model selection, and only for a CLI connection.
   const provider = 'claude-cli-2';
+  globalThis.fetch = async () => Response.json({ app: { providers: [
+    { id: provider, type: 'claude-cli', name: 'My Claude' }, { id: 'local', type: 'openai-compatible' }
+  ] } });
+  await api.loadApp({ force: true });
+  assert.equal(api.modelLabel('default', provider), 'My Claude default');
+  assert.equal(api.modelLabel('default', 'local'), 'default', 'a real model may be called default');
+  assert.equal(api.modelLabel('default'), 'CLI default');
+  assert.equal(api.modelLabel('opus', provider), 'opus');
+  assert.equal(api.modelIdentity('default', provider), 'My Claude default', 'the provider is named once');
+  assert.equal(api.modelIdentity('opus', provider), 'My Claude / opus');
+  assert.equal(api.modelIdentity('default', 'local', ' · '), 'local · default');
+  assert.equal(api.modelIdentity('opus'), 'opus');
   const nativeId = 'Vendor/Model_v1.2:Plus+[1m]';
-  for (const nativeModelProviders of [undefined, [provider]]) {
+  for (const allowNativeIds of [undefined, true]) {
     let selected;
     const draw = await mount('ModelPickerField', 'ModelPickerField', {
-      open: true, variant: 'chat', nativeModelProviders,
-      models: [{ id: 'default', provider }],
+      open: true, variant: 'chat', allowNativeIds,
+      value: { providerId: provider, modelId: 'default' },
+      models: [{ id: 'default', provider }, { id: 'default', provider: 'local' }],
       onChange: value => { selected = value; }
     });
     const search = value => draw().find(n => n.type === 'input').props.onInput({ currentTarget: { value } });
     const row = id => draw().find(n => n.props['aria-label'] === 'Select model ' + id);
-    assert.equal(draw().some(n => n.props.children === 'CLI default'), !!nativeModelProviders);
+    assert.equal(draw().find(n => n.props.class === 'mp__id').props.children, 'My Claude default');
+    assert.equal(draw().filter(n => n.props.children === 'CLI default').length, allowNativeIds ? 1 : 0);
     search(nativeId);
     assert.ok(!row(nativeId), 'no inferred provider on All');
-    draw().find(n => n.props.class === 'mp__chip').props.onClick();
-    assert.equal(!!row(nativeId), !!nativeModelProviders);
-    if (!nativeModelProviders) continue;
+    const chip = label => draw().find(n => /^mp__chip\b/.test(n.props.class) && toChildArray(n.props.children).some(c => c === label || c?.props?.children === label));
+    chip('local').props.onClick();
+    assert.ok(!row(nativeId), 'API connections keep to their catalog');
+    chip('My Claude').props.onClick();
+    assert.equal(!!row(nativeId), !!allowNativeIds);
+    if (!allowNativeIds) continue;
     row(nativeId).props.onClick();
     assert.equal(selected.providerId, provider);
     assert.equal(selected.modelId, nativeId);
@@ -219,6 +235,11 @@ try {
     }
     search('a'.repeat(200));
     assert.ok(row('a'.repeat(200)));
+  }
+  for (const [file, wanted] of [['chat/ChatHeader', true], ['SettingsAgents', true], ['ShellReviewPage', true],
+    ['AuthModelPicker', true], ['DictationPage', false], ['LiveVoicePage', false]]) {
+    const source = readFileSync(new URL('../frontend/src/components/' + file + '.jsx', import.meta.url), 'utf8');
+    assert.equal(source.includes('allowNativeIds: true'), wanted, file);
   }
 } finally {
   globalThis.fetch = originalFetch;
