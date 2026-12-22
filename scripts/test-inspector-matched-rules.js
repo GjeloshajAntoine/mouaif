@@ -88,6 +88,26 @@ function main() {
   assert.strictEqual(props[2].disabled, true, 'a disabled declaration is kept and marked');
   assert.deepStrictEqual(arr(propsOf(null)), [], 'a missing style yields no properties');
 
+  // --- authored vs expanded -----------------------------------------
+  // Chrome repeats a style as longhands after the declarations it read from the
+  // source; only the latter carry `text`.
+  const twice = normalizeMatchedRules({ matchedCSSRules: [
+    { rule: rule('.base', [['padding', '8px', { text: 'padding: 8px;' }], ['padding-top', '8px'], ['padding-left', '8px']]) },
+    { rule: rule('.top', [['color', '#fff', { text: 'color: #fff;' }], ['padding-top', '2px', { text: 'padding-top: 2px;' }],
+      ['color', 'rgb(255, 255, 255)'], ['padding-top', '2px']]) }
+  ] }, {});
+  const [top, base] = arr(twice.rules);
+  assert.deepStrictEqual(arr(top.props).map((p) => p.name + ':' + p.value), ['color:#fff', 'padding-top:2px'],
+    'a declaration is listed once, as the author wrote it');
+  assert.ok(arr(top.props).every((p) => !p.overridden), 'a rule never overrides its own declaration');
+  assert.strictEqual(arr(top.expanded).length, 0, 'a copy of an authored name is not a longhand');
+  assert.deepStrictEqual(arr(base.props).map((p) => p.name), ['padding']);
+  assert.deepStrictEqual(arr(base.expanded).map((p) => [p.name, p.overriddenBy || '']),
+    [['padding-top', '.top'], ['padding-left', '']],
+    'longhands are kept apart and still say which one lost');
+  assert.deepStrictEqual(arr(base.all).map((p) => p.name), ['padding', 'padding-top', 'padding-left'],
+    'the source lookup still sees every longhand');
+
   // --- ordering and origins -----------------------------------------
   const out = normalizeMatchedRules({
     inlineStyle: cssStyle([['color', 'red']]),

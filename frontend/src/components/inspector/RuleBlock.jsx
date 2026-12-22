@@ -4,6 +4,7 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { RuleEditor } from './RuleEditor.jsx';
 import { DeclarationRow } from './DeclarationRow.jsx';
+import { Icon } from '../Icon.jsx';
 
 export function RuleBlock({
   selector,
@@ -14,6 +15,7 @@ export function RuleBlock({
   open,
   onToggleOpen,
   declarations,
+  expanded,
   editable,
   more,
   highlightedProp,
@@ -22,8 +24,12 @@ export function RuleBlock({
   footer
 }) {
   const [active, setActive] = useState(null);
+  const [showExpanded, setShowExpanded] = useState(false);
+  const longhands = expanded || [];
+  const lost = longhands.filter((d) => d.overridden).length;
   const count = declarations ? declarations.length : 0;
-  const draft = active && declarations.find((d) => d.name === active && !d.disabled);
+  const listed = showExpanded ? (declarations || []).concat(longhands) : (declarations || []);
+  const draft = active && listed.find((d) => d.name === active && !d.disabled);
   function renderEditor(decl) {
     return h(RuleEditor, {
       ...editor, key: decl?.name || 'add', decl, override: !editable,
@@ -39,7 +45,7 @@ export function RuleBlock({
       'aria-expanded': String(!!open),
       onClick: onToggleOpen
     },
-    h('span', { class: 'inspector__rule-caret', 'aria-hidden': 'true' }, open ? '▾' : '▸'),
+    h('span', { class: 'inspector__rule-caret' + (open ? ' is-open' : ''), 'aria-hidden': 'true' }, h(Icon, { name: 'chevron-down', size: 14 })),
     h('span', { class: 'inspector__rule-ident' },
       h('span', { class: 'inspector__rule-sel' }, selector),
       (source || media)
@@ -57,9 +63,9 @@ export function RuleBlock({
     ),
     open
       ? h('div', { class: 'inspector__rule-body' },
-          count > 0
+          listed.length > 0
             ? h('ul', { class: 'inspector__rule-list' },
-                declarations.map((decl) => decl === draft
+                listed.map((decl) => decl === draft
                 ? h('li', { key: 'editor' }, renderEditor(decl))
                 : h(DeclarationRow, {
                   key: decl.key || (decl.name + ':' + (decl.disabled ? 'off' : 'on')),
@@ -77,15 +83,28 @@ export function RuleBlock({
                 }))
               )
             : null,
+          longhands.length > 0
+            ? h('button', {
+              class: 'inspector__rule-longhands',
+              type: 'button',
+              'aria-expanded': String(showExpanded),
+              onClick: () => setShowExpanded(!showExpanded)
+            }, (showExpanded ? 'Hide ' : 'Show ') + longhands.length + (longhands.length === 1 ? ' longhand' : ' longhands')
+              + (lost ? ' · ' + lost + ' overridden' : ''))
+            : null,
           more > 0
             ? h('p', { class: 'inspector__rule-more' }, '+' + more + ' more declaration' + (more === 1 ? '' : 's'))
             : null,
-          editable && editor && !draft
-          ? active === '+' ? renderEditor(null) : h('button', {
-          class: 'inspector__add-prop-btn', type: 'button', onClick: () => setActive('+')
-          }, '＋ Add property')
-          : null,
-          !active && footer || null
+          editable && editor && !draft && active === '+' ? renderEditor(null) : null,
+          !active && ((editable && editor) || footer)
+            ? h('div', { class: 'inspector__rule-actions' },
+                editable && editor
+                  ? h('button', {
+                    class: 'inspector__add-prop-btn', type: 'button', onClick: () => setActive('+')
+                  }, '+ Add property')
+                  : null,
+                footer || null)
+            : null
         )
       : null
   );

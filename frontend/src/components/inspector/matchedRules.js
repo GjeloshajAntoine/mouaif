@@ -121,12 +121,34 @@ export function sourceLocationOf(rule, sheets) {
   return line ? label + ':' + line : label;
 }
 
+// splitExpanded — separate what the author wrote from what Chrome derived.
+//
+// `CSS.getMatchedStylesForNode` lists the declarations found in the source and
+// then the same style again as longhands (`padding: 12px`, then `padding-top`,
+// `padding-right`, …; `color: #fff`, then `color: rgb(255, 255, 255)`). Only the
+// first kind carries its source `text`, and the second is not always flagged
+// `implicit`. Listing both made every rule print twice, with the copy struck
+// through as "overridden" by its own rule. The longhands are returned apart, so
+// the panel can keep them one tap away; a plain copy of an authored name is
+// dropped. A style with no source text at all (browser defaults, the in-page
+// scan) has nothing to tell apart and stays whole.
+export function splitExpanded(style) {
+  const all = ((style && style.cssProperties) || []).filter((p) => p && p.name && !p.implicit);
+  const written = all.filter((p) => p.text);
+  if (!written.length) return { props: propsOf(style), expanded: [] };
+  const names = new Set(written.map((p) => p.name));
+  return {
+    props: propsOf({ cssProperties: written }),
+    expanded: propsOf({ cssProperties: all.filter((p) => !p.text && !names.has(p.name)) })
+  };
+}
+
 // ruleEntry — one normalized rule. `inherited` is a human label for the
 // ancestor the rule was matched on, or '' when the rule applies to the
 // selected element itself. `more` is how many declarations were cut by the
 // per-rule cap.
 function ruleEntry(rule, opts) {
-  const props = propsOf(rule && rule.style);
+  const { props, expanded } = splitExpanded(rule && rule.style);
   if (!props.length) return null;
   const shown = props.slice(0, MAX_PROPS_PER_RULE);
   const origin = opts.origin || 'regular';
@@ -139,10 +161,11 @@ function ruleEntry(rule, opts) {
     media: mediaTextOf(rule),
     inherited: opts.inherited || '',
     props: shown,
+    expanded,
     // Every enabled declaration, uncapped: what the panel's "where does this
     // value come from" lookup reads (styledProps.js). The display cap above
     // must not decide that a rule's 25th declaration styles nothing.
-    all: props.filter((p) => !p.disabled).map((p) => ({ name: p.name, value: p.value, important: p.important })),
+    all: props.concat(expanded).filter((p) => !p.disabled).map((p) => ({ name: p.name, value: p.value, important: p.important })),
     more: Math.max(0, props.length - shown.length)
   };
 }
@@ -188,7 +211,7 @@ function annotateCascadeWinners(rules) {
     const label = r.origin === 'inline' && !r.inherited
       ? 'element.style'
       : (r.inherited ? r.selector + ' (' + r.inherited + ')' : r.selector);
-    for (const p of r.props) {
+    for (const p of r.props.concat(r.expanded)) {
       if (p.disabled) continue;
       const key = p.name.toLowerCase();
       if (p.important) {
@@ -200,7 +223,7 @@ function annotateCascadeWinners(rules) {
   }
 
   for (const r of rules) {
-    for (const p of r.props) {
+    for (const p of r.props.concat(r.expanded)) {
       if (p.disabled) continue;
       const key = p.name.toLowerCase();
       const winner = importantWinner.get(key) || normalWinner.get(key);

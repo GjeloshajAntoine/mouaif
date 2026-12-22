@@ -95,7 +95,7 @@
 .inspector__preview-img:not([src]), .inspector__preview-fs-img:not([src]) { display: none; }
 .inspector__panel :is(button, [role=button]):focus-visible,
 .inspector__panelbar button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.inspector__workspace .inspector__panel-body .inspector__styles { height: 52dvh; }
+.inspector__workspace .inspector__panel-body .inspector__styles { height: 60dvh; }
 /* Only Styles on screen: nothing shares the height, so keep the taller list.
    On a wide screen the grow rule fills the leftover height instead. */
 @media (max-width: 899px) {
@@ -147,13 +147,27 @@
 .inspector__styles .inspector__styles-empty .inspector__styles-select { padding: 0; }
 .inspector__styles :is(.inspector__styles-sel, .inspector__filter-input):not(:focus) { background: var(--bg); }
 .inspector__styles .inspector__styles-tap:enabled:active { background: var(--accent-press); }
-.inspector__styles .inspector__styles-jump { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: 0; }
-.inspector__styles .inspector__styles-jump-chip { border-color: transparent; background: transparent; font-size: .8rem; color: var(--fg-soft); }
-.inspector__styles .inspector__styles-jump-chip.is-on { background: var(--surface); color: var(--accent); border-color: var(--border); box-shadow: inset 0 -2px var(--accent); }
-.inspector__styles .inspector__styles-section { padding-top: 0; }
+/* Three underlined views: Applied styles has the quick controls and the Override
+   action, Style the editable CSS rules, Computed the resolved values. */
+.inspector__styles .inspector__styles-jump { grid-template-columns: repeat(3, auto); justify-content: start; gap: .25rem; padding-block: .125rem; align-items: center; }
+.inspector__styles .inspector__styles-jump-chip { border-color: transparent; background: transparent; font-size: .84rem; color: var(--fg-soft); border-radius: 0; padding-inline: .75rem; }
+.inspector__styles .inspector__styles-jump-chip.is-on { background: transparent; color: var(--fg); border-color: transparent; box-shadow: inset 0 -2px var(--accent); }
+.inspector__styles-override {
+  display: block;
+  margin: .375rem .625rem;
+  min-height: var(--tap-sm);
+  padding: 0 .625rem;
+  font: 600 .78rem var(--font-sans);
+  color: var(--accent);
+  background: transparent;
+  border: 1px solid var(--insp-line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.inspector__styles .inspector__styles-section { padding-top: .25rem; }
 .inspector__styles .inspector__styles-shotwrap { margin: 0; padding: 0; background: none; }
 .inspector__panel-body .inspector__styles .inspector__styles-shot:not(.inspector__styles-shot--sheet) {
-  height: clamp(2.75rem, 7dvh, 6rem);
+  height: clamp(5.5rem, 14dvh, 12rem);
   background-color: var(--bg);
   background-image: radial-gradient(var(--border) 1px, transparent 1px);
   background-size: .75rem .75rem;
@@ -210,7 +224,7 @@
   border-bottom: 1px solid var(--border-strong);
 }
 .tnav__number { color: var(--muted); font-size: .7rem; min-width: 1.2rem; text-align: center; }
-.tnav__hint { color: var(--muted); font: 600 .75rem system-ui; }
+.tnav__hint { color: var(--muted); font: 600 .75rem var(--font-sans); }
 .tnav__branch[aria-current] { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
 .tnav__branch[aria-current] .tnav__hint { color: var(--accent); }
 .tnav__branch:active { background: var(--surface-3); }
@@ -228,14 +242,14 @@
 .inspector__styles .inspector__rule-head[aria-expanded=true] { border-bottom: 1px solid var(--border); }
 /* Rules and Computed share Canvas property typography and separators. */
 .inspector__styles .inspector__rule-block {
-  border: 1px solid var(--border);
+  border: 1px solid var(--insp-line);
   border-radius: var(--r-sm);
   background: var(--surface);
   overflow: hidden;
   margin-block: .25rem;
   padding: 0;
 }
-.inspector__styles .inspector__rule-head { background: var(--surface-2); align-items: center; flex-wrap: nowrap; gap: .25rem; }
+.inspector__styles .inspector__rule-head { background: var(--surface-3); align-items: center; flex-wrap: nowrap; gap: .375rem; padding-inline: .5rem; }
 .inspector__styles .inspector__rule-sel { font-size: .78rem; }
 .inspector__styles .inspector__decl-row { border-bottom: 1px solid var(--border); border-radius: 0; }
 .inspector__styles .inspector__decl-row:last-child { border-bottom: none; }
@@ -250,38 +264,48 @@
 .canvas-identity, .canvas-scope, .canvas-property__controls { display: flex; align-items: center; min-width: 0; }
 .canvas-identity button, .canvas-scope button, .canvas-property button {
   min-width: var(--tap); min-height: var(--tap); background: none; border: 0;
-  font: 500 .78rem system-ui; color: var(--accent); padding-inline: .25rem; cursor: pointer;
+  font: 500 .78rem var(--font-sans); color: var(--accent); padding-inline: .25rem; cursor: pointer;
 }
 .canvas-identity button { border-radius: var(--r-sm); }
 .canvas-identity button:is([aria-expanded=true], :enabled:active) { background: var(--accent-soft); }
 .canvas-identity .canvas-back { font-size: 1.35rem; }
 .canvas-identity button:disabled, .canvas-property button:disabled { opacity: .45; cursor: default; }
 .canvas-identity .inspector__styles-elem { flex: 1; min-width: 0; display: grid; text-align: left; padding: .18rem .45rem; gap: 0; }
-.canvas-identity .inspector__styles-elem-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: .81rem var(--font-mono); }
+.canvas-identity .inspector__styles-elem-name {
+  /* Two lines, so tag#id.class.class is read whole on a phone. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 600 .81rem/1.25 var(--font-mono);
+}
 .canvas-identity .inspector__styles-elem-size { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: .72rem; color: var(--fg-soft); }
 .inspector__tree .tnav { margin: 0; border: 0; }
 .canvas-tree { position: relative; overflow: auto; scrollbar-width: thin; }
 .canvas-divider { position: relative; display: grid; place-items: center; min-height: var(--tap); touch-action: none; cursor: ns-resize; user-select: none; background: var(--surface-2); }
 .canvas-divider span { width: 3rem; height: .3rem; background: var(--muted); border-radius: var(--r-pill); }
 .canvas-divider:focus-visible, .canvas-divider:active { outline: 2px solid var(--accent); outline-offset: -2px; }
-.canvas-tree .tnav__pad { gap: .22rem; padding: 0 .2rem; grid-template-columns: minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr); }
+.canvas-tree .tnav__pad { gap: .22rem; padding: 0 .2rem; grid-template-columns: minmax(0,.85fr) minmax(0,1.6fr) minmax(0,.85fr); }
 .canvas-tree .tnav__col { border: 0; gap: .18rem; background: none; overflow: visible; }
-.canvas-tree .tnav__label { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.18; }
 .canvas-tree .tnav__badge { font-size: .64rem; }
+/* The pane follows the selected sibling, so in a long list the short columns
+   beside it scrolled away and read as "no parent, no children". */
+.canvas-tree :is(.tnav__col--left, .tnav__col--right) { position: sticky; top: 0; align-self: start; overflow: hidden auto; scrollbar-width: none; }
+.canvas-tree .tnav__col > * { flex-shrink: 0; }
 .canvas-tree .tnav__row { min-width: 0; }
 .canvas-tree .tnav__head { z-index: 1; }
 .canvas-divider .tnav__readout { border: 0; overflow-wrap: anywhere; }
 .canvas-divider:active span { background: var(--accent); }
-.canvas-tree .tnav__head { position: sticky; top: 0; background: var(--surface); padding: .25rem 0; text-align: center; text-transform: uppercase; font-size: .6rem; letter-spacing: .04em; }
-.canvas-tree .tnav__row { border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg-soft); padding-inline: .25rem; font-size: .69rem; text-align: center; }
+.canvas-tree .tnav__head { position: sticky; top: 0; background: var(--surface); padding: .25rem; font-size: .68rem; font-weight: 600; color: var(--fg-soft); white-space: nowrap; }
+.canvas-tree .tnav__row { min-height: 1.75rem; border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg-soft); padding-inline: .5rem; font-size: .72rem; text-align: left; }
 .canvas-tree .tnav__row.is-path { color: var(--fg); background: var(--surface-3); }
-.canvas-tree .tnav__row.is-sel { color: var(--accent); background: var(--accent-soft); }
+.canvas-tree .tnav__row.is-sel { color: var(--on-accent); background: var(--accent); box-shadow: none; }
 .inspector__tree .tnav__readout { text-align: center; padding: .12rem; font-size: .65rem; }
-.canvas-identity .canvas-thumb { flex: 0 0 var(--tap); padding: .125rem; background: var(--surface-2); border-radius: var(--r-sm); }
-.canvas-thumb img { display: block; width: 100%; height: calc(var(--tap) - .25rem); object-fit: contain; }
-.canvas-split { display: grid; grid-template-columns: minmax(0,1fr) var(--tap); border-bottom: 1px solid var(--border); }
-.canvas-split .canvas-divider span { width: 60%; }
-.canvas-split .canvas-divider { align-self: end; border-radius: var(--r-sm); }
+.canvas-split { display: grid; grid-template-columns: minmax(0,1fr) 1.625rem; }
+.canvas-split .canvas-divider span { width: .3rem; height: 2rem; }
+.canvas-split .canvas-divider { background: none; border-left: 1px solid var(--border); }
 .canvas-split .canvas-divider .tnav__readout {
   visibility: hidden;
   position: absolute;
@@ -296,13 +320,14 @@
 }
 .canvas-split .canvas-divider:is(:active, :focus-visible) .tnav__readout,
 .canvas-split .canvas-divider .tnav__readout.is-wall { visibility: visible; }
-.canvas-property { display: grid; grid-template-columns: minmax(0,1fr) minmax(calc(3 * var(--tap)),1.4fr) var(--tap); align-items: center; border-bottom: 1px solid var(--border); }
-.canvas-property .canvas-property__name { min-width: 0; text-align: left; display: grid; align-content: center; color: var(--fg); }
-.canvas-property__name code { font: .72rem var(--font-mono); overflow-wrap: anywhere; }
-.canvas-property__name small { font-size: .65rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.canvas-property__controls { background: var(--surface); border-radius: var(--r-sm); }
+.canvas-property { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(calc(3 * var(--tap)),1.2fr) 2rem; align-items: center; padding-block: .1875rem; border-bottom: 1px solid var(--border); }
+.canvas-property .canvas-property__name { min-width: 0; text-align: left; display: grid; align-content: center; color: var(--fg); padding-left: .625rem; }
+.canvas-property__name code { font: 600 .78rem var(--font-mono); overflow-wrap: anywhere; }
+.canvas-property__name small { font-size: .7rem; color: var(--fg-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-property__controls { background: var(--bg); border: 1px solid var(--insp-line); border-radius: var(--r-sm); }
+.canvas-property__controls:focus-within { border-color: var(--accent); }
 .canvas-property__controls button { font-size: 1rem; }
-.canvas-property__controls input { min-height: var(--tap); width: 100%; min-width: 0; background: none; color: var(--fg); text-align: center; font: .77rem var(--font-mono); border: none; padding: 0; }
+.canvas-property__controls input { min-height: var(--tap); width: 100%; min-width: 0; background: none; color: var(--fg); text-align: center; font: 600 .8rem var(--font-mono); border: none; padding: 0; }
 .canvas-property__controls input[type=text]:focus { font-size: 1rem; }
 .canvas-property__controls input[type=color] { flex: 0 0 var(--tap); padding: .38rem; cursor: pointer; }
 .canvas-property__controls input[type=range] { flex: 0 0 55%; accent-color: var(--accent); }
@@ -312,3 +337,90 @@
 .inspector__edit-sheet .inspector__edit-form { gap: .4rem; }
 .inspector__edit-sheet .inspector__edit-body { padding: .45rem .7rem; }
 .inspector__overlay .inspector__edit-sheet { max-height: 65dvh; }
+
+/* ---- Styles: contrast and density ----------------------------------- */
+/* The card used one tone for the header, the scroller and every row, parted by
+   an 8% hairline. Now the scroller is the page background, content sits on
+   raised cards with a visible edge, and controls are one step more compact than
+   the app default so more declarations fit in the same height. */
+.inspector__panel[data-panel="styles"],
+.inspector__styles { --insp-line: color-mix(in srgb, var(--fg) 24%, var(--surface)); }
+.inspector__panel-body .inspector__styles { --tap: 2.25rem; background: var(--bg); }
+.inspector__panel[data-panel="styles"] { border-color: var(--insp-line); }
+.inspector__styles .inspector__styles-pin,
+.inspector__styles .inspector__styles-jump { background: var(--surface-2); border-bottom-color: var(--insp-line); }
+.canvas-identity { gap: .25rem; }
+.inspector__styles .canvas-identity .inspector__styles-elem { background: transparent; }
+.inspector__styles .canvas-identity > button[aria-expanded] { padding-inline: .5rem; font-weight: 600; }
+.inspector__tree:not(:empty) { border: 1px solid var(--insp-line); border-radius: var(--r-sm); overflow: hidden; }
+.tnav__bar { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.tnav__bar .tnav__crumbs { flex: 1; min-width: 0; border: 0; }
+.inspector__tree .tnav__crumb { min-width: 0; min-height: var(--tap-sm); color: var(--fg-soft); }
+.inspector__tree .tnav__crumb.is-here { color: var(--fg); }
+.tnav__view {
+  flex: none;
+  min-height: var(--tap-sm);
+  padding: 0 .625rem;
+  font: 600 .75rem var(--font-sans);
+  color: var(--accent);
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+}
+.canvas-styles { background: var(--surface); border: 1px solid var(--insp-line); border-radius: var(--r-sm); overflow: clip; }
+.canvas-more > summary { padding-inline: .625rem; font-weight: 600; }
+.canvas-more[open] { padding-bottom: .5rem; }
+.inspector__styles .inspector__filter-input { border-color: var(--insp-line); }
+.inspector__rule-caret { display: inline-grid; place-items: center; color: var(--fg-soft); }
+.inspector__rule-caret .icon { transform: rotate(-90deg); }
+.inspector__rule-caret.is-open .icon { transform: none; }
+.inspector__styles .inspector__rule-sel { font-weight: 650; }
+.inspector__styles .inspector__rule-origin { background: transparent; border: 1px solid var(--insp-line); color: var(--fg-soft); }
+.inspector__styles .inspector__rule-group { border: 1px solid var(--insp-line); border-radius: var(--r-sm); margin-block: .25rem; }
+.inspector__styles .inspector__rule-group-head { color: var(--fg); padding: .25rem .5rem; }
+.inspector__styles .inspector__rule-group-body { margin: 0; padding: 0 .375rem .125rem; border: 0; }
+/* Winning values carry the weight. A losing declaration steps back in colour as
+   well as being struck through, so the list can be scanned for what applies. */
+.inspector__styles .inspector__decl-row .inspector__val-text { color: var(--fg); }
+.inspector__styles .inspector__decl-row:is(.is-overridden, .is-off) .inspector__decl-code,
+.inspector__styles .inspector__decl-row:is(.is-overridden, .is-off) .inspector__decl-code * { color: var(--muted); font-weight: 400; }
+/* Strike the name only: through the value, the line hid the dashes of var(--x). */
+.inspector__cascade .inspector__decl-row:is(.is-overridden, .is-off) .inspector__decl-code { text-decoration: none; }
+.inspector__cascade .inspector__decl-row:is(.is-overridden, .is-off) .inspector__decl-prop { text-decoration: line-through; }
+.inspector__styles .inspector__decl-row.is-overridden .inspector__decl-note { color: var(--muted); }
+.inspector__styles .inspector__decl-chev { color: var(--muted); }
+.inspector__rule-longhands {
+  width: 100%;
+  min-height: 1.75rem;
+  padding: 0 .5rem;
+  font: 500 .74rem var(--font-sans);
+  color: var(--fg-soft);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+.inspector__styles .inspector__rule-body { padding: 0; }
+.inspector__rule-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.inspector__styles .inspector__rule-actions .inspector__add-prop-btn { margin: 0; padding: 0 .5rem; border: 0; border-radius: 0; font-size: .8rem; }
+.inspector__rule-actions .inspector__add-prop-btn + .inspector__add-prop-btn { border-left: 1px solid var(--border); }
+.inspector__rule-list + .inspector__rule-actions { border-top: 1px solid var(--border); }
+/* Styles header menu. Items are full-width words, not the row's square icons. */
+.inspector__styles-menu { position: relative; }
+.inspector__panel-head-actions .inspector__styles-menu-pop { right: 0; top: 100%; z-index: 20; }
+.inspector__panel-head-actions .inspector__styles-menu-pop > button { width: 100%; min-height: 2.25rem; padding: .25rem .625rem; color: var(--fg); }
+
+/* Shown and hidden panels differ in more than hue: five lit chips in one accent
+   gave no hint of what a chip does. */
+.inspector__panelchip.is-on { color: var(--fg); }
+.inspector__panelchip.is-on .inspector__panelchip-icon { color: var(--accent); }
+.inspector__panelchip:not(.is-on) .inspector__panelchip-icon { opacity: .7; }
+
+/* Console severity colours the message, not only its badge: strings are green in
+   a log line, which made an error read as a success. */
+.inspector__panel .inspector__row:is(.inspector__row--error, .inspector__row--exception) { background: color-mix(in srgb, var(--danger) 9%, transparent); box-shadow: inset 3px 0 var(--danger); }
+.inspector__panel .inspector__row--warning { background: color-mix(in srgb, var(--warning) 7%, transparent); box-shadow: inset 3px 0 var(--warning); }
+.inspector__row:is(.inspector__row--error, .inspector__row--exception) .inspector__arg--string { color: var(--danger); }
+.inspector__row--warning .inspector__arg--string { color: var(--warning); }

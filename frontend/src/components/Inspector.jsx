@@ -11,10 +11,12 @@
 // the Inspector tab is opened.
 import '../inspector.css';
 import { h, Fragment } from 'preact';
+import { Icon } from './Icon.jsx';
 import { createPortal } from 'preact/compat';
 import { useRef, useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../api.js';
 import { ConsolePanel, NetworkPanel, PreviewPanel, OverviewPanel, StylesPanel, DetailSheet, ConfirmSheet, createCdpConnection } from './inspector/index.js';
+import { createReconnector } from './inspector/reconnector.js';
 import { selectionAcrossModes } from './inspector/targetBar.js';
 import { IntentPanel } from './inspector/IntentPanel.jsx';
 import { buildIntentPrompt } from './inspector/intent.js';
@@ -214,13 +216,13 @@ function TargetMenu(props) {
   const canManage = t && t.id && t.type === 'page';
   return h('div', { ref: menuRef, class: 'inspector__row-menu' },
     h('button', {
-      class: 'icon-btn inspector__row-menu-btn',
-      type: 'button',
-      'aria-haspopup': 'true',
-      'aria-expanded': String(open),
-      'aria-label': 'Target options',
-      onClick: (e) => { e.stopPropagation(); setOpen(!open); }
-    }, '⋯'),
+    class: 'icon-btn inspector__row-menu-btn',
+    type: 'button',
+    'aria-haspopup': 'true',
+    'aria-expanded': String(open),
+    'aria-label': 'Target options',
+    onClick: (e) => { e.stopPropagation(); setOpen(!open); }
+    }, h(Icon, { name: 'more', size: 20 })),
     h('div', {
       class: 'menu-pop inspector__row-menu-pop',
       hidden: !open,
@@ -312,6 +314,29 @@ function SizeDropdown(props) {
   );
 }
 
+// StylesMenu — the selected element's occasional actions, named in words.
+function StylesMenu({ busy, onRefresh, onClear }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useClickOutside(ref, () => setOpen(false), open);
+  const run = (action) => (e) => { e.stopPropagation(); setOpen(false); action(); };
+  return h('div', { ref, class: 'inspector__styles-menu' },
+    h('button', {
+      class: 'icon-btn',
+      type: 'button',
+      'aria-haspopup': 'true',
+      'aria-expanded': String(open),
+      'aria-label': 'Element actions',
+      title: 'Element actions',
+      onClick: (e) => { e.stopPropagation(); setOpen(!open); }
+    }, h(Icon, { name: 'more', size: 18 })),
+    h('div', { class: 'menu-pop inspector__styles-menu-pop', hidden: !open, role: 'menu' },
+      h('button', { class: 'inspector__styles-refresh', type: 'button', role: 'menuitem', disabled: busy, onClick: run(onRefresh) }, 'Refresh styles'),
+      h('button', { class: 'inspector__styles-clear', type: 'button', role: 'menuitem', onClick: run(onClear) }, 'Clear selection')
+    )
+  );
+}
+
 function PanelCard(props) {
 const isVisible = props.isVisible;
 const toggleAria = isVisible ? 'Hide ' + props.label + ' panel' : 'Show ' + props.label + ' panel';
@@ -350,43 +375,12 @@ h('div', { class: 'inspector__panel-head-left' },
     : h('span', { class: 'inspector__panel-title' }, props.label)
 ),
 h('div', { class: 'inspector__panel-head-actions' },
-// Styles panel actions — Clear / Refresh / Pick, the three controls the
-// Styles card used to carry in its own action row inside the card body.
-// They belong here: this row is the *panel's* chrome (it is where the
-// Preview panel keeps its full-screen, refresh, type and eye buttons), and
-// they are card-wide actions rather than a property of the element being
-// read. Lifting them out is what gives the element's identity — a chip the
-// body now carries at full width, tap to copy its selector — the room to
-// stop ellipsizing at the 360 px minimum, which is the whole reason the
-// three labels were crowding it. Glyph-only, with `aria-label` + `title`,
-// like every other control in this row: `.inspector__styles-clear` and
-// friends keep them at a 44 px tap target (inspector-styles.css).
+// Styles panel actions. Pick is the one used all the time, so it keeps its own
+// button; Clear and Refresh are words in the menu beside it, because an
+// unlabelled cross next to the eye read as "close this panel".
 // Before selection the body already offers Pick, and there's nothing to clear or refresh.
 props.stylesActions?.hasElement
 ? h(Fragment, null,
-h('button', {
-class: 'icon-btn inspector__styles-clear',
-type: 'button',
-'aria-label': 'Clear selection',
-title: 'Clear selection',
-onClick: (e) => { e.stopPropagation(); props.stylesActions.onClear(); }
-},
-h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-h('path', { d: 'M6 6 18 18 M18 6 6 18', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' })
-)
-),
-h('button', {
-class: 'icon-btn inspector__styles-refresh',
-type: 'button',
-'aria-label': 'Refresh styles',
-title: 'Refresh styles',
-disabled: props.stylesActions.busy,
-onClick: (e) => { e.stopPropagation(); props.stylesActions.onRefresh(); }
-},
-h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
-h('path', { d: 'M12 4V1L7 6l5 5V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8Z', fill: 'currentColor' })
-)
-),
 h('button', {
 class: 'icon-btn inspector__styles-pick' + (props.stylesActions.pickMode ? ' is-on' : ''),
 type: 'button',
@@ -399,7 +393,8 @@ onClick: (e) => { e.stopPropagation(); props.stylesActions.onPick(); }
 h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
 h('path', { d: 'M5 3l14 7-6.5 1.5L10 19 5 3Z', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round' })
 )
-)
+),
+h(StylesMenu, props.stylesActions)
 )
 : null,
 props.onDraftCraft
@@ -647,6 +642,9 @@ export function InspectorView() {
 // a history rewrite loop would otherwise stack one CDP round-trip per event;
 // the newest answer is the only one worth having.
 const navHistoryBusy = useRef(false);
+// navHistoryAgain — a navigation landed while a read was in flight. That read
+// answers for the page before it, so one more follows.
+const navHistoryAgain = useRef(false);
 // currentTargetRef — the attached target as the *latest* value, for the
 // helpers that run from callbacks created in an earlier render (the CDP
 // navigation handler, the history read's staleness check). Reading the state
@@ -685,6 +683,13 @@ const [draftCraftImage, setDraftCraftImage] = useState(null);
     return VIEWPORT_PRESETS.some((preset) => preset.id === saved) ? saved : fallback;
     } catch { return fallback; }
   });
+  // The CDP callbacks are created once per connection, so they read the size from
+  // here: the state they closed over is the one from the moment of connecting,
+  // and re-applying it undid every later size change on the next navigation.
+  const viewportIdRef = useRef(viewportId);
+  viewportIdRef.current = viewportId;
+  // alive — false once the view is gone, so a slow request cannot reconnect it.
+  const alive = useRef(true);
   const [phase, setPhase] = useState('setup');
   const [, setTick] = useState(0);
   // Chrome profile management (see src/inspectorProfiles.js). The sheet is
@@ -1069,9 +1074,49 @@ rerender();
   const conn = useRef(null);
   const sessionId = useRef(0);
   const eventHandlers = useRef(null);
+  // Timestamp of the newest console message received from the attached tab.
+  const lastConsoleTsRef = useRef(0);
+  // The reconnector outlives a render, so it calls the newest closure.
+  const resumeRef = useRef(null);
+  resumeRef.current = resumeSession;
+  const reconnectorRef = useRef(null);
+  if (!reconnectorRef.current) {
+    reconnectorRef.current = createReconnector({
+      retry: () => resumeRef.current(),
+      isHidden: () => document.visibilityState === 'hidden'
+    });
+  }
+  const reconnector = reconnectorRef.current;
+
+  // Coming back to the page: retry a dropped connection now, or check that one
+  // that still looks open really is.
+  useEffect(() => {
+    const onWake = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (!reconnector.wake()) probeConnection();
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('pageshow', onWake);
+    window.addEventListener('online', onWake);
+    return () => {
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('pageshow', onWake);
+      window.removeEventListener('online', onWake);
+    };
+  }, []);
+
+  // onNewDocument — the page was reloaded or replaced. The selected element and
+  // the undo list point into the old document, where every read and write fails.
+  function onNewDocument() {
+    const acts = stylesHandlesRef.current;
+    if (acts && acts.documentReplaced) acts.documentReplaced();
+    setStylesSelection(null);
+    setSelectionStore(null);
+    setReceipt([]);
+  }
 
   function onTargetNavigated(newUrl, newTitle) {
-  applyViewport(viewportId);
+  applyViewport(viewportIdRef.current);
   if (!newUrl) return;
   setCurrentTarget((prev) => {
   if (!prev) return prev;
@@ -1115,14 +1160,17 @@ rerender();
       captureBeyondViewport: !options || options.captureBeyondViewport !== false,
       cdpSend: conn.current.cdpSend,
       onNavigate: onTargetNavigated,
+      onNewDocument,
       rerender,
-      consoleCountRef, networkCountRef
+      consoleCountRef, networkCountRef,
+      lastConsoleTsRef
     };
     eventHandlers.current = createEventHandlers(state);
     return conn.current;
   }
 
-  function disconnect() {
+  // endSession — drop the CDP connection and what is only valid within it.
+  function endSession() {
   if (conn.current) conn.current.disconnect();
   conn.current = null;
   eventHandlers.current = null;
@@ -1133,6 +1181,15 @@ rerender();
   setSelectionStore(null);
   setReceipt([]);
   revealedSelectionRef.current = '';
+  navHistoryBusy.current = false;
+  navHistoryAgain.current = false;
+  }
+
+  // disconnect — leave the tab: the session plus everything shown about it.
+  function disconnect() {
+  reconnector.stop();
+  endSession();
+  lastConsoleTsRef.current = 0;
   // Full screen is a mode of a live session, so detaching leaves it: the region
   // is about to render the targets list, and a remembered focus id would hide
   // every card of the next attach as soon as the panels came back.
@@ -1142,7 +1199,6 @@ rerender();
   // The history snapshot belongs to the tab that was attached; a new attach
   // must not inherit the previous tab's back/forward availability.
   setNavHistory(null);
-  navHistoryBusy.current = false;
     consoleEntries.current = [];
     networkEntries.current = [];
     setDetailItem(null);
@@ -1156,6 +1212,7 @@ rerender();
   // Persists the choice so re-attach / reload restore the same size.
   function applyViewport(id) {
     const next = id || 'auto';
+    viewportIdRef.current = next;
     setViewportId(next);
     try { localStorage.setItem(VIEWPORT_STATE_KEY, next); } catch { /* ignore */ }
     const handlers = eventHandlers.current;
@@ -1165,19 +1222,72 @@ rerender();
     }
   }
 
-  function connect(target) {
-    if (conn.current) disconnect();
+  // onDropped — the connection of session `c` is gone and we did not close it.
+  // The logs and the panels stay as they are for resumeSession().
+  function onDropped(c, message) {
+    if (conn.current !== c || c.dropped) return;
+    c.dropped = true;
+    setCdpReady(false);
+    setStylesActive(false);
+    setStatus(reconnector.lost() ? 'reconnecting…' : message);
+    rerender();
+  }
+
+  // probeConnection — a socket can still read as open after the phone slept,
+  // although nothing answers on it. The browser process answers this command
+  // itself, so a page paused at a breakpoint does not count as a dead socket.
+  function probeConnection() {
+    const c = conn.current;
+    if (!c || !c.wsRef.current || c.wsRef.current.readyState !== WebSocket.OPEN) return;
+    c.cdpSend('Target.getTargetInfo', {}, 5000).catch((e) => {
+      if (conn.current !== c || !e || e.code !== 'ETIMEDOUT') return;
+      c.disconnect();
+      onDropped(c, 'Disconnected');
+    });
+  }
+
+  // resumeSession — attach to the same tab again. The tab list is read first:
+  // a refused WebSocket does not say whether the tab or Chrome is gone.
+  async function resumeSession() {
+    const c = conn.current;
+    const target = currentTarget;
+    if (!c || !target) { reconnector.stop(); return; }
+    setStatus('reconnecting…');
+    let r = null;
+    try { r = await fetchJson('/api/inspector/targets'); } catch { /* retried below */ }
+    if (!alive.current || conn.current !== c) return;
+    if (!r || r.status !== 200) {
+      const message = 'Disconnected' + (r && r.body && r.body.error ? ': ' + r.body.error : '');
+      setStatus(reconnector.lost() ? 'reconnecting…' : message);
+      return;
+    }
+    const live = (r.body.targets || []).find((row) => row.id === target.id);
+    if (!live) {
+      reconnector.stop();
+      setStatus('Disconnected: this tab is no longer open');
+      return;
+    }
+    connect(live, true);
+  }
+
+  // `resume` keeps the logs and the open panels of the session that dropped.
+  function connect(target, resume) {
+    if (!alive.current) return;
+    if (resume) endSession();
+    else if (conn.current) disconnect();
     const hasPdfViewer = hasPdfViewerTarget(target, targets);
     const c = initCdp({ captureBeyondViewport: !hasPdfViewer });
     const handlers = eventHandlers.current;
 
     setCurrentTarget(target);
     setPhase('inspect');
-    consoleEntries.current = [];
-    networkEntries.current = [];
-    setConsoleCount(0);
-    setNetworkCount(0);
-    setStatus('connecting…');
+    if (!resume) {
+      consoleEntries.current = [];
+      networkEntries.current = [];
+      setConsoleCount(0);
+      setNetworkCount(0);
+    }
+    setStatus(resume ? 'reconnecting…' : 'connecting…');
     const result = c.connect(debuggerUrl, target.id);
     if (result.error) {
       setStatus(result.error);
@@ -1188,6 +1298,7 @@ rerender();
     const isOpen = () => conn.current === c && result.ws.readyState === WebSocket.OPEN;
     result.ws.addEventListener('open', () => {
         if (!isOpen()) return;
+        reconnector.opened();
         rerender();
         setStatus('connected to ' + (target.title || target.url || target.id));
         c.cdpSend('Runtime.enable').catch((err) => { if (isOpen()) setStatus('Runtime.enable failed: ' + err.message); });
@@ -1199,7 +1310,8 @@ rerender();
         c.cdpSend('CSS.enable').catch(() => { /* computed styles unavailable */ });
         c.cdpSend('Page.enable')
         .then(() => { if (isOpen()) setCdpReady(true); })
-        .catch(() => { /* preview unavailable */ });
+        // A page that never answers looks connected but stays on "capturing…".
+        .catch((err) => { if (isOpen()) setStatus('Preview unavailable: ' + err.message); });
         // First history read for the tab we just attached to, so the two arrows
         // start in the right state — a tab the user arrived at by clicking a link
         // has an entry behind it, a fresh tab has neither. The read goes through
@@ -1209,7 +1321,7 @@ rerender();
         // Restore the user's last preview size (device-metrics override).
         // Runs right after Page.enable so the override is applied before the
         // first screenshot capture. 'auto' clears any previous override.
-        applyViewport(viewportId);
+        applyViewport(viewportIdRef.current);
         c.cdpSend('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }).catch(() => { /* emulation unavailable */ });
         c.cdpSend('Performance.enable').catch(() => { /* metrics unavailable */ });
         c.cdpOn('Runtime.consoleAPICalled', handlers.onConsoleEvent);
@@ -1228,12 +1340,9 @@ rerender();
     // on the targets screen. Only a socket still owned by this view
     // reports its own close.
     if (conn.current !== c) return;
-    rerender();
-    setCdpReady(false);
-    setStylesActive(false);
     const code = ev && typeof ev.code === 'number' ? ev.code : 0;
     const reason = c.lastProxyError.current;
-    setStatus(code === 1006 ? 'Disconnected'
+    onDropped(c, code === 1006 ? 'Disconnected'
       : 'Disconnected (code ' + code + ')' + (reason ? ': ' + reason : ''));
     });
     result.ws.addEventListener('error', () => {
@@ -1425,7 +1534,10 @@ rerender();
     setStatus('fetching targets…');
     let r;
     try { r = await fetchJson('/api/inspector/targets'); }
-    catch (e) { setStatus('network error'); return; }
+    catch (e) { if (!conn.current) setStatus('network error'); return; }
+    // A tab was opened while the list was loading. Showing the list now would
+    // take the user off that tab and leave its connection running unseen.
+    if (conn.current || !alive.current) return;
     if (r.status !== 200) {
       const msg = (r.body && r.body.error) ? r.body.error : ('HTTP ' + r.status);
       setStatus(msg);
@@ -1616,11 +1728,16 @@ rerender();
 // `null`, which the arrows read as "unknown": both stay tappable and the
 // server's own verdict answers the tap.
 async function refreshNavHistory(expectedUrl) {
-const target = currentTarget;
-if (!target || !target.id || navHistoryBusy.current || !cdpReady) return;
+// Called from CDP callbacks too, so the target comes from the ref: `currentTarget`
+// is still null in the render those callbacks were created in.
+const target = currentTargetRef.current;
+if (!target || !target.id) return;
+if (navHistoryBusy.current) { navHistoryAgain.current = true; return; }
 navHistoryBusy.current = true;
+const attached = () => currentTargetRef.current && currentTargetRef.current.id === target.id;
 try {
 const r = await fetchJson('/api/inspector/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetId: target.id }) });
+if (!attached()) return;
 if (!r || r.status !== 200 || !r.body || typeof r.body.canGoBack !== 'boolean') {
 setNavHistory(null);
 return;
@@ -1628,9 +1745,13 @@ return;
 if (expectedUrl && movedOffUrl(expectedUrl)) return;
 setNavHistory(r.body);
 } catch (e) {
-setNavHistory(null);
+if (attached()) setNavHistory(null);
 } finally {
 navHistoryBusy.current = false;
+if (navHistoryAgain.current) {
+navHistoryAgain.current = false;
+refreshNavHistory(null);
+}
 }
 }
 // movedOffUrl — whether the attached tab has navigated away from `url` while
@@ -1727,6 +1848,8 @@ return stepAttachedHistory('forward');
     try {
       r = await fetchJson('/api/inspector/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: wanted }) });
     } catch (e) { setStatus('network error'); return; }
+    // The user attached to another tab, or left, while this one was opening.
+    if (conn.current || !alive.current) return;
     if (r.status !== 200 || !r.body || !r.body.target) {
       const msg = (r.body && r.body.error) ? r.body.error : ('HTTP ' + r.status);
       setStatus(msg);
@@ -1735,7 +1858,7 @@ return stepAttachedHistory('forward');
     connect(r.body.target);
   }
 
-  useEffect(() => { loadConfig(); return () => { disconnect(); }; }, []);
+  useEffect(() => { alive.current = true; loadConfig(); return () => { alive.current = false; disconnect(); }; }, []);
 
   if (phase === 'setup') {
     return h(Fragment, null,
@@ -1800,7 +1923,7 @@ return stepAttachedHistory('forward');
   if (phase === 'targets') {
     return h(Fragment, null,
       h('div', { class: 'view-head' },
-        h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to inspector setup', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('setup'); rerender(); } }, '←'),
+        h('a', { href: '#/inspector', class: 'view-back', 'aria-label': 'Back to inspector setup', onClick: (e) => { e.preventDefault(); disconnect(); setPhase('setup'); rerender(); } }, h(Icon, { name: 'back', size: 20 })),
         h('h2', { class: 'view-title' }, 'Inspector')
       ),
       h('section', { class: 'inspector__launch' },
@@ -2024,7 +2147,9 @@ rerender();
   // Console and Network each keep their own internal virtual-list
   // scroller — their body height is bounded by CSS so a busy page
   // doesn't force-grow the panel past the available viewport.
-  const renderPanelBody = (id) => {
+  // `covered` — this is the in-flow copy of the panel that is in full screen.
+  // Both copies stay mounted, and only the one on screen may own the selection.
+  const renderPanelBody = (id, covered) => {
   if (id === 'preview') return h(PreviewPanel, {
   disconnected,
   capture: handlers && handlers.captureScreenshot,
@@ -2098,6 +2223,7 @@ typeBarRef: previewTypeBarRef,
   if (id === 'styles') return h(StylesPanel, {
     // Reconnect can replace the socket without leaving the inspect view.
     key: sessionId.current,
+    covered: !!covered,
     pickNodeAt: handlers ? handlers.pickNodeAt : null,
     selectBySelector: handlers && connected ? handlers.selectBySelector : null,
     refreshNodeModel: handlers ? handlers.refreshNodeModel : null,
@@ -2355,7 +2481,7 @@ h('span', { class: 'inspector__panelchip-label' }, 'Intent')
 h(StatusPill, {
   text: statusText,
   hideConnected: true,
-  onReconnect: t && disconnected ? () => connect(t) : null
+  onReconnect: t && disconnected ? resumeSession : null
 }),
 // Intent (Part H) — the describe-a-change surface, directly above the panels
 // because it is a way to *make* an edit rather than a view of the page. It
@@ -2419,7 +2545,7 @@ INTENT_SURFACE && intentOpen
     onTypeBar: id === 'preview' ? () => previewTypeBarRef.current && previewTypeBarRef.current.open() : null,
     onDraftCraft: id === 'preview' ? () => previewDraftCraftRef.current && previewDraftCraftRef.current() : null,
     key: id
-    }, renderPanelBody(id)))
+    }, renderPanelBody(id, focusPanelId === id)))
     )
     ),
     // The full-screen surface itself.

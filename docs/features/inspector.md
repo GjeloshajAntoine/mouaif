@@ -43,7 +43,7 @@ Opening a panel scrolls it into view. **Pick from preview** brings the page into
 
 Tap the expand icon beside the eye to give a panel the full screen. You can check the number of Console messages and Network requests in the bar without opening either panel.
 
-A header dot replaces the steady “connected to …” message. Other status messages and **Reconnect** appear below the panel bar. If the connection drops, tap **Reconnect** to attach to the same tab again. This starts fresh Console and Network logs. Selector and tree entry controls are unavailable while disconnected.
+A header dot replaces the steady “connected to …” message. Other status messages and **Reconnect** appear below the panel bar. If the connection drops, the Inspector attaches to the same tab again by itself; see [Reloads and dropped connections](#reloads-and-dropped-connections). Selector and tree entry controls are unavailable while disconnected.
 
 ### 1. Preview panel
 - **Live page preview** — captures full-height snapshots of the active page. For Chrome's built-in PDF viewer, the Inspector automatically switches to a viewport capture so Chrome includes the separately composited PDF pages instead of showing only the empty viewer UI shell.
@@ -68,7 +68,7 @@ A header dot replaces the steady “connected to …” message. Other status me
 
 ### 2. Styles panel
 
-Select an element in Preview, browse the element tree or enter a CSS selector. The [Styles panel](./inspector-styles.md) shows a close-up of the element, its place in the document and its CSS. The navigator opens automatically when you select an element. Tap **Hide** to fold it or **Tree** to restore it. Drag the right-edge handle vertically to resize the tree. Tap the thumbnail beside the selector to expand or collapse the preview. **+ Override** sits beside **Styles** and **Computed**.
+Select an element in Preview, browse the element tree or enter a CSS selector. The [Styles panel](./inspector-styles.md) shows a close-up of the element, its place in the document and its CSS. The navigator opens automatically when you select an element. Drag the right-edge handle vertically to resize the tree. Below it, **Applied styles** holds the quick controls and **+ Override**, **Style** the matching CSS rules, and **Computed** the resolved values.
 
 ### 3. Console panel
 - **Live logs** — see `console.log`, `info`, `warn`, and `error` messages with timestamps and severity indicators.
@@ -86,9 +86,17 @@ Select an element in Preview, browse the element tree or enter a CSS selector. T
 
 Info refreshes about every 2.5 seconds.
 
+### Reloads and dropped connections
+
+Reloading or navigating the inspected page clears the selected element and its undo list, because both belong to the old page: select the element again. If the page replaces the element, as React apps often do, **Refresh styles** tells you it is gone.
+
+Phones cut the connection a few seconds after you switch to another app. When you come back, the Inspector reconnects to the same tab and keeps your open panels and the Console and Network logs. Console messages logged while you were away are added; network requests made in that time are not recorded. The selected element and its undo list are cleared, so select the element again.
+
+If the connection drops while you are using the Inspector, it retries for about 30 seconds. After that, tap **Reconnect** to try again. If the tab was closed or Chrome restarted, go back to the target list and choose another tab.
+
 ### Entry retention
 
-Console and Network each keep the newest **2,000 entries**. Disconnecting clears both logs. [Add an entry to a chat draft](./inspector-add-to-chat.md) before disconnecting if you need to keep it. Check the draft for private headers, URLs or response data before sending.
+Console and Network each keep the newest **2,000 entries**. Going back to the target list or opening another tab clears both logs; an automatic reconnect keeps them. [Add an entry to a chat draft](./inspector-add-to-chat.md) before leaving the tab if you need to keep it. Check the draft for private headers, URLs or response data before sending.
 
 ## Tab management
 
@@ -110,7 +118,7 @@ To focus on one panel, tap the [full-screen button](./inspector-fullscreen.md) n
 
 The selected element's own identity (`header.image-mode-dialog-header` plus its box size) is a **tappable chip, the first row of the Styles card body**, and it taps to **copy the selector** — the desktop Styles pane's *Copy selector*. The outcome is reported in the status pill, so a blocked clipboard write is visible instead of silent. The three card-wide actions that used to share that line — Clear, Refresh and Pick, three labelled buttons — moved up into the card header instead, which is where the panel's other chrome lives; with the whole row to itself the identity fits the labels the inspector produces at the 360 px minimum (only a pathologically long `tag#id.class` still ellipsizes, where the old shared row ellipsized everything), and the header stays on a single line. The chip disappears when the selection is cleared with ✕, and it comes back when the panel is switched off and on again, because the panel re-adopts the element the Inspector retains.
 
-The **Canvas** workspace puts a resizable DOM navigator above **Styles / Computed**. Drag the handle to give the editor more room. **Back** revisits a selected element; **Undo** reverses edits. See [Inspector Styles panel](./inspector-styles.md).
+The **Canvas** workspace puts a resizable DOM navigator above **Applied styles / Style / Computed**. Drag the handle to give the editor more room. **Back** revisits a selected element; **Undo** reverses edits. See [Inspector Styles panel](./inspector-styles.md).
 
 ### Closing a tab
 

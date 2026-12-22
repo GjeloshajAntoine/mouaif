@@ -35,6 +35,7 @@
 // word list.
 import { h } from 'preact';
 import { useRef, useEffect } from 'preact/hooks';
+import { Icon } from '../Icon.jsx';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewlineAndIndent } from '@codemirror/commands';
@@ -390,7 +391,7 @@ export function JsConsole(props) {
         'aria-label': 'New line with indent',
         title: 'New line with indent',
         onClick: () => { if (indentRef.current) indentRef.current(); }
-      }, '\u21b5')
+      }, h(Icon, { name: 'enter', size: 18 }))
     ),
     h('div', { ref: hostRef, class: 'inspector__jsconsole-editor', 'aria-label': 'JavaScript console' })
   );

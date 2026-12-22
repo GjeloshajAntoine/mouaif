@@ -2,7 +2,7 @@
 
 ## Overview
 
-The **Style controls** section of the Styles panel edits the selected element with chips, sliders and swatches instead of typed values. It writes the element's own inline style, so every change is visible immediately and reversible with **Remove**.
+**More style controls**, in the **Applied styles** tab of the Styles panel, edits the selected element with chips, sliders and swatches instead of typed values. It writes the element's own inline style, so every change is visible immediately and reversible with **Remove**.
 
 The section's six group chips (**Layout / Spacing / Size / Text / Colour / Effects**) stay **pinned** while its cards scroll, so the group index is reachable from anywhere inside the section. They fit **one row** at the 360 px minimum; the identity row, the section rail and this chip row stack in that order and never overlap.
 

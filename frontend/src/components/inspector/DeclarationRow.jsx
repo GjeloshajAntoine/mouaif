@@ -9,6 +9,7 @@
 // Only editable inline declarations render a toggle checkbox. Tapping the
 // declaration body opens the single StyleEditSheet.
 import { h } from 'preact';
+import { Icon } from '../Icon.jsx';
 import { classify } from './valueKinds.js';
 import { splitValue, valueKind as valueKindOf } from './valueDisplay.js';
 
@@ -102,6 +103,6 @@ export function DeclarationRow({
           ? h('span', { class: 'inspector__decl-note' }, 'Overridden by ' + overriddenBy)
           : null)
     ),
-    h('span', { class: 'inspector__decl-chev', 'aria-hidden': 'true' }, '›')
+    h('span', { class: 'inspector__decl-chev', 'aria-hidden': 'true' }, h(Icon, { name: 'pencil', size: 14 }))
   );
 }

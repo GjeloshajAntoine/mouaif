@@ -133,7 +133,7 @@ for (const id of ['preview', 'styles', 'console', 'network']) {
 check('render branch for overview (fallback)',
   /if \(id === 'network'\) return h\(NetworkPanel[\s\S]{0,220}\n\s*return h\(OverviewPanel/.test(inspector));
 
-const bodyBlock = /const renderPanelBody = \(id\) => \{([\s\S]*?)\n\};/.exec(inspector);
+const bodyBlock = /const renderPanelBody = \(id, covered\) => \{([\s\S]*?)\n\};/.exec(inspector);
 check('renderPanelBody exists', !!bodyBlock);
 if (bodyBlock) {
   for (const [name, comp] of [['preview', 'PreviewPanel'], ['styles', 'StylesPanel'],

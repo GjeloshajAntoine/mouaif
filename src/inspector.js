@@ -415,6 +415,9 @@ function stripTrailingSlash(s) { return String(s || '').replace(/\/+$/, ''); }
 // side does the /json/list call.
 
 async function handleProxy(req, socket, head, opts) {
+  // The target lookup below is async. A browser that drops the connection
+  // meanwhile emits 'error' here, and an unhandled one ends the whole server.
+  socket.on('error', () => {});
   const q = (req.url && req.url.indexOf('?') >= 0)
     ? Object.fromEntries(new URL(req.url, 'http://placeholder').searchParams)
     : {};
@@ -443,6 +446,7 @@ async function handleProxy(req, socket, head, opts) {
     }
   }
 
+  if (socket.destroyed) return;
   let upstreamWs;
   try {
     upstreamWs = new (loadWs().WebSocket)(upstreamWsUrl, { perMessageDeflate: false });
@@ -451,7 +455,13 @@ async function handleProxy(req, socket, head, opts) {
     return;
   }
 
-  let browserWs;
+  // Same for the upstream socket until wirePair() owns it: a rejected browser
+  // handshake never reaches the callback below, so nothing else would listen to
+  // this socket or close it.
+  let paired = false;
+  upstreamWs.on('error', () => {});
+  socket.once('close', () => { if (!paired) upstreamWs.terminate(); });
+
   try {
     // The noServer WebSocketServer lets us complete the upgrade on the
     // browser side ourselves. `opts.wss.handleUpgrade` performs the
@@ -464,7 +474,8 @@ async function handleProxy(req, socket, head, opts) {
     opts.wss.handleUpgrade(req, socket, head, (ws) => {
       // Now that the browser side is upgraded, finish the upstream
       // handshake and start piping.
-      wirePair(ws, upstreamWs);
+      paired = true;
+      wirePair(ws, upstreamWs, opts.pingMs);
     });
   } catch (e) {
     try { upstreamWs.terminate(); } catch { /* ignore */ }
@@ -497,7 +508,28 @@ function writeProxyError(socket, status, code, message) {
   }
 }
 
-function wirePair(browserWs, upstreamWs) {
+// Pings keep an idle connection open through NATs and proxies. They also end
+// one whose phone went away without closing it, which otherwise left Chrome
+// streaming the tab to nobody.
+const PING_MS = 25000;
+const MAX_MISSED_PINGS = 3;
+
+function keepAlive(ws, pingMs) {
+  let missed = 0;
+  const alive = () => { missed = 0; };
+  ws.on('pong', alive);
+  ws.on('message', alive);
+  const timer = setInterval(() => {
+    if (missed >= MAX_MISSED_PINGS) { ws.terminate(); return; }
+    missed++;
+    try { ws.ping(); } catch { /* closing */ }
+  }, pingMs);
+  timer.unref();
+  ws.on('close', () => clearInterval(timer));
+}
+
+function wirePair(browserWs, upstreamWs, pingMs = PING_MS) {
+  keepAlive(browserWs, pingMs);
   const { WebSocket } = loadWs();
   // Open the upstream socket if it isn't already.
   let opened = upstreamWs.readyState === WebSocket.OPEN;
@@ -542,6 +574,8 @@ function wirePair(browserWs, upstreamWs) {
   });
 
   function closeBoth(reason) {
+    // A close reason over 123 bytes throws, which left the browser side open.
+    reason = Buffer.from(reason || '').subarray(0, 120).toString();
     try { browserWs.close(1000, reason || 'upstream closed'); } catch { /* ignore */ }
     try { upstreamWs.close(1000, reason || 'browser closed'); } catch { /* ignore */ }
   }

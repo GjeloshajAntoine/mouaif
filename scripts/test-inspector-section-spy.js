@@ -120,10 +120,12 @@ const stylesCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspecto
 const surfaceCss = fs.readFileSync(path.join(__dirname, '../frontend/src/inspector-styles-surface.css'), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '');
 
-check('the canvas opens with the drag pad and combined Styles editor',
-  panelSource.includes("[['rules', 'Styles'], ['computed', 'Computed']]")
+check('the canvas opens with the drag pad on Applied styles, apart from the Style rules',
+  panelSource.includes("[['applied', 'Applied styles'], ['rules', 'Style'], ['computed', 'Computed']]")
   && panelSource.includes('[pad, setPad] = useState(true)')
-  && panelSource.includes("[rulesTab, setRulesTab] = useState('rules')"));
+  && panelSource.includes("[rulesTab, setRulesTab] = useState('applied')")
+  && panelSource.includes("rulesTab === 'applied' && h('div', { class: 'canvas-styles'")
+  && panelSource.includes("rulesTab !== 'applied' && h('div', { class: 'inspector__styles-section'"));
 check('the active tool carries a class and aria-pressed',
   /' is-on'/.test(panelSource) && /'aria-pressed': String\(rulesTab === id\)/.test(panelSource));
 check('a tap sets the destination as current immediately',

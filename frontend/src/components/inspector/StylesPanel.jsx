@@ -33,6 +33,7 @@
 //     than inlining a monospace wall.
 import { h } from 'preact';
 import { useRef, useState, useEffect, useLayoutEffect, useMemo } from 'preact/hooks';
+import { Icon } from '../Icon.jsx';
 import { markChanged, unmarkChanged, orderChangedFirst } from './stylesOrder.js';
 import { applyPinHeight, applyRailHeight, watchPin } from './pinnedStack.js';
 import { SECTIONS as RAIL_SECTIONS, activeSection, isAtEnd } from './sectionSpy.js';
@@ -233,15 +234,14 @@ const [activeId, setActiveId] = useState(RAIL_SECTIONS[0].id);
 const spyFrame = useRef(0);
 // railRef — the rail's own node, measured so the strips below it can pin under it.
 const railRef = useRef(null);
-// rulesTab — the Rules/Computed switch lives in RulesView (it owns the filter and
-// the paging), but the section rail has to be able to *drive* it: only one tab is
+// rulesTab — which of the panel's three views is open: `applied` (Applied
+// styles: the quick controls), `rules` (Style: the editable CSS rules) or `computed`. RulesView
+// renders the last two and owns their filter and paging, but the section rail has to be able to *drive* it: only one tab is
 // mounted at a time, so a rail chip for the unmounted tab has no section node to
 // scroll to. The panel therefore owns the tab and the spy ignores the section
 // that is not currently rendered (see syncActiveSection).
-const [rulesTab, setRulesTab] = useState('rules');
+const [rulesTab, setRulesTab] = useState('applied');
 const [pad, setPad] = useState(true);
-const [treeOpen, setTreeOpen] = useState(true);
-const [previewOpen, setPreviewOpen] = useState(false);
 const [finding, setFinding] = useState(false);
 const [treeBusy, setTreeBusy] = useState(false);
 const history = useRef([]);
@@ -304,6 +304,7 @@ const receipt = props.receipt || [];
 // panel re-reads the element: its copy of the declarations is stale by then.
 useEffect(() => {
 if (!props.receiptNonce) return;
+if (props.covered) return;
 // The parent reversed an entry, so everything a write touched is stale: the
 // inline declarations, and the matched rules that carry the element's own
 // `element.style` entry (what the origin sentence is built from).
@@ -328,12 +329,39 @@ captureShot();
 const adoptedRef = useRef('');
 useEffect(() => {
 const objectId = props.restoreObjectId || '';
-if (!objectId || adoptedRef.current === objectId) return;
+if (!objectId || props.covered || adoptedRef.current === objectId) return;
 if (modelRef.current) return;              // a live selection of our own wins
 if (!props.refreshNodeModel) return;
-adoptedRef.current = objectId;
-loadModel(() => props.refreshNodeModel(objectId));
+adoptRetained(objectId);
 });
+// adoptRetained — load the element the Inspector retained, in place: it is not a
+// new selection, so nothing scrolls. If it is gone, the Inspector drops it too.
+async function adoptRetained(objectId) {
+adoptedRef.current = objectId;
+keepScrollFor.current = objectId;
+const load = loadModel(() => props.refreshNodeModel(objectId));
+const serial = modelSerial.current;
+if (await load || serial !== modelSerial.current) return;
+history.current = [];
+forgetElement(GONE);
+}
+// covered — full screen mounts a second copy of this panel over this one. While
+// it is up this copy stays quiet (no published selection, no handles, no
+// captures): both used to report their own element, so an undo or a pick could
+// land on the one that was hidden. When it closes, this copy catches up with the
+// element and the edits the user left it with, and only then reports again.
+const [quiet, setQuiet] = useState(!!props.covered);
+useEffect(() => {
+if (props.covered) { setQuiet(true); return; }
+if (!quiet) return;
+const objectId = props.restoreObjectId || '';
+if (!objectId || !props.refreshNodeModel) {
+if (modelRef.current) dropSelection();
+setQuiet(false);
+return;
+}
+adoptRetained(objectId).then(() => setQuiet(false));
+}, [props.covered]);
 
 // tree — the selected element's ancestors and direct children (see
 // readElementTree). Rendered as the breadcrumb at the top of the pinned
@@ -624,14 +652,14 @@ shotLiveBusy.current = false;
 // down for a manual capture) lives in liveShot.js so it is testable on its own.
 useEffect(() => {
 const objectId = model && model.objectId;
-if (!objectId || !props.captureElementShot) return;
+if (!objectId || props.covered || !props.captureElementShot) return;
 const loop = createLiveShot({
 capture: captureShotLive,
 isHidden: () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 });
 loop.start();
 return () => loop.stop();
-}, [model && model.objectId, props.captureElementShot]);
+}, [model && model.objectId, props.captureElementShot, props.covered]);
 // loadTree — read the selected element's ancestors and children for the
 // breadcrumb / child chips. Best-effort and non-blocking: the property
 // lists must not wait on it, and a target that can't answer leaves the tree
@@ -705,7 +733,9 @@ else if (prevId) history.current = [...history.current.slice(-19), prevId];
 setFinding(false);
 setRules(null);
 setChanged([]);
-if (props.onSelectionReset) props.onSelectionReset();
+// Re-adopting the retained element (this panel was switched back on, or entered
+// full screen) is not a new selection: its edits can still be undone.
+if (m.objectId !== props.restoreObjectId && props.onSelectionReset) props.onSelectionReset();
 setSheet(null);
 }
 setModelBoth(m);
@@ -769,12 +799,19 @@ function goBack() {
     return previous;
   }, true);
 }
+// GONE — a node model without a node: the element left the page (a framework such
+// as React replaced it, or the page reloaded) or the page did not answer.
+const GONE = 'This element is no longer on the page. Select it again.';
+function requireNode(m) {
+if (m && !m.node) throw new Error(GONE);
+return m;
+}
 async function loadModel(fn, back = false) {
 const serial = ++modelSerial.current;
 setLoading(true);
 setError('');
 try {
-const m = await fn();
+const m = requireNode(await fn());
 if (serial !== modelSerial.current) return false;
 if (m) { applyModel(m, back); return true; }
 return false;
@@ -791,16 +828,21 @@ if (serial === modelSerial.current) setLoading(false);
 async function pickFromPoint(x, y) {
 if (!props.pickNodeAt) return false;
 const serial = ++modelSerial.current;
+// Taking the serial cancels any read in flight, so that read no longer clears
+// `loading` itself. Without owning it here the panel stayed disabled for good.
+setLoading(true);
 setError('');
 try {
-const m = await props.pickNodeAt(x, y);
+const m = requireNode(await props.pickNodeAt(x, y));
 if (serial !== modelSerial.current) return false;
 if (m) { applyModel(m); return true; }
 setError('Nothing selectable at that point.');
 return false;
 } catch (e) {
-setError((e && e.message) || 'Inspect failed');
+if (serial === modelSerial.current) setError((e && e.message) || 'Inspect failed');
 return false;
+} finally {
+if (serial === modelSerial.current) setLoading(false);
 }
 }
 
@@ -812,7 +854,7 @@ setLoading(true);
 setError('');
 const serial = ++modelSerial.current;
 try {
-const m = await props.selectBySelector(selector);
+const m = requireNode(await props.selectBySelector(selector));
 if (serial !== modelSerial.current) return;
 if (m) {
   if (props.pickMode) props.onPickModeChange?.(false);
@@ -831,8 +873,10 @@ if (serial === modelSerial.current) setLoading(false);
 // cleanup nulls the ref on unmount so a hidden Styles panel can't leave
 // a stale handler wired to the preview.
 useEffect(() => {
-if (props.pickHandlerRef) props.pickHandlerRef.current = pickFromPoint;
-return () => { if (props.pickHandlerRef) props.pickHandlerRef.current = null; };
+const ref = props.pickHandlerRef;
+if (!ref || props.covered) return;
+ref.current = pickFromPoint;
+return () => { if (ref.current === pickFromPoint) ref.current = null; };
 });
 // Publish the selection so the TargetBar above the panels can show the
 // element, its rule chips and where an edit lands. The bar is a separate
@@ -842,7 +886,7 @@ return () => { if (props.pickHandlerRef) props.pickHandlerRef.current = null; };
 // before. `onSelectionChange` is optional: without it this panel behaves as it
 // always did.
 useEffect(() => {
-if (!props.onSelectionChange) return;
+if (!props.onSelectionChange || props.covered || quiet) return;
 props.onSelectionChange({
 label: model ? elementLabel(model.node) : '',
 size: boxSummary(model && model.box),
@@ -862,7 +906,7 @@ editing: sheet ? sheet.prop : '',
 // read it would duplicate is already running.
 busy: !!loading || writing
 });
-}, [model, rules, tree, changed, receipt, sheet, loading, writing]);
+}, [model, rules, tree, changed, receipt, sheet, loading, writing, props.covered, quiet]);
 // Clear the published snapshot on unmount. The Inspector keeps its own copy so
 // the target bar and the receipt survive this panel being switched off — which
 // is the point of the store — but it must stop reading a live snapshot that no
@@ -882,8 +926,9 @@ useEffect(() => () => { if (onSelectionChangeRef.current) onSelectionChangeRef.c
 // second implementation. The selection stays owned here (with the highlight,
 // pinned preview and changed-set reset that go with it); the bar only asks.
 useEffect(() => {
-if (!props.panelHandlesRef) return;
-props.panelHandlesRef.current = {
+const ref = props.panelHandlesRef;
+if (!ref || props.covered) return;
+const handles = {
   // Move the selection up the tree. `levels` is the hop count readElementTree
   // returns (the same number this panel's own breadcrumb passes), with a label
   // match as a fallback so a crumb from a stale tree still works.
@@ -902,9 +947,18 @@ props.panelHandlesRef.current = {
   // mode is armed, the highlight is dropped when it is disarmed). The header
   // button asks through this handle so there is one implementation of the
   // flip rather than a second one that only remembered to set the flag.
-  togglePick: () => togglePickMode()
+  togglePick: () => togglePickMode(),
+  // The page navigated or reloaded, so nothing read from it is valid any more.
+  documentReplaced: () => {
+    const had = !!modelRef.current;
+    history.current = [];
+    adoptedRef.current = props.restoreObjectId || adoptedRef.current;
+    dropSelection();
+    if (had) setError('The page reloaded. Select an element again.');
+  }
 };
-return () => { if (props.panelHandlesRef) props.panelHandlesRef.current = null; };
+ref.current = handles;
+return () => { if (ref.current === handles) ref.current = null; };
 });
 // togglePickMode — switch "pick mode" on or off. When on, tapping the
 // live preview selects an element (routed via the parent's stylesActive,
@@ -1103,8 +1157,7 @@ await revalidate();
 // writtenNames). Only names the element really has are marked.
 if (modelRef.current?.objectId !== objId) return;
 markWritten(prop);
-// Re-capture the pinned preview so the edit is visible in the panel and
-// in the still-open edit sheet.
+// Re-capture the pinned preview so the edit is visible in the panel.
 captureShot();
 }
 // applyControl — the touch surface's write path. A thin wrapper around applyEdit,
@@ -1210,6 +1263,13 @@ setSheet(null);
 setChanged([]);
 setError('');
 }
+// forgetElement — the retained element is gone: drop it here and in the Inspector.
+function forgetElement(message) {
+dropSelection();
+if (props.onSelectionReset) props.onSelectionReset();
+if (props.onCleared) props.onCleared();
+setError(message);
+}
 function clearPick() {
 history.current = [];
 setFinding(false);
@@ -1284,7 +1344,7 @@ h('path', { d: 'M5 3l14 7-6.5 1.5L10 19 5 3Z', fill: 'none', stroke: 'currentCol
 ),
 h('span', null, props.pickMode ? 'Stop picking' : 'Pick from preview')
 ),
-h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading || !props.selectBySelector, onClick: () => { setTreeOpen(true); pickBySelector('body'); } }, 'Browse element tree')
+h('button', { class: 'btn inspector__browse', type: 'button', disabled: loading || !props.selectBySelector, onClick: () => pickBySelector('body') }, 'Browse element tree')
 ),
 h('p', { class: 'inspector__styles-or' }, 'Or enter a CSS selector'),
 selectorField,
@@ -1381,13 +1441,10 @@ onScroll: onPanelScroll
 // (below), and the chip row pins directly under this block, which is 53 px.
 h('div', { class: 'inspector__styles-pin', ref: pinRef },
 h('div', { class: 'canvas-identity' },
-h('button', { type: 'button', class: 'canvas-back', onClick: goBack,
-  disabled: !history.current.length || loading || writing, 'aria-label': 'Back to previous element' }, '‹'),
-h('button', { type: 'button', class: 'canvas-thumb', 'aria-expanded': previewOpen,
-  'aria-label': 'Element preview for ' + label, onClick: () => {
-    setPreviewOpen(!previewOpen);
-    if (!previewOpen) panelRef.current.scrollTop = 0;
-  } }, shot ? h('img', { src: shot.src, alt: '' }) : '⤢'),
+// Only while there is somewhere to go back to: a dead arrow took the
+// selector's room on every first selection.
+history.current.length > 0 && h('button', { type: 'button', class: 'canvas-back', onClick: goBack,
+  disabled: loading || writing, 'aria-label': 'Back to previous element' }, h(Icon, { name: 'back', size: 18 })),
 h('button', {
 class: 'inspector__styles-elem',
 type: 'button',
@@ -1398,9 +1455,7 @@ onClick: () => { if (props.onCopyElement) props.onCopyElement(label); }
 h('span', { class: 'inspector__styles-elem-name' }, identityParts(label)),
 boxSize ? h('span', { class: 'inspector__styles-elem-size' }, boxSize) : null
 ),
-h('button', { type: 'button', 'aria-expanded': finding, onClick: () => setFinding(!finding) }, 'Find'),
-h('button', { type: 'button', 'aria-expanded': treeOpen, onClick: () => setTreeOpen(!treeOpen) }, treeOpen ? 'Hide' : 'Tree'),
-treeOpen && h('button', { type: 'button', onClick: () => setPad(!pad) }, pad ? 'List' : 'Pad')
+h('button', { type: 'button', 'aria-expanded': finding, onClick: () => setFinding(!finding) }, 'Find')
 ),
 finding && selectorField,
 // The error line belongs *inside* the sticky block, with the element it is
@@ -1420,7 +1475,9 @@ copyStatus
 ? h('p', { class: 'inspector__style-copied', role: 'status' }, '✓ ' + copyStatus)
 : null
 ),
-previewOpen && h('div', { class: 'inspector__styles-shotwrap' },
+// The preview is always on: it has no toggle, so the element being edited is
+// in view as soon as it is selected.
+h('div', { class: 'inspector__styles-shotwrap' },
 h('button', {
 class: 'inspector__styles-shot',
 type: 'button',
@@ -1463,12 +1520,12 @@ onUndoAll: () => { setChanged([]); if (props.onUndoAll) props.onUndoAll(); },
 onEditRow: row => openEditor({ prop: row.prop, value: row.to, priority: groupedRows.find(r => r.prop === row.prop)?.priority })
 })),
 h('div', { class: 'inspector__tree', 'aria-busy': String(treeBusy || loading) },
-  !treeOpen ? null : tree ? h('div', { inert: treeBusy || loading ? '' : undefined }, h(TreeNavigator, {
-    tree, pad,
+  tree ? h('div', { inert: treeBusy || loading ? '' : undefined }, h(TreeNavigator, {
+    tree, pad, onTogglePad: () => setPad(!pad),
     onPage: offset => loadTree(model, offset),
     onEdit: () => {
     setRulesTab('rules');
-    railRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    railRef.current?.querySelector('[data-view="rules"]')?.focus({ preventScroll: true });
     const bottom = panelRef.current.querySelector('.inspector__tree').getBoundingClientRect().bottom;
     panelRef.current.scrollTop += bottom - pinRef.current.getBoundingClientRect().bottom;
     },
@@ -1479,9 +1536,9 @@ h('div', { class: 'inspector__tree', 'aria-busy': String(treeBusy || loading) },
     : h('button', { type: 'button', class: 'btn', onClick: () => loadTree(model) }, 'Retry element tree')
 ),
 h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-label': 'Element tools' },
-  [['rules', 'Styles'], ['computed', 'Computed']].map(([id, title]) => h('button', {
+  [['applied', 'Applied styles'], ['rules', 'Style'], ['computed', 'Computed']].map(([id, title]) => h('button', {
     class: 'inspector__styles-jump-chip' + (rulesTab === id ? ' is-on' : ''),
-    type: 'button', key: id, 'aria-pressed': String(rulesTab === id),
+    type: 'button', key: id, 'data-view': id, 'aria-pressed': String(rulesTab === id),
     onClick: () => {
       const panel = panelRef.current;
       if (rulesTab === id) panel.scrollTop = 0;
@@ -1491,12 +1548,12 @@ h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-l
         panel.scrollTop -= Math.max(0, pinRef.current.getBoundingClientRect().bottom - treeBox.bottom);
       }
     }
-  }, title)),
-  h('button', { type: 'button', class: 'inspector__styles-jump-chip', onClick: () => openEditor({ mode: 'add' }) }, '+ Override')
+  }, title))
 ),
-rulesTab === 'rules' && h('div', { class: 'canvas-styles', ref: el => { sectionRefs.current.controls = el; } },
+rulesTab === 'applied' && h('div', { class: 'canvas-styles', ref: el => { sectionRefs.current.controls = el; } },
   compactRows.map(row => h(CanvasProperty, { ...row, key: model.objectId + ':' + row.prop,
     onApply: applyEdit, onEdit: info => openEditor({ ...info, mode: inlineMap.has(info.prop) ? 'edit' : 'override' }) })),
+h('button', { type: 'button', class: 'inspector__styles-override', onClick: () => openEditor({ mode: 'add' }) }, '+ Override'),
 h('details', { class: 'canvas-more' }, h('summary', null, 'More style controls'),
 h(StyleControls, {
 // Keyed by element: a new selection remounts the surface, which is what resets its
@@ -1525,7 +1582,7 @@ revealRef,
 onGroupChange: setTouchGroup
 })
 )),
-h('div', { class: 'inspector__styles-section', ref: (el) => { sectionRefs.current.declared = el; } },
+rulesTab !== 'applied' && h('div', { class: 'inspector__styles-section', ref: (el) => { sectionRefs.current.declared = el; } },
 h(RulesView, {
 key: model.objectId,
 selectionKey: model.objectId,

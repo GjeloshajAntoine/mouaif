@@ -22,6 +22,7 @@
 import { h, Fragment } from 'preact';
 import { createPortal } from 'preact/compat';
 import { useRef, useEffect, useState } from 'preact/hooks';
+import { Icon } from '../Icon.jsx';
 import { useModal } from '../../hooks/useModal.js';
 
 // The localStorage keys for the preview's zoom mode. Module scope, not
@@ -822,7 +823,7 @@ disabled: typePending,
 'aria-label': 'Press Enter in the inspected page',
 title: 'Press Enter in the inspected page',
 onClick: () => submitType('', true)
-}, '↵')
+}, h(Icon, { name: 'enter', size: 18 }))
 : null
 )
 : h('div', { ref: typePanelRef }),
@@ -958,7 +959,7 @@ disabled: typePending,
 'aria-label': 'Press Enter in the inspected page',
 title: 'Press Enter in the inspected page',
 onClick: () => submitType('', true)
-}, '↵')
+}, h(Icon, { name: 'enter', size: 18 }))
 : null
 )
 : null,

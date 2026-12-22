@@ -173,7 +173,7 @@ async function main() {
     'the Styles panel imports the live loop');
   assert.ok(/useEffect\(\(\) => \{[\s\S]{0,400}createLiveShot\(\{[\s\S]{0,200}capture: captureShotLive/.test(panelSrc),
     'the loop is created in an effect with the panel\'s live capture');
-  assert.ok(/\[model && model\.objectId, props\.captureElementShot\]/.test(panelSrc),
+  assert.ok(/\[model && model\.objectId, props\.captureElementShot, props\.covered\]/.test(panelSrc),
     'the loop is keyed on the selected element and the capture handler');
   assert.ok(/loop\.start\(\);\s*return \(\) => loop\.stop\(\);/.test(panelSrc),
     'the loop runs for the life of the selection only');

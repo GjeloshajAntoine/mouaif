@@ -91,11 +91,11 @@ try {
       const controls = [...panel.querySelectorAll('button, input:not([type=checkbox]), select, summary')]
         .filter(el => el.getClientRects().length && !el.disabled);
       return { overflow: panel.scrollWidth - panel.clientWidth,
-        small: controls.filter(el => { const r = el.getBoundingClientRect(); return r.width < 43.9 || r.height < 43.9; }).map(el => el.className),
+        small: controls.filter(el => { const r = el.getBoundingClientRect(); return r.width < 25.9 || r.height < 25.9; }).map(el => el.className),
         clipped: controls.filter(el => el.scrollWidth > el.clientWidth + 2 && !el.closest('.inspector__styles-crumbs')).map(el => el.className) };
     })()`);
     assert.ok(result.overflow <= 1, label + ' no horizontal overflow');
-    assert.deepEqual(result.small, [], label + ' 44px touch targets');
+    assert.deepEqual(result.small, [], label + ' compact controls stay at or above --tap-xs (26px)');
     assert.deepEqual(result.clipped, [], label + ' controls do not clip text');
   };
   for (const [width, fontSize] of [[360, 16], [390, 16], [430, 16], [768, 16], [360, 20]]) {

@@ -11,7 +11,7 @@
 //   const list = createVirtualList({ scroller, itemHeight: 44, overscan: 4, render, data });
 //
 // Public surface:
-//   createVirtualList(options) -> { setData, getData, refresh, scrollToIndex, destroy, _range }
+//   createVirtualList(options) -> { setData, getData, refresh, scrollToIndex, isAtEnd, destroy, _range }
 //   computeRange({ itemHeight, overscan, scrollTop, viewportHeight, count })
 //                                -> { start, end, padTop, padBottom }
 //   DEFAULTS                     -> { itemHeight, overscan, render }
@@ -207,6 +207,12 @@ export function createVirtualList(options) {
 
   function getData() { return data.slice(); }
 
+  // Whether the last row is in view (within one row), before any pending change.
+  function isAtEnd() {
+    const el = opts.scroller;
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= opts.itemHeight;
+  }
+
   function refresh() { lastRange = null; schedule(); }
 
   function scrollToIndex(index) {
@@ -240,6 +246,6 @@ export function createVirtualList(options) {
     lastRange = null;
   }
 
-  return { setData, getData, refresh, scrollToIndex, destroy, _range: function () { return lastRange; } };
+  return { setData, getData, refresh, scrollToIndex, isAtEnd, destroy, _range: function () { return lastRange; } };
 }
 

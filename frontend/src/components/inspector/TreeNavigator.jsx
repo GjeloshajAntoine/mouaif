@@ -58,6 +58,13 @@ export function TreeNavigator(props) {
     const reveal = () => {
       const current = rootRef.current?.querySelector('.is-sel');
       if (current) pane.scrollTop = current.offsetTop - (pane.clientHeight - current.offsetHeight) / 2;
+      // The columns beside it are pinned to the pane, so each keeps its own
+      // scroll: the parent column has to land on the real parent.
+      for (const col of rootRef.current?.querySelectorAll('.tnav__col--left, .tnav__col--right') || []) {
+        col.style.maxHeight = pane.clientHeight + 'px';
+        const path = col.querySelector('.is-path');
+        if (path) col.scrollTop += path.getBoundingClientRect().top - col.getBoundingClientRect().top - (col.clientHeight - path.offsetHeight) / 2;
+      }
     };
     reveal();
     const observer = new ResizeObserver(reveal);
@@ -331,12 +338,17 @@ export function TreeNavigator(props) {
     !pad && h('div', { class: 'tnav__tools' },
     h('strong', null, 'Element tree'),
     h('span', null, sib ? `${selfAt + 1} of ${sib.count}` : 'Root')),
+    h('div', { class: 'tnav__bar' },
     h('div', { class: 'tnav__crumbs', ref: crumbsRef, role: 'group', 'aria-label': 'Parent elements, root first' },
       crumbs.map((a) => [
         h('button', { type: 'button', class: 'tnav__crumb', key: 'c' + a.levels, onClick: () => props.onSelect(a.levels, null) }, a.label),
         h('span', { class: 'tnav__sep', 'aria-hidden': 'true', key: 's' + a.levels }, '›')
       ]),
       h('span', { class: 'tnav__crumb is-here', 'aria-current': 'true' }, tree.label)),
+    props.onTogglePad && h('button', {
+      type: 'button', class: 'tnav__view', onClick: props.onTogglePad,
+      title: pad ? 'Show the tree as a list' : 'Show the drag pad'
+    }, pad ? 'List' : 'Pad')),
     h(CanvasDivider, { hint: pad ? readout : '', blocked: dir && !can }, !pad ? list : h('div', {
     class: 'tnav__pad' + (axis ? ' is-dragging' : ''),
       ref: rootRef,

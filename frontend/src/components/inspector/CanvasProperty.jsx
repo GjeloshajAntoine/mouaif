@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
+import { Icon } from '../Icon.jsx';
 import { scalarValue } from './touchValues.js';
 import { parseColor } from './contrast.js';
 import { rgbToHex } from './ValueHelpers.jsx';
@@ -13,7 +14,9 @@ export function CanvasProperty({ prop, value, priority, source, onApply, onEdit 
   const live = useLiveDeclaration(onApply, prop);
   const color = prop.endsWith('color');
   const parsed = color && parseColor(value);
-  const display = parsed && parsed.a === 1 ? rgbToHex(parsed) : value;
+  // `rgba(0, 0, 0, 0)` is the engine's spelling of transparent, and too long here.
+  const display = value === 'rgba(0, 0, 0, 0)' ? 'transparent'
+    : parsed && parsed.a === 1 ? rgbToHex(parsed) : value;
   const text = draft != null && (focused || live.saving || live.error) ? draft : display;
   const opacity = prop === 'opacity';
   const parts = text.trim().split(/\s+/).map(scalarValue);
@@ -53,6 +56,6 @@ export function CanvasProperty({ prop, value, priority, source, onApply, onEdit 
         onKeyDown: e => { if (!e.isComposing && e.key === 'Enter') e.currentTarget.blur(); }
       }),
       !color && !opacity && nudge(1)),
-    h('button', { type: 'button', 'aria-label': 'Edit ' + prop + ' details', onClick: details }, '⋯'),
+    h('button', { type: 'button', 'aria-label': 'Edit ' + prop + ' details', onClick: details }, h(Icon, { name: 'more', size: 16 })),
     live.error && h('small', { role: 'alert' }, live.error));
 }

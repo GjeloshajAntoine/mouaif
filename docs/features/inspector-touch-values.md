@@ -6,7 +6,7 @@ Every Styles row opens the same value editor **inside the Styles card**, below t
 
 ## Usage
 
-1. Select an element in **Inspector → Styles**, then tap a Declared, Computed, or Matched rules value.
+1. Select an element in **Inspector → Styles**, then tap **⋯** beside a property in **Applied styles**, or a value in **Style** or **Computed**.
 2. Use **Suggested values** for common values and keywords. Grid tracks, ratios, fonts, borders, shadows, images, transforms and transitions have starter presets; numeric families offer numeric presets. **Show all** expands the list and adds search. These are examples, clearly separate from **On this page** suggestions.
 3. Tap a **Unit** chip to keep the number and deliberately change its unit. For example, `16px` becomes `16rem`, **not** `1rem`. With `auto` or an empty length value, choosing a unit starts at zero. Common units have chips; **Other units** expands a selector for physical and viewport units. Units that are invalid for the whole declaration are disabled.
 4. Check **Convert value** to preserve the value when its basis is known: `16px` becomes `1rem` with a 16px root. Unmeasured percentage, viewport or glyph-based conversions are disabled with a reason; uncheck it if a new value, rather than a conversion, is intended.

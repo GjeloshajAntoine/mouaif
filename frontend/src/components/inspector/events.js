@@ -3,6 +3,12 @@
 import { argToString } from './format.js';
 import { normalizeMatchedRules } from './matchedRules.js';
 
+// Row ids key the virtual lists and the detail sheet, so they must be unique.
+// The buffer length is not: it stays at the cap once the buffer is full, and a
+// redirect reuses its request id. Shared by all sessions, because a reconnect
+// keeps the rows of the one before it.
+let entrySeq = 0;
+
 export function createEventHandlers(state) {
   const { consoleEntries, networkEntries, reqMap, consoleVL, networkVL, cdpSend, onNavigate } = state;
 
@@ -13,6 +19,18 @@ export function createEventHandlers(state) {
   // Tests that don't pass refs in still work — fall back to silent stubs.
   const consoleCountRef = state.consoleCountRef || { current: null };
   const networkCountRef = state.networkCountRef || { current: null };
+
+  // Runtime.enable replays the messages Chrome still holds. After a reconnect
+  // the kept log already has the ones up to `replayedUntil`.
+  const lastConsoleTs = state.lastConsoleTsRef || { current: 0 };
+  const replayedUntil = lastConsoleTs.current;
+  function alreadyLogged(params) {
+    const ts = params.timestamp;
+    if (typeof ts !== 'number') return false;
+    if (ts <= replayedUntil) return true;
+    if (ts > lastConsoleTs.current) lastConsoleTs.current = ts;
+    return false;
+  }
 
   function touchEntry(e) { e.rev = (e.rev || 0) + 1; }
 
@@ -43,32 +61,61 @@ export function createEventHandlers(state) {
     }
   }
 
-  function pushConsole() {
+  // perFrame — a page can log hundreds of times inside one frame, and rendering
+  // the list for each of them froze the Inspector. Paint once per frame instead.
+  // The buffers are trimmed per event, not here: a background tab gets no frames.
+  function perFrame(flush) {
+    if (typeof requestAnimationFrame !== 'function') return flush;
+    let queued = false;
+    return () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; flush(); });
+    };
+  }
+
+  // `reveal` — the user ran an expression, so show its result even when they had
+  // scrolled up. Page output only follows a list that is already at its end.
+  let revealConsole = false;
+  function pushConsole(reveal) {
     trim(consoleEntries, null);
+    if (reveal === true) revealConsole = true;
+    paintConsole();
+  }
+  const paintConsole = perFrame(() => {
     const data = consoleEntries.current.slice(-MAX_ENTRIES);
     const vl = consoleVL.current;
     if (vl) {
-      try { vl.setData(data); vl.scrollToIndex(data.length - 1); } catch { /* vl destroyed */ consoleVL.current = null; }
+      try {
+        const follow = revealConsole || !vl.isAtEnd || vl.isAtEnd();
+        vl.setData(data);
+        if (follow) vl.scrollToIndex(data.length - 1);
+      } catch { /* vl destroyed */ consoleVL.current = null; }
     }
+    revealConsole = false;
     if (consoleCountRef.current) consoleCountRef.current(data.length);
-  }
+  });
 
   function pushNetwork() {
     trim(networkEntries, reqMap);
+    paintNetwork();
+  }
+  const paintNetwork = perFrame(() => {
     const data = networkEntries.current.slice(-MAX_ENTRIES);
     const vl = networkVL.current;
     if (vl) {
       try { vl.setData(data); } catch { /* vl destroyed */ networkVL.current = null; }
     }
     if (networkCountRef.current) networkCountRef.current(data.length);
-  }
+  });
 
   function onConsoleEvent(params) {
+    if (alreadyLogged(params)) return;
     const args = params.args || [];
     const text = args.map(argToString).join(' ');
     const ts = Date.now();
     const entry = {
-      id: 'c' + ts + '-' + consoleEntries.current.length,
+      id: 'c' + ts + '-' + (++entrySeq),
       kind: 'console',
       level: params.type || 'log',
       text,
@@ -96,7 +143,7 @@ export function createEventHandlers(state) {
   // Returns the result value/description so the caller can act on it.
   async function evaluateExpression(expression) {
     const ts = Date.now();
-    const mkId = () => 'c' + ts + '-' + consoleEntries.current.length;
+    const mkId = () => 'c' + ts + '-' + (++entrySeq);
     if (!cdpSend || !expression || !String(expression).trim()) return null;
     let entry;
     try {
@@ -106,7 +153,7 @@ export function createEventHandlers(state) {
         returnByValue: true,
         awaitPromise: true,
         objectGroup: 'mouaif-console'
-      });
+      }, 0); // the user's own code may await for as long as it likes
       entry = {
         id: mkId(),
         kind: 'console',
@@ -162,16 +209,17 @@ export function createEventHandlers(state) {
       };
     }
     consoleEntries.current.push(entry);
-    pushConsole();
+    pushConsole(true);
     return entry;
   }
 
   function onExceptionEvent(params) {
+    if (alreadyLogged(params)) return;
     const ex = params.exceptionDetails || {};
     const text = (ex.exception && (ex.exception.description || ex.exception.value)) || ex.text || 'exception';
     const ts = Date.now();
     const entry = {
-      id: 'c' + ts + '-' + consoleEntries.current.length,
+      id: 'c' + ts + '-' + (++entrySeq),
       kind: 'exception',
       level: 'error',
       text,
@@ -192,7 +240,7 @@ export function createEventHandlers(state) {
   function onRequestWillBeSent(params) {
     const req = params.request || {};
     const entry = {
-      id: 'n' + (params.requestId || '') + '-' + reqMap.current.size,
+      id: 'n' + (params.requestId || '') + '-' + (++entrySeq),
       requestId: params.requestId,
       kind: 'request',
       method: req.method || 'GET',
@@ -1085,6 +1133,9 @@ return buildNodeModel(objectId);
   const r = await cdpSend('Runtime.callFunctionOn', {
   objectId,
   functionDeclaration: 'function(p, v, pr){'
+  // A page built with React or similar can replace the node at any time. A write
+  // to the detached copy succeeds and shows nothing, so report it instead.
+  + ' if (this.isConnected === false) return { ok: false, error: "This element is no longer on the page. Select it again." };'
   + ' var s = this.style;'
   + ' try {'
   + '  var before = s.cssText;'
@@ -1195,7 +1246,10 @@ const out = { netCount: networkEntries.current.length };
     const frame = params && params.frame;
     if (!frame) return;
     // Main frame navigation: frame.parentId is missing or null
-    if (!frame.parentId && typeof onNavigate === 'function') {
+    if (frame.parentId) return;
+    // Every objectId of the previous document died with it.
+    if (typeof state.onNewDocument === 'function') state.onNewDocument();
+    if (typeof onNavigate === 'function') {
       onNavigate(frame.url || '', frame.name || '');
     }
   }

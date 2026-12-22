@@ -1,4 +1,5 @@
-// RulesView — everything below TreeNavigator in the Inspector Styles tab.
+// RulesView — the Style (`rules`) and Computed views of the Inspector Styles
+// panel. The Applied styles view, with the quick controls, is StylesPanel's own.
 //
 // Layout (mobile-first, 360–430 px):
 //   1. Segmented switch: [ Rules ] [ Computed ]  (Rules is default)
@@ -18,6 +19,7 @@
 import { h, Fragment } from 'preact';
 import { useState, useMemo, useEffect } from 'preact/hooks';
 import { RuleBlock } from './RuleBlock.jsx';
+import { Icon } from '../Icon.jsx';
 import { ValueSwatch, ValueTokens } from './DeclarationRow.jsx';
 import { ORIGIN_LABEL } from './matchedRules.js';
 import { FILTERS, filterComputed, pageEnd, moreAfter, emptyMessage, statusLine } from './computedFilter.js';
@@ -134,7 +136,8 @@ export function RulesView({
 
   function filterRuleProps(rule) {
     if (!filtering) return rule.props || [];
-    return (rule.props || []).filter((p) => matchesFilter(p.name, p.value, q));
+    // A search covers the longhands too: `padding-top` must find `padding: 12px`.
+    return (rule.props || []).concat(rule.expanded || []).filter((p) => matchesFilter(p.name, p.value, q));
   }
 
   function isRuleOpen(id, defaultOpen) {
@@ -231,7 +234,7 @@ export function RulesView({
             class: 'inspector__filter-clear',
             'aria-label': 'Clear filter',
             onClick: () => { setQuery(''); setComputedSteps(0); }
-          }, '✕')
+          }, h(Icon, { name: 'close', size: 16 }))
         : null
     ),
 
@@ -277,6 +280,7 @@ export function RulesView({
               open: isRuleOpen(rule.id, true),
               onToggleOpen: () => toggleRule(rule.id, true),
               declarations: decls,
+              expanded: filtering ? null : rule.expanded,
               editable: false,
               more: filtering ? 0 : rule.more,
               onSelectDecl: (decl) => onOverrideDecl && onOverrideDecl({
@@ -299,7 +303,7 @@ export function RulesView({
                 'aria-expanded': String(isOpen),
                 onClick: () => setInheritedOpen((prev) => ({ ...prev, [group.from]: !prev[group.from] }))
               },
-              h('span', { class: 'inspector__rule-caret', 'aria-hidden': 'true' }, isOpen ? '▾' : '▸'),
+              h('span', { class: 'inspector__rule-caret' + (isOpen ? ' is-open' : ''), 'aria-hidden': 'true' }, h(Icon, { name: 'chevron-down', size: 14 })),
               h('span', { class: 'inspector__rule-group-title' }, 'Inherited from ' + group.from),
               h('span', { class: 'inspector__rule-group-count' }, count + (count === 1 ? ' rule' : ' rules'))),
               isOpen
@@ -315,6 +319,7 @@ export function RulesView({
                         open: isRuleOpen(rule.id, true),
                         onToggleOpen: () => toggleRule(rule.id, true),
                         declarations: decls,
+                        expanded: filtering ? null : rule.expanded,
                         editable: false,
                         more: filtering ? 0 : rule.more,
                         onSelectDecl: (decl) => onOverrideDecl && onOverrideDecl({
@@ -339,7 +344,7 @@ export function RulesView({
                   'aria-expanded': String(filtering || uaOpen),
                   onClick: () => setUaOpen((o) => !o)
                 },
-                h('span', { class: 'inspector__rule-caret', 'aria-hidden': 'true' }, (filtering || uaOpen) ? '▾' : '▸'),
+                h('span', { class: 'inspector__rule-caret' + ((filtering || uaOpen) ? ' is-open' : ''), 'aria-hidden': 'true' }, h(Icon, { name: 'chevron-down', size: 14 })),
                 h('span', { class: 'inspector__rule-group-title' }, 'Browser defaults'),
                 h('span', { class: 'inspector__rule-group-count' }, visibleUa.length + (visibleUa.length === 1 ? ' rule' : ' rules'))),
                 (filtering || uaOpen)
@@ -355,6 +360,7 @@ export function RulesView({
                           open: isRuleOpen(rule.id, true),
                           onToggleOpen: () => toggleRule(rule.id, true),
                           declarations: decls,
+                          expanded: filtering ? null : rule.expanded,
                           editable: false,
                           more: filtering ? 0 : rule.more,
                           onSelectDecl: (decl) => onOverrideDecl && onOverrideDecl({
@@ -427,7 +433,7 @@ export function RulesView({
                       h('span', { class: 'inspector__decl-semi', 'aria-hidden': 'true' }, ';')
                     ),
                     h('span', { class: 'inspector__decl-note' }, srcLabel)),
-                    h('span', { class: 'inspector__decl-chev', 'aria-hidden': 'true' }, '›'));
+                    h('span', { class: 'inspector__decl-chev', 'aria-hidden': 'true' }, h(Icon, { name: 'pencil', size: 14 })));
                   })
                 ),
                 computedMore > 0

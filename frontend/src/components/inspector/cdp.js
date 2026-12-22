@@ -1,6 +1,11 @@
 // Inspector CDP (Chrome DevTools Protocol) connection helpers
 // Manages the WebSocket connection, command dispatch, and event listeners.
 
+// A page that stops answering (an open alert(), a breakpoint, a frozen or crashed
+// renderer) never replies, and a command without a deadline left the panel that
+// sent it busy for good. Pass 0 for a call that may legitimately take longer.
+const DEFAULT_TIMEOUT_MS = 15000;
+
 export function createCdpConnection() {
   const wsRef = { current: null };
   const lastProxyError = { current: null };
@@ -8,7 +13,7 @@ export function createCdpConnection() {
   const pending = new Map();
   const listeners = new Map();
 
-  function cdpSend(method, params, timeoutMs) {
+  function cdpSend(method, params, timeoutMs = DEFAULT_TIMEOUT_MS) {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== 1) return Promise.reject(new Error('not connected'));
     const id = cmdId.current++;
@@ -60,17 +65,21 @@ export function createCdpConnection() {
     }
   }
 
+  function rejectPending() {
+    for (const slot of pending.values()) {
+      if (slot.timer) clearTimeout(slot.timer);
+      slot.reject(new Error('disconnected'));
+    }
+    pending.clear();
+  }
+
   function disconnect() {
     const ws = wsRef.current;
     wsRef.current = null;
     if (ws) {
       try { ws.close(1000, 'client disconnect'); } catch { /* ignore */ }
     }
-    for (const slot of pending.values()) {
-      if (slot.timer) clearTimeout(slot.timer);
-      try { slot.reject(new Error('disconnected')); } catch { /* ignore */ }
-    }
-    pending.clear();
+    rejectPending();
     listeners.clear();
   }
 
@@ -95,6 +104,9 @@ export function createCdpConnection() {
       // a text frame or via the close reason. See close handler below.
     });
     ws.addEventListener('close', (ev) => {
+      if (wsRef.current !== ws) return;
+      // No answer can arrive on a closed socket: settle what is still waiting.
+      rejectPending();
       if (ev && typeof ev.reason === 'string' && ev.reason && ev.reason !== 'client disconnect') {
         wsRef.current = null;
         lastProxyError.current = ev.reason;
