@@ -104,7 +104,7 @@ function events(parser, data) {
     usage: { prompt_tokens: 100, completion_tokens: 5 }
   });
   const usage = parsed.find((event) => event.name === 'done').data.usage;
-  check('OpenAI: no cache write reported stays 0', usage.cacheCreationTokens === 0, JSON.stringify(usage));
+  check('OpenAI: no cache count reported stays unknown', usage.cacheCreationTokens === undefined && usage.cacheReadTokens === undefined, JSON.stringify(usage));
 }
 
 console.log('--- ' + passed + ' passed, ' + failed + ' failed ---');

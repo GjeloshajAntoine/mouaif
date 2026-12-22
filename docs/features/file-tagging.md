@@ -18,7 +18,7 @@ Tags are project-scoped. A tag named `api` on `src/api/users.js` is a different 
 
 ### In a chat
 
-When the user sends a message, the server pre-appends the tagged files to the upstream `messages` array, before the user's history. The shape of each injected message is:
+When the user sends a message, the server pre-appends the tagged files to the upstream `messages` array, before the user's history. A file `@`-mentioned in the message is sent right before that message instead, and later turns replay it there as it was sent. The shape of each injected message is:
 
 ```js
 {
@@ -32,7 +32,7 @@ When the user sends a message, the server pre-appends the tagged files to the up
 }
 ```
 
-The leading header block lets the model reason about provenance. The role is `system` by default (the tagged files are project context); when the user types `@src/api/users.js` in the composer, the role is `user` so the model treats it as a direct reference.
+The leading header block lets the model reason about provenance. The role is `system` by default (the tagged files are project context); when the user types `@src/api/users.js` in the composer, the role is `user` so the model treats it as a direct reference. When that file is already included as project context, a short note points to it instead of sending it twice.
 
 An `@` mention does not require a tag. Mentioning a file that has **no tag entry** attaches it too, in full, with a `# Tags: (none)` header and the `user` role. Every text file is attached this way, not only source code: a file counts as text when its extension is on the allowlist or its first 8 KB contain no NUL byte and few control characters (`LICENSE`, `data.csv`, `icon.svg`). Binary files are never attached. A mentioned file above the size cap (tagged without an excerpt, or untagged) is replaced by a short `# Not attached: … exceeds the …-byte mention limit` note, so the model knows to read it with a file tool.
 

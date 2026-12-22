@@ -20,6 +20,8 @@
 // position or content. See docs/features/chat-client-row-ids.md.
 const path = require('path');
 const toolFeedback = require('./toolFeedback.js');
+const replayWire = require('./replayWire.js');
+const { toolResultImageParts, toolImageMessage } = replayWire;
 const CHAT_ID_RE = /^[a-f0-9]{8}$/i;
 function assertChatId(chatId) {
 if (!chatId || typeof chatId !== 'string' || !CHAT_ID_RE.test(chatId)) {
@@ -180,6 +182,8 @@ if (typeof m.phase === 'string') out.phase = m.phase;
 // The round a call belonged to when the model asked for several tools at
 // once: the id of that round's first call. Absent on a single-call round.
 if (typeof m.round === 'string' && m.round) out.round = m.round.slice(0, 200);
+if (m.usage && typeof m.usage === 'object') out.usage = m.usage;
+if (typeof m.modelId === 'string') out.modelId = m.modelId;
 }
 return out;
 }
@@ -291,7 +295,7 @@ if (typeof content === 'string') return content ? content + '\n\n' + context : c
 if (Array.isArray(content)) return content.concat([{ type: 'text', text: context }]);
 return content;
 }
-// ---- Reconstruct upstream history (unchanged) -----------------------------
+// ---- Reconstruct upstream history -----------------------------
 // isTurnErrorRow(m) — a failed turn persisted by the stream handler
 // (persistStreamError): a `system` row whose content starts with the ⚠
 // marker. The chat UI classifies it the same way (frontend messageKind.js).
@@ -319,6 +323,21 @@ return String(m.content || '') === String(content || '') && count === (attachmen
 return null;
 }
 
+// storedToolText(name, result, toolOutput) -> the model-facing text of a stored
+// file-tool result, or null for the stored JSON. Live, file tools send
+// formatted text, not the JSON the card keeps.
+function storedToolText(name, result, toolOutput) {
+const files = require('./tools/files.js');
+if (!result || typeof result !== 'object' || result.error || !files.isFileToolName(name)) return null;
+try {
+const text = files.formatFileToolResult(name, result, toolOutput);
+return typeof text === 'string' ? text : null;
+} catch { return null; /* an older result shape */ }
+}
+// options.wire (Map seq -> object, src/replayWire.js) holds what a row looked
+// like in the live request where the columns alone cannot rebuild it.
+// options.model ({ provider, id }) is the model about to read the history:
+// provider-specific forms replay only to the model that produced them.
 function reconstructUpstreamHistory(list, contentForMessage, options) {
 const source = Array.isArray(list) ? list : [];
 const contentOf = typeof contentForMessage === 'function'
@@ -327,6 +346,12 @@ const contentOf = typeof contentForMessage === 'function'
 const includeTools = !options || options.includeTools !== false;
 const toolFeedbackMaxBytes = options && options.toolFeedbackMaxBytes;
 const toolOutput = options && options.toolOutput;
+const wires = options && options.wire instanceof Map ? options.wire : null;
+const modelKey = replayWire.modelKey(options && options.model);
+const wireOf = (row) => (wires && row && Number.isSafeInteger(row.seq) && wires.get(row.seq)) || null;
+// Same model: the row can go back exactly as that model's provider saw it.
+const exactOf = (row) => { const w = wireOf(row); return w && modelKey && w.model === modelKey ? w : null; };
+const blocksOf = (w) => (w && options.thinkingBlocks !== false && Array.isArray(w.blocks) && w.blocks.length ? { anthropicBlocks: w.blocks } : {});
 const out = [];
 const usedIds = new Set();
 let pairNumber = 0;
@@ -334,6 +359,10 @@ let pairNumber = 0;
 // messages start in `out`, and the row index of each result (live, the
 // results follow the assistant message in the order they finished).
 let openRound = null;
+// Pictures the round's tools returned: live, they follow the round's tool
+// messages, each as its own user message.
+let roundImages = [];
+const flushImages = () => { if (roundImages.length) { out.push(...roundImages.map((x) => x.message)); roundImages = []; } openRound = null; };
 for (let i = 0; i < source.length; i++) {
 const m = source[i];
 if (!m || typeof m !== 'object') continue;
@@ -346,17 +375,23 @@ if (!includeTools) continue;
 if (m.phase !== 'call') continue;
 const callId = typeof m.toolCallId === 'string' ? m.toolCallId : '';
 // Background subagents settle after intervening parent/sibling calls. Pair
-// only this delegation by identity; ordinary tool replay keeps adjacency.
-const resultIndex = m.name === 'subagent'
-? source.findIndex((row, index) => index > i && row && row.role === 'tool' && row.phase === 'result' && row.toolCallId === callId)
-: i + 1;
+// a delegation by identity; other results follow their call directly, unless
+// a background worker's result was saved in between.
+let resultIndex = i + 1;
+if (m.name === 'subagent') {
+resultIndex = source.findIndex((row, index) => index > i && row && row.role === 'tool' && row.phase === 'result' && row.toolCallId === callId);
+} else {
+while (source[resultIndex] && source[resultIndex].role === 'tool' && source[resultIndex].phase === 'result'
+&& source[resultIndex].name === 'subagent' && source[resultIndex].toolCallId !== callId) resultIndex++;
+}
 const result = source[resultIndex];
 if (!result || result.role !== 'tool' || result.phase !== 'result') continue;
 const resultId = typeof result.toolCallId === 'string' ? result.toolCallId : '';
 if (callId !== resultId) continue;
 pairNumber++;
+const exact = exactOf(m);
 let wireId = callId;
-if (!/^[A-Za-z0-9_-]{1,40}$/.test(wireId) || usedIds.has(wireId)) {
+if (!(exact && exact.id || /^[A-Za-z0-9_-]{1,40}$/.test(wireId)) || usedIds.has(wireId)) {
 wireId = 'call_history_' + pairNumber.toString(36);
 }
 while (usedIds.has(wireId)) {
@@ -365,7 +400,8 @@ wireId = 'call_history_' + pairNumber.toString(36);
 }
 usedIds.add(wireId);
 let args = '{}';
-try { args = JSON.stringify(m.args || {}); } catch { /* keep empty object */ }
+if (exact && typeof exact.args === 'string') args = exact.args;
+else try { args = JSON.stringify(m.args || {}); } catch { /* keep empty object */ }
 const name = m.name || result.name || 'tool';
 const storedContent = typeof result.content === 'string' ? result.content : JSON.stringify(result.content || {});
 let storedResult = null;
@@ -385,20 +421,23 @@ const joinsRound = !!(round && openRound && openRound.key === round
 if (joinsRound) {
 openRound.assistant.tool_calls.push({ id: wireId, type: 'function', function: { name, arguments: args } });
 } else {
+flushImages();
 const previous = out[out.length - 1];
 const mergePreviousAssistant = previous && previous.role === 'assistant'
 && !previous.tool_calls && typeof previous.content === 'string' && previous.content.trim();
 if (mergePreviousAssistant) out.pop();
 const assistant = {
 role: 'assistant',
-content: mergePreviousAssistant ? previous.content : null,
-tool_calls: [{ id: wireId, type: 'function', function: { name, arguments: args } }]
+content: exact && exact.text !== undefined ? exact.text : mergePreviousAssistant ? previous.content : null,
+tool_calls: [{ id: wireId, type: 'function', function: { name, arguments: args } }],
+...blocksOf(exact)
 };
 out.push(assistant);
 openRound = round ? { key: round, assistant, start: out.length, results: [] } : null;
 }
+const formatted = storedToolText(name, storedResult, toolOutput);
 const feedback = toolFeedback.compactToolFeedback({
-name, content: storedContent, result: storedResult, maxBytes: toolFeedbackMaxBytes, toolOutput,
+name, content: formatted === null ? storedContent : formatted, result: storedResult, maxBytes: toolFeedbackMaxBytes, toolOutput,
 imageRefs: name === 'subagent' && Number.isSafeInteger(result.seq)
 ? require('./chatImages.js').generatedImageRefs(result.seq, storedResult) : undefined
 });
@@ -410,6 +449,16 @@ role: 'tool', tool_call_id: wireId, name,
 // model saw it live (src/ai-stream.js), so a resumed chat keeps it.
 content: withHookContext(seen, result.hooks)
 };
+const resultWire = wireOf(result);
+if (resultWire && typeof resultWire.content === 'string') toolMessage.content = resultWire.content;
+if (resultWire && resultWire.images && modelKey && resultWire.model === modelKey) {
+const parts = toolResultImageParts(storedResult);
+if (parts.length) {
+let at = roundImages.length;
+while (at > 0 && roundImages[at - 1].row > resultIndex) at--;
+roundImages.splice(at, 0, { row: resultIndex, message: toolImageMessage(name, parts) });
+}
+}
 if (openRound) {
 let at = openRound.results.length;
 while (at > 0 && openRound.results[at - 1] > resultIndex) at--;
@@ -422,12 +471,36 @@ if (resultIndex === i + 1) i++;
 continue;
 }
 const content = contentOf(m);
+flushImages();
+if (m.role === 'user') {
+// What this prompt brought along (mentions, a changed artifact list, hook
+// context) stays with it on every later turn.
+const added = wireOf(m);
+if (added && Array.isArray(added.before)) for (const extra of added.before) out.push({ role: 'user', content: extra });
+out.push({ role: 'user', content: added && added.context ? withHookContext(content, { context: added.context }) : content });
+continue;
+}
 if (m.role === 'assistant' && (content == null || (typeof content === 'string' && !content.trim()))) {
 continue;
 }
-out.push({ role: m.role, content });
+out.push({ role: m.role, content, ...(m.role === 'assistant' ? blocksOf(exactOf(m)) : {}) });
 }
+flushImages();
 return out;
+}
+function listWire(projectDir, chatId) {
+return getChatDb().listWire(projectDir, chatId);
+}
+function saveWire(projectDir, chatId, entries) {
+return getChatDb().saveWire(projectDir, chatId, entries);
+}
+// saveRoundWire(projectDir, chatId, fromSeq, round, options) — after a tool
+// round, keep whatever plain replay of its rows would get wrong.
+// `round` is what the live request holds: { assistant, tools, images }.
+function saveRoundWire(projectDir, chatId, fromSeq, round, options) {
+const rows = listMessagesFromSeq(projectDir, chatId, fromSeq);
+const entries = replayWire.roundWire(rows, round, options, reconstructUpstreamHistory);
+if (entries.length) saveWire(projectDir, chatId, entries);
 }
 module.exports = {
 VALID_ROLES,
@@ -458,6 +531,9 @@ replaceMessages,
 clearMessages,
 addChatCost,
 reconstructUpstreamHistory,
+listWire,
+saveWire,
+saveRoundWire,
 contextFromLastRun,
 listScheduledRuns,
 listWebhookRuns

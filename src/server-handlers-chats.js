@@ -33,6 +33,8 @@ safeDecode
 const { resolveNotificationPrefs } = require('./notifications.js');
 const { notifyAttention } = require('./attention-push.js');
 const { supportsOpenAIToolLoop } = require('./providerShapes.js');
+const { replaysThinkingBlocks } = require('./ai-endpoints.js');
+const replayWire = require('./replayWire.js');
 
 
 // resolveNotificationPrefs(saved) now lives in src/notifications.js so the
@@ -1088,6 +1090,8 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // How the run ended, carried on `run_end` so a follower reports a failed
   // turn as an error rather than "done".
   let liveOutcome = 'done';
+  // Provider details for the failure, which the returned error may omit.
+  let upstreamError = null;
   function emit(name, data) {
     if (name === 'error') liveOutcome = 'error';
     if (name === 'finish' && data && typeof data.reason === 'string') turnFinishReason = data.reason;
@@ -1261,21 +1265,32 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
       upstreamMessages.push({ role: 'system', content: featureMsg });
     }
   } catch { /* non-fatal; stream proceeds without feature summary */ }
-  // Tagged files (decisions §15). Injected after the profile but before
-  // the custom prompt and the transcript, so they are the deepest
-  // context. includeInChat entries ride as `system`; any file the user
-  // @-referenced in this turn's message is promoted to `user`. A trace
-  // line records what was injected without re-reading disk on replay.
+  // What this prompt brings along: @-mentions, a changed artifact list, hook
+  // context. It is sent right before (or inside) the user's message and stored
+  // with that row, so later turns replay it in the same place. Ahead of the
+  // transcript it changed the prefix on every such turn, and again on the next
+  // one, and the provider re-read the whole chat uncached.
+  const promptWire = { before: [] };
+  // Tagged files (decisions §15). includeInChat entries ride as `system`,
+  // after the profile but before the custom prompt and the transcript. A file
+  // the user @-referenced in this message rides with the message instead. A
+  // trace line records what was injected without re-reading disk on replay.
   try {
+    const injected = tags.resolveForInjection(projectDir, {});
+    for (const m of injected) upstreamMessages.push({ role: m.role, content: m.content });
+    const always = new Set(injected.map(m => m.relPath));
     const referencedPaths = tags.parseReferences(projectDir, content);
-    const injected = tags.resolveForInjection(projectDir, { referencedPaths });
-    if (injected.length) {
-      for (const m of injected) upstreamMessages.push({ role: m.role, content: m.content });
-      if (traceStream) {
-        trace.write(traceStream, 'tags', {
-          files: injected.map(m => ({ path: m.relPath, role: m.role }))
-        });
-      }
+    const referenced = !referencedPaths.length ? []
+      : tags.resolveForInjection(projectDir, { referencedPaths }).filter(m => m.role === 'user');
+    for (const m of referenced) {
+      promptWire.before.push(always.has(m.relPath)
+        ? '# File: ' + m.relPath + '\nThe user points at this file. Its content is in the project context above.'
+        : m.content);
+    }
+    if (traceStream && (injected.length || referenced.length)) {
+      trace.write(traceStream, 'tags', {
+        files: injected.concat(referenced).map(m => ({ path: m.relPath, role: m.role }))
+      });
     }
   } catch { /* non-fatal; stream proceeds without tagged files */ }
   // @artifact:<name> mentions (src/artifacts.js) attach for this turn, like a
@@ -1285,7 +1300,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
     try { maxBytes = settings.getApp().fileTagMaxBytes; } catch { /* default applies */ }
     const mentioned = require('./artifacts.js').mentionMessages(projectDir, chatId, content, { maxBytes });
     if (mentioned.length) {
-      for (const m of mentioned) upstreamMessages.push({ role: m.role, content: m.content });
+      for (const m of mentioned) promptWire.before.push(m.content);
       if (traceStream) trace.write(traceStream, 'artifacts', { files: mentioned.map(m => ({ path: m.relPath })) });
     }
   } catch { /* non-fatal; stream proceeds without artifacts */ }
@@ -1294,7 +1309,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   try {
     const termMsg = require('./tools/cliSession.js').mentionMessage(projectDir, chatId, content);
     if (termMsg) {
-      upstreamMessages.push(termMsg);
+      promptWire.before.push(termMsg.content);
       if (traceStream) trace.write(traceStream, 'terminal-mention', {});
     }
   } catch { /* non-fatal; stream proceeds without the terminal note */ }
@@ -1334,11 +1349,30 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
     || model.provider === 'anthropic';
   let toolFeedbackMaxBytes;
   try { toolFeedbackMaxBytes = settings.getApp().toolFeedbackMaxBytes; } catch { /* default applies */ }
-  upstreamMessages.push(...messages.reconstructUpstreamHistory(messages.contextFromLastRun(history), upstreamContentForMessage, {
+  const replayOptions = {
     includeTools: supportsOpenAIToolHistory,
     toolFeedbackMaxBytes,
-    toolOutput: resolvedToolOutput
-  }));
+    toolOutput: resolvedToolOutput,
+    model: { provider: model.provider, id: model.id },
+    thinkingBlocks: replaysThinkingBlocks(model)
+  };
+  const context = messages.contextFromLastRun(history);
+  let wire = new Map();
+  try { wire = messages.listWire(projectDir, chatId); } catch { /* plain replay */ }
+  // Say what the chat holds only when that changed since it was last said.
+  const artifactsNow = agentFeatures.artifactsNote(projectDir, chatId);
+  let artifactsSaid = '';
+  for (const row of context) {
+    const said = row.seq !== userMsg.seq && wire.get(row.seq);
+    if (said && typeof said.artifacts === 'string') artifactsSaid = said.artifacts;
+  }
+  if (artifactsNow !== artifactsSaid) {
+    promptWire.artifacts = artifactsNow;
+    promptWire.before.unshift(artifactsNow || '[artifacts] none in this chat any more');
+  }
+  // A retried prompt replaces what it brought along the first time.
+  wire.set(userMsg.seq, promptWire);
+  upstreamMessages.push(...messages.reconstructUpstreamHistory(context, upstreamContentForMessage, Object.assign({ wire }, replayOptions)));
 
   // `context.build` hooks run right before model dispatch so extensions and
   // hooks can inject ephemeral context for this turn without mutating the saved
@@ -1367,9 +1401,16 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
       origin: internal.origin || 'user'
     }, { projectDir, chatId, cwd: chatCwd, disabled: internal.noHooks });
     if (ctxOutcome.context) {
-      upstreamMessages.push({ role: 'system', content: ctxOutcome.context });
+      promptWire.context = ctxOutcome.context;
+      const last = upstreamMessages[upstreamMessages.length - 1];
+      if (last && last.role === 'user') last.content = messages.withHookContext(last.content, { context: ctxOutcome.context });
+      else upstreamMessages.push({ role: 'user', content: ctxOutcome.context });
     }
   } catch { /* best-effort */ }
+  try {
+    const keep = promptWire.before.length || promptWire.context;
+    messages.saveWire(projectDir, chatId, [[userMsg.seq, keep ? promptWire : null]]);
+  } catch { /* the turn still runs; the next one replays without it */ }
 
   let assistantContent = '';
   let assistantReasoning = '';
@@ -1412,10 +1453,12 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   function roundUsageBlock(roundUsage) {
     const block = {
       promptTokens: roundUsage.promptTokens,
-      completionTokens: roundUsage.completionTokens,
-      cacheReadTokens: roundUsage.cacheReadTokens || 0,
-      cacheCreationTokens: roundUsage.cacheCreationTokens || 0
+      completionTokens: roundUsage.completionTokens
     };
+    // Left out when the provider reported no count, which is not zero.
+    if (roundUsage.cacheReadTokens != null) block.cacheReadTokens = roundUsage.cacheReadTokens;
+    if (roundUsage.cacheCreationTokens != null) block.cacheCreationTokens = roundUsage.cacheCreationTokens;
+    if (roundUsage.cacheDiagnostics) block.cacheDiagnostics = roundUsage.cacheDiagnostics;
     if (roundUsage.hiddenReasoningTokens > 0) block.hiddenReasoningTokens = roundUsage.hiddenReasoningTokens;
     return block;
   }
@@ -1426,6 +1469,12 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // turn ends without tool calls, the snapshot is redundant — the
   // `done` handler computes the final cost from aggregated usage.
   let pendingRoundUsage = null;
+  // Usage of a round that wrote no text: it has no assistant row, so its
+  // first tool call row carries it.
+  let toolRoundUsage = null;
+  // Where the current tool round's rows start, and the last row this turn saved.
+  let roundFromSeq = userMsg.seq;
+  let lastSavedSeq = userMsg.seq;
   // Running token/cost totals across all upstream rounds in this turn,
   // used by the status notification's usage row ("12.4K tok · $0.0312").
   // Fed by onRoundCommit (once per round), never by onRoundUsage snapshots.
@@ -1726,16 +1775,17 @@ promptSize: resolvedProfileId,
     // snapshot stream — Anthropic fires one cumulative snapshot per
     // message_delta — so summing it counted a round once per delta.
     onRoundCommit: (roundUsage) => { accumulateRoundUsage(roundUsage); },
-    onEvent: (name, data) => {
+    onToolRound: (round) => { messages.saveRoundWire(projectDir, chatId, roundFromSeq, round, replayOptions); },
+    onEvent: (name, data, sent) => {
     // Results and approval notifications belong to the chat even when a
     // background subagent outlives this turn. Persist each result here,
     // independently of whether the turn can still deliver it over SSE.
     if (name === 'tool_result') {
       try {
-      messages.appendMessage(projectDir, chatId, {
+      lastSavedSeq = messages.appendMessage(projectDir, chatId, {
         role: 'tool', phase: 'result', toolCallId: data.id || '', name: data.name || '',
         ok: !!data.ok, content: JSON.stringify(data.result || {}), hooks: data.hooks
-      });
+      }).seq;
       } catch { /* non-fatal */ }
     } else if (name === 'usage_update' && delegatedSettled) {
       const late = data && data.cost;
@@ -1750,6 +1800,9 @@ promptSize: resolvedProfileId,
     // not write to the old response or publish into the next live run.
     if (runningChatCancels.get(runKey) !== runController) return;
 
+    // The failed result that follows is saved and emitted once, with its row's
+    // clientId. Forwarding this frame too would show a second error card.
+    if (name === 'error') { upstreamError = data; return; }
     if (name === 'message' && typeof data.delta === 'string') {
       if (!streamStartedAt) streamStartedAt = Date.now();
       if (!turnStartedAt) turnStartedAt = streamStartedAt;
@@ -1812,6 +1865,8 @@ promptSize: resolvedProfileId,
         // captured BEFORE the accumulator reset below. A segment that was not
         // persisted leaves it null, so the broadcast carries no seq at all.
         assistantSegmentSeq = segmentRow && typeof segmentRow.seq === 'number' ? segmentRow.seq : null;
+        toolRoundUsage = !segmentRow && pendingRoundUsage ? roundUsageBlock(pendingRoundUsage) : null;
+        roundFromSeq = assistantSegmentSeq ?? lastSavedSeq + 1;
         pendingRoundUsage = null;
         assistantContent = '';
         assistantReasoning = '';
@@ -1834,11 +1889,13 @@ promptSize: resolvedProfileId,
         if (data && data.name) lastToolName = String(data.name);
         if (!turnStartedAt) turnStartedAt = Date.now();
         try {
-          messages.appendMessage(projectDir, chatId, {
+          lastSavedSeq = messages.appendMessage(projectDir, chatId, {
             role: 'tool', phase: 'call', toolCallId: data.id || '', name: data.name || '',
             args: data.args || {}, content: JSON.stringify(data.args || {}),
-            round: data.round || undefined
-          });
+            round: data.round || undefined,
+            ...(toolRoundUsage ? { usage: toolRoundUsage, modelId: model.id } : {})
+          }).seq;
+          toolRoundUsage = null;
         } catch { /* non-fatal */ }
       } else if (name === 'tool_result') {
       // A recurring task's run that found nothing relevant asked to finish quietly.
@@ -1956,6 +2013,17 @@ promptSize: resolvedProfileId,
             currency: (enriched.cost && enriched.cost.currency) || 'USD'
           };
           enriched = Object.assign({}, enriched, { cost: remainderCost });
+        } else if (persistedSegmentCost > 0 && enriched.cost && enriched.cost.known) {
+          // No exact split: the delegated part is unpriced. The cost above is
+          // still the whole turn's, and the segments already carry their share.
+          remainderCost = {
+            known: true,
+            input: 0,
+            output: 0,
+            total: Math.max(0, turnCostKnown ? turnCost - persistedSegmentCost : 0, enriched.cost.total - persistedSegmentCost),
+            currency: enriched.cost.currency || 'USD'
+          };
+          enriched = Object.assign({}, enriched, { cost: remainderCost });
         }
         // The final round's own output count, paired with the round's
         // `streamingMs` so the client's tok/s matches the persisted row
@@ -1986,6 +2054,8 @@ promptSize: resolvedProfileId,
               modelId: enriched.modelId,
               clientId: messages.newClientId('a')
             });
+            const blocks = sent && replayWire.slimBlocks(sent.anthropicBlocks);
+            if (blocks) messages.saveWire(projectDir, chatId, [[assistantMsg.seq, { model: replayWire.modelKey(model), blocks }]]);
           } catch { /* non-fatal */ }
         }
         // The saved final row's id rides `done` so the UI keys its bubble by it.
@@ -2136,7 +2206,7 @@ promptSize: resolvedProfileId,
   // with zero explanation. Persist any partial output first, then
   // the error itself, so the transcript shows exactly what the
   // model produced before the failure.
-  const errPayload = Object.assign({ code: result.error.code || 'EUPSTREAM' }, result.error);
+  const errPayload = Object.assign({ code: result.error.code || 'EUPSTREAM' }, upstreamError, result.error);
   fireTurnError(errPayload.code, errPayload.message || '', false);
     const partialCost = unpersistedBilledCost(result);
     if (assistantContent.trim() || assistantReasoning.trim()) {

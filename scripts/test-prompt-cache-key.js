@@ -63,10 +63,10 @@ for (const provider of ['openai-compatible', 'openrouter', 'azure']) {
 }
 
 // --- 3. Providers that must never see it -------------------------------
-// github-copilot is OpenAI-shaped but rides a gateway of its own, and the
-// remaining providers are non-OpenAI upstreams. Anthropic marks its cached
+// These are non-OpenAI upstreams (github-copilot is disabled and builds no
+// request, src/providerPolicy.js). Anthropic marks its cached
 // prefix with cache_control instead, so the field would be meaningless there.
-for (const provider of ['github-copilot', 'mistral', 'groq', 'deepseek']) {
+for (const provider of ['mistral', 'groq', 'deepseek']) {
   const req = BUILDERS[provider](model(provider), MSG, true, undefined, { promptCacheKey: KEY });
   ok(!('prompt_cache_key' in req.body), provider + ': omits prompt_cache_key');
 }

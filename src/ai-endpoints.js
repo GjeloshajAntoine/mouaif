@@ -1748,7 +1748,7 @@ function injectOpenRouterAnthropicCache(messages) {
   return out;
 }
 
-// anthropicModelTraits(id) -> { known, maxOutput, thinking, efforts }
+// anthropicModelTraits(id) -> { known, maxOutput, thinking, efforts, bindsThinking }
 //
 // What a Claude model accepts, read from its id (first-party
 // `claude-opus-4-7`, dotted catalog ids such as `claude-opus-4.5`, Bedrock's
@@ -1761,7 +1761,9 @@ function injectOpenRouterAnthropicCache(messages) {
 // `maxOutput` is the model's output ceiling, used to size the default
 // `max_tokens`. An id that is not a Claude model (an Anthropic-compatible
 // proxy serving another family) keeps the budget form and a moderate cap
-// that such endpoints accept.
+// that such endpoints accept. `bindsThinking` marks the models that check a
+// replayed thinking block against the conversation that produced it
+// (Fable/Mythos 5.1+, Opus/Sonnet/Haiku 5.5+).
 function anthropicModelTraits(id) {
   const s = String(id || '').toLowerCase();
   let family = '';
@@ -1778,7 +1780,8 @@ function anthropicModelTraits(id) {
     return { known: false, maxOutput: 16000, thinking: 'budget', efforts: [] };
   }
   if (family === 'fable' || family === 'mythos' || major >= 5) {
-    return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ALL };
+    const bindsThinking = major > 5 || (major === 5 && minor >= (family === 'fable' || family === 'mythos' ? 1 : 5));
+    return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ALL, bindsThinking };
   }
   if (major === 4) {
     if (minor >= 7) return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ALL };
@@ -1789,6 +1792,25 @@ function anthropicModelTraits(id) {
   if (major === 3 && minor >= 7) return { known: true, maxOutput: 64000, thinking: 'budget', efforts: [] };
   if (major === 3 && minor >= 5) return { known: true, maxOutput: 8192, thinking: 'none', efforts: [] };
   return { known: true, maxOutput: 4096, thinking: 'none', efforts: [] };
+}
+
+// The beta that lets a request say what happens to a thinking block whose
+// conversation changed since it was written.
+const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
+
+function isAnthropicHost(model) {
+  if (!model || !model.baseUrl) return true;
+  try { return new URL(model.baseUrl).hostname === 'api.anthropic.com'; } catch { return false; }
+}
+
+// replaysThinkingBlocks(model) — may a later turn send back the thinking
+// blocks of earlier turns? Always right for the prompt cache, but a model that
+// binds them answers 400 once anything before a block changed (a setting, a
+// tool switched off). Anthropic's own API can be told to drop such a block
+// instead; a proxy may not know that beta, so it gets the turns without them.
+function replaysThinkingBlocks(model) {
+  if (!model || model.provider !== 'anthropic') return false;
+  return !anthropicModelTraits(model.id).bindsThinking || isAnthropicHost(model);
 }
 
 // anthropicThinkingFor(model) — the picker's thinking descriptor for one
@@ -1930,6 +1952,19 @@ function buildAnthropicRequest(model, messages, stream, specs) {
     }
   }
   Object.assign(body, samplingOptions(model, { stop: 'stop_sequences' }));
+  // Settings, tools and tagged files can change between turns, which breaks
+  // the binding of every later thinking block. Drop those instead of failing.
+  let beta = '';
+  if (traits.bindsThinking && isAnthropicHost(model) && hasThinkingBlock(convertedMessages)) {
+    if (disabled) {
+      // block_binding needs adaptive thinking; without thinking, send none.
+      for (const m of convertedMessages) if (m.role === 'assistant' && Array.isArray(m.content)) m.content = m.content.filter((b) => !isThinkingBlock(b));
+      body.messages = convertedMessages.filter((m) => !Array.isArray(m.content) || m.content.length);
+    } else {
+      body.thinking = Object.assign({ type: 'adaptive' }, body.thinking, { block_binding: { prefix_mismatch_behavior: 'drop_block' } });
+      beta = THINKING_BINDING_BETA;
+    }
+  }
   if (!body.thinking || disabled) {
     const sampling = samplingOptions(model, { temperature: 'temperature', top_p: 'top_p', top_k: 'top_k' });
     // Claude rejects simultaneous temperature and nucleus sampling.
@@ -1944,11 +1979,15 @@ function buildAnthropicRequest(model, messages, stream, specs) {
     url: joinUrl(model.baseUrl || ENDPOINTS.anthropic.baseUrl, ENDPOINTS.anthropic.chatPath),
     headers: {
       'Content-Type': 'application/json',
-      ...ENDPOINTS.anthropic.authHeader(credential(model), model)
+      ...ENDPOINTS.anthropic.authHeader(credential(model), model),
+      ...(beta ? { 'anthropic-beta': beta } : {})
     },
     body
   };
 }
+
+const isThinkingBlock = (b) => !!b && (b.type === 'thinking' || b.type === 'redacted_thinking');
+const hasThinkingBlock = (list) => list.some((m) => Array.isArray(m.content) && m.content.some(isThinkingBlock));
 
 function buildGeminiRequest(model, messages, stream) {
   const methods = Array.isArray(model.generationMethods) ? model.generationMethods : [];
@@ -2177,7 +2216,8 @@ function* parseOpenAISSE(eventName, data) {
     // prompt_cache_hit_tokens, and nested variants; OpenRouter and
     // compatible gateways may preserve any of these shapes.
     const promptDetails = obj.usage.prompt_tokens_details || obj.usage.promptTokensDetails || {};
-    const cacheReadTokens = firstFiniteNumber(
+    // Absent stays undefined: not reported is not the same as zero.
+    const cacheReadTokens = firstFiniteNumberOrNull(
       promptDetails.cached_tokens,
       promptDetails.cachedTokens,
       obj.usage.cached_tokens,
@@ -2191,7 +2231,7 @@ function* parseOpenAISSE(eventName, data) {
     // gateways pass Anthropic's cache_creation_input_tokens through. Without
     // them, local pricing charged the writes at the plain input rate and the
     // usage line never showed "written".
-    const cacheCreationTokens = firstFiniteNumber(
+    const cacheCreationTokens = firstFiniteNumberOrNull(
       promptDetails.cache_write_tokens,
       promptDetails.cacheWriteTokens,
       obj.usage.cache_creation_input_tokens,
@@ -2232,7 +2272,7 @@ function* parseOpenAISSE(eventName, data) {
     yield {
       name: 'done',
       data: {
-        usage: { promptTokens, completionTokens, cacheReadTokens, cacheCreationTokens, reasoningTokens },
+        usage: { promptTokens, completionTokens, cacheReadTokens: cacheReadTokens ?? undefined, cacheCreationTokens: cacheCreationTokens ?? undefined, reasoningTokens },
         providerCost,
         providerCostInput,
         providerCostOutput
@@ -2306,14 +2346,14 @@ function* parseAnthropicSSE(eventName, data, toolAcc) {
       if (obj.message && obj.message.usage) {
         const usage = obj.message.usage;
         const uncachedInputTokens = Number(usage.input_tokens) || 0;
-        const cacheReadTokens = Number(usage.cache_read_input_tokens) || 0;
-        const cacheCreationTokens = Number(usage.cache_creation_input_tokens) || 0;
+        const cacheReadTokens = firstFiniteNumberOrNull(usage.cache_read_input_tokens) ?? undefined;
+        const cacheCreationTokens = firstFiniteNumberOrNull(usage.cache_creation_input_tokens) ?? undefined;
         yield { name: 'usage_input', data: {
           // Anthropic reports three disjoint input buckets. Normalize them
           // to the provider-neutral contract where promptTokens is the full
           // prompt total; computeCost subtracts the cache buckets to recover
           // the full-rate, uncached portion.
-          promptTokens: uncachedInputTokens + cacheReadTokens + cacheCreationTokens,
+          promptTokens: uncachedInputTokens + (cacheReadTokens || 0) + (cacheCreationTokens || 0),
           cacheReadTokens,
           cacheCreationTokens
         } };
@@ -2483,6 +2523,7 @@ const builtinProviders = Object.entries(ENDPOINTS).map(([id, endpoint]) => Objec
 providers.registerSource('builtin', PRIORITIES.builtin, () => builtinProviders);
 
 module.exports = {
+  replaysThinkingBlocks,
 ENDPOINTS,
 listModels,
 listTranscriptionModels,

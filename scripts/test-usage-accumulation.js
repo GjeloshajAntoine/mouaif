@@ -223,8 +223,19 @@ async function main() {
   {
     const toolCall = { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_c', function: { name: 'shell', arguments: '{"cmd":"echo hi"}' } }] }, index: 0 }] };
     const toolStop = { choices: [{ delta: {}, finish_reason: 'tool_calls', index: 0 }] };
+    const tiered = await serve([
+    [delta('first'), toolCall, toolStop, usage(60000, 0)],
+    [delta('second'), stop(), usage(60000, 0)]
+    ]);
+    const { result: priced } = await run(tiered.port, { model: {
+    id: 'claude-haiku-5-5', provider: 'openai-compatible', auth: 'apikey', apiKey: 'k',
+    baseUrl: 'http://127.0.0.1:' + tiered.port
+    } });
+    tiered.server.close();
+    check('two short requests stay below the long prompt tier',
+    priced.ok && Math.abs(priced.totalCost - 0.012) < 1e-9, 'got ' + priced.totalCost);
     const { server, port } = await serve([
-      [delta('round1.'), toolCall, toolStop, usage(1000, 100, { prompt_tokens_details: { cached_tokens: 800 } })],
+    [delta('round1.'), toolCall, toolStop, usage(1000, 100, { prompt_tokens_details: { cached_tokens: 800 } })],
       [delta('round2.'), stop(), usage(2000, 100, { prompt_tokens_details: { cached_tokens: 1500 } })]
     ]);
     const events = [];

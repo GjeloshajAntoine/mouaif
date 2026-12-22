@@ -75,6 +75,7 @@ const CREATE_MESSAGE_TABLE = `
     client_id     TEXT,
     origin        TEXT,
     hooks         TEXT,
+    wire          TEXT,
     PRIMARY KEY (project_dir, chat_id, seq)
   )
 `;
@@ -206,6 +207,12 @@ d.exec('ALTER TABLE message_store ADD COLUMN hooks TEXT');
 // and for every row written before this column existed.
 if (!messageColumns.some((column) => column.name === 'round')) {
 d.exec('ALTER TABLE message_store ADD COLUMN round TEXT');
+}
+// What this row looked like in the provider request, as JSON, stored only
+// where it differs from what replay would build from the other columns
+// (src/replayWire.js). Server-side only: rowToMessage leaves it out.
+if (!messageColumns.some((column) => column.name === 'wire')) {
+d.exec('ALTER TABLE message_store ADD COLUMN wire TEXT');
 }
 ensureIndexes(d);
 subagentChatStore.ensureSubagentChatTable(d);
@@ -459,10 +466,12 @@ function messageToRow(projectDir, chatId, seq, msg) {
     content: msg.content,
     ts: msg.ts || new Date().toISOString(),
     reasoning: msg.role === 'assistant' ? (msg.reasoning || null) : null,
-    usage: msg.role === 'assistant' && msg.usage ? JSON.stringify(msg.usage) : null,
+    // On a tool call: the usage of a round that wrote no text, so has no
+    // assistant row of its own. Kept for analysis; its cost is on the final row.
+    usage: (msg.role === 'assistant' || msg.role === 'tool') && msg.usage ? JSON.stringify(msg.usage) : null,
     cost: msg.role === 'assistant' && msg.cost ? JSON.stringify(msg.cost) : null,
     streaming_ms: msg.role === 'assistant' && msg.streamingMs != null ? msg.streamingMs : null,
-    model_id: msg.role === 'assistant' && msg.modelId ? msg.modelId : null,
+    model_id: (msg.role === 'assistant' || msg.role === 'tool') && msg.modelId ? msg.modelId : null,
     attachments: msg.role === 'user' && msg.attachments ? JSON.stringify(msg.attachments) : null,
     tool_call_id: msg.role === 'tool' && msg.toolCallId ? msg.toolCallId : null,
     name: msg.role === 'tool' && msg.name ? msg.name : null,
@@ -1138,6 +1147,30 @@ function appendMessage(projectDir, chatId, msg) {
   return rowToMessage(row);
 }
 
+// listWire(projectDir, chatId) -> Map<seq, object>: the stored provider-side
+// form of rows that need one (see the `wire` column).
+function listWire(projectDir, chatId) {
+  ensureTables();
+  const out = new Map();
+  const rows = require('./settings.js').getDb().prepare(
+    'SELECT seq, wire FROM message_store WHERE project_dir = ? AND chat_id = ? AND wire IS NOT NULL'
+  ).all(projectDir, chatId);
+  for (const row of rows) {
+    try { out.set(row.seq, JSON.parse(row.wire)); } catch { /* unreadable: plain replay */ }
+  }
+  return out;
+}
+
+// saveWire(projectDir, chatId, entries) — entries: iterable of [seq, object|null].
+function saveWire(projectDir, chatId, entries) {
+  ensureTables();
+  const d = require('./settings.js').getDb();
+  const update = d.prepare('UPDATE message_store SET wire = ? WHERE project_dir = ? AND chat_id = ? AND seq = ?');
+  d.transaction(() => {
+    for (const [seq, wire] of entries) update.run(wire ? JSON.stringify(wire) : null, projectDir, chatId, seq);
+  })();
+}
+
 function replaceMessages(projectDir, chatId, list) {
   ensureTables();
   const d = require('./settings.js').getDb();
@@ -1154,17 +1187,21 @@ function replaceMessages(projectDir, chatId, list) {
   const totalDelta = nextTotal - previous.total;
   const knownCountDelta = nextKnownCount - previous.knownCount;
   const tx = d.transaction(() => {
+    // Match by original identity, never by the replacement list position.
+    const originals = new Map(d.prepare(`SELECT * FROM message_store
+      WHERE project_dir = ? AND chat_id = ? AND wire IS NOT NULL`)
+      .all(projectDir, chatId).map(row => [row.seq, row]));
     d.prepare('DELETE FROM message_store WHERE project_dir = ? AND chat_id = ?').run(projectDir, chatId);
     subagentChatStore.deleteSubagentChats(d, projectDir, chatId);
     const insert = d.prepare(`
       INSERT INTO message_store (project_dir, chat_id, seq, role, content, ts,
         reasoning, usage, cost, streaming_ms, model_id, attachments,
-        tool_call_id, name, args, ok, phase, round, client_id, origin, hooks)
+        tool_call_id, name, args, ok, phase, round, client_id, origin, hooks, wire)
       VALUES (@project_dir, @chat_id, @seq, @role, @content, @ts,
         @reasoning, @usage, @cost, @streaming_ms, @model_id, @attachments,
-        @tool_call_id, @name, @args, @ok, @phase, @round, @client_id, @origin, @hooks)
-    `);
-    for (let i = 0; i < list.length; i++) {
+        @tool_call_id, @name, @args, @ok, @phase, @round, @client_id, @origin, @hooks, @wire)
+      `);
+      for (let i = 0; i < list.length; i++) {
       const r = messageToRow(projectDir, chatId, i, list[i]);
       const ex = (r.role === 'tool' && typeof r.name === 'string' &&
         (r.name === 'subagent' || r.name === 'functions.subagent'))
@@ -1174,9 +1211,13 @@ function replaceMessages(projectDir, chatId, list) {
         subagentChatStore.saveSubagentChat(d, projectDir, chatId, i, ex.chatJson);
         r.content = ex.strippedContent;
       }
+      const old = originals.get(list[i].seq);
+      r.wire = old && Object.keys(r).every(key => key === 'seq' || r[key] === old[key])
+        ? old.wire : null;
+      if (old) originals.delete(old.seq);
       insert.run(r);
-    }
-    d.prepare(`
+      }
+      d.prepare(`
       UPDATE chat_store SET total_cost = ?, cost_known_count = ?
       WHERE project_dir = ? AND id = ?
     `).run(nextTotal, nextKnownCount, projectDir, chatId);
@@ -1489,6 +1530,8 @@ listAgentRowsPage,
 listScheduledRuns,
 listWebhookRuns,
 appendMessage,
+  listWire,
+  saveWire,
 replaceMessages,
 clearMessages,
 getMessageCount,

@@ -198,7 +198,7 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
     throw authError('ChatGPT credentials can only be used by the ChatGPT provider.');
   }
   const credential = requirePlanCredential(model?.__credential);
-  const input = [];
+  let input = [];
   const instructions = [];
   for (const message of messages) {
     if (message.role === 'system' || message.role === 'developer') {
@@ -226,9 +226,12 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
   }
   // These are native public Responses fields. Do not add private Codex
   // options or Chat-Completions-only sampling/output fields to this flow.
-  const body = { model: model.id, input, stream: true, store: false };
+  // The system text is the first developer message, not `instructions`: from
+  // GPT-6.2 on, OpenAI appends `instructions` after the input and bills them
+  // uncached on every request.
   const instructionText = instructions.filter(Boolean).join('\n\n');
-  if (instructionText) body.instructions = instructionText;
+  if (instructionText) input = [{ role: 'developer', content: [{ type: 'input_text', text: instructionText }] }, ...input];
+  const body = { model: model.id, input, stream: true, store: false };
   if (Array.isArray(specs) && specs.length) {
     const tools = specs.filter((s) => s.type === 'function' && s.function).map((s) => ({
       type: 'function', name: s.function.name,
@@ -260,13 +263,64 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
   if (Object.keys(reasoning).length) body.reasoning = reasoning;
   // prompt_cache_key is a public Responses field and preserves the existing
   // session-affinity behavior without overriding cache retention.
-  if (requestOpts?.promptCacheKey) body.prompt_cache_key = String(requestOpts.promptCacheKey);
+  if (requestOpts?.promptCacheKey) {
+    body.prompt_cache_key = String(requestOpts.promptCacheKey);
+    // Ask why a prefix was not reused. It changes nothing about caching.
+    const previous = lastResponses.get(diagnosticsKey(body));
+    if (previous && diagnosticsSupported && supportsDiagnostics(model.id)) {
+      body.prompt_cache_options = { comparison_response_id: previous };
+    }
+  }
   return {
     url: RESPONSES_URL,
     method: 'POST',
     headers: headersFor(credential, { 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
     body
   };
+}
+
+// ---- Prompt-cache diagnostics ------------------------------------------
+// OpenAI compares a request with an earlier response of the same chat and says
+// what stopped the prefix from being reused. The previous response id is kept
+// in memory only: after a restart one comparison is skipped.
+const MAX_LAST_RESPONSES = 500;
+const lastResponses = new Map();
+let diagnosticsSupported = true;
+
+const diagnosticsKey = (body) => body.prompt_cache_key + '\n' + body.model;
+
+// GPT-5.6 and later.
+function supportsDiagnostics(id) {
+  const m = /^gpt-(\d+)(?:\.(\d+))?/.exec(String(id || ''));
+  return !!m && (Number(m[1]) > 5 || (Number(m[1]) === 5 && Number(m[2] || 0) >= 6));
+}
+
+function rememberResponse(body, responseId) {
+  if (!body || !body.prompt_cache_key || typeof responseId !== 'string' || !responseId) return;
+  const key = diagnosticsKey(body);
+  lastResponses.delete(key);
+  lastResponses.set(key, responseId);
+  if (lastResponses.size > MAX_LAST_RESPONSES) lastResponses.delete(lastResponses.keys().next().value);
+}
+
+function diagnosticsFrom(d) {
+  if (!d || typeof d !== 'object' || typeof d.type !== 'string') return null;
+  const out = { type: d.type.slice(0, 60) };
+  if (typeof d.reason === 'string') out.reason = d.reason.slice(0, 60);
+  if (Number.isFinite(d.cache_missed_tokens)) out.missedTokens = d.cache_missed_tokens;
+  return out;
+}
+
+// withoutDiagnostics(body, response) -> body to resend, or null. A plan route
+// that rejects the option must not fail the chat: drop it for this process.
+async function withoutDiagnostics(body, response) {
+  if (!body || !body.prompt_cache_options || response.status !== 400) return null;
+  let text = '';
+  try { text = await response.clone().text(); } catch { return null; }
+  if (!/prompt_cache_options|comparison_response_id|unsupported_capability/.test(text)) return null;
+  diagnosticsSupported = false;
+  const { prompt_cache_options, ...rest } = body;
+  return rest;
 }
 
 function* parseEvent(eventName, data) {
@@ -286,9 +340,14 @@ function* parseEvent(eventName, data) {
       id: obj.item.call_id, function: { name: obj.item.name, arguments: obj.item.arguments || '{}' } } };
   } else if (type === 'response.completed') {
     const usage = obj.response?.usage || {};
+    const cacheDiagnostics = diagnosticsFrom(obj.response?.prompt_cache_diagnostics);
+    // The cache counts stay undefined when the response leaves them out:
+    // "not reported" is not zero.
     yield { name: 'done', data: { usage: { promptTokens: usage.input_tokens || 0,
-      completionTokens: usage.output_tokens || 0, cacheReadTokens: usage.input_tokens_details?.cached_tokens || 0,
-      reasoningTokens: usage.output_tokens_details?.reasoning_tokens || 0 } }, terminal: 'completed' };
+      completionTokens: usage.output_tokens || 0, cacheReadTokens: usage.input_tokens_details?.cached_tokens,
+      cacheCreationTokens: usage.input_tokens_details?.cache_write_tokens,
+      reasoningTokens: usage.output_tokens_details?.reasoning_tokens || 0,
+      ...(cacheDiagnostics ? { cacheDiagnostics } : {}) }, responseId: obj.response?.id }, terminal: 'completed' };
   } else if (type === 'error' || type === 'response.failed' || type === 'response.incomplete' || obj.error) {
     const error = upstreamError({ error: obj.error || (type === 'error' ? obj : null), response: obj.response, requestId: obj.request_id,
     fallback: type === 'response.incomplete' ? 'ChatGPT response ended incomplete.' : 'ChatGPT response failed.' });
@@ -344,6 +403,8 @@ module.exports = {
   buildRequest,
   parseEvent,
   createParser,
+  rememberResponse,
+  withoutDiagnostics,
   parseCatalog,
   parseCredential,
   hasPlanScope,

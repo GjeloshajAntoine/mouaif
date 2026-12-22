@@ -17,6 +17,7 @@ const toolOverridesMod = require('./toolOverrides.js');
 const skipNotification = require('./tools/skipNotification.js');
 const hooksMod = require('./hooks.js');
 const { withHookContext } = require('./messages.js');
+const { rawImageBlocks, toolResultImageParts, toolImageMessage } = require('./replayWire.js');
 
 // ---- Streaming core ----------------------------------------------------
 
@@ -1356,7 +1357,7 @@ async function streamChatInScope(opts) {
     }
   }
   const usage = { promptTokens: 0, completionTokens: 0 };
-  let billedPromptTokens = 0;
+  const billedRounds = [];
   const generatedImages = [];
   // Anthropic prompt-cache totals across all tool rounds in this turn.
   // Filled by commitRoundUsage() from the per-round trackers; folded into
@@ -1376,6 +1377,7 @@ async function streamChatInScope(opts) {
   let lastToolCallKey = null;
   let repeatedToolCallCount = 0;
   const REPEATED_TOOL_CALL_LIMIT = 3;
+  const NO_FINAL_RESPONSE = 'Tool execution finished, but the model did not provide a final response. Review the tool results above before retrying.';
 
   function modelContentForTool(name, exec) {
     return toolFeedback.compactToolFeedback({
@@ -1481,7 +1483,7 @@ async function streamChatInScope(opts) {
       }
       if (completedToolRound && !String(result.assistantText || '').trim() && !result.images.length) {
         onEvent('message', {
-          delta: 'Tool execution finished, but the model did not provide a final response. Review the tool results above before retrying.'
+          delta: NO_FINAL_RESPONSE
         });
       }
       // No tool calls this turn -> the assistant is done. Emit the
@@ -1498,7 +1500,9 @@ async function streamChatInScope(opts) {
       const finalProviderCost = totalProviderCost();
       const finalDelegatedCost = delegatedCostTotal();
       const finalTotalCost = totalRunCost();
-      onEvent('done', { usage: finalUsage, providerCost: finalProviderCost, delegatedCost: finalDelegatedCost });
+      // Third argument: server-side only, never part of the frame.
+      onEvent('done', { usage: finalUsage, providerCost: finalProviderCost, delegatedCost: finalDelegatedCost },
+        result.anthropicBlocks ? { anthropicBlocks: result.anthropicBlocks } : undefined);
       return { ok: true, usage: finalUsage, providerCost: finalProviderCost, delegatedCost: finalDelegatedCost, totalCost: finalTotalCost,
       ...(generatedImages.length ? { content: generatedImages } : {}) };
     }
@@ -1510,6 +1514,7 @@ async function streamChatInScope(opts) {
 
     // The model asked for tools. Append the assistant's tool-call
     // message (OpenAI shape) so the follow-up request has the context.
+    const roundStart = convo.length;
     convo.push({
       role: 'assistant',
       content: result.assistantText || null,
@@ -1544,6 +1549,7 @@ async function streamChatInScope(opts) {
     // parentCallId, so concurrent subagents prompt and render correctly.
     const runParallel = calls.length > 1 && calls.every((c) => c.name === 'subagent');
     const postToolImageMessages = [];
+    const roundImages = [];
     // Single-call runner shared with POST /api/tools/subagent (direct
     // @agent dispatch from the composer). Closure state: convo (tool
     // messages), call-key circuit breaker, delegated-usage counters,
@@ -1561,13 +1567,8 @@ async function streamChatInScope(opts) {
       const out = await executeCall(c, opts, roundEvent, convo);
       const imageParts = out && out.imageParts;
       if (imageParts && imageParts.length) {
-        postToolImageMessages.push({
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Image result from tool `' + c.name + '`:' },
-            ...imageParts
-          ]
-        });
+        postToolImageMessages.push(toolImageMessage(c.name, imageParts));
+        roundImages.push({ id: c.id, parts: imageParts });
       }
       return out.exec;
     };
@@ -1579,6 +1580,13 @@ async function streamChatInScope(opts) {
       await Promise.all(calls.map((c) => runOneCall(c)));
     } else {
       for (const c of calls) await runOneCall(c);
+    }
+    // What the next request will hold for this round, so the chat can store
+    // what its rows alone would not replay (src/replayWire.js).
+    if (typeof opts.onToolRound === 'function' && !opts.nestedSubagent) {
+      try {
+        opts.onToolRound({ assistant: convo[roundStart], tools: convo.slice(roundStart + 1).filter((m) => m.role === 'tool'), images: roundImages });
+      } catch { /* a replay hint must not fail the turn */ }
     }
     if (postToolImageMessages.length) convo.push(...postToolImageMessages);
     completedToolRound = true;
@@ -1656,7 +1664,7 @@ async function streamChatInScope(opts) {
     if (signal.aborted) outerAbort();
     else signal.addEventListener('abort', outerAbort, { once: true });
   }
-  const upstream = await (model.borrowed
+  let upstream = await (model.borrowed
     ? require('./share.js').borrowFetch({
       model, messages: convoMessages, specs, signal: upstreamCtl.signal,
       chatId: opts.chatId, agent: opts.preferenceAgent, approvedThinking: opts.approvedThinking,
@@ -1671,6 +1679,15 @@ async function streamChatInScope(opts) {
     })).catch((e) => {
     return { __networkError: e };
   });
+  if (model.provider === 'codex' && req && upstream && upstream.status === 400) {
+    const body = await require('./ai-codex.js').withoutDiagnostics(req.body, upstream);
+    if (body) {
+      req.body = body;
+      upstream = await fetchWithAuth(model, req.url, {
+        method: 'POST', headers: req.headers, body: JSON.stringify(body), signal: upstreamCtl.signal
+      }).catch((e) => ({ __networkError: e }));
+    }
+  }
   if (model.borrowed && upstream && !upstream.__networkError) {
     const meta = upstream.meta || {};
     req = { responseFormat: meta.responseFormat || undefined, expectsImage: !!meta.expectsImage, streamFormat: meta.streamFormat || null };
@@ -1734,11 +1751,14 @@ async function streamChatInScope(opts) {
   let assistantText = '';
   let reasoningText = '';
   const images = [];
+  let ranCliTool = false;
 
   async function invokeCliTool(call, toolSignal) {
     // MCP calls happen while the CLI is still streaming. Pause its watchdog
     // during the approval wait and execution; the tool has its own timeout.
     waitingForTool = true;
+    ranCliTool = true;
+    const waitStartedAt = Date.now();
     stopIdle();
     try {
       onEvent('assistant_turn_end', { content: assistantText, hasToolCalls: true });
@@ -1753,6 +1773,9 @@ async function streamChatInScope(opts) {
       return { ok: exec.ok, text };
     } finally {
       waitingForTool = false;
+      // The CLI reports one usage total for its whole run, so tok/s spans
+      // every segment. Leave out approval waits and tool execution.
+      if (roundStreamStartedAt) roundStreamStartedAt += Date.now() - waitStartedAt;
       if (!upstreamCtl.signal.aborted) resetIdle();
     }
   }
@@ -1783,8 +1806,11 @@ async function streamChatInScope(opts) {
   // message_start (parseAnthropicSSE → usage_input) into the per-round
   // trackers so per-segment cost and the final turn cost can price them
   // correctly instead of charging everything at the full input rate.
+  // null = the provider reported no count, which is not the same as zero.
   let roundCacheReadTokens = null;
   let roundCacheCreationTokens = null;
+  let roundCacheDiagnostics = null;
+  const cacheCount = (value, current) => (typeof value === 'number' && isFinite(value) && (value > 0 || (value === 0 && current === null)) ? value : current);
   let roundProviderCost = null;
   let roundProviderCostInput = null;
   let roundProviderCostOutput = null;
@@ -1886,6 +1912,9 @@ async function streamChatInScope(opts) {
       return { ok: false, error: terminalError };
     }
   }
+  // Unlike the API tool loop, never ask a CLI again for closing text: a new
+  // run could repeat the actions this one already completed.
+  if (ranCliTool && !assistantText.trim()) apply({ name: 'message', data: { delta: NO_FINAL_RESPONSE } });
   // A reply cut at the output limit while writing a tool call carries
   // half-written arguments. Dispatching it would run the tool with
   // `{ __raw: … }` (or `{}` once replayed to Anthropic), so the round
@@ -1976,8 +2005,10 @@ async function streamChatInScope(opts) {
       // a 0/absent value must not clobber a real number.
       if (isFinite(p) && p > 0) roundPromptTokens = p;
       if (isFinite(c) && c > 0) roundCompletionTokens = c;
-      if (isFinite(cr) && cr > 0) roundCacheReadTokens = cr;
-      if (isFinite(cc) && cc > 0) roundCacheCreationTokens = cc;
+      roundCacheReadTokens = cacheCount(ev.data.usage.cacheReadTokens, roundCacheReadTokens);
+      roundCacheCreationTokens = cacheCount(ev.data.usage.cacheCreationTokens, roundCacheCreationTokens);
+      if (ev.data.usage.cacheDiagnostics) roundCacheDiagnostics = ev.data.usage.cacheDiagnostics;
+      if (ev.data.responseId && model.provider === 'codex') require('./ai-codex.js').rememberResponse(req && req.body, ev.data.responseId);
       const rt = Number(ev.data.usage.reasoningTokens);
       if (isFinite(rt) && rt > 0) roundReasoningTokens = rt;
       // Surface the round's prompt footprint so the chat UI can
@@ -2009,10 +2040,8 @@ async function streamChatInScope(opts) {
       // Cache metrics ride the same message_start frame. The last non-zero
       // report wins (mirrors the prompt-token rule); a 0/absent value must
       // not clobber a real number already recorded this round.
-      const cr = Number(ev.data && ev.data.cacheReadTokens);
-      const cc = Number(ev.data && ev.data.cacheCreationTokens);
-      if (isFinite(cr) && cr > 0) roundCacheReadTokens = cr;
-      if (isFinite(cc) && cc > 0) roundCacheCreationTokens = cc;
+      roundCacheReadTokens = cacheCount(ev.data && ev.data.cacheReadTokens, roundCacheReadTokens);
+      roundCacheCreationTokens = cacheCount(ev.data && ev.data.cacheCreationTokens, roundCacheCreationTokens);
       onEvent('usage_input', ev.data);
     } else if (ev.name === 'usage_output') {
       const c = Number(ev.data && ev.data.completionTokens);
@@ -2032,8 +2061,8 @@ async function streamChatInScope(opts) {
             onRoundUsage({
               promptTokens: roundPromptTokens || 0,
               completionTokens: roundCompletionTokens || 0,
-              cacheReadTokens: roundCacheReadTokens || 0,
-              cacheCreationTokens: roundCacheCreationTokens || 0,
+              cacheReadTokens: roundCacheReadTokens,
+              cacheCreationTokens: roundCacheCreationTokens,
               ...roundSpeed(),
               providerCost: null,
               providerCostInput: null,
@@ -2102,10 +2131,9 @@ async function streamChatInScope(opts) {
     const hasCost = typeof roundProviderCost === 'number' && isFinite(roundProviderCost) && roundProviderCost >= 0;
     if (!hasUsage && !hasCost) return;
     const speed = roundSpeed();
-    if (promptTokens > 0) {
-    usage.promptTokens = promptTokens;
-    billedPromptTokens += promptTokens;
-    }
+    if (promptTokens > 0) usage.promptTokens = promptTokens;
+    billedRounds.push({ promptTokens, completionTokens,
+    cacheReadTokens: roundCacheReadTokens, cacheCreationTokens: roundCacheCreationTokens });
     if (completionTokens > 0) usage.completionTokens = (usage.completionTokens || 0) + completionTokens;
     if (roundCacheReadTokens) usageCache.readTokens += roundCacheReadTokens;
     if (roundCacheCreationTokens) usageCache.creationTokens += roundCacheCreationTokens;
@@ -2115,8 +2143,9 @@ async function streamChatInScope(opts) {
         onRoundUsage({
           promptTokens,
           completionTokens,
-          cacheReadTokens: roundCacheReadTokens || 0,
-          cacheCreationTokens: roundCacheCreationTokens || 0,
+          cacheReadTokens: roundCacheReadTokens,
+          cacheCreationTokens: roundCacheCreationTokens,
+          ...(roundCacheDiagnostics ? { cacheDiagnostics: roundCacheDiagnostics } : {}),
           ...speed,
           providerCost: hasCost ? roundProviderCost : null,
           providerCostInput: roundProviderCostInput,
@@ -2191,11 +2220,14 @@ async function streamChatInScope(opts) {
     if (exact != null) return exact;
     try {
       const app = opts && opts.appSettings ? opts.appSettings : require('./settings.js').getApp();
-      const billedUsage = Object.assign({}, usageWithDelegated(false), {
-        promptTokens: billedPromptTokens || usage.promptTokens || 0
-      });
-      const estimate = usageMetrics.computeCost({ model, usage: billedUsage, app });
-      return estimate && estimate.known ? estimate.total : null;
+      // Long-prompt thresholds apply independently to each upstream request.
+      let total = 0;
+      for (const round of billedRounds.length ? billedRounds : [usage]) {
+      const estimate = usageMetrics.computeCost({ model, usage: round, app });
+      if (!estimate.known) return null;
+      total += estimate.total;
+      }
+      return total;
     } catch { return null; }
   }
   function totalRunCost() {
@@ -2285,39 +2317,6 @@ async function streamChatInScope(opts) {
       delegatedUsage.count++;
       if (report.costKnown) delegatedUsage.costCount++;
     }
-  }
-
-  function toolResultImageParts(result) {
-    return rawImageBlocks(result).map(({ data, mimeType }) => {
-      const url = data.startsWith('data:') ? data : 'data:' + mimeType + ';base64,' + data;
-      return { type: 'image_url', image_url: { url } };
-    });
-  }
-
-  // Normalize MCP images and embedded image resources once. Subagents pass
-  // these native blocks to the parent; only model messages need image URLs.
-  function rawImageBlocks(result) {
-    if (!result || !Array.isArray(result.content)) return [];
-    const out = [];
-    for (const block of result.content) {
-      if (!block || typeof block !== 'object') continue;
-      let data = null;
-      let mimeType = null;
-      if (block.type === 'image') {
-        data = block.data || block.base64;
-        mimeType = block.mimeType || block.mime_type || block.mediaType || block.media_type || 'image/png';
-      } else if (block.type === 'resource' && block.resource && typeof block.resource === 'object') {
-        const res = block.resource;
-        const resMime = res.mimeType || res.mime_type || res.mediaType || res.media_type || '';
-        const blob = res.blob || res.data || res.base64;
-        if (typeof blob === 'string' && blob && /^image\//i.test(resMime)) {
-          data = blob;
-          mimeType = resMime;
-        }
-      }
-      if (typeof data === 'string' && data) out.push({ type: 'image', data, mimeType });
-    }
-    return out;
   }
 
   // ---- Tool dispatcher -----------------------------------------------

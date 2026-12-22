@@ -54,7 +54,14 @@ const secret = process.env.OPENAI_API_KEY;
 const core = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/settings.json')).tools.core : null;
 fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, cwd, secret, core })+'\\n');
 const rows = ${JSON.stringify(samples[binary])};
-if (args.includes('exercise')) {
+if (args.includes('exercise') || args.includes('exercise-silent')) {
+  if (args.includes('exercise-silent')) {
+    // Text, then tools, then only the terminal row.
+    const last = rows.pop();
+    if (last.result) last.result = 'working';
+    console.log(JSON.stringify(rows.find(r => JSON.stringify(r).includes('answer:'))).replace(/answer:\\w+/, 'working'));
+    rows.splice(0, rows.length, last);
+  }
   require(${JSON.stringify(require.resolve('./cli-mcp-fixture.js'))}).exercise(${JSON.stringify(binary)}, args, rows).catch(e => {
     console.log(JSON.stringify({ type: 'error', message: e.message }));
     process.exitCode = 1;
@@ -161,6 +168,29 @@ async function run() {
     assert.equal(fs.existsSync(output), approved);
     if (approved) fs.unlinkSync(output);
     }
+    // Ending on a tool call is a finished turn, not a failure, for every CLI.
+    // The approval wait must not count as generation time.
+    for (const binary of Object.keys(samples)) {
+      const events = [], rounds = [];
+      const calls = readCalls().length;
+      const result = await ai.streamChat({
+        model: { id: 'exercise-silent', provider: binary + '-cli' }, projectDir: project, chatId: chat.id,
+        enabledTools: ['read_file', 'shell'], messages, signal: AbortSignal.timeout(10000),
+        onRoundUsage: usage => rounds.push(usage),
+        onEvent(name, data) {
+          events.push({ name, data });
+          if (name === 'authorization_required') setTimeout(() => auth.recordDecision(project, chat.id, data.callId, 'deny'), 1500);
+        }
+      });
+      assert.ok(result.ok, binary + ' ' + JSON.stringify(result.error));
+      assert.equal(events.filter(e => e.name === 'error').length, 0);
+      assert.equal(readCalls().length, calls + 1, 'never rerun a CLI whose actions already ran');
+      const texts = events.filter(e => e.name === 'message').map(e => e.data.delta);
+      assert.equal(texts.length, 2, JSON.stringify(texts));
+      assert.equal(texts[0], 'working');
+      assert.match(texts[1], /did not provide a final response/);
+      if (binary !== 'copilot') assert.ok(rounds.at(-1).streamingMs < 1400, binary + ' ' + rounds.at(-1).streamingMs);
+    }
     const cancel = new AbortController();
     const stopped = await ai.streamChat({
     model: { id: 'exercise', provider: type }, projectDir: project, chatId: chat.id,
@@ -203,6 +233,10 @@ async function run() {
     assert.match((await send('bad')).error.message, /Invalid CLI response/);
     assert.match((await send('error')).error.message, /login required/);
     assert.match((await send('truncated')).error.message, /no complete text/);
+    // One failure, one frame: it carries the saved row's id for the UI card.
+    const failed = await post('error');
+    assert.equal(failed.match(/^event: error$/gm).length, 1, failed);
+    assert.match(failed, /event: error\ndata: .*login required.*"clientId":"e_/);
     const err = (await send('fail')).error;
     assert.match(err.message, /exited \(7\)/);
     assert.doesNotMatch(err.message, /private stderr/);

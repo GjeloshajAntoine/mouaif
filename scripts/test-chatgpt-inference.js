@@ -181,14 +181,16 @@ async function main() {
     assert.equal(request.body.model, 'gpt-test');
     assert.equal(request.body.store, false);
     assert.equal(request.body.stream, true);
-    assert.equal(request.body.instructions, 'Be helpful.\n\nKeep it short.');
-    assert.equal(request.body.input[0].content[0].type, 'input_text');
-    assert.equal(request.body.input[0].content[1].type, 'input_image');
-    assert.equal(request.body.input[1].content[0].type, 'output_text');
-    assert.deepEqual(request.body.input[2], {
+    // GPT-6.2+ bills top-level instructions uncached on every request.
+    assert.equal(request.body.instructions, undefined);
+    assert.deepEqual(request.body.input[0], { role: 'developer', content: [{ type: 'input_text', text: 'Be helpful.\n\nKeep it short.' }] });
+    assert.equal(request.body.input[1].content[0].type, 'input_text');
+    assert.equal(request.body.input[1].content[1].type, 'input_image');
+    assert.equal(request.body.input[2].content[0].type, 'output_text');
+    assert.deepEqual(request.body.input[3], {
       type: 'function_call', call_id: 'call-1', name: 'list_features', arguments: '{}'
     });
-    assert.deepEqual(request.body.input[3], { type: 'function_call_output', call_id: 'call-1', output: 'ok' });
+    assert.deepEqual(request.body.input[4], { type: 'function_call_output', call_id: 'call-1', output: 'ok' });
     assert.equal(request.body.tools[0].name, 'list_features');
     assert.equal(request.body.tools[0].function, undefined);
     assert.equal(request.body.tool_choice, 'auto');
@@ -259,7 +261,7 @@ async function main() {
       input_tokens_details: { cached_tokens: 7 }, output_tokens_details: { reasoning_tokens: 2 }
     } } })[0];
     assert.equal(done.name, 'done');
-    assert.deepEqual(done.data.usage, { promptTokens: 10, completionTokens: 3, cacheReadTokens: 7, reasoningTokens: 2 });
+    assert.deepEqual(done.data.usage, { promptTokens: 10, completionTokens: 3, cacheReadTokens: 7, cacheCreationTokens: undefined, reasoningTokens: 2 });
     assert.equal(done.terminal, 'completed');
     assert.equal(normalized(codex.parseEvent, 'response.output_text.delta', { delta: 'x' })[0].terminal, undefined);
     assert.equal([...codex.parseEvent('', '{bad json')][0].data.code, 'EPARSE');

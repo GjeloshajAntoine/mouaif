@@ -547,7 +547,7 @@ function persistCall(chatId, callId, args, result) {
           assert.ok(mention, 'the text artifact reached the model');
           assert.ok(mention.content.includes('{"v":1}'));
           assert.ok(first.some(m => m.role === 'user' && Array.isArray(m.content) && m.content.some(part => part.type === 'image_url' && part.image_url.url.startsWith('data:image/png'))), 'the image reached the model as an image');
-          assert.ok(first.some(m => m.role === 'system' && String(m.content).includes('[artifacts] 3 in this chat')), 'the agent is told what the chat holds');
+          assert.ok(first.some(m => m.role === 'user' && String(m.content).includes('[artifacts] 3 in this chat')), 'the agent is told what the chat holds');
           const toolIndex = first.findIndex(m => m.role === 'tool');
           assert.ok(toolIndex > 0, 'the opened app is in the history');
           assert.ok(first[toolIndex - 1].role === 'assistant' && first[toolIndex - 1].tool_calls?.some(call => call.function.name === 'show_chat_app' && call.id === first[toolIndex].tool_call_id), 'its result answers a call, which strict providers require');
@@ -624,11 +624,11 @@ function persistCall(chatId, callId, args, result) {
       });
 
       await check('the agent is told what the chat holds', () => {
-        const { buildFeatureSummary } = require('../src/agentFeatures.js');
+        const { artifactsNote, buildFeatureSummary } = require('../src/agentFeatures.js');
         const summary = buildFeatureSummary({ chat: chats.getChat(projectDir, chat), projectDir, project: {}, authz: null, mcpServers: [] });
-        assert.match(summary, /\[artifacts\] \d+ in this chat: .*logo\.png/);
-        const none = buildFeatureSummary({ chat: chats.getChat(projectDir, other), projectDir, project: {}, authz: null, mcpServers: [] });
-        assert.ok(!String(none || '').includes('[artifacts]'), 'nothing is said about an empty store');
+        assert.ok(!String(summary || '').includes('[artifacts]'), 'the list stays out of the cached system prompt');
+        assert.match(artifactsNote(projectDir, chat), /\[artifacts\] \d+ in this chat: .*logo\.png/);
+        assert.equal(artifactsNote(projectDir, other), '', 'nothing is said about an empty store');
       });
 
       await check('deleting a chat removes its artifacts, and only its own', async () => {

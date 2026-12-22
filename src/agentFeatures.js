@@ -21,7 +21,7 @@ const LIST_FEATURES_SPEC = {
   type: 'function',
   function: {
     name: TOOL_NAME,
-    description: 'Report what this chat can use right now. Returns JSON: `tools` maps every native tool and tool family to its effective permission for this chat (mode allow/ask/off, whether it is selected, allowlist, timeouts; `shell` also names its interpreter); `mcp` lists MCP servers with status and tools; plus agent files, project agents, file tagging, trace and the prompt-size profile.',
+    description: 'Report what this chat can use right now, as JSON: each native tool and family with its effective permission (allow/ask/off), selection, allowlist and timeouts; MCP servers with status and tools; agent files, project agents, file tagging, trace and prompt-size profile.',
     parameters: {
       type: 'object',
       properties: {},
@@ -29,6 +29,21 @@ const LIST_FEATURES_SPEC = {
     }
   }
 };
+
+// artifactsNote(projectDir, chatId) -> string ('' for an empty store)
+//
+// Names what this chat holds, so the agent knows without a tool call. It
+// travels with a user message, and only when it changed
+// (src/server-handlers-chats.js): inside the system prompt, every new artifact
+// invalidated the provider's prompt cache for the whole chat.
+function artifactsNote(projectDir, chatId) {
+  try {
+    const held = chatId ? require('./artifacts.js').list(projectDir, chatId) : [];
+    if (!held.length) return '';
+    const names = held.slice(0, 20).map((item) => item.name).join(', ');
+    return '[artifacts] ' + held.length + ' in this chat: ' + names + (held.length > 20 ? ', …' : '') + ' — use read_artifact or save_artifact';
+  } catch { return ''; }
+}
 
 // buildFeatureSummary({ chat, projectDir, project, authz, mcpServers })
 //
@@ -143,16 +158,6 @@ if (Array.isArray(mcpServers) && mcpServers.length) {
   if (tagsExist) {
     feat.push('[file tagging] active — tags found in project');
   }
-
-  // --- Artifacts ---
-  // Named here so the agent knows what this chat holds without a tool call.
-  try {
-    const held = chat && chat.id ? require('./artifacts.js').list(projectDir, chat.id) : [];
-    if (held.length) {
-      const names = held.slice(0, 20).map((item) => item.name).join(', ');
-      feat.push('[artifacts] ' + held.length + ' in this chat: ' + names + (held.length > 20 ? ', …' : '') + ' — use read_artifact or save_artifact');
-    }
-  } catch { /* safe default */ }
 
   // --- Trace ---
   const traceOn = chat && chat.trace === true;
@@ -316,5 +321,6 @@ module.exports = {
   TOOL_NAME,
   LIST_FEATURES_SPEC,
   buildFeatureSummary,
+  artifactsNote,
   dispatchListFeatures
 };

@@ -204,7 +204,9 @@ async function* output({ provider, args, prompt }, signal, tools) {
 // Each CLI emits its own JSON lines. Never replay a final assistant snapshot
 // after its streamed deltas, or treat a user echo or tool event as a reply.
 function createParser(provider, toolsEnabled = false) {
-  let received = false;
+  let received = false; // text since the last tool call
+  let anyText = false;
+  let usedTools = false;
   let finished = false;
   function* parse(_event, line) {
     const row = JSON.parse(line);
@@ -229,7 +231,8 @@ function createParser(provider, toolsEnabled = false) {
       }
       if (type === 'result') {
         if (row.is_error || row.subtype !== 'success') error = row.result || row.errors?.[0] || 'Claude failed';
-        if (!received) delta = row.result;
+        // `result` repeats the last text, which may predate a final tool call.
+        if (!anyText) delta = row.result;
         usage = row.usage || {};
       }
     } else if (provider === 'codex-cli') {
@@ -253,7 +256,7 @@ function createParser(provider, toolsEnabled = false) {
     }
     if (error) throw new Error(`${clients[provider].label}: ${String(error).slice(0, 1000)}`);
     if (typeof delta === 'string' && delta) {
-      received = true;
+      received = anyText = true;
       yield { name: 'message', data: { delta } };
     }
     if (usage) {
@@ -268,8 +271,9 @@ function createParser(provider, toolsEnabled = false) {
       } } };
     }
   }
-  parse.nextSegment = () => { received = false; };
-  parse.finish = () => finished && received ? null : {
+  parse.nextSegment = () => { received = false; usedTools = true; };
+  // Ending on a tool call is a complete turn: its actions already ran.
+  parse.finish = () => finished && (received || usedTools) ? null : {
     code: 'EUPSTREAM', message: `${clients[provider].label} returned no complete text response. Check CLI version, sign-in and model access.`
   };
   return parse;

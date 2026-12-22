@@ -38,9 +38,9 @@ const { supportsOpenAIToolLoop } = require('../src/providerShapes.js');
 
     const handler = fs.readFileSync(path.join(__dirname, '../src/server-handlers-chats.js'), 'utf8');
     const historyCheck = handler.match(/const supportsOpenAIToolHistory = ([\s\S]*?);/)[1];
-    assert.equal(Function('model', 'supportsOpenAIToolLoop', 'return ' + historyCheck)({ provider: 'codex' }, supportsOpenAIToolLoop), true,
+    assert.equal(Function('model', 'supportsOpenAIToolLoop', 'ai', 'return ' + historyCheck)({ provider: 'codex' }, supportsOpenAIToolLoop, ai), true,
       'Codex chat resumes include historical tool calls/results');
-    assert.equal(Function('model', 'supportsOpenAIToolLoop', 'return ' + historyCheck)({ provider: 'ollama' }, supportsOpenAIToolLoop), false);
+    assert.equal(Function('model', 'supportsOpenAIToolLoop', 'ai', 'return ' + historyCheck)({ provider: 'ollama' }, supportsOpenAIToolLoop, ai), false);
 
     global.fetch = realFetch;
     server = require('../src/index.js').createServer(0);

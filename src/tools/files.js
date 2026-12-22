@@ -1232,31 +1232,34 @@ async function runFileTool(name, opts) {
     if (e.path) r.error.path = e.path;
     return { ok: false, content: JSON.stringify(r), result: r };
   }
-  // Format the model's response as a clean header + body string. The
-  // model-facing content is the string the upstream API will see as
-  // the `tool` message; the chat UI gets the structured result.
+  let content;
+  try { content = formatFileToolResult(name, out, opts && opts.toolOutput); }
+  catch (e) {
+    const r = { error: { code: 'EENCODE', message: 'failed to encode result: ' + e.message } };
+    return { ok: false, content: JSON.stringify(r), result: r };
+  }
+  return { ok: !out.failedCount, content, result: out };
+}
+
+// formatFileToolResult(name, result, toolOutput) -> string
+//
+// The text the model sees for a file tool's result: a clean header + body.
+// The chat UI gets the structured result. History replay calls this too
+// (src/messages.js), so a later turn sends the same text as the live one.
+function formatFileToolResult(name, out, toolOutput) {
   // Pick the file-listing layout from the per-project tool-output profile.
   // Only the two file structures (`json` / `tree`) change rendering here;
   // every other value (including the legacy `grouped`, `full`, `concise`)
   // falls through to the default `tree` layout.
   const FILE_STRUCTURES = ['json', 'tree'];
-  const rawStructure = opts && opts.toolOutput && typeof opts.toolOutput === 'object'
-    ? opts.toolOutput.structure : null;
+  const rawStructure = toolOutput && typeof toolOutput === 'object' ? toolOutput.structure : null;
   const structure = FILE_STRUCTURES.includes(rawStructure) ? rawStructure : 'tree';
-
-  let content;
-  try {
-    if (name === 'read_file') content = formatReadFileResult(out, structure);
-    else if (name === 'list_files') content = formatListFilesResult(out, structure);
-    else if (name === 'search_files') content = formatSearchFilesResult(out, structure);
-    else if (name === 'write_file' || name === 'edit_file') content = formatWriteFileResult(out);
-    else if (name === 'group_read' || name === 'group_edit') content = formatFileBatchResult(out);
-    else content = JSON.stringify(out);
-  } catch (e) {
-    const r = { error: { code: 'EENCODE', message: 'failed to encode result: ' + e.message } };
-    return { ok: false, content: JSON.stringify(r), result: r };
-  }
-  return { ok: !out.failedCount, content, result: out };
+  if (name === 'read_file') return formatReadFileResult(out, structure);
+  if (name === 'list_files') return formatListFilesResult(out, structure);
+  if (name === 'search_files') return formatSearchFilesResult(out, structure);
+  if (name === 'write_file' || name === 'edit_file') return formatWriteFileResult(out);
+  if (name === 'group_read' || name === 'group_edit') return formatFileBatchResult(out);
+  return JSON.stringify(out);
 }
 
 // ---- Tool specs (OpenAI-compatible function shape) --------------------
@@ -1266,13 +1269,13 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'read_file',
-      description: 'Read text or view an image from the working folder or chat artifacts. For a slice, supply both startLine and endLine; otherwise the whole file is read. Hidden lines stay numbered but redacted. Defaults: ' + DEFAULT_READ_MAX_LINES + ' lines for whole reads, ' + formatBytes(DEFAULT_READ_MAX_BYTES) + ' per text file even for slices, ' + formatBytes(DEFAULT_READ_MAX_IMAGE_BYTES) + ' per image.',
+      description: 'Read a text file or view an image, from the working folder or artifacts. For a slice, give both startLine and endLine; otherwise the whole file is read. Hidden lines stay numbered but redacted. Default limits: ' + DEFAULT_READ_MAX_LINES + ' lines per whole read, ' + formatBytes(DEFAULT_READ_MAX_BYTES) + ' per text file (slices too), ' + formatBytes(DEFAULT_READ_MAX_IMAGE_BYTES) + ' per image.',
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'Relative path, artifact:<name> or artifact:project/<name>. PNG, JPEG, GIF, WebP, BMP and ICO return pixels, not text.' },
-          startLine: { type: 'integer', description: 'First text line (1-based, inclusive). Requires endLine.' },
-          endLine: { type: 'integer', description: 'Last text line (inclusive). Must be at least startLine.' }
+          path: { type: 'string', description: 'Relative path, artifact:<name> or artifact:project/<name>. PNG, JPEG, GIF, WebP, BMP and ICO return as images.' },
+          startLine: { type: 'integer', description: 'First line, 1-based. Requires endLine.' },
+          endLine: { type: 'integer', description: 'Last line, inclusive. Requires startLine.' }
         },
         required: ['path'],
         additionalProperties: false
@@ -1283,11 +1286,11 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'list_files',
-      description: 'List text and image files by glob in the working folder or chat artifacts. Ignores .gitignore; skips ' + searchEngine.SKIP_DIRS.join(', ') + ' unless the pattern starts inside one. Default limit: ' + DEFAULT_LIST_MAX_ENTRIES + ' entries.',
+      description: 'List text and image files by glob, in the working folder or artifacts. Includes gitignored files; skips ' + searchEngine.SKIP_DIRS.join(', ') + ' unless the pattern starts inside one. Default limit: ' + DEFAULT_LIST_MAX_ENTRIES + ' entries.',
       parameters: {
         type: 'object',
         properties: {
-          pattern: { type: 'string', description: 'Relative folder or glob (e.g. src/**/*.js), artifact:*.json (chat), or artifact:project/* (shared).' }
+          pattern: { type: 'string', description: 'Folder or glob, e.g. src/**/*.js, artifact:*.json (chat) or artifact:project/* (shared).' }
         },
         additionalProperties: false
       }
@@ -1297,12 +1300,12 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'search_files',
-      description: 'Search file or artifact text with a ripgrep-style regex. Skips binary files and honors the project’s .gitignore. Returns matching lines grouped by path (default limit: ' + DEFAULT_SEARCH_MAX_MATCHES + ' lines).',
+      description: 'Search file or artifact text with a ripgrep-style regex. Skips binary and gitignored files. Returns matching lines grouped by path (default limit: ' + DEFAULT_SEARCH_MAX_MATCHES + ').',
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Single-line regex. Use (?i) for case-insensitive matching. No (?s), lookaround or backreferences.' },
-          path: { type: 'string', description: 'File or directory (default: working folder). Missing paths search the nearest existing ancestor. Use artifact:<name>, artifact: (chat) or artifact:project/ (shared).' },
+          query: { type: 'string', description: 'Single-line regex; (?i) ignores case. No (?s), lookaround or backreferences.' },
+          path: { type: 'string', description: 'File or folder (default: working folder); a missing path searches its nearest existing parent. Artifacts: artifact:<name>, artifact: (chat) or artifact:project/ (shared).' },
           include: { type: 'string', description: 'File glob, e.g. *.{ts,tsx} or src/**/*.test.js.' }
         },
         required: ['query'],
@@ -1314,12 +1317,12 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'write_file',
-      description: 'Create a text file or overwrite it without merging. Creates missing parent directories. Default limit: ' + formatBytes(DEFAULT_WRITE_MAX_BYTES) + '.',
+      description: 'Create a text file, or overwrite it without merging. Creates missing parent folders. Default limit: ' + formatBytes(DEFAULT_WRITE_MAX_BYTES) + '.',
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'POSIX path relative to the chat\'s working folder (e.g. "src/utils/helper.js").' },
-          content: { type: 'string', description: 'The full file body to write.' }
+          path: { type: 'string', description: 'Path relative to the working folder, e.g. src/utils/helper.js.' },
+          content: { type: 'string', description: 'The full file body.' }
         },
         required: ['path', 'content'],
         additionalProperties: false
@@ -1330,14 +1333,14 @@ const SINGLE_FILE_SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'edit_file',
-      description: 'Replace one unique block in an existing text file. Read the relevant lines first. Missing or ambiguous matches leave the file unchanged. Preserves file line endings.',
+      description: 'Replace one unique block in an existing text file. Read the lines first. A missing or ambiguous match changes nothing. Keeps the file’s line endings.',
       parameters: {
         type: 'object',
         properties: {
-          path: { type: 'string', description: 'POSIX path relative to the chat\'s working folder. Required (or its alias `file`).' },
-          file: { type: 'string', description: 'Compatibility alias for path.' },
-          oldText: { type: 'string', description: 'Existing text to replace. LF/CRLF differences are ignored. Include surrounding lines when needed to make it unique.' },
-          newText: { type: 'string', description: 'Replacement text. May be empty to delete the matched block.' }
+          path: { type: 'string', description: 'Path relative to the working folder. Required (or its alias `file`).' },
+          file: { type: 'string', description: 'Alias of path.' },
+          oldText: { type: 'string', description: 'Existing text to replace; add surrounding lines to make it unique. LF/CRLF differences are ignored.' },
+          newText: { type: 'string', description: 'Replacement text; empty deletes the block.' }
         },
         required: ['oldText', 'newText'],
         additionalProperties: false
@@ -1352,12 +1355,11 @@ const SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'group_read',
-      description: 'Read up to ' + MAX_BATCH_ENTRIES + ' files, slices or images with read_file redaction. Returns results or errors in order. Combined limit: ' + formatBytes(MAX_BATCH_READ_BYTES) + '.',
+      description: 'Read up to ' + MAX_BATCH_ENTRIES + ' files, slices or images, as read_file does. Returns results or errors in order. Combined limit: ' + formatBytes(MAX_BATCH_READ_BYTES) + '.',
       parameters: {
         type: 'object',
         properties: {
           files: { type: 'array', minItems: 1, maxItems: MAX_BATCH_ENTRIES,
-            description: 'Files or line slices to read, in order.',
             items: SINGLE_FILE_SPECS.read_file.function.parameters }
         },
         required: ['files'],
@@ -1369,12 +1371,11 @@ const SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'group_edit',
-      description: 'Apply up to ' + MAX_BATCH_ENTRIES + ' unique-block edits in order, without rollback. Read first. Repeated paths are allowed. Check per-entry diffs and errors; retry only failed edits.',
+      description: 'Apply up to ' + MAX_BATCH_ENTRIES + ' unique-block edits in order, without rollback. Read first. A path may repeat. Check each entry’s diff or error; retry only failed edits.',
       parameters: {
         type: 'object',
         properties: {
           edits: { type: 'array', minItems: 1, maxItems: MAX_BATCH_ENTRIES,
-            description: 'Block replacements to apply in order; not an all-or-nothing transaction.',
             items: SINGLE_FILE_SPECS.edit_file.function.parameters }
         },
         required: ['edits'],
@@ -1395,6 +1396,7 @@ module.exports = {
   FILE_TOOL_NAMES,
   isFileToolName,
   runFileTool,
+  formatFileToolResult,
   resolveSandbox,
   toRelPath,
   toAbsInside,
