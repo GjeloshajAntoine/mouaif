@@ -66,10 +66,10 @@
         "mode": "off"
       },
       "chrome_devtools_mcp": {
-        "mode": "off"
+        "mode": "allow"
       },
       "agent_pulse": {
-        "mode": "allow"
+        "mode": "ask"
       }
     }
   }
