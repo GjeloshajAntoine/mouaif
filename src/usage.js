@@ -30,10 +30,10 @@
 // a "last verified" stamp.
 const BUILTIN_PRICING = Object.freeze({
   // OpenAI (https://openai.com/api/pricing/, as of mid-2026)
-  'gpt-4o':                  { inputPer1K: 0.00250, outputPer1K: 0.01000 },
-  'gpt-4o-mini':             { inputPer1K: 0.00015, outputPer1K: 0.00060 },
-  'gpt-4.1':                 { inputPer1K: 0.00200, outputPer1K: 0.00800 },
-  'gpt-4.1-mini':            { inputPer1K: 0.00040, outputPer1K: 0.00160 },
+  'gpt-4o':                  { inputPer1K: 0.00250, outputPer1K: 0.01000, cacheReadFactor: 0.5 },
+  'gpt-4o-mini':             { inputPer1K: 0.00015, outputPer1K: 0.00060, cacheReadFactor: 0.5 },
+  'gpt-4.1':                 { inputPer1K: 0.00200, outputPer1K: 0.00800, cacheReadFactor: 0.25 },
+  'gpt-4.1-mini':            { inputPer1K: 0.00040, outputPer1K: 0.00160, cacheReadFactor: 0.25 },
   'gpt-4.1-nano':            { inputPer1K: 0.00010, outputPer1K: 0.00040 },
   'o3':                      { inputPer1K: 0.01000, outputPer1K: 0.04000 },
   'o3-mini':                 { inputPer1K: 0.00110, outputPer1K: 0.00440 },
@@ -61,10 +61,22 @@ const BUILTIN_PRICING = Object.freeze({
   // scripts/test-model-pricing-coverage.js, which fails when a catalog id
   // has no price here.
   'claude-sonnet-5':         { inputPer1K: 0.00200, outputPer1K: 0.01000 },
-  'claude-sonnet-5-5':       { inputPer1K: 0.00200, outputPer1K: 0.01000 },
-  'claude-opus-5-5':         { inputPer1K: 0.00400, outputPer1K: 0.02000 },
-  'claude-haiku-5-5':        { inputPer1K: 0.00010, outputPer1K: 0.00050 },
-  'claude-fable-5-2':        { inputPer1K: 0.00800, outputPer1K: 0.04000 },
+  'claude-sonnet-5-5':       { inputPer1K: 0.00200, outputPer1K: 0.01000, cacheReadFactor: 0.05 },
+  'claude-opus-5-5':         { inputPer1K: 0.00400, outputPer1K: 0.02000, cacheReadFactor: 0.05 },
+  // Haiku 5.5 charges 5x for a request whose prompt passes 100K tokens.
+  'claude-haiku-5-5':        { inputPer1K: 0.00010, outputPer1K: 0.00050, longPrompt: { over: 100000, inputPer1K: 0.00050, outputPer1K: 0.00250 } },
+  'claude-opus-5-6':         { inputPer1K: 0.00400, outputPer1K: 0.02000, cacheReadFactor: 0.05 },
+  'claude-sonnet-5-6':       { inputPer1K: 0.00200, outputPer1K: 0.01000, cacheReadFactor: 0.05 },
+  'claude-mythos-5-2':       { inputPer1K: 0.00800, outputPer1K: 0.04000, cacheReadFactor: 0.025 },
+  'claude-fable-5-1':        { inputPer1K: 0.01000, outputPer1K: 0.05000, cacheReadFactor: 0.025 },
+  'claude-mythos-5-1':       { inputPer1K: 0.01000, outputPer1K: 0.05000, cacheReadFactor: 0.025 },
+  'claude-fable-5':          { inputPer1K: 0.01000, outputPer1K: 0.05000 },
+  'claude-opus-5':           { inputPer1K: 0.00500, outputPer1K: 0.02500 },
+  'claude-opus-4-8':         { inputPer1K: 0.00500, outputPer1K: 0.02500 },
+  'claude-opus-4-7':         { inputPer1K: 0.00500, outputPer1K: 0.02500 },
+  'claude-opus-4-6':         { inputPer1K: 0.00500, outputPer1K: 0.02500 },
+  'claude-sonnet-4-6':       { inputPer1K: 0.00300, outputPer1K: 0.01500 },
+  'claude-fable-5-2':        { inputPer1K: 0.00800, outputPer1K: 0.04000, cacheReadFactor: 0.025 },
   'claude-opus-4.5':         { inputPer1K: 0.00500, outputPer1K: 0.02500 },
   // Haiku 4.5 is $1/$5, not $0.8/$4 — the latter is Haiku 3.5 (the
   // `claude-3-5-haiku-*` rows above), and the two were conflated here.
@@ -183,11 +195,9 @@ function factorOrNull(v) {
 // Anthropic prompt-cache pricing factors (docs: https://docs.claude.com/en/docs/build-with-claude/prompt-caching#pricing).
 // Cache reads are billed at 10% of the base input rate; cache writes
 // (creating/refreshing a cache entry) at 125% of the base input rate.
-// These are the DEFAULTS and are uniform across Claude models today, but
-// a pricing record can override them per model (see resolvePricing:
-// `pricing.cacheReadFactor` / `pricing.cacheWriteFactor`) because the
-// provider has changed these rates before and could again, or a future
-// model could ship its own tiers.
+// These are the DEFAULTS. A pricing record overrides them per model
+// (`cacheReadFactor` / `cacheWriteFactor`): the newest Claude models read at
+// 5% or 2.5%, GPT-4.1 at 25% and GPT-4o at 50%.
 const DEFAULT_CACHE_READ_FACTOR = 0.10;
 const DEFAULT_CACHE_WRITE_FACTOR = 1.25;
 
@@ -223,6 +233,9 @@ function computeCost({ model, usage, app } = {}) {
       known: false
     };
   }
+  // Some models charge a higher rate for the whole request once its prompt
+  // passes a threshold.
+  const long = pricing.longPrompt && promptTokens > pricing.longPrompt.over ? pricing.longPrompt : pricing;
   const cacheReadFactor = factorOrDefault(pricing.cacheReadFactor, DEFAULT_CACHE_READ_FACTOR);
   const cacheWriteFactor = factorOrDefault(pricing.cacheWriteFactor, DEFAULT_CACHE_WRITE_FACTOR);
   // Cached reads/writes are a subset of the reported prompt tokens, so
@@ -231,10 +244,10 @@ function computeCost({ model, usage, app } = {}) {
   // produce negative cost).
   const cachedTokens = cacheReadTokens + cacheCreationTokens;
   const uncachedInput = Math.max(0, promptTokens - cachedTokens);
-  const input = (uncachedInput / 1000) * pricing.inputPer1K
-    + (cacheReadTokens / 1000) * pricing.inputPer1K * cacheReadFactor
-    + (cacheCreationTokens / 1000) * pricing.inputPer1K * cacheWriteFactor;
-  const output = (completionTokens / 1000) * pricing.outputPer1K;
+  const input = (uncachedInput / 1000) * long.inputPer1K
+    + (cacheReadTokens / 1000) * long.inputPer1K * cacheReadFactor
+    + (cacheCreationTokens / 1000) * long.inputPer1K * cacheWriteFactor;
+  const output = (completionTokens / 1000) * long.outputPer1K;
   const total = input + output;
   return {
     input,

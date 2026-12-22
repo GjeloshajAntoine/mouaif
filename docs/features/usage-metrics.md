@@ -2,6 +2,8 @@
 
 ## Overview
 
+Long-prompt pricing applies separately to each request, not to the combined token count across tool rounds.
+
 Every chat turn reports a `usage` block (`{ promptTokens, completionTokens }`) when the upstream finishes streaming. The chat UI turns that block into a per-message **cost** (in USD) and a **live tokens/s** counter that ticks under each user turn as the assistant's tokens stream in. Pricing comes from a per-model `pricing` map so the user can override defaults for any model they configure; sensible defaults are bundled for the providers the AI client ships with.
 
 ## Usage
@@ -50,7 +52,7 @@ Pricing is an opt-in addition to the existing model record, so existing projects
       "pricing": {               // NEW (all fields optional)
         "inputPer1K":  0.00015,   // USD per 1 000 prompt tokens
         "outputPer1K": 0.00060,   // USD per 1 000 completion tokens
-        "cacheReadFactor": 0.10,  // optional: prompt-cache read multiplier (default 0.10)
+        "cacheReadFactor": 0.10,  // optional: prompt-cache read multiplier (default 0.10; built-in prices carry their model's own)
         "cacheWriteFactor": 1.25  // optional: prompt-cache write multiplier (default 1.25)
       }
     }
