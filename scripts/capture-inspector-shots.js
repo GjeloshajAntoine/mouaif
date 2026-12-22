@@ -26,12 +26,8 @@
 // The walkthrough shots (`page: 'trail'`) attach to the Trail notes page in
 // scripts/lib/trail-notes.js instead, because the guides describe that page.
 //
-// Some images are not taken here because their UI is not in the app:
-// `intent-360.png` shows the Intent surface, switched off by INTENT_SURFACE in
-// Inspector.jsx, and the `retired` shots below show the value rail, type
-// switch, snap hint and contrast palette, which nothing mounts since the
-// Styles panel was split into row, rule and sheet components. Naming a retired
-// shot in --only is an error, so it cannot overwrite its image with a wrong frame.
+// A recipe that does not reach its state fails the run without writing, so a
+// UI change cannot replace a good image with a wrong frame.
 //
 // Requires Chrome. Set CHROME_PATH to override the detected binary.
 
@@ -222,10 +218,6 @@ async function main() {
     const failed = [];
     for (const shot of SHOTS) {
       if (ONLY.length && !ONLY.includes(shot.file)) continue;
-      if (shot.retired) {
-        if (ONLY.length) failed.push(shot.file + ' (retired: its UI is not mounted)');
-        continue;
-      }
       console.error('[shots] capturing ' + shot.file + '…');
       try {
         await captureShot(shot, ctx);
@@ -285,119 +277,43 @@ const SHOTS = [
     settle: 2500
   },
   {
-    // inspector-value-rail.md: the value rail for a length, on the page's
-    // 4 px scale, with the token marks and the step segments.
-    file: 'value-rail-360.png',
-    retired: true,
-    panels: ['styles'],
-    recipe: `(async () => {
-      await selectElement('.scale-a');
-      await fullscreenStyles();
-      const opened = await openProp('padding-top');
-      await typeValue('16px');
-      await sleep(500);
-      scrollToEl(Q('.inspector__value-editor'), 0);
-      return { opened, text: editorText() };
-    })()`
-  },
-  {
-    // inspector-value-rail.md: `padding` fanned out into one rail per side.
-    file: 'value-fanout-360.png',
-    retired: true,
-    panels: ['styles'],
-    recipe: `(async () => {
-      await selectElement('section[data-state="open"]');
-      await fullscreenStyles();
-      const opened = await openProp('padding');
-      await typeValue('10px 14px 18px 14px');
-      await sleep(600);
-      const fan = Q('.inspector__shape--fanout');
-      scrollToEl(Q('.inspector__value-editor'), 8);
-      return { opened, fanout: !!fan, text: editorText() };
-    })()`
-  },
-  {
-    // inspector-value-rail.md (agent notes): an enum property as segments.
-    file: 'value-kinds-enum-360.png',
-    retired: true,
-    panels: ['styles'],
-    recipe: `(async () => {
-      await selectElement('.row');
-      await fullscreenStyles();
-      const opened = await openProp('display');
-      await sleep(500);
-      scrollToEl(Q('.inspector__value-editor'), 8);
-      return { opened, text: editorText() };
-    })()`
-  },
-  {
-    // inspector-value-rail.md (agent notes): hue / saturation / lightness
-    // rails for a colour, and the page palette under them.
-    file: 'value-colour-rails-360.png',
-    retired: true,
-    panels: ['styles'],
-    recipe: `(async () => {
-      await selectElement('.scale-a');
-      await fullscreenStyles();
-      const opened = await openProp('color');
-      await typeValue('#9cc2ff');
-      await sleep(600);
-      scrollToEl(Q('.inspector__value-editor'), 8);
-      return { opened, text: editorText() };
-    })()`
-  },
-  {
-    // inspector-value-suggestions.md: the palette with a WCAG contrast badge
-    // per swatch, against the selected element's background.
-    file: 'value-contrast-360.png',
-    retired: true,
-    panels: ['styles'],
-    recipe: `(async () => {
-      await selectElement('.scale-a');
-      await fullscreenStyles();
-      const opened = await openProp('color');
-      await typeValue('#9cc2ff');
-      await sleep(600);
-      const palette = Q('.inspector__shape--colour .grp');
-      scrollToEl(palette, 150);
-      return { opened, palette: palette ? palette.innerText : '' };
-    })()`
-  },
-  {
-    // inspector-value-suggestions.md: an off-scale value, the snap hint, the
-    // step note, and the page's own values below them.
-    file: 'value-snap-contrast-360.png',
-    retired: true,
-    panels: ['styles'],
-    recipe: `(async () => {
-      await selectElement('.scale-a');
-      await fullscreenStyles();
-      const opened = await openProp('padding-top');
-      await typeValue('14px');
-      await sleep(400);
-      openDetails(/units, suggestions/i);
-      await sleep(500);
-      const snap = Q('.inspector__suggest-snap, .inspector__suggest');
-      scrollToEl(snap, 70);
-      return { opened, snap: snap ? snap.innerText : '', text: editorText() };
-    })()`
-  },
-  {
-    // inspector-value-types.md: the value type switch (Length / Percent /
-    // Number / Keyword) and the unit control, for a font-size.
-    file: 'value-type-switch-360.png',
-    retired: true,
+    // inspector-value-rail.md: Edit value on a number, with the steppers, the
+    // unit menu and the page's own sizes.
+    file: 'value-number-360.png',
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('.size');
       await fullscreenStyles();
-      const opened = await openProp('font-size');
-      await sleep(400);
-      openDetails(/more options/i);
-      await sleep(500);
-      const sw = Q('.inspector__valueswitch');
-      scrollToEl(sw, 60);
-      return { opened, sw: !!sw, text: editorText() };
+      return { ok: await openDetails('font-size') && !!document.querySelector('.inspector__helper-num') };
+    })()`
+  },
+  {
+    // inspector-value-suggestions.md: Edit value on a colour, with the picker
+    // and the colours the page already uses.
+    file: 'value-colour-360.png',
+    panels: ['styles'],
+    recipe: `(async () => {
+      await selectElement('.scale-a');
+      await fullscreenStyles();
+      return { ok: await openDetails('color') && document.querySelector('.inspector__edit-sheet').querySelectorAll('.inspector__helper-chip').length > 1 };
+    })()`
+  },
+  {
+    // inspector-value-types.md: a declaration open in the Style tab, with the
+    // property's keywords as chips.
+    file: 'value-keyword-360.png',
+    panels: ['styles'],
+    recipe: `(async () => {
+      await selectElement('.row');
+      await fullscreenStyles();
+      const tab = await waitFor(() => Q('[data-view="rules"]'), 8000);
+      if (tab) tab.click();
+      const row = await waitFor(() => QA('.inspector__decl-main').find((el) => /(Edit|Override) display:/.test(el.getAttribute('aria-label') || '')), 8000);
+      if (!row) return { ok: false, rows: QA('.inspector__decl-main').length };
+      row.click();
+      const editor = await waitFor(() => Q('.rule-editor-options'), 4000);
+      if (editor) editor.closest('fieldset').scrollIntoView({ block: 'center' });
+      return { ok: !!editor };
     })()`
   },
   {
@@ -533,29 +449,13 @@ async function selectElement(selector) {
   await sleep(1200);
   return !document.querySelector('.inspector__styles-sel');
 }
-// openProp — tap the Styles row for a property (any section that lists it),
-// which opens the inline value editor on that row.
-async function openProp(prop) {
-  const find = () => QA('.inspector__styles-row-main').find((r) => {
-    const name = r.querySelector('.inspector__styles-prop');
-    return name && name.textContent.trim().replace(/:$/, '') === prop;
-  });
-  // The full-screen card remounts the panel, which re-reads the element before
-  // its rows exist.
-  const row = await waitFor(find, 8000);
-  if (!row) return 'no row; ' + QA('.inspector__styles-row-main').length + ' rows';
-  row.click();
-  return !!(await waitFor(() => Q('.inspector__value-editor'), 6000));
-}
-// typeValue — write a value into the open editor's field, the way typing does.
-async function typeValue(value) {
-  const field = Q('#inspector-edit-value');
-  if (!field) return false;
-  field.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value);
-  field.dispatchEvent(new Event('input', { bubbles: true }));
-  await sleep(400);
-  return field.value;
+// openDetails — open the Edit value sheet from a property's ⋯ button. The sheet
+// is a portal, so it is looked up in the document rather than the card.
+async function openDetails(prop) {
+  const more = await waitFor(() => Q('[aria-label="Edit ' + prop + ' details"]'), 8000);
+  if (!more) return false;
+  more.click();
+  return !!(await waitFor('.inspector__edit-sheet .inspector__edit-input', 4000));
 }
 // fullscreenStyles — open the Styles card full screen, so the editor has the
 // phone's height instead of a share of the stacked panels.
@@ -586,50 +486,6 @@ function pageScrollTo(el) {
   while (p && !(p.scrollHeight > p.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
   p = p || document.scrollingElement;
   p.scrollTop += Math.max(0, el.getBoundingClientRect().bottom + 90 - innerHeight);
-}
-// openDetails — unfold one of the editor's <details> sections by its summary.
-function openDetails(re) {
-  const d = QA('.inspector__value-editor details')
-    .find((el) => re.test((el.querySelector('summary') || {}).textContent || ''));
-  if (d) d.open = true;
-  return !!d;
-}
-function editorText() {
-  const ed = Q('.inspector__value-editor');
-  return ed ? ed.innerText.slice(0, 600) : '';
-}
-// scrollToBottom — scroll el's nearest scroller so el ends at its bottom edge.
-function scrollToBottom(el) {
-  if (!el) return;
-  let p = el.parentElement;
-  while (p && p !== document.body) {
-    const cs = getComputedStyle(p);
-    if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight) break;
-    p = p.parentElement;
-  }
-  if (!p || p === document.body) return;
-  p.scrollTop += el.getBoundingClientRect().bottom - (p.getBoundingClientRect().bottom - 16);
-}
-// scrollToEl — bring el to the top of its nearest scroller, below whatever is
-// pinned there (the Styles panel's sticky element bar and section rail), plus
-// \`offset\` px of the content above it.
-function scrollToEl(el, offset) {
-  if (!el) return;
-  let p = el.parentElement;
-  while (p && p !== document.body) {
-    const cs = getComputedStyle(p);
-    if (/(auto|scroll)/.test(cs.overflowY) && p.scrollHeight > p.clientHeight) break;
-    p = p.parentElement;
-  }
-  if (!p || p === document.body) return;
-  const top = p.getBoundingClientRect().top;
-  let pinned = top;
-  for (const child of p.querySelectorAll('*')) {
-    if (getComputedStyle(child).position !== 'sticky' || child.contains(el)) continue;
-    const r = child.getBoundingClientRect();
-    if (r.height && r.top < top + 200) pinned = Math.max(pinned, r.bottom);
-  }
-  p.scrollTop += el.getBoundingClientRect().top - pinned - 8 - (offset || 0);
 }
 `;
 

@@ -173,10 +173,10 @@
 - [Inspector Styles](features/inspector-styles.md) — tap an element and edit its CSS.
 - [Inspector touch controls](features/inspector-touch-controls.md) — chips, sliders, a box model, and swatches for CSS.
 - [Inspector touch value editing](features/inspector-touch-values.md) — suggested values, choose/convert units, and numeric parts for compound CSS.
-- [Inspector value types](features/inspector-value-types.md) — switch a value between length, number, percentage, and keyword.
-- [Inspector value suggestions](features/inspector-value-suggestions.md) — values and design tokens the page already uses.
-- [Inspector value rail](features/inspector-value-rail.md) — one numeric control for every kind of value.
-- [Inspector intent](features/inspector-intent.md) — describe a change in words and review the proposed edits.
+- [Inspector value types](features/inspector-value-types.md) — which controls each kind of value gets.
+- [Inspector value suggestions](features/inspector-value-suggestions.md) — reuse values the page already has.
+- [Adjust a number in Inspector](features/inspector-value-rail.md) — step buttons and units for a single number.
+- [Inspector intent](features/inspector-intent.md) — describe a change in words (switched off in the app).
 - [Inspector non-destructive editing](features/inspector-non-destructive-editing.md) — what an edit changes and how to undo it.
 
 ## How it works

@@ -2,6 +2,8 @@
 
 > Agent-facing reference for [`docs/features/inspector-value-suggestions.md`](../../features/inspector-value-suggestions.md). The human-facing surface lives in that file; the implementation details, wire shapes, and source paths live here.
 
+> **Not mounted.** The snap hint, tokens, sibling values and contrast badges described here have not been rendered since the Styles panel was split (`b7df4d6f`). The model and its tests remain. The current editor is `StyleEditSheet.jsx` and `RuleEditor.jsx`, which share `ValueHelpers.jsx`; the public page describes that editor.
+
 ## Implementation notes
 
 - **Pure model:** [`frontend/src/components/inspector/valueIndex.js`](../../../frontend/src/components/inspector/valueIndex.js) exports `buildValueIndex`, `valuesFor`, `valuesSeen`, `tokensFor`, `scaleFor`, `scaleNote`, `numericScale`, `siblingValues`, `parseNumber`, `valueKey`, `tokenFamily`, `tokenFitsProperty`, `FAMILY_WORDS`, `PROPERTY_FAMILY` and the caps. `siblingValues` groups a caller's sibling read into “the 2nd section.input-section uses 16px”; the read itself is `readSiblingValues` in [`frontend/src/components/inspector/events.js`](../../../frontend/src/components/inspector/events.js) (one `Runtime.callFunctionOn` against the selected element, 12 peers max), bound to the element in `StylesPanel.jsx` and requested once per property by the sheet.

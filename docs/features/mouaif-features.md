@@ -177,10 +177,10 @@ Every feature mouaif ships, in one page, with a link to the full page for each o
 - [Inspector Styles](inspector-styles.md) — tap an element and edit its CSS.
 - [Inspector touch controls](inspector-touch-controls.md) — chips, sliders, a box model, and swatches for CSS.
 - [Inspector touch value editing](inspector-touch-values.md) — suggested values, choose/convert units, and numeric parts for compound CSS.
-- [Inspector value types](inspector-value-types.md) — switch a value between length, number, percentage, and keyword.
-- [Inspector value suggestions](inspector-value-suggestions.md) — values and design tokens the page already uses.
-- [Inspector value rail](inspector-value-rail.md) — one numeric control for every kind of value.
-- [Inspector intent](inspector-intent.md) — describe a change in words and review the proposed edits.
+- [Inspector value types](inspector-value-types.md) — which controls each kind of value gets.
+- [Inspector value suggestions](inspector-value-suggestions.md) — reuse values the page already has.
+- [Adjust a number in Inspector](inspector-value-rail.md) — step buttons and units for a single number.
+- [Inspector intent](inspector-intent.md) — describe a change in words (switched off in the app).
 - [Inspector non-destructive editing](inspector-non-destructive-editing.md) — what an edit changes and how to undo it.
 
 ## How it works

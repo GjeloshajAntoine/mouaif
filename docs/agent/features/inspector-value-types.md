@@ -2,6 +2,8 @@
 
 > Agent-facing reference for [`docs/features/inspector-value-types.md`](../../features/inspector-value-types.md). The human-facing surface lives in that file; the implementation details, wire shapes, and source paths live here.
 
+> **Not mounted.** The type switch described here has not been rendered since the Styles panel was split (`b7df4d6f`). The model and its tests remain. The current editor is `StyleEditSheet.jsx` and `RuleEditor.jsx`, which share `ValueHelpers.jsx`; the public page describes that editor.
+
 ## Implementation notes
 
 - **Pure model:** [`frontend/src/components/inspector/valueKinds.js`](../../../frontend/src/components/inspector/valueKinds.js) exports `classify`, `kindsFor`, `propertyFamily`, `alternatives`, `convert`, `unitOptions`, `keywordsFor`, `formatNumber`, `percentBase`, `KIND_LABEL`, `UNITS` and the keyword sets. No DOM, no CDP: a property name, a value string and a `{ rootFontSize, parentFontSize, fontSize }` context go in; a type, a set of alternatives and a loss report come out.

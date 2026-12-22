@@ -2,18 +2,13 @@
 
 ## Overview
 
+> **Not available in the app.** Intent is switched off in current versions, so there is no **Intent** chip in the panel bar. This page describes how it works when switched on.
+
 Every other surface in the Inspector changes a value the user has already found: a property row, a rail, a swatch. **Intent** is the other entry point — describe the change in words ("make the spacing roomier"), get a **cited diff** back, and apply the lines you tick. It reuses the app's existing model client, and it derives every line it shows from the page: the element, its own declarations, the values this page uses, and its design tokens.
 
 The model's answer is a *suggestion*, so the whole feature is built around making it checkable before anything is written.
 
-![The Intent surface with a cited diff at 360 px](./images/inspector/intent-360.png)
-
 ## Usage
-
-> **Not shown in the UI.** The surface is built, tested, and mounted behind a
-> switch in `Inspector.jsx` (`const INTENT_SURFACE = false`) — flip it to `true`
-> to get the **Intent** chip in the panel bar back. The rest of this page
-> describes the surface as it behaves when that switch is on.
 
 Open the **Intent** chip in the panel bar (it is toggled like a panel and its state is remembered). Select an element first — the description is about the element you picked.
 
@@ -54,5 +49,4 @@ Open the **Intent** chip in the panel bar (it is toggled like a panel and its st
 ## Related
 
 - [Inspector value suggestions](./inspector-value-suggestions.md) — the values and tokens this page already uses, which is the evidence the prompt is built from.
-- [Inspector value rail](./inspector-value-rail.md) — the numeric changer, and the fan-out's write-back rules an applied line follows.
 - [Inspector non-destructive editing](./inspector-non-destructive-editing.md) — what an edit changes, what it keeps, and how to undo it.

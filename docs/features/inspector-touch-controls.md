@@ -129,8 +129,8 @@ Effects   opacity · shadow · border style · border width
 ## Related
 
 - [Inspector Styles panel](./inspector-styles.md) — the panel this surface lives in.
-- [Inspector value types](./inspector-value-types.md) — how a value changes form.
-- [Inspector value rail](./inspector-value-rail.md) — the editor sheet's numeric changer.
+- [Inspector value types](./inspector-value-types.md) — which controls each kind of value gets.
+- [Adjust a number in Inspector](./inspector-value-rail.md) — step buttons and units.
 - [Inspector value suggestions](./inspector-value-suggestions.md) — the values the page already uses.
 - [Inspector target-origin model](./inspector-target-origin.md) — where an edit lands.
 - [Inspector](./inspector.md) — the host tab and its other panels.

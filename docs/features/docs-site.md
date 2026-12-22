@@ -131,11 +131,9 @@ The Inspector feature pages' screenshots (`docs/features/images/inspector/`) hav
 npm run docs:shots:inspector
 ```
 
-[scripts/capture-inspector-shots.js](../../scripts/capture-inspector-shots.js) boots the same throwaway home and serves its own **Inspector value fixture** page: a 4 px spacing scale with `--space-*` tokens, a palette with one low-contrast ink, and cards with inline declarations. For each shot it opens a fresh fixture tab in its headless Chrome, connects the Inspector to it from the discovered-target list, and drives the real Styles panel: select by selector, open the card full screen, tap a property row, type a value, unfold a section. The frames are 360 × 740 CSS px, apart from the Styles section rail (390 × 844) and the JavaScript console (430 × 640). `--only a.png,b.png` re-shoots a subset.
+[scripts/capture-inspector-shots.js](../../scripts/capture-inspector-shots.js) boots the same throwaway home and serves its own **Inspector value fixture** page: a 4 px spacing scale with `--space-*` tokens, a palette with one low-contrast ink, and cards with inline declarations. For each shot it opens a fresh fixture tab in its headless Chrome, connects the Inspector to it from the discovered-target list, and drives the real Styles panel: select by selector, open the card full screen, open a property's editor and change its value. The frames are 360 × 740 CSS px, apart from the Styles section rail (390 × 844) and the JavaScript console (430 × 640). `--only a.png,b.png` re-shoots a subset.
 
-- `intent-360.png` is not re-shot: the Intent surface is switched off in the app (`INTENT_SURFACE` in `Inspector.jsx`), so there is no UI to capture until it comes back.
 - The walkthrough frames (`mobile-360-all-on`, `pick-360`, `edit-scope-undo-360`, `receipt-strip-360`, `js-console-mobile-430`) attach to the **Trail notes** page in [scripts/lib/trail-notes.js](../../scripts/lib/trail-notes.js). The guides name its details, such as `button#save` with an inline `border-radius: 13px`, so change both together.
-- Seven frames of the value rail, value type switch, snap hint and contrast palette are marked `retired` in the script: no screen shows those controls any more, so the images cannot be re-shot.
 - A recipe that does not reach its state fails the run and leaves the existing image alone.
 - `npm run docs:shots` also writes the frames other guides own: `project-card/chats-tab.png`, `add-project.png`, `lazy-sheet-error.png` and `mcp-apps/inline-and-framed-390.png`.
 

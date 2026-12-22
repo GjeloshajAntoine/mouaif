@@ -53,6 +53,6 @@
 ## Related
 
 - [Inspector touch controls](./inspector-touch-controls.md) — the chips, sliders, box model and property browser this panel leads with.
-- [Inspector value types](./inspector-value-types.md) — switching a value between length, number, percentage, and keyword.
+- [Inspector value types](./inspector-value-types.md) — which controls each kind of value gets.
 - [Inspector](./inspector.md) — the host tab and its other panels.
 - [Inspector target-origin model](./inspector-target-origin.md) — which element, which rule, and where an edit lands.

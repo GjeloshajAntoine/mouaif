@@ -36,4 +36,4 @@ Connect to a page. In **Styles**, tap **Pick from preview**, then tap the elemen
 
 - [Inspector](./inspector.md) — the host tab and its other panels.
 - [Inspector Styles panel](./inspector-styles.md) — tap-to-select, inline editing, the element tree, matched rules and computed values.
-- [Inspector value suggestions](./inspector-value-suggestions.md) — the values and tokens the page already uses, with counts and origins.
+- [Inspector value suggestions](./inspector-value-suggestions.md) — reuse values the page already has.
