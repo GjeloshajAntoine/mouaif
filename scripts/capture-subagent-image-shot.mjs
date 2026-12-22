@@ -22,6 +22,9 @@ try {
     stdin: { contents: `
       import { appendMessageToTranscript, appendToolCallCard, appendToolResultCard } from './frontend/src/components/chat/transcript.js';
       import './frontend/src/style.css';
+      import { bootTheme } from './frontend/src/theme/runtime.js';
+      // The app paints its default theme on boot, over the bare stylesheet.
+      bootTheme();
       const root = document.querySelector('.chat-view__transcript');
       const refs = { transcript: { current: root }, pinnedToBottom: { current: false }, pendingCount: { current: 0 }, _suspendScrollPin: true };
       const state = { chat: { modelId: 'Main model' }, props: {} };

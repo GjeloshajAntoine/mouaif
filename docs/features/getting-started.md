@@ -9,7 +9,11 @@ Run mouaif on the computer that holds your project. You’ll sign in, connect an
 You need:
 
 - **Node.js 20 or newer.** Check with `node --version`. If it is missing or older, install it from [nodejs.org](https://nodejs.org/).
-- **An AI provider.** Either an account and API key (OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, DeepSeek, Azure OpenAI), a GitHub Copilot or Anthropic account for browser sign-in, or a model running locally with Ollama, llama.cpp, or LM Studio (no key needed).
+- **An AI provider.** One of these:
+  - an API key from OpenAI, Anthropic, Google Gemini, OpenRouter, Mistral, Groq, DeepSeek or Azure OpenAI
+  - a ChatGPT or OpenRouter account to sign in with
+  - a model running locally with Ollama, llama.cpp or LM Studio (no key needed)
+  - Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI, already signed in on the computer running mouaif
 - **A project folder** under your home directory that you want to work on. It can be empty.
 
 ```bash
@@ -89,8 +93,9 @@ From now on, opening `http://127.0.0.1:5732/` shows the login screen.
    - **Sign in with an account**: tap the sign-in button. The provider is added when you finish.
    - **Paste an API key**: paste the key and tap **Add provider**.
    - **Run on your own server**: start the server, check its address, and tap **Add provider**. See [Local OpenAI-compatible servers](./local-openai-servers.md).
+   - **Use a CLI on the server**: choose the CLI and tap **Add provider**. See [Native CLI providers](./cli-providers.md).
 
-mouaif tests the connection and tells you if something is wrong.
+mouaif tests the connection and tells you if something is wrong. Some providers, such as Anthropic, OpenRouter and the CLIs, can only be confirmed by sending a message.
 
 Providers are shared by all your projects. Keys stay on the computer running mouaif; the browser never receives them.
 
@@ -151,7 +156,7 @@ Restart `mouaif serve` after updating. Your data is not touched by an update.
 | What | Where |
 |---|---|
 | App settings, provider keys, chats, login | `~/.mouaif/store.sqlite` (change with `MOUAIF_HOME`) |
-| Browser sign-in tokens (Anthropic, OpenRouter, Copilot, MCP) | Same app store, in a credential table (see [Credential storage](./credential-storage.md)) |
+| Browser sign-in tokens (ChatGPT, OpenRouter, MCP) | Same app store, encrypted with the key in `~/.mouaif/credentials.key`. Back up both files together (see [Credential storage](./credential-storage.md)). |
 | Project settings | `<project>/.mouaif.json` (can be moved into the app store per project) |
 | Chat traces, when enabled | `<project>/.mouaif/traces/` |
 

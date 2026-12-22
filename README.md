@@ -8,7 +8,7 @@ mouaif stores chats and settings on your computer. The model you choose receives
 
 ## Quick start
 
-You need **Node.js 20 or newer** (`node --version`) and an AI provider: an API key, OpenRouter browser sign-in, or a local model with Ollama, llama.cpp, or LM Studio.
+You need **Node.js 20 or newer** (`node --version`) and an AI provider: an API key, a ChatGPT or OpenRouter sign-in, a local model with Ollama, llama.cpp, or LM Studio, or a [signed-in CLI](docs/features/cli-providers.md) such as Claude Code or Codex.
 
 ```bash
 npx mouaif serve --auth

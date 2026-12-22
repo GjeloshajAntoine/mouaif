@@ -425,6 +425,36 @@ function seedShowcase(projectDir, chats, messages) {
   return { networkChatId: net.id, recurringChatId: rec.id, scheduled };
 }
 
+// seedChatApps(projectDir, chats, messages) -> chatId
+//
+// A chat holding two on-the-fly apps: a transparent inline one that stays in
+// its place, then a framed one, which the chat pins at the bottom.
+function seedChatApps(projectDir, chats, messages) {
+  const artifacts = require('../../src/artifacts.js');
+  const chat = chats.createChat(projectDir, { title: 'Sprint status' });
+  const say = (role, content) => messages.appendMessage(projectDir, chat.id, role === 'user' ? { role, content }
+    : { role, content, usage: usage(3120, 64), cost: cost(0.01248, 0.00128), modelId: 'claude-opus-5-5', streamingMs: 1100 });
+  const app = (callId, name, filename, inline, source) => {
+    artifacts.save(projectDir, chat.id, filename, Buffer.from(source), { mimeType: 'text/html', description: name });
+    const args = { name, filename, inline, source };
+    messages.appendMessage(projectDir, chat.id, { role: 'tool', phase: 'call', toolCallId: callId, name: 'show_chat_app', args, content: j(args) });
+    messages.appendMessage(projectDir, chat.id, { role: 'tool', phase: 'result', toolCallId: callId, name: 'show_chat_app', ok: true,
+      content: j({ ok: true, name, path: 'artifact:' + filename, inline }) });
+  };
+  const page = (css, body) => '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'
+    + 'body{margin:0;font:15px system-ui}' + css + '</style></head><body>' + body + '</body></html>';
+  say('user', 'How far along is the sprint? Then give me a checklist I can tick off here.');
+  app('call_app_progress', 'Sprint progress', 'progress.html', true, page(
+    ':root{color-scheme:dark}body{color:#c9d4e8;padding:8px 2px}i{display:block;height:8px;margin-top:8px;border-radius:4px;background:linear-gradient(90deg,#5fd38d 60%,#2a3650 60%)}',
+    '3 of 5 tasks done<i></i>'));
+  say('assistant', 'Three of five tasks are done. Here is the checklist for the rest.');
+  app('call_app_checklist', 'Checklist', 'checklist.html', false, page(
+    'body{background:#fff;color:#1d2330;padding:12px 16px}label{display:flex;gap:12px;align-items:center;min-height:44px}input{width:20px;height:20px}',
+    '<label><input type="checkbox" checked>Order tasks by position</label><label><input type="checkbox">Add a done toggle</label><label><input type="checkbox">Cover ordering with a test</label>'));
+  chats.updateChat(projectDir, chat.id, { modelId: 'claude-opus-5-5', providerId: 'anthropic' });
+  return chat.id;
+}
+
 // The docked extension for the extension capture: a release checklist that
 // sits above the composer of every chat (slot `chat.dock`).
 const SHOWCASE_EXTENSION = {
@@ -440,6 +470,7 @@ const SHOWCASE_EXTENSION = {
 
 module.exports = {
   seedShowcase,
+  seedChatApps,
   SHOWCASE_EXTENSION,
   CHAT_ID,
   CHAT_TITLE,

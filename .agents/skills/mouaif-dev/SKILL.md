@@ -33,7 +33,9 @@ Use these rules whenever implementing or modifying code in this repository.
 ## Every feature ships with docs
 
 - Add a self-contained static-page doc at `docs/features/<kebab-case-name>.md`.
-- Structure: single H1 title, H2 sections (Overview / Usage / Implementation notes), fenced code samples, relative image paths, no SSG shortcodes.
+- Structure: single H1 title, H2 sections (Overview / Usage / Behavior / Related), fenced code samples, relative image paths, no SSG shortcodes. Start from `docs/features/_template.md`.
+- Put source paths, data shapes and tests in `docs/agent/features/<same-name>.md`. A public page must not have an "Implementation notes" section; `scripts/test-docs-links.js` fails if it does.
+- Run `npm run docs:publish` and commit the regenerated `docs/` HTML with the Markdown. CI fails when they differ.
 - Update the doc in the **same commit** as the code change — docs and code drift is a bug.
 - Add a one-line entry to `docs/README.md` the first time a feature doc is created.
 

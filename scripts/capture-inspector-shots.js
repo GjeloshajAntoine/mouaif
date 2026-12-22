@@ -23,9 +23,15 @@
 // Styles panel's selector field, open the property's edit sheet, and set the
 // state the page documents.
 //
-// One Inspector image is not taken here: `intent-360.png` shows the Intent
-// surface, which is switched off in the app (INTENT_SURFACE in
-// Inspector.jsx), so there is no UI to shoot until it comes back.
+// The walkthrough shots (`page: 'trail'`) attach to the Trail notes page in
+// scripts/lib/trail-notes.js instead, because the guides describe that page.
+//
+// Some images are not taken here because their UI is not in the app:
+// `intent-360.png` shows the Intent surface, switched off by INTENT_SURFACE in
+// Inspector.jsx, and the `retired` shots below show the value rail, type
+// switch, snap hint and contrast palette, which nothing mounts since the
+// Styles panel was split into row, rule and sheet components. Naming a retired
+// shot in --only is an error, so it cannot overwrite its image with a wrong frame.
 //
 // Requires Chrome. Set CHROME_PATH to override the detected binary.
 
@@ -38,9 +44,10 @@ const { spawn } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'docs/features/images/inspector');
 const {
-  ensureFreshWebBuild, findChrome, createCdp, waitForFile, freePort,
+  ensureFreshWebBuild, findChrome, createCdp, waitForFile, isPortFree, freePort,
   writeFixtureProject, gitInit, listenFixtureUpstream
 } = require(path.join(ROOT, 'scripts/lib/capture-fixture.js'));
+const { TRAIL_TITLE, TRAIL_HTML } = require(path.join(ROOT, 'scripts/lib/trail-notes.js'));
 
 const argv = process.argv.slice(2);
 const KEEP = argv.includes('--keep');
@@ -175,11 +182,17 @@ async function main() {
 
     const fixture = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(FIXTURE_HTML);
+      res.end(/^\/trail/.test(req.url || '') ? TRAIL_HTML : FIXTURE_HTML);
     });
-    await new Promise((resolve) => fixture.listen(0, '127.0.0.1', resolve));
+    // Port 3000 when it is free: the address is visible in the overview shots.
+    const fixturePort = (await isPortFree(3000)) ? 3000 : 0;
+    await new Promise((resolve) => fixture.listen(fixturePort, '127.0.0.1', resolve));
     servers.push(fixture);
-    const fixtureUrl = 'http://127.0.0.1:' + fixture.address().port + '/fixture.html';
+    const origin = 'http://127.0.0.1:' + fixture.address().port;
+    const pages = {
+      fixture: { url: origin + '/fixture.html', title: 'Inspector value fixture' },
+      trail: { url: origin + '/trail.html', title: TRAIL_TITLE }
+    };
 
     const chromePort = await freePort();
     const chromeLog = path.join(tempRoot, 'chrome.log');
@@ -203,12 +216,16 @@ async function main() {
       body: JSON.stringify({ url: cdpBase })
     });
 
-    const ctx = { base, cdpBase, fixtureUrl, projectDir };
+    const ctx = { base, cdpBase, pages, projectDir };
     CTX = ctx;
     fs.mkdirSync(OUT_DIR, { recursive: true });
     const failed = [];
     for (const shot of SHOTS) {
       if (ONLY.length && !ONLY.includes(shot.file)) continue;
+      if (shot.retired) {
+        if (ONLY.length) failed.push(shot.file + ' (retired: its UI is not mounted)');
+        continue;
+      }
       console.error('[shots] capturing ' + shot.file + '…');
       try {
         await captureShot(shot, ctx);
@@ -244,13 +261,26 @@ async function waitForCdp(cdpBase) {
 
 const SHOTS = [
   {
-    // inspector.md: every optional panel on, attached to the fixture.
+    // inspector.md: every optional panel on, attached to Trail notes.
     file: 'mobile-360-all-on.png',
+    page: 'trail',
     recipe: `(async () => {
-      await sleep(800);
-      document.querySelector('.inspector') && window.scrollTo(0, 0);
-      await waitFor(() => !/^http/.test((document.querySelector('.app-header__title, h1, .page-title') || {}).textContent || '') && document.body, 6000);
-      return Array.from(document.querySelectorAll('button')).map((b) => (b.textContent || '').trim()).filter(Boolean).slice(0, 60);
+      const ok = !!(await waitFor('.inspector__styles-choices', 8000));
+      window.scrollTo(0, 0);
+      return { ok };
+    })()`,
+    settle: 2500
+  },
+  {
+    // inspector.md: pick mode armed, with Preview and Styles both in view.
+    file: 'pick-360.png',
+    page: 'trail',
+    recipe: `(async () => {
+      const pick = await waitFor('.inspector__styles-tap', 8000);
+      pick.click();
+      const ok = !!(await waitFor(() => byText('.inspector__styles-tap', /stop picking/i), 4000));
+      pageScrollTo(Q('.inspector__styles-choices'));
+      return { ok };
     })()`,
     settle: 2500
   },
@@ -258,6 +288,7 @@ const SHOTS = [
     // inspector-value-rail.md: the value rail for a length, on the page's
     // 4 px scale, with the token marks and the step segments.
     file: 'value-rail-360.png',
+    retired: true,
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('.scale-a');
@@ -272,6 +303,7 @@ const SHOTS = [
   {
     // inspector-value-rail.md: `padding` fanned out into one rail per side.
     file: 'value-fanout-360.png',
+    retired: true,
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('section[data-state="open"]');
@@ -287,6 +319,7 @@ const SHOTS = [
   {
     // inspector-value-rail.md (agent notes): an enum property as segments.
     file: 'value-kinds-enum-360.png',
+    retired: true,
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('.row');
@@ -301,6 +334,7 @@ const SHOTS = [
     // inspector-value-rail.md (agent notes): hue / saturation / lightness
     // rails for a colour, and the page palette under them.
     file: 'value-colour-rails-360.png',
+    retired: true,
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('.scale-a');
@@ -316,6 +350,7 @@ const SHOTS = [
     // inspector-value-suggestions.md: the palette with a WCAG contrast badge
     // per swatch, against the selected element's background.
     file: 'value-contrast-360.png',
+    retired: true,
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('.scale-a');
@@ -332,6 +367,7 @@ const SHOTS = [
     // inspector-value-suggestions.md: an off-scale value, the snap hint, the
     // step note, and the page's own values below them.
     file: 'value-snap-contrast-360.png',
+    retired: true,
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('.scale-a');
@@ -350,6 +386,7 @@ const SHOTS = [
     // inspector-value-types.md: the value type switch (Length / Percent /
     // Number / Keyword) and the unit control, for a font-size.
     file: 'value-type-switch-360.png',
+    retired: true,
     panels: ['styles'],
     recipe: `(async () => {
       await selectElement('.size');
@@ -364,52 +401,43 @@ const SHOTS = [
     })()`
   },
   {
-    // inspector-non-destructive-editing.md: the scope summary for a pending
-    // edit — what will change and what is kept. Taken before Apply: once
-    // applied, the open editor's field shows the pre-edit value again.
+    // inspector-non-destructive-editing.md: the live editor on border-radius,
+    // after the walkthrough's one tap from 13px to 14px.
     file: 'edit-scope-undo-360.png',
+    viewport: { width: 360, height: 780 },
+    page: 'trail',
     panels: ['styles'],
     recipe: `(async () => {
-      await selectElement('.scale-a');
-      await fullscreenStyles();
-      const opened = await openProp('padding-top');
-      await typeValue('24px');
-      await sleep(300);
-      openDetails(/more options/i);
-      await sleep(400);
-      const scopeEl = Q('.inspector__scope');
-      scrollToBottom(scopeEl);
-      return { opened, scope: scopeEl ? scopeEl.innerText : '' };
+      const changed = await roundSaveButton();
+      Q('[aria-label="Edit border-radius details"]').click();
+      const field = await waitFor('.inspector__edit-input', 4000);
+      return { ok: changed && !!field && field.value === '14px', value: field && field.value };
     })()`
   },
   {
-    // inspector-non-destructive-editing.md: the receipt strip listing the
-    // session's edits, each with its own undo.
+    // inspector-non-destructive-editing.md: Changes expanded, with both undos.
     file: 'receipt-strip-360.png',
+    viewport: { width: 360, height: 780 },
+    page: 'trail',
     panels: ['styles'],
     recipe: `(async () => {
-      await selectElement('.scale-a');
-      await fullscreenStyles();
-      const done = [];
-      for (const [prop, value] of [['padding-top', '24px'], ['border-top-left-radius', '12px'], ['margin-bottom', '16px']]) {
-        if (!(await openProp(prop))) { done.push(prop + ':missing'); continue; }
-        // The panel re-reads the element after each write; tapping on before
-        // that settles can apply the next edit to a stale value.
-        await sleep(600);
-        await typeValue(value);
-        await sleep(500);
-        const apply = byText('.inspector__value-editor button', /^apply$/i);
-        if (apply) apply.click();
-        await sleep(1200);
-        const close = byText('.inspector__value-editor button', /^done$/i);
-        if (close) close.click();
-        await sleep(900);
-        done.push(prop);
-      }
-      const receipt = Q('.inspector__styles .inspector__receipt');
-      scrollToEl(receipt, 120);
-      return { done, receipt: receipt ? receipt.innerText : '' };
+      const changed = await roundSaveButton();
+      const receipt = Q('.inspector__receipt');
+      return { ok: changed && /13px[^]*14px/.test(receipt ? receipt.innerText : ''), receipt: receipt && receipt.innerText };
     })()`
+  },
+  {
+    // inspector-styles.md: full-screen Styles on a button, with the element
+    // navigator and the compact controls.
+    file: 'canvas-360.png',
+    scale: 2,
+    panels: ['styles'],
+    recipe: `(async () => {
+      await selectElement('.btn--primary');
+      await fullscreenStyles();
+      return { ok: !!(await waitFor(() => Q('[aria-label="Increase border-radius"]'), 8000)) };
+    })()`,
+    settle: 2000
   },
   {
     // inspector-styles.md: the section rail with Declared lit, each chip
@@ -428,42 +456,27 @@ const SHOTS = [
     })()`
   },
   {
-    // inspector-js-console.md: the console on a 430 px phone, a three-line
-    // expression in the editor and the indent button in its strip.
+    // inspector-js-console.md: the full-screen console with the guide's
+    // three-line expression typed in.
     file: 'js-console-mobile-430.png',
     viewport: { width: 430, height: 640 },
+    page: 'trail',
     panels: ['console'],
     recipe: `(async () => {
-      const cm = await waitFor('.inspector__panel[data-panel="console"] .cm-content, .cm-content', 8000);
+      const full = await waitFor('[aria-label="Open Console full screen"]', 8000);
+      if (full) full.click();
+      await sleep(600);
+      const cm = await waitFor(() => Q('.cm-content'), 8000);
       if (cm) cm.focus();
-      return { cm: !!cm };
+      return { ok: !!full && !!cm };
     })()`,
-    // Typed through CDP so CodeMirror sees real input, then run with the
-    // strip's Run button; the expression stays in the editor afterwards.
+    // Typed through CDP so CodeMirror sees real input.
     afterRecipe: async (cdp, evaluate) => {
-      const lines = ["const t = [...document.querySelectorAll('.card')]", "  .filter(c => c.dataset.state === 'done');", 't.length'];
-      for (let i = 0; i < lines.length; i++) {
-        if (i) await evaluate('document.querySelector(".cm-content").focus()');
-        await cdp.send('Input.insertText', { text: (i ? '\n' : '') + lines[i] });
-      }
-      await new Promise((r) => setTimeout(r, 300));
-      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, modifiers: 2 };
-      await cdp.send('Input.dispatchKeyEvent', Object.assign({ type: 'rawKeyDown' }, key));
-      await cdp.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, key));
-      await new Promise((r) => setTimeout(r, 1200));
-      // Running clears the editor; type the expression back so the frame
-      // shows both the result and the three-line entry.
-      // An empty editor shows its placeholder, so test for that, not the text.
-      const empty = await evaluate('!!document.querySelector(".cm-content .cm-placeholder")');
-      if (empty) {
-        await evaluate('document.querySelector(".cm-content").focus()');
-        await cdp.send('Input.insertText', { text: lines.join('\n') });
-      }
-      await new Promise((r) => setTimeout(r, 300));
-      return evaluate(`(() => {
-        document.activeElement && document.activeElement.blur();
-        return Array.from(document.querySelectorAll('.inspector__console-row, [class*=console] [class*=row]')).map((r) => r.innerText).slice(-3);
-      })()`);
+      const lines = ['const button = document.querySelector("#save");', 'const style = getComputedStyle(button);', 'style.borderRadius'];
+      await cdp.send('Input.insertText', { text: lines.join('\n') });
+      await new Promise((r) => setTimeout(r, 500));
+      const count = await evaluate('QA(".cm-content .cm-line").length');
+      return { ok: count === lines.length, count };
     }
   }
 ];
@@ -499,7 +512,7 @@ function setValue(el, value) {
 // list, the way a user picks an open tab, so the header and status carry the
 // page's own title.
 async function attachInspector() {
-  const name = '[aria-label="Connect to Inspector value fixture"]';
+  const name = '[aria-label="Connect to __PAGE_TITLE__"]';
   let row = await waitFor(name, 4000);
   if (!row) {
     const discover = byText('button', /save & discover|refresh targets/i);
@@ -551,6 +564,28 @@ async function fullscreenStyles() {
   if (btn) btn.click();
   await sleep(500);
   return !!btn;
+}
+// roundSaveButton — the guides' example edit: select button#save, open Styles
+// full screen, tap + once beside border-radius and expand Changes.
+async function roundSaveButton() {
+  await selectElement('#save');
+  await fullscreenStyles();
+  const plus = await waitFor(() => Q('[aria-label="Increase border-radius"]'), 8000);
+  if (!plus) return false;
+  plus.click();
+  const changes = await waitFor(() => Q('.canvas-changes'), 8000);
+  if (!changes) return false;
+  changes.open = true;
+  // The element preview re-shoots after an edit; wait until it has.
+  await sleep(1500);
+  return !!(await waitFor(() => /tap preview to refresh/i.test(Q('.inspector__styles-shot-note').textContent), 10000));
+}
+// pageScrollTo — scroll the page the least that brings el above the tab bar.
+function pageScrollTo(el) {
+  let p = el.parentElement;
+  while (p && !(p.scrollHeight > p.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+  p = p || document.scrollingElement;
+  p.scrollTop += Math.max(0, el.getBoundingClientRect().bottom + 90 - innerHeight);
 }
 // openDetails — unfold one of the editor's <details> sections by its summary.
 function openDetails(re) {
@@ -617,7 +652,7 @@ async function captureShot(shot, ctx) {
   const viewport = shot.viewport || VIEWPORT;
   // A fresh fixture tab per shot: the edit shots write inline styles, and the
   // next shot must start from the page as served.
-  const page = await (await fetch(`${ctx.cdpBase}/json/new?${ctx.fixtureUrl}`, { method: 'PUT' })).json();
+  const page = await (await fetch(`${ctx.cdpBase}/json/new?${ctx.pages[shot.page || 'fixture'].url}`, { method: 'PUT' })).json();
   await new Promise((r) => setTimeout(r, 1200));
   try {
     await captureInApp(shot, ctx, viewport);
@@ -632,7 +667,7 @@ async function captureInApp(shot, ctx, viewport) {
   try {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: true });
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: shot.scale || 1, mobile: true });
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, configuration: 'mobile' });
     // No blinking text caret in a still frame.
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
@@ -645,7 +680,7 @@ async function captureInApp(shot, ctx, viewport) {
     });
     await cdp.send('Page.navigate', { url: ctx.base + '#/inspector' });
     await waitForApp(cdp, ctx.base);
-    const expression = PAGE_HELPERS + `(async () => {
+    const expression = PAGE_HELPERS.replace('__PAGE_TITLE__', ctx.pages[shot.page || 'fixture'].title) + `(async () => {
       const attached = await attachInspector();
       await sleep(1500);
       const result = await ${shot.recipe};
@@ -655,6 +690,8 @@ async function captureInApp(shot, ctx, viewport) {
       .catch((err) => ({ error: err.message }));
     const value = out && out.result ? out.result.value : out;
     console.error('[shots] ' + shot.file + ' recipe: ' + JSON.stringify(value).slice(0, 4000));
+    // Never write a frame whose state was not reached: it would replace a good image.
+    if (!value || !value.attached || !value.result || value.result.ok === false) throw new Error('the recipe did not reach its state');
     if (shot.afterRecipe) {
       const evaluate = async (expr) => {
         const r = await cdp.send('Runtime.evaluate', { expression: PAGE_HELPERS + expr, awaitPromise: true, returnByValue: true }, 20000);
@@ -662,6 +699,7 @@ async function captureInApp(shot, ctx, viewport) {
       };
       const after = await shot.afterRecipe(cdp, evaluate).catch((err) => ({ error: err.message }));
       console.error('[shots] ' + shot.file + ' after: ' + JSON.stringify(after).slice(0, 2000));
+      if (!after || after.error || after.ok === false) throw new Error('the follow-up step failed');
     }
     await new Promise((r) => setTimeout(r, shot.settle || 900));
     // A headless tab can stop producing frames while it is not the front one;

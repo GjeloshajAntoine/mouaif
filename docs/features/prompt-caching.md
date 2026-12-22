@@ -126,5 +126,4 @@ The derivation lives in `src/ai-stream.js` (`promptCacheKeyFor`) and the provide
 ## Related
 
 - [docs/features/ai-client.md](./ai-client.md) — request builders and SSE events.
-- [docs/features/oauth-anthropic.md](./oauth-anthropic.md) — the API-key vs OAuth header split.
 - [docs/features/usage-metrics.md](./usage-metrics.md) — cost and token/s rendering.

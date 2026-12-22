@@ -135,7 +135,7 @@ Subagent   research the pricing table   $0.0042   ●
 
 The chat-wide **Total** is unchanged: the card label is a second view of the
 same numbers, never an extra charge. See
-[Usage metrics](usage-metrics.md#subagents-are-included-and-billed-as-they-run).
+[Usage metrics](usage-metrics.md#behavior).
 
 Regression tests: `scripts/test-subagent-card-cost.js` and
 `scripts/test-subagent-live-cost.js`. For a real-browser check, run

@@ -42,6 +42,7 @@ const {
   ensureFreshWebBuild, findChrome, createCdp, waitForFile, isPortFree, freePort,
   writeFixtureProject, gitInit, listenFixtureUpstream
 } = require(path.join(ROOT, 'scripts/lib/capture-fixture.js'));
+const { TRAIL_HTML } = require(path.join(ROOT, 'scripts/lib/trail-notes.js'));
 
 // ---- args ---------------------------------------------------------------
 
@@ -64,6 +65,10 @@ const EXTERNAL_BASE = argValue('--base', '');
 // `after` hooks that run in the capture process (state-to-seed, server-side
 // setup) around its own capture, so a shot that needs a paused run can park
 // one and tear it down without leaking into the next frame.
+//
+// `file` is relative to images/landing/, so `../project-card/…` writes a frame
+// another guide owns. `viewport` overrides the 390 x 700 phone, and `block`
+// lists URL patterns that fail to load (for an error state).
 
 const SHOTS = [
   {
@@ -112,10 +117,66 @@ const SHOTS = [
     settle: 1800
   },
   {
+    // project-card.md: the cards themselves, with no menu over them.
+    file: '../project-card/chats-tab.png',
+    hash: '#/chats',
+    waitFor: '.project-card__menu-btn',
+    settle: 1200
+  },
+  {
+    // projects-in-settings.md and the landing page: the project menu, open.
     file: 'chats-list.png',
     hash: '#/chats',
-    caption: 'Chats',
-    alt: 'The Chats tab at 390 px: a project card holding its own chat list and a New chat button under it.'
+    alt: 'The Chats tab at 390 px: two project cards with the first one\'s menu open on Settings, Rename, Share project and Unregister.',
+    recipe: `document.querySelector('[aria-label="Project options"]').click()`,
+    waitFor: '.project-card__menu-pop [data-danger]'
+  },
+  {
+    // settings-ui.md and the README.
+    file: 'settings.png',
+    viewport: { width: 390, height: 844 },
+    hash: '#/settings',
+    settle: 1200
+  },
+  {
+    // folder-picker.md: a folder opened in the picker, before it is added.
+    file: '../add-project.png',
+    viewport: { width: 390, height: 590 },
+    hash: '#/projects/new',
+    recipe: `(async () => {
+      const find = () => Array.from(document.querySelectorAll('button'))
+        .find((b) => (b.textContent || '').trim().startsWith('trail-notes'));
+      for (let i = 0; i < 40 && !find(); i++) await new Promise((r) => setTimeout(r, 200));
+      find().click();
+      const added = () => Array.from(document.querySelectorAll('button'))
+        .some((b) => /^Add .trail-notes/.test((b.textContent || '').trim()));
+      for (let i = 0; i < 40 && !added(); i++) await new Promise((r) => setTimeout(r, 200));
+      if (!added()) throw new Error('the picker never opened trail-notes');
+    })()`,
+    settle: 1000
+  },
+  {
+    // lazy-sheet-loading.md: the CLI sheet when its code chunk cannot load.
+    file: '../lazy-sheet-error.png',
+    viewport: { width: 390, height: 513 },
+    block: ['*/CliModal*'],
+    hash: () => `#/chat/${state.chatId}?projectDir=${encodeURIComponent(state.projectDir)}`,
+    recipe: `(async () => {
+      document.querySelector('.file-toolbar__trigger').click();
+      await new Promise((r) => setTimeout(r, 500));
+      Array.from(document.querySelectorAll('.file-toolbar__menu-item'))
+        .find((b) => /cli$/i.test((b.textContent || '').trim())).click();
+    })()`,
+    waitFor: '.lazy-err__btn'
+  },
+  {
+    // mcp-apps.md and on-the-fly-mcp-apps.md: an inline app in its place in
+    // the chat and a framed one pinned at the bottom.
+    file: '../mcp-apps/inline-and-framed-390.png',
+    viewport: { width: 390, height: 844 },
+    hash: () => `#/chat/${state.appsChatId}?projectDir=${encodeURIComponent(state.projectDir)}`,
+    waitFor: '.tool-card--mcp-app-inline iframe',
+    settle: 4000
   },
   {
     file: 'chat-view.png',
@@ -151,27 +212,41 @@ const SHOTS = [
     file: 'inspector.png',
     hash: '#/inspector',
     alt: 'The Inspector at 390 px attached over CDP: the target bar, the panel chips, the live page preview and the interaction class picker.',
-    // Type the demo page's URL and let the Inspector open and attach to it —
-    // the same path a user takes. The attached page is the debug Chrome we
-    // launched, so this needs no other target.
+    // Attach to an open Trail notes tab (the page the Inspector guides use)
+    // from the target list, so the header carries the page's own title.
+    viewport: { width: 390, height: 780 },
+    before: async () => {
+      if (!state.previewUrl) return;
+      state.trailTab = await (await fetch(`${state.cdpBase}/json/new?${state.previewUrl}trail.html`, { method: 'PUT' })).json();
+      await new Promise((r) => setTimeout(r, 1200));
+    },
+    after: () => {
+      if (state.trailTab) fetch(`${state.cdpBase}/json/close/${state.trailTab.id}`).catch(() => { /* ignore */ });
+      state.trailTab = null;
+    },
     recipe: `(async () => {
-      const input = document.getElementById('inspectorPageUrl');
-      if (input) {
-        input.value = ${JSON.stringify('PREVIEW_URL')};
-        input.dispatchEvent(new Event('input', { bubbles: true }));
+      const row = () => document.querySelector('[aria-label="Connect to Trail notes"]');
+      for (let i = 0; i < 60 && !row(); i++) {
+        if (i === 15) {
+          const discover = Array.from(document.querySelectorAll('button')).find((b) => /save & discover|refresh targets/i.test(b.textContent || ''));
+          if (discover) discover.click();
+        }
+        await new Promise((r) => setTimeout(r, 200));
       }
-      await new Promise((r) => setTimeout(r, 50));
-      const buttons = Array.from(document.querySelectorAll('button'));
-      const open = buttons.find((b) => /open & inspect/i.test(b.textContent || ''));
-      if (open) open.click();
+      if (!row()) throw new Error('Trail notes is not in the target list');
+      row().click();
     })()`,
     settle: 3500,
     waitFor: '.inspector__target-bar, .inspector__preview, .toolbar'
   },
   {
     file: 'providers.png',
-    hash: '#/settings/providers',
-    alt: 'Settings → Providers at 390 px: the connected providers, each row naming its endpoint and whether a key is stored.'
+    viewport: { width: 390, height: 844 },
+    // The Add provider page rather than the list: the fixture's placeholder
+    // keys make most rows of the list read "API key rejected".
+    hash: '#/settings/providers/new',
+    alt: 'Settings → Providers → Add provider at 390 px: account sign-in, API key and self-hosted choices.',
+    waitFor: '.provider-row__main'
   },
   {
     // The Dictate page (`Settings → App defaults → Dictation`, `#/dictation`).
@@ -239,6 +314,11 @@ const SHOTS = [
     const cli = Array.from(document.querySelectorAll('.file-toolbar__menu-item'))
     .find((b) => /^cli$/i.test(label(b)));
     if (cli) cli.click();
+    // The terminal opens in direct mode; the textbox holds the command field
+    // and the suggestion chips.
+    if (await waitFor('[aria-label="Type in a textbox"]', 15000)) {
+      document.querySelector('[aria-label="Type in a textbox"]').click();
+    }
     await waitFor('.cli__prompt', 15000);
     await new Promise((r) => setTimeout(r, 900));
     const input = document.querySelector('.cli__prompt');
@@ -247,8 +327,8 @@ const SHOTS = [
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 250));
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    await new Promise((r) => setTimeout(r, 2500));
     const out = document.querySelector('.cli__out');
+    for (let i = 0; i < 80 && !/duration_ms \\d+[^]*\\$ *$/.test((out || {}).textContent || ''); i++) await new Promise((r) => setTimeout(r, 200));
     if (out) out.scrollTop = out.scrollHeight;
     })()`,
     waitFor: '.cli__keys',
@@ -483,7 +563,7 @@ const SHOTS = [
       await new Promise((r) => setTimeout(r, 400));
       document.querySelector('.file-toolbar__menu-item--artifacts')?.click();
     })()`,
-    waitFor: '[aria-label="Artifacts of this chat"]',
+    waitFor: '.artifacts__row',
     settle: 1500
   },
   {
@@ -523,7 +603,7 @@ const SHOTS = [
 
 // ---- main ---------------------------------------------------------------
 
-const state = { chatId: '', emptyChatId: '', projectDir: '', previewUrl: '', base: '', cdpBase: '', attachedImage: '', subagentAuth: null, providersBefore: null, idleProvider: null };
+const state = { chatId: '', emptyChatId: '', projectDir: '', previewUrl: '', base: '', cdpBase: '', attachedImage: '', subagentAuth: null, trailTab: null, providersBefore: null, idleProvider: null };
 
 async function main() {
   // An external --base serves its own bundle, so only check the local one.
@@ -569,7 +649,18 @@ async function main() {
     if (!base) {
       writeFixtureProject(projectDir);
       gitInit(projectDir);
+      // The folder the Add project shot opens in the picker.
+      for (const dir of ['public', 'src', 'tests']) fs.mkdirSync(path.join(tempRoot, 'trail-notes', dir), { recursive: true });
 
+      // The picker starts in the home folder and the terminal reads its
+      // ~/.bashrc, so use the fixture's: the captures then carry neither this
+      // machine's folders nor its user and host names.
+      process.env.HOME = tempRoot;
+      process.env.SHELL = '/bin/bash';
+      fs.writeFileSync(path.join(tempRoot, '.bashrc'), "PS1='\\W$ '\n");
+      // No sudo hint and no npm upgrade notice in the terminal shot.
+      fs.writeFileSync(path.join(tempRoot, '.sudo_as_admin_successful'), '');
+      process.env.npm_config_update_notifier = 'false';
       process.env.MOUAIF_HOME = home;
       process.env.MOUAIF_ALLOW_ANY_ROOT = '1';
 
@@ -618,6 +709,7 @@ async function main() {
       if (!sched.ok) throw new Error('schedule seed: ' + sched.content);
       state.networkChatId = showcase.networkChatId;
       state.recurringChatId = showcase.recurringChatId;
+      state.appsChatId = seed.seedChatApps(projectDir, chats, messages);
       const extensions = require(path.join(ROOT, 'src/extensions.js'));
       extensions.importApp(seed.SHOWCASE_EXTENSION);
       state.projectDir = projectDir;
@@ -635,6 +727,7 @@ async function main() {
       // fixture project so the captured preview shows real project output.
       const staticDir = path.join(projectDir, 'public');
       seed.writePreviewPage(staticDir);
+      fs.writeFileSync(path.join(staticDir, 'trail.html'), TRAIL_HTML);
       const staticServer = require('http').createServer((req, res) => {
         const rel = decodeURIComponent((req.url || '/').split('?')[0]).replace(/^\/+/, '') || 'index.html';
         const file = path.join(staticDir, rel);
@@ -726,12 +819,6 @@ async function main() {
       if (typeof shot.after === 'function') shot.after();
     }
     logs.push('wrote ' + path.relative(ROOT, file));
-    // The Project card page shows the same Chats tab frame.
-    if (shot.file === 'chats-list.png') {
-      const copy = path.join(ROOT, 'docs/features/images/project-card/chats-tab.png');
-      fs.copyFileSync(file, copy);
-      logs.push('wrote ' + path.relative(ROOT, copy));
-    }
     }
     console.log(logs.join('\n'));
   } finally {
@@ -767,7 +854,14 @@ async function captureShot({ shot, base, cdpBase }) {
   try {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 700, deviceScaleFactor: 2, mobile: true });
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      ...(shot.viewport || { width: 390, height: 700 }), deviceScaleFactor: 2, mobile: true
+    });
+    if (shot.block) {
+      await cdp.send('Network.enable');
+      await cdp.send('Network.setBypassServiceWorker', { bypass: true });
+      await cdp.send('Network.setBlockedURLs', { urls: shot.block });
+    }
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, configuration: 'mobile' });
     if (shot.mock) {
       // Answer the listed API paths with canned JSON (see the shot's `mock`).
@@ -797,7 +891,11 @@ async function captureShot({ shot, base, cdpBase }) {
     await new Promise((r) => setTimeout(r, 900));
     if (shot.recipe) {
       const expression = shot.recipe.replace('PREVIEW_URL', state.previewUrl);
-      await cdp.send('Runtime.evaluate', { expression, awaitPromise: true }).catch(() => { /* best effort */ });
+      const ran = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true }).catch(() => null); // a reload drops the reply
+      if (ran && ran.exceptionDetails) {
+        const ex = ran.exceptionDetails;
+        throw new Error(shot.file + ': recipe failed: ' + ((ex.exception && ex.exception.description) || ex.text));
+      }
     }
     if (shot.waitFor) {
       const deadline = Date.now() + 20000;

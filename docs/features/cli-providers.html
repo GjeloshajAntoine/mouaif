@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Native CLI providers — mouaif docs</title>
+  <meta name="description" content="Use Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI with the account already signed in on the machine running mouaif. The agent can use the chat’s…" />
+  <meta property="og:site_name" content="mouaif docs" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Native CLI providers — mouaif docs" />
+  <meta property="og:description" content="Use Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI with the account already signed in on the machine running mouaif. The agent can use the chat’s…" />
+  <meta property="og:url" content="https://gjeloshajantoine.github.io/mouaif/features/cli-providers.html" />
+  <link rel="stylesheet" href="../assets/site.css" />
+</head>
+<body>
+  <nav class="topnav" aria-label="Primary">
+<a class="topnav-brand" href="../index.html"><span class="logo">m</span> mouaif</a>
+<div class="topnav-links">
+<a href="../index.html">Home</a>
+<a href="../features/getting-started.html">Getting started</a>
+<a href="../features/cli-commands.html">CLI</a>
+<a href="../features/authentication.html">Authentication</a>
+<a href="../features/app-abilities.html">App abilities</a>
+<a href="../features/draft-craft.html">Draft Craft</a>
+</div>
+</nav>
+  <div class="site">
+    <aside class="sidebar">
+<h1><span class="logo">m</span> mouaif docs</h1>
+<div class="tag">user guide</div>
+<h2>Setup and usage</h2>
+<ul>
+<li><a href="../index.html">Home</a></li>
+<li><a href="../features/getting-started.html">Getting started</a></li>
+<li><a href="../features/cli-commands.html">CLI commands</a></li>
+<li><a href="../features/authentication.html">Authentication</a></li>
+<li><a href="../features/app-abilities.html">App abilities</a></li>
+<li><a href="../features/draft-craft.html">Draft Craft</a></li>
+</ul>
+</aside>
+    <main class="main">
+      <h1 id="native-cli-providers">Native CLI providers</h1>
+<h2 id="overview">Overview</h2>
+<p>Use Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI with the account already signed in on the machine running mouaif. The agent can use the chat’s selected mouaif tools, including file editing, shell commands and connected MCP tools. The CLI handles authentication and billing. No adapter script, API address or key in mouaif is required.</p>
+<h2 id="usage">Usage</h2>
+<ol><li><p>Install a current official CLI and complete its normal login <strong>as the OS user running mouaif</strong>. For a container, the executable and login must be available inside that container. Check that the command works in the server environment, not just on the phone or laptop opening the page.</p></li><li><p>Open <strong>Settings → Providers → + Add provider → Use a CLI on the server</strong>. Choose the program, optionally name the connection and tap <strong>Add provider</strong>. Saving explicitly authorizes use of that server account. <strong>Check for CLI</strong> checks the executable on PATH without sending a prompt. It does not check credentials or plan eligibility.</p></li><li><p>In a chat, open the model picker and tap the provider chip. Pick <strong>CLI default</strong> or enter an exact model ID supported by that CLI in search and select <strong>Use native ID</strong>. Send a short message to confirm access. The picker does not enumerate your subscription’s models. The header, chat switcher, agent list, agent details and review cards name the CLI, for example <strong>Codex CLI default</strong>. The agent editor, the subagent approval card and CLI auto-approve accept native IDs the same way.</p></li><li><p>In the chat’s <strong>Tools</strong> menu, select the tools you want. Start with <strong>Ask</strong> for shell and file changes. For example, ask the agent to read a project file and run a test. Review each approval card before allowing the action. File and shell tools use the chat’s working folder. <strong>Stop</strong> cancels the CLI turn and outstanding approval waits; it cannot undo completed actions.</p>
+<div class="table-wrap"><table><thead><tr><th>Connection</th><th>Server command</th><th>Sign-in</th></tr></thead><tbody><tr><td>Claude Code</td><td><code>claude</code></td><td><code>claude auth login</code></td></tr><tr><td>Codex CLI</td><td><code>codex</code></td><td><code>codex login</code></td></tr><tr><td>Gemini CLI</td><td><code>gemini</code></td><td>Start <code>gemini</code> and complete the sign-in flow.</td></tr><tr><td>GitHub Copilot CLI</td><td><code>copilot</code></td><td><code>copilot login</code> (use 1.0.115 or newer)</td></tr></tbody></table></div>
+<p>Use the standalone Copilot CLI, not a <code>gh</code> extension. On Windows the PATH lookup requires a native <code>.exe</code>, not a <code>.cmd</code> shim. If a binary is missing, fix PATH for the service and check again. If it is found but a message fails, update the CLI, verify its noninteractive access, and try <strong>CLI default</strong>. Reauthenticate in that program, not in mouaif. Removing the connection does not log the CLI out.</p>
+<p>These are separate from the direct <a href="providers.html">API and OAuth connections</a>. Existing connections are not converted. Your CLI’s plan, usage limits, provider policies and charges apply; a subscription does not guarantee headless access. The active CLI identity can depend on its environment, including GitHub token variables for Copilot. Use a dedicated server account with trusted CLI configuration. Do not expose a server account to untrusted users.</p></li></ol>
+<h3 id="provider-terms">Provider terms</h3>
+<p>Checked on 21 December 2026. This is a summary, not legal advice; read the current terms for your plan.</p>
+<ul><li><p><strong>Claude Code</strong>: <a href="https://code.claude.com/docs/en/legal-and-compliance" target="_blank" rel="noopener noreferrer">Anthropic</a> lets a user sign in to the unmodified Claude Code binary with their own subscription. It does not let third-party apps offer Claude.ai login or route requests through plan credentials on behalf of their users. Its page does not explicitly cover a local app that starts your own CLI. Use only your own account, for yourself. For a shared or hosted server, use the direct Anthropic provider with an API key.</p></li><li><p><strong>Codex CLI</strong>: OpenAI documents <a href="https://learn.chatgpt.com/docs/non-interactive-mode" target="_blank" rel="noopener noreferrer">non-interactive use</a> with the saved sign-in, and recommends API keys for automation.</p></li><li><p><strong>Gemini CLI</strong>: <a href="https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md" target="_blank" rel="noopener noreferrer">Google</a> prohibits third-party software from directly accessing the services behind Gemini CLI, and says accounts may be suspended. mouaif starts the CLI rather than calling those services, but the page does not say that this is allowed. A direct Gemini API key is the safer choice.</p></li><li><p><strong>GitHub Copilot CLI</strong>: GitHub documents <a href="https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/run-cli-programmatically" target="_blank" rel="noopener noreferrer">programmatic use</a>. That page does not address third-party apps.</p></li></ul>
+<h2 id="behavior">Behavior</h2>
+<ul><li><p><strong>mouaif stays in charge of tools.</strong> The CLI runs its own model loop, but each tool call goes through mouaif&#39;s permission checks, hooks and tool cards. Calls run one at a time.</p></li><li><p><strong>No CLI session is resumed.</strong> The conversation is sent to the CLI again on each turn.</p></li><li><p><strong>Streaming depends on the CLI.</strong> Some clients, including Codex, deliver whole messages instead of individual tokens.</p></li><li><p><strong>Token counts are not an invoice.</strong> They are recorded when the CLI reports them. Tokens per second leaves out approval waits and tool execution.</p></li><li><p><strong>A turn can end on a tool call.</strong> mouaif adds a note instead of asking the CLI again, because a new run could repeat its actions.</p></li><li><p><strong>Text only.</strong> Image attachments, dictation, voice and borrowed providers are not supported. Input is limited to 8 MiB and output to 16 MiB.</p></li><li><p><strong>Not a sandbox.</strong> The CLI starts in a private temporary directory with restrictive options, but this is not OS isolation. Its global policies and configuration can still affect which tools are available.</p>
+<p>If tools are missing, check the chat&#39;s tool selection, the project&#39;s authorization settings and your provider&#39;s MCP policy, then update the CLI.</p></li></ul>
+<h2 id="related">Related</h2>
+<ul><li><p><a href="providers.html">AI providers</a> — API key, sign-in and local connections.</p></li><li><p><a href="tool-authorization.html">Tool authorization</a> — Off, Ask and Allow.</p></li><li><p><a href="model-picker.html">Model picker</a> — choose the CLI default or a native model ID.</p></li></ul>
+      <div class="footer">Generated from <code>docs/</code> by <code>scripts/build-docs.js</code>. Open an issue on the repo to suggest changes.</div>
+    </main>
+  </div>
+</body>
+</html>

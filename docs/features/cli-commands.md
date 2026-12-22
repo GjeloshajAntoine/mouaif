@@ -129,7 +129,7 @@ mouaif info
 ```
 
 ```text
-📦 mouaif v0.3.5
+📦 mouaif v0.18.0
    Mobile-first AI coding assistant for local projects
    Default port: 5732
 ```
@@ -166,6 +166,10 @@ The command prints how many chats and messages it imported and lists any file it
 | `MOUAIF_CHROME_URL` | `serve` | Default debugger address for the Inspector. Default `http://127.0.0.1:9222`. |
 | `MOUAIF_RG_PATH` | `serve` | Path to a `ripgrep` binary for project search, when it is not on `PATH`. |
 | `MOUAIF_RG_DISABLE` | `serve` | Set to any value to skip `ripgrep` and use the built-in search. |
+| `MOUAIF_NO_HOOKS` | `serve` | Set to `1` to turn off every [hook](./hooks.md), including extension hooks. |
+| `MOUAIF_MACHINE_NAME` | `serve` | Name other machines see when you [share a project](./share-project.md). Default: the computer's host name. |
+| `MOUAIF_SHARE_SIGNAL` | `serve` | WebSocket address of a signaling server for project sharing, instead of local network discovery. |
+| `MOUAIF_ICE_SERVERS` | `serve` | JSON array of ICE servers for project sharing across routed networks. |
 
 ## Exit codes and errors
 

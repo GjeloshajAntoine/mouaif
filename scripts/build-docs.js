@@ -1364,7 +1364,7 @@ const landingScreens = [
     title: 'Run terminal commands by touch',
     text: 'Open a persistent shell in your project folder. Use the on-screen arrows to recall a command, tap Tab to complete a path or press Ctrl+C to stop a test run.',
     src: 'features/images/landing/terminal.png',
-    alt: 'The CLI sheet at 390 px running npm test inside the project directory: the live shell output, suggestion chips for the session command and the project files, the command field, and two rows of small terminal keys (Esc, Tab, ^C, ^D, ^Z, ^L, Ctrl, arrows, Fn, PgUp, PgDn) above the line naming what the modifiers do.',
+    alt: 'The terminal at 390 px after running npm test inside the project directory: the shell output, suggestion chips for the session command and the project files, the command field, and a row of terminal keys (Esc, Tab, Ctrl, Alt, ^C, arrows) with a button that shows more.',
     caption: 'Terminal — a real shell, driven by touch'
   },
   {
@@ -1388,7 +1388,7 @@ const landingScreens = [
     title: 'Reuse files from earlier runs',
     text: 'Open reports, data files and images saved as chat artifacts. To ask a follow-up question about a report, type @ in your draft and select the file.',
     src: 'features/images/landing/artifacts.png',
-    alt: 'The artifacts sheet of a chat at 390 px: deps-report.md and outdated.json with their descriptions, plus Upload files and New text.',
+    alt: 'The artifacts sheet of a chat at 390 px: deps-report.md and outdated.json with their descriptions, with a This chat / Project switch, Upload files and New text.',
     caption: 'Artifacts — what each run left behind'
   },
   {
@@ -1468,13 +1468,13 @@ const landingScreens = [
     title: 'Keep projects separate',
     text: 'Switch repositories to pick up the chats, models, agents and instructions you set up for that project.',
     src: 'features/images/landing/chats-list.png',
-    alt: 'The Chats tab at 390 px showing one example project with its project menu open.',
+    alt: 'The Chats tab at 390 px showing two project cards, with the menu of the first one open.',
     caption: 'Chats — grouped by project'
   },
   {
     id: 'providers',
     title: 'Connect providers once for all projects',
-    text: 'Use Ollama, Anthropic, Gemini, OpenRouter, Mistral, Groq or an OpenAI-compatible endpoint, or sign in with GitHub Copilot. API keys stay on your server, out of the browser.',
+    text: 'Use Ollama, Anthropic, Gemini, OpenRouter, Mistral, Groq or an OpenAI-compatible endpoint, sign in with ChatGPT, or use a CLI already signed in on your server. API keys stay on your server, out of the browser.',
     src: 'features/images/landing/providers.png',
     alt: 'Settings → Providers at 390 px showing the available choices under Add provider.',
     caption: 'Providers — connected once, app-wide'

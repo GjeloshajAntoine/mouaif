@@ -23,7 +23,6 @@
 - [Install as an app](features/pwa.md) — install the web app, the offline shell, and the update prompt.
 - [Restart from chat](features/chat-app-restart.md) — ask the assistant to relaunch the app worker.
 - [Restart API](features/restart-api.md) — restart the worker from a script with `POST /api/restart`.
-
 - [Share a project](features/share-project.md) — pair two instances and choose whether to share shell access.
 
 ### Providers and models
@@ -33,11 +32,11 @@
 - [Cloud model providers](features/cloud-providers.md) — Azure OpenAI, Mistral, Groq, and DeepSeek.
 - [Local OpenAI-compatible servers](features/local-openai-servers.md) — connect llama.cpp's `llama-server` or LM Studio with no API key.
 - [OpenRouter](features/openrouter.md) — one key for many upstream models, with browser sign-in.
-- [Anthropic sign-in](features/oauth-anthropic.md) — sign in with an Anthropic account instead of an API key.
-- [Native CLI providers](features/cli-providers.md) — use Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI with an existing server login.
-- [GitHub Copilot](features/github-copilot.md) — legacy device sign-in is disabled.
-- [Model preferences](features/model-preferences.md) — save model options per connection, project and chat.
 - [OpenAI Codex](features/codex.md) — use your ChatGPT plan with official Sign in with ChatGPT, Responses streaming, and tool calls.
+- [Native CLI providers](features/cli-providers.md) — use Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI with an existing server login.
+- [Anthropic sign-in](features/oauth-anthropic.md) — disabled; replace an old Claude sign-in with an API key or the Claude Code CLI.
+- [GitHub Copilot](features/github-copilot.md) — direct sign-in is disabled; use the Copilot CLI instead.
+- [Model preferences](features/model-preferences.md) — save model options per connection, project and chat.
 - [Model picker](features/model-picker.md) — search, filter by provider, and switch the chat's model.
 - [Model bookmarks](features/model-bookmarks.md) — pinned and recently used models at the top of the picker.
 - [Thinking level](features/thinking-level.md) — choose how much the model reasons, when the provider supports it.
@@ -48,7 +47,6 @@
 ### Projects and settings
 
 - [Chat working folders](features/chat-working-folder.md) — switch a chat's coding directory or create an empty folder under `.mouaif/`; Git setup stays in the assistant workflow.
-
 - [Project card](features/project-card.md) — each project's chats, New chat, and options menu on the Chats tab.
 - [Returning from a chat to the list](features/chat-list-return.md) — Back from a chat keeps the list's scroll and search, with a slide in and out.
 - [Project card search](features/project-card-search.md) — the magnifier on a project card: search that project's chats, drafts, and messages.
@@ -107,7 +105,7 @@
 - [Tool authorization](features/tool-authorization.md) — Off, Ask, and Allow for every tool, and the approval card.
 - [Tool popup](features/tool-popup.md) — change tool visibility and approval mode from the chat header.
 - [Tool tree](features/tool-tree.md) — the list of tools with their checkboxes and approval modes.
-- [Tool groups](features/tool-groups.md) — which tool belongs to which group, defined once for every tool list; its table is the complete native surface (31 tools).
+- [Tool groups](features/tool-groups.md) — which tool belongs to which group, defined once for every tool list; its table is the complete native surface (58 tools).
 - [Simplified tool view](features/simplified-tool-view.md) — your own tool categories for the chat's Tools list, set per project.
 - [Tool card expanded view](features/tool-card-expanded-view.md) — what an expanded tool card shows, for every tool type.
 - [Live tool preview](features/live-tool-preview.md) — live tool output when you return to a running chat.
@@ -183,9 +181,6 @@
 
 ## How it works
 
-- [Measuring frontend JavaScript size](features/frontend-js-size.md) — compare raw entry, startup, and total bundle bytes.
-- [Background job handles](features/background-job-handles.md) — scoped async command identity with retained terminal metadata.
-- [Bounded wait foundation](features/bounded-wait-foundation.md) — internal finite observations; public wait tools remain unenabled.
 Published pages about how the app is built. They are reachable by URL but not listed on the site.
 
 - [Assistant server and CLI](features/rest-and-sse-server.md) — the local server, its REST and SSE surface.
@@ -194,6 +189,9 @@ Published pages about how the app is built. They are reachable by URL but not li
 - [Chat load performance](features/chat-load-performance.md) — how long chats open quickly.
 - [Chat backward pagination](features/chat-backward-pagination.md) — newest page first, older history in the background.
 - [Chat streaming performance](features/chat-streaming-performance.md) — incremental rendering while a reply streams.
+- [Measuring frontend JavaScript size](features/frontend-js-size.md) — compare raw entry, startup, and total bundle bytes.
+- [Background job handles](features/background-job-handles.md) — scoped async command identity with retained terminal metadata.
+- [Bounded wait foundation](features/bounded-wait-foundation.md) — internal finite observations; public wait tools remain unenabled.
 - [Memory footprint and payload size](features/memory-footprint.md) — lazy server dependencies, bounded caches, compressed assets.
 - [Performance and memory profile](features/performance-memory-profile.md) — record the app's timings and heap, including long chats.
 - [Chat transcript rendering](features/chat-transcript-rendering.md) — unchanged rows are reused instead of rebuilt.
@@ -224,6 +222,9 @@ Kept in the repository for contributors and never published.
 - [Architectural decisions](decisions.md) — the numbered decision log.
 - [Test isolation](agent/features/test-isolation.md) — the guard that stops a test from opening the real app store.
 - `agent/features/<slug>.md` — implementation notes for each feature page: source files, data shapes, endpoints, and tests.
+- `agent/plans/` and `agent/specs/` — design plans and specifications; some describe work that has not shipped.
+- Dated reviews — [chat open](chat-open-review.md), [chat performance](chat-performance-review.md), [returning to a running chat](chat-resume-review.md), and [frontend data flow](frontend-data-flow-review.md). Each describes the code on its review date.
+- [Live data push plan](live-data-push-plan.md) — the proposal to replace chat polling with pushed events.
 - [Chat element mockup](agent/features/chat-element-mockup.md) — the dev-only harness that mounts every chat element from the real renderers.
 
 ## Build the documentation

@@ -50,16 +50,18 @@ Providers are app-scoped connections: `{ id, type, name, baseUrl, apiKey, auth, 
 
 The provider types:
 
-`openai-compatible`, `anthropic`, `gemini`, `codex`, `ollama`, `openrouter`, `github-copilot`, `azure`, `mistral`, `groq`, `deepseek`
+`openai-compatible`, `anthropic`, `gemini`, `codex`, `ollama`, `openrouter`, `azure`, `mistral`, `groq`, `deepseek`, `claude-cli`, `codex-cli`, `gemini-cli`, `copilot-cli`
+
+`github-copilot` is disabled. It can still appear on an old connection, but never choose it.
 
 The first connection of a type has the type as its id. A type can have more connections, with ids like `openai-compatible-2` and a `name` the user chose, so read the connection list before choosing the `provider` for a model.
 
 Two rules decide which provider to use:
 
 - Pick the endpoint that matches the service. For Azure OpenAI set the resource and deployment in `baseUrl` (or `apiVersion` on the project model). For a local llama.cpp `llama-server` or LM Studio use `openai-compatible` with no key.
-- `codex` and `github-copilot` are plan-based sign-ins, not key servers. For Codex the API-key route is `openai-compatible`.
+- `codex` is a ChatGPT plan sign-in, not a key server; its API-key route is `openai-compatible`. The `*-cli` types run a CLI already signed in on the server and take no key.
 
-Credentials are the one thing you cannot do. `update_settings` refuses any write containing an `apiKey`, and a project model carries no key at all. To connect or re-authenticate a provider, or to sign in for the OAuth-based ones (`anthropic`, `openrouter`, and the two plan sign-ins), tell the user to open **Settings → Providers**. When a required provider is missing, say so instead of inventing a connection.
+Credentials are the one thing you cannot do. `update_settings` refuses any write containing an `apiKey`, and a project model carries no key at all. To connect or re-authenticate a provider, or to sign in for the OAuth-based ones (`openrouter` and `codex`), tell the user to open **Settings → Providers**. When a required provider is missing, say so instead of inventing a connection.
 
 Add a project model:
 

@@ -9,7 +9,7 @@ The provider supports **two ways to authenticate**:
 1. **Paste an OpenRouter API key** (issued at [openrouter.ai](https://openrouter.ai/keys)). The key is stored in the app SQLite provider record and never returned to the browser after save.
 2. **Sign in with OpenRouter (PKCE).** Choosing **OpenRouter** under **Sign in with an account** in Settings → Providers offers a `Sign in with OpenRouter` button. The browser is sent to `https://openrouter.ai/auth?callback_url=...&code_challenge=...&code_challenge_method=S256`, the user authorises the app, OpenRouter redirects back to the loopback, the server exchanges the `code` for a user-controlled OpenRouter API key at `https://openrouter.ai/api/v1/auth/keys`, and the key is stored in the app DB credential table under the `openrouter` namespace. Subsequent chats use that key as a plain Bearer credential.
 
-The PKCE flow is the only sign-in option OpenRouter exposes to third-party clients; there is no client_id, no client_secret, no per-app dashboard, and no refresh-token grant. The flow's "OAuth" surface is therefore narrower than Anthropic's or GitHub Copilot's, but it still ships a sign-in button on the provider form so the user can authorise the app in one tap rather than round-tripping through the OpenRouter keys page.
+The PKCE flow is the only sign-in option OpenRouter exposes to third-party clients; there is no client_id, no client_secret, no per-app dashboard, and no refresh-token grant. The sign-in button on the provider form lets you authorise the app in one tap, without a trip to the OpenRouter keys page.
 
 ## Usage
 
@@ -64,4 +64,3 @@ No special path. The chat composer posts to `/api/chats/:id/messages/stream`, wh
 - [AI client](./ai-client.md) — the parent feature, including the wire-protocol details and the model record shape.
 - [App and project settings](./app-and-project-settings.md) — where provider connections live.
 - [Settings UI](./settings-ui.md) — the mobile Providers screen where OpenRouter is configured.
-- [Anthropic OAuth](./oauth-anthropic.md) — the per-provider OAuth flow for Anthropic, which the OpenRouter flow parallels in shape (PKCE → token exchange → app DB).

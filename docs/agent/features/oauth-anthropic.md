@@ -2,6 +2,8 @@
 
 > Agent-facing reference for [`docs/features/oauth-anthropic.md`](../../features/oauth-anthropic.md). The human-facing surface lives in that file; the implementation details, wire shapes, and source paths live here.
 
+The sign-in is disabled: `providerProblem()` in [src/providerPolicy.js](../../../src/providerPolicy.js) refuses `anthropic` connections with `auth: 'oauth'`, and `oauthAnthropic.register()` is no longer called at startup. The rest of this page records how the retired flow worked.
+
 ### HTTP
 
 | Method | Path | Body / Query | Response |
@@ -61,6 +63,16 @@ const out = await fn({ pending, code: 'AUTHCODE99' });
 - The AI client is updated to send `Authorization: Bearer ...` and the OAuth beta for `auth: 'oauth'` Anthropic models ([src/ai.js](../../../src/ai.js) → `ENDPOINTS.anthropic.authHeader`).
 - `MOUAIF_ANTHROPIC_API_BASE` env var overrides the default `https://api.anthropic.com` for tests. **Do not set this in production** — it would point your sign-in at an untrusted server.
 - Mobile UI: **Settings → Providers → Provider accounts** has a **Sign in** setup button followed by a **Continue with Anthropic** authorization link. This avoids asynchronous `window.open()` calls, which browsers commonly block. A no-browser fallback accepts the `code` (or full redirect URL) and POSTs it to the callback.
+
+## Protocol details
+
+- **PKCE S256.** Verifier is 64 random bytes, base64url. `code_challenge_method=S256` on the authorize request; `code_verifier` on the token exchange. The verifier is stored on the pending record by `auth.recordPending` and is never round-tripped through the loopback callback.
+- **State, 32 bytes base64url.** Validated on the loopback callback (browser path) **and** on the token exchange (Python oauth_server requires it as a bound CSRF check across both legs). The state is stored on the pending record and consumed atomically by `auth.consumePending` — replay is rejected with `ENOPENDING` (HTTP 400).
+- **Default scope is `user:profile user:inference user:developer`.** The UI sends it on the start endpoint; the provider echoes it back in the token response and `mouaif` stores it on the DB credential blob for future display.
+- **Token endpoint: `POST https://api.anthropic.com/v1/oauth/token`.** The `authorization_code` grant is `application/x-www-form-urlencoded` with **no `anthropic-beta` header** (per the official `ant` CLI source comment: the beta routes the request to api-go's `userauth` handler, which only implements `jwt-bearer`). The `refresh_token` grant is `application/json` **with** `anthropic-beta: oauth-2025-04-20` (Python oauth_server requires it on the refresh grant for user_oauth credentials).
+- **Authorization header on Messages API calls:** for `auth: 'oauth'` models the AI client sends `Authorization: Bearer <access_token>` and only the OAuth beta header, `anthropic-beta: oauth-2025-04-20`. It does not combine stale prompt-cache beta names with OAuth. For `auth: 'apikey'` models it sends `x-api-key` and `anthropic-version: 2023-06-01`; prompt caching is generally available and needs no beta header (see [prompt-caching.md](../../features/prompt-caching.md)). The same provider can serve both flows; the header is decided at request time from `model.auth`.
+- **Account resolution.** If the model has no `oauthAccount`, `auth.tokenForModel` looks up the single signed-in account on the credential namespace. With multiple accounts the user must set `oauthAccount` explicitly.
+- **Token lifetime.** The access token's lifetime is determined by the server. `expiresAt` is stored on the DB credential blob. The refresh path is `oauthAnthropic.exchangeRefreshToken({ refreshToken })` and writes the new blob back via `auth.setToken`. **Proactive refresh:** the AI client (`src/ai.js → requireApiKey`) inspects the stored `expiresAt` before every chat. If the token is within `OAUTH_REFRESH_LEAD_MS` (60s) of expiry (or already past) and a `refresh_token` is stored, the registered Anthropic refresher swaps it for a fresh one and persists the new blob under the same DB credential account the token was read from (the explicit `oauthAccount`, or the single signed-in account the fallback resolved), so a refresh never adds a second account that would break the single-account fallback on the next chat. The outbound request uses the new access token, so a long chat never hits a 401 mid-stream. Failures fall through to the stored token; the upstream's clean 401 is the recovery signal. The refresher is registered by `oauthAnthropic.register()` via `auth.registerRefresher('anthropic', refresh)`; other providers can register their own refresher the same way.
 
 ## Decisions
 
