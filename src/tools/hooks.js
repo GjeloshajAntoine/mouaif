@@ -43,24 +43,24 @@ const EVENT_TEXT = Object.freeze({
 const SPECS = Object.freeze({
   hook_create: { type: 'function', function: {
     name: 'hook_create',
-    description: 'Add a hook: a shell command or script that runs automatically on chat/tool events (always requires user approval; hooks can block, ask, rewrite args, or add context, never auto-approve). Receives event JSON on stdin in the working folder ($MOUAIF_WORKING_DIR for project hooks); exit 0 to continue, 2 to block (stderr = reason), or print JSON {"decision":"block"|"ask"|"continue","reason","updatedArgs","context","followUp","suppress"} or plain-text context. Not available to subagents.',
+    description: 'Add a hook: a command or script that runs on chat or tool events. The user must approve each one. A hook can block, ask, rewrite arguments or add context, never auto-approve. It gets the event JSON on stdin and runs in the chat\u2019s working folder; a project hook runs in the project folder, with the working folder in $MOUAIF_WORKING_DIR. Exit 0 continues, 2 blocks (stderr = reason); or print JSON {"decision":"block"|"ask"|"continue","reason","updatedArgs","context","followUp","suppress"} or plain-text context.',
     parameters: { type: 'object', properties: {
       event: { type: 'string', enum: hooks.EVENTS.slice(), description: 'When the hook runs.' },
-      name: { type: 'string', description: 'A short human name, also used for the hook id (max 80 characters).' },
-      command: { type: 'string', description: 'A command line run by the system shell (max 4096 bytes). Give command or script, not both.' },
-      script: { type: 'string', description: 'An inline script body (max ' + MAX_MODEL_SCRIPT + ' bytes), run with `shell`.' },
-      shell: { type: 'string', enum: hooks.SHELLS.slice(), description: 'Interpreter for `script` (default bash). A node script may use require or import.' },
-      match: { type: 'object', description: 'Optional filter; all present keys must match. tool / family / argText only for tool.before and tool.after.', properties: {
-        tool: { type: 'array', items: { type: 'string' }, description: 'Tool names; * matches anything (mcp__github__*).' },
+      name: { type: 'string', description: 'Short name, also used for the id (max 80 chars).' },
+      command: { type: 'string', description: 'Command line for the system shell (max 4096 bytes). Give command or script, not both.' },
+      script: { type: 'string', description: 'Inline script, run with `shell` (max ' + MAX_MODEL_SCRIPT + ' bytes).' },
+      shell: { type: 'string', enum: hooks.SHELLS.slice(), description: 'Default bash. A node script may use require or import.' },
+      match: { type: 'object', description: 'Filter; all given keys must match. tool, family and argText apply only to tool.before and tool.after.', properties: {
+        tool: { type: 'array', items: { type: 'string' }, description: 'Tool names; * is a wildcard (mcp__github__*).' },
         family: { type: 'array', items: { type: 'string', enum: hooks.FAMILIES.slice() }, description: 'Tool groups.' },
-        argText: { type: 'string', description: 'A regular expression searched in the call\'s arguments as JSON.' },
-        origin: { type: 'array', items: { type: 'string', enum: hooks.ORIGINS.slice() }, description: 'Who sent the turn\'s prompt.' }
+        argText: { type: 'string', description: 'Regex searched in the arguments JSON.' },
+        origin: { type: 'array', items: { type: 'string', enum: hooks.ORIGINS.slice() }, description: 'Who sent the prompt.' }
       }, additionalProperties: false },
-      timeoutMs: { type: 'number', description: 'Timeout, 500–60000 ms (default 5000). Use more for a hook that runs tests.' },
-      failClosed: { type: 'boolean', description: 'prompt.submit / tool.before only: block when the hook fails or times out.' },
-      subagents: { type: 'boolean', description: 'Tool events only: also run for subagents\' tool calls.' },
-      scope: { type: 'string', enum: SCOPES.slice(), description: 'chat (default): only this chat. project: every chat of this project (saved in its settings). app: every chat in every project. The user can narrow it on the card.' },
-      note: { type: 'string', description: 'Why this hook exists, in one sentence; shown with the hook.' }
+      timeoutMs: { type: 'number', description: '500–60000 (default 5000). Raise it for a hook that runs tests.' },
+      failClosed: { type: 'boolean', description: 'prompt.submit and tool.before only: block when the hook fails or times out.' },
+      subagents: { type: 'boolean', description: 'Tool events only: also run for subagents\' calls.' },
+      scope: { type: 'string', enum: SCOPES.slice(), description: 'This chat (default), every chat of this project, or every chat in every project. The user can narrow it.' },
+      note: { type: 'string', description: 'Why the hook exists, in one sentence; shown with it.' }
     }, required: ['event'], additionalProperties: false } } },
   hook_list: { type: 'function', function: {
     name: 'hook_list',
@@ -70,9 +70,9 @@ const SPECS = Object.freeze({
     }, required: [], additionalProperties: false } } },
   hook_delete: { type: 'function', function: {
     name: 'hook_delete',
-    description: 'Delete a chat hook by id from hook_list. Only the user can remove project or app hooks in Settings → Extensions → Hooks.',
+    description: 'Delete a chat hook. Only the user can remove project or app hooks, in Settings → Extensions → Hooks.',
     parameters: { type: 'object', properties: {
-      hookId: { type: 'string', description: 'The hook id.' }
+      hookId: { type: 'string', description: 'From hook_list.' }
     }, required: ['hookId'], additionalProperties: false } } }
 });
 

@@ -40,7 +40,7 @@ const PASTE_ON = '\x1b[?2004h';
 
 const REASON_PROP = {
   type: 'string',
-  description: 'One short sentence the user sees when you first ask for access to their terminal (e.g. "Answer the npm one-time-code prompt").'
+  description: 'One short sentence shown to the user with the first access request, e.g. "Answer the npm one-time-code prompt".'
 };
 
 const SPECS = Object.freeze({
@@ -48,12 +48,12 @@ const SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'cli_read',
-      description: 'Read output from the user\'s own open terminal (the CLI sheet in mouaif). Use it when the user points you at something in their terminal, or to watch a command you started there with cli_send. The first call in a chat asks the user for access. You only see output from when access was granted, unless the user included earlier output. Returns ANSI-stripped text and a `seq` cursor; pass it back as `since` to read only newer output.',
+      description: 'Read the user\'s own open terminal (the CLI sheet in mouaif). Use it when the user points at something there, or to watch a command you started with cli_send. The first call in a chat asks the user for access; you see only output from then on, unless they include earlier output. Returns ANSI-stripped text and a `seq` cursor.',
       parameters: {
         type: 'object',
         properties: {
-          since: { type: 'integer', minimum: 0, description: 'Return only output after this seq (from an earlier cli_read or cli_send). Omit for everything you may see.' },
-          waitMs: { type: 'integer', minimum: 0, maximum: MAX_WAIT_MS, description: 'Wait up to this long for new output when there is none yet (0-10000, default 0).' },
+          since: { type: 'integer', minimum: 0, description: 'Return only output after this `seq` (from cli_read or cli_send). Omit for everything you may see.' },
+          waitMs: { type: 'integer', minimum: 0, maximum: MAX_WAIT_MS, description: 'Wait up to this long for new output when there is none yet (default 0).' },
           maxChars: { type: 'integer', minimum: 256, maximum: MAX_READ_CHARS, description: 'Keep at most this many characters from the end (default 16384).' },
           reason: REASON_PROP
         },
@@ -65,14 +65,14 @@ const SPECS = Object.freeze({
     type: 'function',
     function: {
       name: 'cli_send',
-      description: 'Type into the user\'s own open terminal (the CLI sheet in mouaif) and return what it printed. Use it when the work needs that live session: its shell state (venv, env vars, cwd), a program waiting for input (a one-time code, y/n, a REPL), or something the user started there. For ordinary commands use shell or group_cli instead. The first call in a chat asks the user for access to read and type. By default a newline is added and the call waits until the shell prompt is back or output goes quiet; `raw: true` sends keys as-is (e.g. "\\u0003" for Ctrl+C, "q", "y") and returns at once unless `wait` is "prompt".',
+      description: 'Type into the user\'s own open terminal (the CLI sheet in mouaif) and return what it prints. Use it only when the work needs that live session: its shell state (venv, env vars, cwd), a program waiting for input (one-time code, y/n, REPL), or something the user started there. For ordinary commands use shell or group_cli. The first call in a chat asks the user for access to read and type.',
       parameters: {
         type: 'object',
         properties: {
-          input: { type: 'string', description: 'A command line, or raw keys with `raw: true` (max 4096 characters).' },
-          raw: { type: 'boolean', description: 'Send `input` exactly, without Enter. Default false.' },
-          wait: { type: 'string', enum: ['prompt', 'none'], description: '"prompt" (default for commands): return when the prompt is back, output goes quiet, or the timeout passes. "none" (default for raw keys): return right after sending.' },
-          timeoutMs: { type: 'integer', minimum: 1000, maximum: MAX_SEND_TIMEOUT_MS, description: 'Longest wait for "prompt" (default 30000). A command still running when it passes keeps running; read it later with cli_read.' },
+          input: { type: 'string', description: 'A command line (Enter is added), or keys with `raw` (max 4096 chars).' },
+          raw: { type: 'boolean', description: 'Send `input` exactly, without Enter: "\\u0003" for Ctrl+C, "q", "y".' },
+          wait: { type: 'string', enum: ['prompt', 'none'], description: '"prompt" (default for commands): return when the shell prompt is back, output goes quiet or the timeout passes. "none" (default with `raw`): return at once.' },
+          timeoutMs: { type: 'integer', minimum: 1000, maximum: MAX_SEND_TIMEOUT_MS, description: 'Longest "prompt" wait (default 30000). The command keeps running after it; follow it with cli_read.' },
           reason: REASON_PROP
         },
         required: ['input'],

@@ -455,24 +455,22 @@ const SPEC = {
     // shapes are accepted, where the screenshot comes from, and
     // how the user is going to see it. Keep the wording sharp —
     // it is part of the model's tool-pick decision tree.
-    description: 'Show the user a preview of a web page. The preview is for the user only: the screenshot is not returned to you, so this tool cannot be used to look at a page. ' +
-      'By default mouaif takes a screenshot in its debug Chrome and shows it in a small dock above the chat composer (tapping it opens the full image); ' +
-      'with `mode` "live" the user gets the page itself as an interactive iframe instead (use it when the user should click around, or for pages that animate). ' +
-      'Call it again whenever the preview should reload. Previews are not saved; to add a URL to the project\'s link list (Project settings → Web preview), call it with `mode` "link", which saves the URL and shows nothing. Any absolute URL Chrome can open is accepted (http, https, file, data, about, …); `viewport` sets the size.',
+    description: 'Show the user a preview of a web page, above the chat composer. It is for the user only: the screenshot is not returned to you, so this tool cannot be used to look at a page. ' +
+      'Use `mode` "live" when the user should click around or the page animates. Call it again to reload the preview.',
       parameters: {
       type: 'object',
       properties: {
-        url: { type: 'string', description: 'Absolute URL to load (any scheme). Required.' },
+        url: { type: 'string', description: 'Absolute URL of any scheme Chrome opens (http, https, file, data, about, …).' },
         viewport: {
         type: 'string',
-        description: 'Capture size. One of "phone" (375x667), "phone+" (414x896), "tablet" (768x1024), "laptop" (1280x800), or any "WIDTHxHEIGHT" string (positive integers, no range limit). Defaults to "phone".'
+        description: '"phone" (375x667, default), "phone+" (414x896), "tablet" (768x1024), "laptop" (1280x800) or any "WIDTHxHEIGHT".'
         },
         mode: {
           type: 'string',
           enum: ['screenshot', 'live', 'link'],
-          description: '"screenshot" (default) captures an image in the debug Chrome. "live" shows the page as an interactive iframe in the user\'s browser, rendered at `viewport` size. "link" only adds the URL to the project\'s link list.'
+          description: '"screenshot" (default): an image. "live": the page itself in an interactive iframe. "link": shows nothing, only saves the URL to the project\'s link list.'
         },
-        title: { type: 'string', description: 'Optional label for the saved link (mode "link"); defaults to the host.' }
+        title: { type: 'string', description: 'Label for the saved link (mode "link"); defaults to the host.' }
       },
       required: ['url'],
       additionalProperties: false

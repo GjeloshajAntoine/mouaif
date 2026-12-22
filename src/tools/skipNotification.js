@@ -17,9 +17,9 @@ const NAME = 'skip_notification';
 
 const SPEC = Object.freeze({ type: 'function', function: {
   name: NAME,
-  description: 'This turn is a run of a recurring task, and the user is notified when it finishes. If this run found nothing relevant (nothing new, nothing the task asks to be told about), call this tool so the run finishes without a notification. The run stays in the chat either way. Call it once you know the result, not before; if you do not call it, the user is notified as usual. Errors, questions and approvals still notify.',
+  description: 'Finish this run of a recurring task without notifying the user. Call it once you know the run found nothing relevant (nothing new, nothing the task asks to be told about); otherwise the user is notified when it finishes. The run stays in the chat, and errors, questions and approvals still notify.',
   parameters: { type: 'object', properties: {
-    reason: { type: 'string', description: 'Optional: why there is nothing to report, in a few words (e.g. "no new alerts").' }
+    reason: { type: 'string', description: 'Why there is nothing to report, e.g. "no new alerts".' }
   }, required: [], additionalProperties: false } } });
 
 // run(args) -> { ok, content, result }

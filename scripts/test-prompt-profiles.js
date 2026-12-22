@@ -239,9 +239,9 @@ async function main() {
     tiny[0].function.name === 'discover_tool' &&
     tiny.slice(1).every(s => s.function.name === 'shell' || s.function.name === 'list_files'),
     'got: ' + JSON.stringify(tiny.map(s => s.function.name)));
-  check('reduceToolSpecs very-small discover_tool lists tool names',
-    tiny[0].function.description.indexOf('shell') !== -1 &&
-    tiny[0].function.parameters.properties.toolName.enum.indexOf('shell') !== -1,
+  check('reduceToolSpecs very-small discover_tool lists tool names once, in the enum',
+    tiny[0].function.parameters.properties.toolName.enum.indexOf('shell') !== -1 &&
+    tiny[0].function.description.indexOf('shell') === -1,
     'got: ' + JSON.stringify(tiny[0].function));
   check('reduceToolSpecs very-small compact entries are schema-less',
     tiny.slice(1).every(s => !s.function.parameters),

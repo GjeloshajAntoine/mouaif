@@ -37,34 +37,34 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'task',
-    description: 'Track a multi-turn checklist of named tasks (create, update_progress, complete, list). Use only when work spans multiple distinct deliverables or turns — skip for single-turn edits or quick questions. Tasks last until mouaif restarts.',
+    description: 'Track a checklist of named tasks. Use only for work with several distinct deliverables or turns; skip it for single-turn edits and quick questions. Tasks last until mouaif restarts.',
     parameters: {
       type: 'object',
       properties: {
         action: {
           type: 'string',
           enum: ['create', 'update_progress', 'list', 'complete'],
-          description: 'Action to perform: create a new task, update progress on an existing task, list all tasks in the current chat, or mark a task complete.'
+          description: 'create needs title; update_progress needs taskId, current and total; complete needs taskId.'
         },
         title: {
           type: 'string',
-          description: 'Task title (required when action is "create", max 60 chars). Keep it short — a few words.'
+          description: 'A few words (max 60 chars).'
         },
         description: {
           type: 'string',
-          description: 'Optional task description (max 2000 chars).'
+          description: 'Details (max 2000 chars).'
         },
         taskId: {
           type: 'string',
-          description: 'The task ID returned when the task was created. Required for "update_progress", "complete".'
+          description: 'Returned by create.'
         },
         current: {
           type: 'number',
-          description: 'Steps done so far, from 0 to total. Required for "update_progress". Ignored for other actions.'
+          description: 'Steps done, 0 to total.'
         },
         total: {
           type: 'number',
-          description: 'Total number of steps. Required for "update_progress". Ignored for other actions.'
+          description: 'Total steps.'
         }
       },
       required: ['action'],

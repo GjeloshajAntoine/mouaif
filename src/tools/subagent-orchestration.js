@@ -76,8 +76,8 @@ const error = (code, message) => Object.assign(new Error(message), { code });
 const spec = (name, description, properties, required = []) => ({ type: 'function', function: {
   name, description, parameters: { type: 'object', properties, required, additionalProperties: false }
 } });
-const callId = { type: 'string', description: 'callId returned by a subagent call you made with background: true.' };
-const keyDesc = '1–80 letters, digits, dots, underscores, or hyphens ([A-Za-z0-9_.-]).';
+const callId = { type: 'string', description: 'From a subagent call you made with background: true.' };
+const keyDesc = 'only A-Z a-z 0-9 _ . -';
 
 // buildSpecs(limits) -> the orchestration tool specs for a turn running on
 // `limits` (src/tools/subagent-limits.js). Every number the model sees in a
@@ -91,56 +91,56 @@ function buildSpecs(limits = DEFAULT_LIMITS) {
   const summaryMax = limits.maxSummaryChars;
   return [
   spec('subagent_status', 'Check background subagents without waiting. Avoid tight polling: subagent_status, subagent_messages, subagent_group_status and subagent_read share ' + limits.maxObservations + ' calls per turn.', {
-    callId: { ...callId, description: 'Optional; omit to list all your subagents, the shared budgets, and any escalated conflicts.' }
+    callId: { ...callId, description: 'Omit to list all your subagents, the shared budgets and escalated conflicts.' }
   }),
   spec('subagent_messages', 'Read background output and subagent_send delivery receipts without waiting.', {
     callId,
-    since: { type: 'integer', minimum: 0, description: 'Cursor from a previous nextCursor (default 0).' },
-    limit: { type: 'integer', minimum: 1, maximum: linesMax, description: 'Maximum lines to return (1–' + linesMax + ', default 20).' }
+    since: { type: 'integer', minimum: 0, description: 'nextCursor from the previous read (default 0).' },
+    limit: { type: 'integer', minimum: 1, maximum: linesMax, description: 'Lines to return (default 20).' }
   }, ['callId']),
-  spec('subagent_send', 'Send a message to a running background subagent (your child, or a teammate in the same group). The message is added to its context before its next model call; it does not interrupt the current one. The receipt says queued, delivered or undelivered (the subagent had already finished).', {
-    callId: { type: 'string', description: 'callId of your background subagent, or of a teammate in the same group (from subagent_group_status).' },
-    message: { type: 'string', minLength: 1, maxLength: textMax, description: 'Message text (1–' + textMax + ' chars).' }
+  spec('subagent_send', 'Message a running background subagent of yours, or a teammate in your group. It is read before that agent\u2019s next model call, without interrupting the current one. The receipt says queued, delivered or undelivered (already finished).', {
+    callId: { type: 'string', description: 'Your background subagent, or a teammate from subagent_group_status.' },
+    message: { type: 'string', minLength: 1, maxLength: textMax, description: 'Message text.' }
   }, ['callId', 'message']),
-  spec('subagent_group_create', 'Plan a team without starting it or granting access. Launch each member with subagent (groupId, memberId, background: true); dependencies must succeed first. Workspace and ownership are advisory, not checkouts. Resolve proposals and conflicts with subagent_group_update.', {
-    name: { type: 'string', maxLength: 80, description: 'Unique group name: ' + keyDesc },
-    objective: { type: 'string', maxLength: textMax, description: 'Shared group objective (1–' + textMax + ' chars).' },
+  spec('subagent_group_create', 'Plan a team without starting it or granting access. Launch each member with subagent (groupId, memberId, background: true); it waits for its dependencies to succeed. Workspace and ownership are advisory, not checkouts. Settle proposals and conflicts with subagent_group_update.', {
+    name: { type: 'string', maxLength: 80, description: 'Unique group name; ' + keyDesc },
+    objective: { type: 'string', maxLength: textMax, description: 'Goal shared by all members.' },
     members: { type: 'array', minItems: 1, maxItems: membersMax, items: { type: 'object', additionalProperties: false, required: ['memberId', 'role', 'workspace'], properties: {
-      memberId: { type: 'string', maxLength: 80, description: 'Unique member identifier: ' + keyDesc },
+      memberId: { type: 'string', maxLength: 80, description: 'Unique in the group; ' + keyDesc },
       role: { type: 'string', maxLength: 512, description: 'What this member does, in a sentence.' },
-      workspace: { type: 'string', maxLength: 1024, description: 'Advisory workspace or branch name (metadata only).' },
-      owns: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Advisory relative file paths (no leading /, \\, or ..).' },
-      dependsOn: { type: 'array', maxItems: membersMax, items: { type: 'string', maxLength: 80 }, description: 'Upstream memberId list in this group.' }
+      workspace: { type: 'string', maxLength: 1024, description: 'Workspace or branch name.' },
+      owns: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Relative file paths; no leading / or \\, no ..' },
+      dependsOn: { type: 'array', maxItems: membersMax, items: { type: 'string', maxLength: 80 }, description: 'memberIds that must succeed first.' }
     } } }
   }, ['name', 'objective', 'members']),
-  spec('subagent_group_status', 'A group\u2019s state, returned at once: each member\u2019s progress, shared notes, proposed and approved decisions, and conflicts. The agent that created groups sees all of them; a group member sees only its own group.', {
-    groupId: { type: 'string', description: 'Optional groupId; omit to list local-parent groups or inspect your own assigned group.' }
+  spec('subagent_group_status', 'Read a group\u2019s state without waiting: member progress, shared notes, proposed and approved decisions, and conflicts. You see the groups you created, or as a member only your own.', {
+    groupId: { type: 'string', description: 'Omit to list the groups you created, or to read your own as a member.' }
   }),
-  spec('subagent_group_update', 'For a group you created: approve or reject a member\u2019s proposed decision (an approved one becomes a contract the members see), settle an escalated conflict, or cancel the group. It records the outcome only: it never merges, rolls back or edits files.', {
-    groupId: { type: 'string', description: 'groupId returned by subagent_group_create.' },
-    action: { type: 'string', enum: ['approve', 'reject', 'arbitrate', 'cancel'], description: 'approve or reject a decision, arbitrate a conflict, or cancel the group.' },
-    name: { type: 'string', maxLength: 80, description: 'Proposal or conflict name (required for approve, reject, and arbitrate).' },
-    contract: { type: 'string', maxLength: textMax, description: 'The approved contract text, the rejection reason, or the conflict resolution (required for approve, reject, and arbitrate).' }
+  spec('subagent_group_update', 'For a group you created: approve or reject a proposed decision (an approved one becomes a contract the members see), arbitrate an escalated conflict, or cancel the group. Only records the outcome: never merges, rolls back or edits files.', {
+    groupId: { type: 'string', description: 'From subagent_group_create.' },
+    action: { type: 'string', enum: ['approve', 'reject', 'arbitrate', 'cancel'] },
+    name: { type: 'string', maxLength: 80, description: 'Proposal or conflict name. Required except for cancel.' },
+    contract: { type: 'string', maxLength: textMax, description: 'Contract text, rejection reason or conflict resolution. Required except for cancel.' }
   }, ['groupId', 'action']),
-  spec('subagent_decision', 'Propose a decision the whole group should follow, such as an interface or a file layout. It binds no one until the agent that created the group approves it as a contract. A name cannot be reused.', {
-    groupId: { type: 'string', description: 'Target groupId (optional when called by an assigned group member).' },
-    name: { type: 'string', maxLength: 80, description: 'Immutable proposal name: ' + keyDesc },
-    proposal: { type: 'string', maxLength: textMax, description: 'The proposed decision (max ' + textMax + ' chars).' }
+  spec('subagent_decision', 'Propose a decision for the whole group, such as an interface or file layout. It binds no one until the group\u2019s creator approves it. A name cannot be reused.', {
+    groupId: { type: 'string', description: 'Optional when you are a group member.' },
+    name: { type: 'string', maxLength: 80, description: 'Proposal name; ' + keyDesc },
+    proposal: { type: 'string', maxLength: textMax, description: 'The proposed decision.' }
   }, ['name', 'proposal']),
-  spec('subagent_conflict', 'Escalate a conflict between group members (two members need the same file, or a contract does not work) to the agent that created the group, which settles it with subagent_group_update. Changes no files.', {
-    groupId: { type: 'string', description: 'Target groupId (optional when called by an assigned group member).' },
-    name: { type: 'string', maxLength: 80, description: 'Conflict name: ' + keyDesc },
-    summary: { type: 'string', maxLength: textMax, description: 'What conflicts and why (max ' + textMax + ' chars).' },
-    members: { type: 'array', minItems: 1, maxItems: membersMax, items: { type: 'string', maxLength: 80 }, description: '1–' + membersMax + ' declared memberIds involved in the conflict.' }
+  spec('subagent_conflict', 'Escalate a conflict between group members (both need the same file, a contract does not work) to the group\u2019s creator, who settles it with subagent_group_update. Changes no files.', {
+    groupId: { type: 'string', description: 'Optional when you are a group member.' },
+    name: { type: 'string', maxLength: 80, description: 'Conflict name; ' + keyDesc },
+    summary: { type: 'string', maxLength: textMax, description: 'What conflicts and why.' },
+    members: { type: 'array', minItems: 1, maxItems: membersMax, items: { type: 'string', maxLength: 80 }, description: 'memberIds involved.' }
   }, ['name', 'summary', 'members']),
-  spec('subagent_stop', 'For a subagent started with background: true: cancel it, with its own subagents and pending approvals; your other subagents keep running. Safe to call twice; the subagent stops at its next step.', { callId }, ['callId']),
-  spec('subagent_publish', 'Leave a named shared note for the agent that started you and for sibling subagents: a summary plus project-relative file paths, not file contents. It lasts for the current turn; a name cannot be reused. Members of another group cannot read it.', {
-    name: { type: 'string', maxLength: 80, description: 'Immutable note name: ' + keyDesc },
-    summary: { type: 'string', maxLength: summaryMax, description: 'What you found or did (max ' + summaryMax + ' chars).' },
-    files: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Optional project-relative paths (no leading /, \\, or ..).' }
+  spec('subagent_stop', 'Cancel a background subagent, with its own subagents and pending approvals; your others keep running. It stops at its next step. Safe to call twice.', { callId }, ['callId']),
+  spec('subagent_publish', 'Leave a named note for the agent that started you and your sibling subagents: a summary plus file paths, not file contents. Lasts for this turn; a name cannot be reused. Other groups cannot read it.', {
+    name: { type: 'string', maxLength: 80, description: 'Note name; ' + keyDesc },
+    summary: { type: 'string', maxLength: summaryMax, description: 'What you found or did.' },
+    files: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 512 }, description: 'Project-relative paths; no leading / or \\, no ..' }
   }, ['name', 'summary']),
-  spec('subagent_read', 'Read a named shared note published via subagent_publish (summary + file paths). Distinct from subagent_messages, which tails a background child\u2019s prose stream. Read actual file contents with read_file.', {
-    name: { type: 'string', maxLength: 80, description: 'Shared note name; omit to list every shared note you can read.' }
+  spec('subagent_read', 'Read a note left with subagent_publish (summary and file paths). For a background subagent\u2019s output use subagent_messages.', {
+    name: { type: 'string', maxLength: 80, description: 'Omit to list every note you can read.' }
   })
   ];
 }

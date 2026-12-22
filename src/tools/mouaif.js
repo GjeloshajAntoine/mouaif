@@ -134,15 +134,15 @@ const PARAMETERS = {
           type: 'string',
           description: 'Target chat id.'
         },
-        title: { type: 'string', description: 'Chat title (max 200 chars).' },
-        name: { type: 'string', description: 'App name (1–100 characters; default On-the-fly app).' },
-        filename: { type: 'string', description: 'New app only: .html/.htm or browser .js/.mjs artifact. Prefix project/ to share.' },
-        source: { type: 'string', description: 'Self-contained HTML or browser JavaScript (max 512 KiB). Combine with filename to create a new chat-artifact app, or with path to update an existing app in place. Offline sandbox: no external assets, imports, Node APIs, or network. Host injects window.mouaifApp and window.mouaifAppReady (do not add another bridge); send text via window.mouaifApp.sendMessage({ role: "user", content: [{ type: "text", text: "..." }] }) and listen for agent messages via window.mouaifApp.addEventListener("toolresult", ...) or window.addEventListener("mouaif-app-message", ...). Link data via artifact:<name> or artifact:project/<name> in HTML/CSS/JS string literals (inlined on open; reloads when saved).' },
-        message: { type: 'string', description: 'Text (1–16384 bytes) to send to the app mounted in this chat, delivered as "toolresult" and "mouaif-app-message" events.' },
-        inline: { type: 'boolean', description: 'With source or path: true renders transparent and inline in the chat (no border/title strip; use a transparent page background); false restores the framed card.' },
-        relink: { type: 'object', additionalProperties: { type: 'string' }, description: 'With path alone: map { "old-artifact": "new-artifact" } to swap linked artifact:<name> references and reload without resending source.' },
-        description: { type: 'string', description: 'One line saying what this artifact is (max 500 chars). Omit to keep the current one.' },
-        request: { type: 'string', description: 'Prepare a separate unsent development chat draft (1–16000 characters); does not generate or start an app.' },
+        title: { type: 'string', description: 'Max 200 chars.' },
+        name: { type: 'string', description: 'App name (max 100 chars).' },
+        filename: { type: 'string', description: 'Artifact name for a new app: .html, .htm, .js or .mjs. Prefix project/ to share it.' },
+        source: { type: 'string', description: 'Self-contained HTML or browser JavaScript (max 512 KiB). Offline sandbox: no network, external assets, imports or Node APIs. Link data as artifact:<name> or artifact:project/<name> in HTML/CSS/JS string literals (inlined on open; reloads when saved). The host injects window.mouaifApp and window.mouaifAppReady; do not add another bridge. Send text with window.mouaifApp.sendMessage({ role: "user", content: [{ type: "text", text: "..." }] }); receive `message` text with window.mouaifApp.addEventListener("toolresult", ...).' },
+        message: { type: 'string', description: 'Text for the app shown in this chat (max 16384 bytes), delivered as "toolresult" and "mouaif-app-message" events.' },
+        inline: { type: 'boolean', description: 'With source or path. true: no border or title strip (use a transparent page background). false: the framed card.' },
+        relink: { type: 'object', additionalProperties: { type: 'string' }, description: 'With path alone: { "old-artifact": "new-artifact" } links to swap without resending source.' },
+        description: { type: 'string', description: 'What it is, in one line (max 500 chars). Omit to keep the current one.' },
+        request: { type: 'string', description: 'Text of a separate unsent development chat (max 16000 chars). Does not generate or start an app.' },
         topic: {
           type: 'string',
           description: 'Opening draft text for the new chat (max 400 chars).'
@@ -154,54 +154,54 @@ const PARAMETERS = {
         beforeSeq: {
         type: 'integer',
         minimum: 0,
-        description: 'Scan messages before this sequence number. Pass nextBeforeSeq from the previous page; omit for the newest page.'
+        description: 'nextBeforeSeq from the previous page, for older messages. Omit for the newest page.'
         },
         seq: {
         type: 'integer',
         minimum: 0,
-        description: 'Read a single message by its seq number without preview truncation (use offset/limit to page through very long messages).'
+        description: 'Read only this message, untruncated; page very long ones with offset and limit.'
         },
-        query: { type: 'string', description: 'Text to match against chat titles, drafts, and messages.' },
-        offset: { type: 'integer', minimum: 0, description: 'Skip this many matches (default 0); pass nextOffset from the previous page.' },
-        includeLive: { type: 'boolean', description: 'Include configured providers’ live catalogs (default true). False searches only saved project models.' },
-        only: { type: 'string', enum: ['pinned', 'recent'], description: '"pinned" returns only the user\u2019s pinned (favorite, ★) models; "recent" returns only the models used most recently, newest first (up to 20). Omit for all models.' },
-        providerId: { type: 'string', description: 'Provider connection id for the chat\u2019s model (e.g. "openai-compatible").' },
-        modelId: { type: 'string', description: 'Project or live-catalog model id. A project model can infer its provider; a live model needs providerId.' },
-        subagentProviderId: { type: 'string', description: 'Provider connection for the chat’s default subagent model.' },
-        subagentModelId: { type: 'string', description: 'Model for subagents that do not name their own; "" clears the chat default.' },
-        promptId: { type: 'string', description: 'Custom prompt id to attach to the chat ("" clears it).' },
+        query: { type: 'string', description: 'Text to find.' },
+        offset: { type: 'integer', minimum: 0, description: 'Matches to skip; pass nextOffset from the previous page.' },
+        includeLive: { type: 'boolean', description: 'Default true. False searches only saved project models.' },
+        only: { type: 'string', enum: ['pinned', 'recent'], description: '"pinned": the user\u2019s favorites. "recent": the last used, newest first (up to 20).' },
+        providerId: { type: 'string', description: 'From search_models, paired with modelId.' },
+        modelId: { type: 'string', description: 'From search_models. A live-catalog model needs providerId; a project model can infer it.' },
+        subagentProviderId: { type: 'string', description: 'Paired with subagentModelId.' },
+        subagentModelId: { type: 'string', description: 'Default model for this chat’s subagents; "" clears it.' },
+        promptId: { type: 'string', description: 'Custom prompt to attach; "" clears it.' },
         promptSize: {
           type: 'string',
           enum: ['very-small', 'average', 'extensive', 'chat'],
-          description: 'Prompt-size profile for the chat.'
+          description: 'Prompt-size profile.'
         },
-        draft: { type: 'string', description: 'Replace the chat\u2019s composer draft text.' },
+        draft: { type: 'string', description: 'Replaces the composer draft.' },
         includeMessages: {
           type: 'boolean',
-          description: 'Also return the most recent messages (default false).'
+          description: 'Also return recent messages (default false).'
         },
-        messageLimit: { type: 'number', description: 'Number of recent messages to return (default 10, max 50).' },
+        messageLimit: { type: 'number', description: 'Messages per page (default 10, max 50).' },
         path: {
           type: 'string',
-          description: 'Image path relative to the calling chat’s working folder (the project by default; e.g. "docs/features/images/shot.png"), or artifact:<name> for one of that chat’s artifacts.'
+          description: 'Image path relative to the calling chat’s working folder, or artifact:<name> for one of its artifacts.'
         },
-        directory: { type: 'string', description: 'An existing directory, relative to the original project or absolute (e.g. ".mouaif/workspaces/<name>"), or "" (or ".") to return to the original project folder.' },
+        directory: { type: 'string', description: 'Existing directory, absolute or relative to the original project (e.g. ".mouaif/workspaces/<name>"); "" returns to the project folder.' },
         target: {
         type: 'string',
           enum: ['draft', 'message'],
-          description: '"draft" adds the image to the composer draft (default), "message" appends an image-bearing user message. Neither starts an AI turn.'
+          description: 'Default "draft". "message" appends a user message.'
         },
-        content: { type: 'string', description: 'Text of the user message when target is "message" (optional).' },
+        content: { type: 'string', description: 'Message text when target is "message".' },
         scope: {
           type: 'string',
           enum: ['app', 'project'],
-          description: 'Settings store: "app" (every project) or "project" (this project’s .mouaif.json, which overrides app).'
+          description: '"app": every project. "project": this project’s .mouaif.json, which overrides app.'
         },
         prefix: { type: 'string', enum: ['project/'] },
-        keys: { type: 'array', items: { type: 'string' }, description: 'Only return these setting keys.' },
-        patch: { type: 'object', description: 'Setting keys to merge into the chosen scope. Top-level keys merge; an array value (models, prompts, tags, agents, …) replaces the stored array, so read it, change it and write it back whole.' },
+        keys: { type: 'array', items: { type: 'string' }, description: 'Return only these keys.' },
+        patch: { type: 'object', description: 'Top-level keys to merge. An array (models, prompts, tags, agents, …) replaces the stored one: read it, change it, write it back whole.' },
         unset: { type: 'array', items: { type: 'string' }, description: 'Project scope only: keys to remove, so the app value applies again.' },
-        confirm: { type: 'boolean', description: 'Must be true to actually delete the chat.' }
+        confirm: { type: 'boolean', description: 'true to actually delete.' }
       },
       required: ['action'],
       additionalProperties: false
@@ -213,37 +213,37 @@ const SPECS = Object.freeze(Object.fromEntries(TOOL_NAMES.map((name) => {
   const properties = Object.fromEntries(definition.keys.map((key) => [key, PARAMETERS.properties[key]]));
   if (properties.limit) properties.limit = { type: 'integer', minimum: 1,
     maximum: name === 'list_chat_attachments' ? 200 : 100,
-    description: name === 'list_chat_attachments' ? 'Number of messages to scan (default 200, max 200).' : 'Maximum chats to return (default 20, max 100).' };
-  if (properties.chatId) properties.chatId = { type: 'string', description: 'Chat id' + (definition.required?.includes('chatId') ? ' (required).' : ' (defaults to the current chat).') };
+    description: name === 'list_chat_attachments' ? 'Messages to scan (default 200).' : 'Maximum chats (default 20).' };
+  if (properties.chatId) properties.chatId = { type: 'string', description: definition.required?.includes('chatId') ? 'Chat id.' : 'Defaults to the current chat.' };
   if (name === 'search_models') {
-    properties.query = { type: 'string', description: 'Case-insensitive text to match model ids and labels. Omit to list models.' };
-    properties.limit = { ...properties.limit, description: 'Maximum models to return (default 20, max 100).' };
-    properties.providerId = { type: 'string', description: 'Restrict results to this provider connection id; omit to search all configured providers.' };
+    properties.query = { type: 'string', description: 'Case-insensitive text in model ids and labels. Omit to list all.' };
+    properties.limit = { ...properties.limit, description: 'Maximum models (default 20).' };
+    properties.providerId = { type: 'string', description: 'Search only this provider connection.' };
   }
   if (name === 'show_chat_app') {
-    properties.path = { type: 'string', description: 'Existing HTML/browser-JS path relative to the original project folder (not the chat working folder), or artifact:<name> (including artifact:project/<name>). Pass path alone to open/reload, path + source to update in place, or path + relink to swap linked artifacts.' };
+    properties.path = { type: 'string', description: 'Existing app: a path relative to the original project folder (not the chat working folder), artifact:<name> or artifact:project/<name>.' };
   }
   if (name === 'read_artifact' || name === 'save_artifact' || name === 'delete_artifact' || name === 'export_artifact') {
-    properties.name = { type: 'string', description: 'Filename, e.g. notes.md (chat) or project/notes.md (shared).' };
+    properties.name = { type: 'string', description: 'e.g. notes.md (chat) or project/notes.md (shared).' };
   }
   if (name === 'get_chat') {
-    properties.offset = { type: 'integer', minimum: 0, description: 'With seq: character offset to start from (default 0); pass nextOffset from the previous read.' };
-    properties.limit = { type: 'integer', minimum: 1, maximum: MESSAGE_FULL_MAX_CHARS, description: 'With seq: maximum characters to return (default ' + MESSAGE_FULL_DEFAULT_CHARS + ', max ' + MESSAGE_FULL_MAX_CHARS + ').' };
+    properties.offset = { type: 'integer', minimum: 0, description: 'With seq: start character; pass nextOffset from the previous read.' };
+    properties.limit = { type: 'integer', minimum: 1, maximum: MESSAGE_FULL_MAX_CHARS, description: 'With seq: characters to return (default ' + MESSAGE_FULL_DEFAULT_CHARS + ').' };
   }
   if (name === 'read_artifact') {
-    properties.offset = { type: 'integer', minimum: 0, description: 'Character to start from (default 0); pass nextOffset from the previous read.' };
-    properties.limit = { type: 'integer', minimum: 1, maximum: 200000, description: 'Characters to return (default 65536, max 200000).' };
+    properties.offset = { type: 'integer', minimum: 0, description: 'Start character; pass nextOffset from the previous read.' };
+    properties.limit = { type: 'integer', minimum: 1, maximum: 200000, description: 'Characters to return (default 65536).' };
   }
   if (name === 'save_artifact') {
-    properties.content = { type: 'string', description: 'The artifact’s full text. Saving an existing name replaces it, and any app linking it reloads. Use path instead for a binary or very large file.' };
-    properties.path = { type: 'string', description: 'Copy this file from the chat’s working folder instead of passing content.' };
+    properties.content = { type: 'string', description: 'The full text. For a binary or very large file use path.' };
+    properties.path = { type: 'string', description: 'File in the chat’s working folder to copy instead of content.' };
   }
   if (name === 'export_artifact') {
-    properties.path = { type: 'string', description: 'Where to write the copy, relative to the chat\u2019s working folder. Must not exist yet.' };
+    properties.path = { type: 'string', description: 'Where to write the copy. Must not exist yet.' };
   }
-  if (name === 'update_chat') properties.modelId = { ...properties.modelId, description: properties.modelId.description + ' "" clears the model choice.' };
-  if (name === 'create_chat') properties.draft = { type: 'string', description: 'Opening composer draft for the new chat (max ' + MAX_TOPIC_CHARS + ' chars); not sent.' };
-  if (name === 'start_chat') properties.content = { type: 'string', description: 'Prompt to send to the selected chat (required, max 200000 chars). Starts an AI turn, not a draft.' };
+  if (name === 'update_chat') properties.modelId = { ...properties.modelId, description: properties.modelId.description + ' "" clears the choice.' };
+  if (name === 'create_chat') properties.draft = { type: 'string', description: 'Unsent composer text (max ' + MAX_TOPIC_CHARS + ' chars).' };
+  if (name === 'start_chat') properties.content = { type: 'string', description: 'The prompt (max 200000 chars).' };
   return [name, { type: 'function', function: { name, description: definition.description,
     parameters: { type: 'object', properties, required: definition.required || [], additionalProperties: false }
   } }];

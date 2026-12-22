@@ -32,6 +32,16 @@ The chat's profile is set with the existing `PATCH /api/chats/:id { promptSize }
 
 `src/promptProfiles.js` composes each profile from shared text: Very small is the compact core, Average appends workflow guidance, and Extensive appends planning and examples to Average. This keeps common instructions identical and prevents larger profiles from drifting into contradictory behavior.
 
+### Writing native tool descriptions
+
+Every description is sent on every request, so each sentence has to change what the model does:
+
+- Lead with the action. Very small keeps only the first sentence of a native description over 160 characters.
+- Say when to use the tool only where a sibling tool or a plain reply is the likely wrong choice.
+- Leave out what the schema already says (`required`, `enum`, `minimum`/`maximum`, `maxLength`, `maxItems`). State a limit in words only when the schema does not carry it.
+- Say each thing once, in the tool description or in the field it is about. `discover_tool` lists the tool names only in its `toolName` enum.
+- Keep the facts that prevent a wrong call: paired fields, defaults, irreversible effects, approvals, and what the result does not contain.
+
 Profile IDs, the `average` default, settings resolution, and tool-schema reduction are unchanged. `GET /api/prompt-profiles` exposes the same metadata and composed `systemMessage` used by the chat pipeline and the custom-prompt editor's **Start from a default** / **Copy from default** actions. Saved custom prompts are independent copies and are not overwritten by built-in prompt updates.
 
 Regression coverage in `scripts/test-prompt-profiles.js` checks shared rules, additive composition, size ordering, settings fallback, tool schemas, and HTTP responses using an isolated server on an ephemeral loopback port.

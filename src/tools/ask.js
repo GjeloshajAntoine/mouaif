@@ -34,31 +34,30 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'ask_user',
-    description: 'Ask the user a question with options to pick from, and wait for the answer. Use it when you are blocked on a choice only the user can make and the options are known; ask in plain text when the answer is open-ended. The user picks one option (several with multiSelect) and may always add a free-form "extra" note.',
+    description: 'Ask the user to pick from known options, and wait for the answer. Use it when you are blocked on a choice only the user can make; ask open-ended questions in plain text. The user may add a free-form "extra" note.',
     parameters: {
       type: 'object',
       properties: {
-        question: { type: 'string', description: 'The question to ask the user.' },
+        question: { type: 'string', description: 'Max ' + MAX_QUESTION_CHARS + ' chars.' },
         options: {
           type: 'array',
-          description: 'Answer options (2 or more). Label is shown to the user; value is returned as the choice.',
           minItems: 2,
           items: {
             type: 'object',
             properties: {
-              label: { type: 'string', description: 'Text shown to the user.' },
-              value: { type: 'string', description: 'Returned to you when this option is picked.' },
-              description: { type: 'string', description: 'Optional hint shown under the label.' }
+              label: { type: 'string', description: 'Shown to the user (max ' + MAX_OPTION_CHARS + ' chars).' },
+              value: { type: 'string', description: 'Returned to you when picked.' },
+              description: { type: 'string', description: 'Hint shown under the label.' }
             },
             required: ['label', 'value'],
             additionalProperties: false
           }
         },
-        multiSelect: { type: 'boolean', description: 'When true, the user may pick multiple options.' },
+        multiSelect: { type: 'boolean', description: 'Let the user pick several options.' },
         presets: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Quick-answer presets shown as chips above the option list. Tapping a preset immediately submits it without showing the option list.',
+          description: 'Quick answers shown as chips above the options; a tap submits one at once.',
           maxItems: 6
         }
       },

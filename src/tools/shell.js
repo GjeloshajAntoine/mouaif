@@ -107,13 +107,13 @@ function shellDialectHint() {
 }
 
 // The `shell` argument is an optional override of the default interpreter,
-// e.g. "Optional: run with another interpreter instead of the default
-// /bin/bash. A path to a sh-compatible binary, e.g. '/bin/sh'."
+// e.g. "Interpreter to use instead of /bin/bash: a path to a sh-compatible
+// binary, e.g. /bin/sh."
 function shellExeDescription() {
   if (process.platform === 'win32') {
-    return 'Optional: run with another interpreter instead of the default ' + (process.env.ComSpec || 'cmd.exe') + '. One of "cmd.exe", "pwsh" or "powershell".';
+    return 'Interpreter to use instead of ' + (process.env.ComSpec || 'cmd.exe') + ': "cmd.exe", "pwsh" or "powershell".';
   }
-  return 'Optional: run with another interpreter instead of the default ' + (process.env.SHELL || '/bin/sh') + ". A path to a sh-compatible binary, e.g. '/bin/sh'.";
+  return 'Interpreter to use instead of ' + (process.env.SHELL || '/bin/sh') + ': a path to a sh-compatible binary, e.g. /bin/sh.';
 }
 
 // The model-facing tool spec (OpenAI-compatible function shape).
@@ -121,13 +121,13 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'shell',
-    description: 'Run a non-interactive command in the chat’s working folder on ' + osLabel() + ' via ' + shellDialectHint() + '. Returns stdout, stderr and exit code unless run in the background.',
+    description: 'Run a non-interactive command in the chat’s working folder on ' + osLabel() + ' via ' + shellDialectHint() + '. Returns stdout, stderr and exit code.',
     parameters: {
       type: 'object',
       properties: {
-        cmd: { type: 'string', description: 'One-shot command. No stdin, REPL or prompts; supply input via a pipe or heredoc.' },
+        cmd: { type: 'string', description: 'One-shot command. Stdin is closed: feed input with a pipe or heredoc.' },
         shell: { type: 'string', description: shellExeDescription() },
-        async: { type: 'boolean', description: 'Return PID, log paths and follow-up commands immediately. Background jobs log to .mouaif/logs/ without a timeout and stop on app shutdown.' },
+        async: { type: 'boolean', description: 'Run in the background: returns the PID, log paths (.mouaif/logs/) and follow-up commands at once. No timeout; stops when mouaif shuts down.' },
         timeoutMs: { type: 'integer', description: 'Foreground timeout in ms (1–' + MAX_TIMEOUT_MS + ', default ' + DEFAULT_TIMEOUT_MS + ').' }
       },
       required: ['cmd'],

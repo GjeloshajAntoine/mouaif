@@ -12,18 +12,18 @@ const NAMES = Object.freeze(['webhook_create', 'webhook_status', 'webhook_delete
 const SPECS = Object.freeze({
   webhook_create: { type: 'function', function: {
     name: 'webhook_create',
-    description: 'Give this chat a webhook: a secret link (/hook/<uuid>) that starts a new turn in this chat every time it is called, with your prompt followed by the data the call carried (method, query, headers, body). Use it when the user wants the chat to react to an outside event (a CI build, a form, a monitoring alert, another script). Each run starts a fresh context at its own prompt: it sees neither earlier runs nor this conversation, so put everything a run needs in the prompt or in a project file. Calls that arrive while the chat is busy wait their turn. A chat has one webhook: calling this again changes its prompt and method but keeps the link. The user sees the link with a copy button above the composer.',
+    description: 'Give this chat a webhook: a secret link (/hook/<uuid>) that starts a turn here on every call, with your prompt followed by the received method, query, headers and body. Use it when the user wants the chat to react to an outside event (CI build, form, alert, script). Runs see neither this conversation nor earlier runs, so put everything they need in the prompt or a project file. Calls queue while the chat is busy. A chat has one webhook: calling this again changes its prompt and method but keeps the link, which the user sees above the composer.',
     parameters: { type: 'object', properties: {
-      prompt: { type: 'string', description: 'The instructions each run starts with (max ' + webhooks.MAX_PROMPT_CHARS + ' characters). The received data is appended below it.' },
-      method: { type: 'string', enum: ['POST', 'GET', 'ANY'], description: 'The HTTP method the link accepts: POST (default, data in the body), GET (data in the query string) or ANY (both).' }
+      prompt: { type: 'string', description: 'Instructions for each run (max ' + webhooks.MAX_PROMPT_CHARS + ' chars). The received data is appended.' },
+      method: { type: 'string', enum: ['POST', 'GET', 'ANY'], description: 'POST (default): data in the body. GET: data in the query string. ANY: both.' }
     }, required: ['prompt'], additionalProperties: false } } },
   webhook_status: { type: 'function', function: {
     name: 'webhook_status',
-    description: 'Show this chat’s webhook, if any: its link path, method, prompt, whether it is active or paused, and the latest calls with their status.',
+    description: 'Show this chat’s webhook, if any: link path, method, prompt, active or paused, and the latest calls with their status.',
     parameters: { type: 'object', properties: {}, required: [], additionalProperties: false } } },
   webhook_delete: { type: 'function', function: {
     name: 'webhook_delete',
-    description: 'Delete this chat’s webhook. Its link stops working at once and its call history is removed; turns it already started stay in the chat.',
+    description: 'Delete this chat’s webhook and its call history. The link stops working at once; turns it started stay in the chat.',
     parameters: { type: 'object', properties: {}, required: [], additionalProperties: false } } }
 });
 

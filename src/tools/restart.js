@@ -7,11 +7,11 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'restart_app',
-    description: 'Gracefully restart the mouaif app from this chat without stopping its supervisor. Use when the user asks to restart, reload, or apply server-side code changes. The current response is saved before the worker relaunches.',
+    description: 'Gracefully restart the mouaif app. Use when the user asks to restart, reload, or apply server-side code changes. The current response is saved first.',
     parameters: {
       type: 'object',
       properties: {
-        reason: { type: 'string', description: 'Short reason for the restart.' }
+        reason: { type: 'string', description: 'Short reason.' }
       },
       additionalProperties: false
     }

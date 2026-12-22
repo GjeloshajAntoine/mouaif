@@ -17,15 +17,15 @@ const SPEC = {
   type: 'function',
   function: {
     name: 'report_progress',
-    description: 'Show a live progress bar for a single slow or multi-step operation (e.g. a build, test suite, or batch edit). Skip for quick replies or simple edits. Finish with status "completed" (current = total) or "failed".',
+    description: 'Show a live progress bar for one slow or multi-step operation (build, test suite, batch edit). Skip it for quick work. Finish with status "completed" (current = total) or "failed".',
     parameters: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'Short description of the operation (e.g. "Building project")' },
-        current: { type: 'number', description: 'Units done so far, from 0 to total.' },
-        total: { type: 'number', description: 'Total units of work.' },
-        status: { type: 'string', enum: ['running', 'completed', 'failed'], description: 'Status of the operation (default running).' },
-        message: { type: 'string', description: 'Optional status message shown below the progress bar' }
+        title: { type: 'string', description: 'What is running, e.g. "Building project".' },
+        current: { type: 'number', description: 'Units done, 0 to total.' },
+        total: { type: 'number', description: 'Total units (above 0).' },
+        status: { type: 'string', enum: ['running', 'completed', 'failed'], description: 'Default running.' },
+        message: { type: 'string', description: 'Status line shown below the bar.' }
       },
       required: ['title', 'current', 'total'],
       additionalProperties: false

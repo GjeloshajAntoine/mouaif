@@ -58,7 +58,7 @@ async function main() {
   assert.equal(SPECS.change_working_folder.function.parameters.properties.directory.type, 'string');
   assert.deepEqual(Object.keys(SPECS.change_working_folder.function.parameters.properties), ['chatId', 'directory']);
   assert.deepEqual(SPECS.change_working_folder.function.parameters.required, ['directory']);
-  assert.equal(/never creates a folder/.test(SPECS.change_working_folder.function.description), true,
+  assert.equal(/never creates one/.test(SPECS.change_working_folder.function.description), true,
     'the tool description says the tool selects existing folders only');
   assert.equal(/\.mouaif\/workspaces\/<name>/.test(SPECS.change_working_folder.function.description), true,
     'the tool description points new workspaces at .mouaif/workspaces/<name>');

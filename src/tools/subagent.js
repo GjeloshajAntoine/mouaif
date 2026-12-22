@@ -15,11 +15,11 @@ const { DEFAULT_LIMITS, LIMIT_RANGES } = require('./subagent-limits.js');
 
 const DESCRIPTION_HEAD = 'Delegate a focused task with normal tool permissions. Calls in one turn run in parallel and wait for results by default.';
 const DESCRIPTION_HEAD_PERSISTENT = ' Background runs continue across turns in this chat with the same callId.';
-const DESCRIPTION_TAIL = ' For dependencies or shared files, use subagent_group_create first. Images are opt-in.';
+const DESCRIPTION_TAIL = ' For dependencies or shared files, use subagent_group_create first.';
 
 function depthSentence(maxDepth) {
   if (maxDepth === 1) return ' Subagents cannot delegate further in this project (subagentLimits.maxDepth is 1).';
-  return ' Subagents may delegate further, up to ' + maxDepth + ' levels deep in total (subagentLimits.maxDepth; an agent can set its own nesting limit).';
+  return ' Subagents may delegate further, up to ' + maxDepth + ' levels deep in total.';
 }
 
 // describe(maxDepth, { persistent }) -> the tool description for a turn whose
@@ -36,11 +36,11 @@ function describe(maxDepth, { persistent = false } = {}) {
 
 const BASE_DESCRIPTION = describe(DEFAULT_LIMITS.maxDepth);
 
-const AGENT_DESCRIPTION = 'Select a listed project agent with its own instructions, model and tools. Omit for the default agent or a one-off role.';
-const NAME_DESCRIPTION = 'Display label only. Does not select or save an agent.';
-const PROVIDER_ID_DESCRIPTION = 'Set with modelId from search_models to override the saved or default model for this run.';
-const MODEL_ID_DESCRIPTION = 'Model id paired with providerId.';
-const INSTRUCTIONS_DESCRIPTION = 'Replace the default instructions for this run only. Cannot be combined with agent.';
+const AGENT_DESCRIPTION = 'Saved project agent to run, with its own instructions, model and tools. Omit for the default agent.';
+const NAME_DESCRIPTION = 'Display label only; does not select an agent.';
+const PROVIDER_ID_DESCRIPTION = 'With modelId (both from search_models): the model for this run.';
+const MODEL_ID_DESCRIPTION = 'Paired with providerId.';
+const INSTRUCTIONS_DESCRIPTION = 'Replaces the default instructions for this run. Cannot be combined with agent.';
 
 const SPEC = {
   type: 'function',
@@ -50,11 +50,11 @@ const SPEC = {
     parameters: {
       type: 'object',
       properties: {
-        task: { type: 'string', description: 'The focused task or question for the subagent.' },
-        background: { type: 'boolean', description: 'Return a callId immediately for subagent_status, subagent_messages, subagent_send or subagent_stop.' },
-        groupId: { type: 'string', description: 'groupId returned by subagent_group_create. Needs memberId and background: true.' },
-        memberId: { type: 'string', description: 'Which declared member of the group this subagent is (needs groupId and background: true). It starts only after the members it dependsOn have succeeded.' },
-        context: { type: 'string', description: 'Optional relevant context to include with the task.' },
+        task: { type: 'string', description: 'The task or question. The subagent sees only this and context, not the conversation.' },
+        background: { type: 'boolean', description: 'Return a callId at once instead of waiting, for subagent_status, subagent_messages, subagent_send or subagent_stop.' },
+        groupId: { type: 'string', description: 'From subagent_group_create. Needs memberId and background: true.' },
+        memberId: { type: 'string', description: 'The group member this run is. It starts once the members it dependsOn have succeeded.' },
+        context: { type: 'string', description: 'Background the task needs: facts, paths, constraints.' },
         agent: { type: 'string', description: AGENT_DESCRIPTION },
         name: { type: 'string', maxLength: 64, description: NAME_DESCRIPTION },
         instructions: { type: 'string', description: INSTRUCTIONS_DESCRIPTION },
@@ -62,7 +62,7 @@ const SPEC = {
         modelId: { type: 'string', description: MODEL_ID_DESCRIPTION },
         images: {
         type: 'array', maxItems: 8, items: { type: 'string' },
-        description: 'Current-chat imageRef values from list_chat_attachments only (generated:<seq>:<i> for earlier artwork). No paths or base64. Up to 8 images, 24 MiB encoded total.'
+        description: 'Images to pass on (none by default): imageRef values from list_chat_attachments, not paths or base64. 24 MiB encoded total.'
         }
       },
       required: ['task'],

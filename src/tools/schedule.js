@@ -14,28 +14,28 @@ const NAMES = Object.freeze(['schedule_wake', 'schedule_list', 'schedule_cancel'
 const SPECS = Object.freeze({
   schedule_wake: { type: 'function', function: {
     name: 'schedule_wake',
-    description: 'Run a prompt in this chat later, once (`in` or `at`) or on a repeat (`every` or `time`). One-off wakes continue this chat’s context; repeating runs start a fresh context each time (put needed context in `message` or a project file). A chat has one recurring task (setting a new one replaces it) plus optional one-off wakes; schedules survive restarts and skip missed runs.',
+    description: 'Run a prompt in this chat later, once (`in` or `at`) or on a repeat (`every` or `time`). One-off wakes keep this chat’s context; repeating runs start fresh each time, so put what they need in `message` or a project file. A chat has one recurring task (a new one replaces it) plus any one-off wakes. Schedules survive restarts: a missed one-off runs at the next start, missed repeats are skipped.',
     parameters: { type: 'object', properties: {
-      message: { type: 'string', description: 'The prompt to run (max ' + schedules.MAX_MESSAGE_CHARS + ' characters). It arrives as a user message.' },
-      in: { type: 'string', description: 'Delay before the first run: "90s", "15m", "2h", "1d" or "1h30m". Minimum 10s.' },
-      at: { type: 'string', description: 'Absolute time of the first run as an ISO 8601 timestamp, e.g. "2026-10-27T09:00:00Z".' },
-      every: { type: 'string', description: 'Repeat on a fixed interval, same format as `in`, minimum 1m. Counted from the planned time, so it does not drift.' },
-      time: { type: 'string', description: 'Repeat at this 24-hour clock time, e.g. "09:00". Follows daylight saving in `timezone`.' },
-      days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }, description: 'With `time`: the weekdays to run on (default every day).' },
-      timezone: { type: 'string', description: 'With `time`: an IANA timezone such as "Europe/Brussels" (default: the timezone of the machine mouaif runs on). Pass the user’s if you know it.' },
-      maxRuns: { type: 'integer', minimum: 1, maximum: schedules.MAX_RUNS, description: 'Stop after this many runs. Omit to repeat until cancelled.' },
-      until: { type: 'string', description: 'Stop repeating after this ISO 8601 time. Omit to repeat until cancelled.' },
-      maxCostUsd: { type: 'number', minimum: 0.01, description: 'A safety net for a repeat: stop after this much spend, in US dollars, counted from now. Only priced turns count.' }
+      message: { type: 'string', description: 'The prompt, sent as a user message (max ' + schedules.MAX_MESSAGE_CHARS + ' chars).' },
+      in: { type: 'string', description: 'Delay before the first run, e.g. "90s", "1h30m" or "1d" (min 10s).' },
+      at: { type: 'string', description: 'First run as ISO 8601, e.g. "2026-10-27T09:00:00Z".' },
+      every: { type: 'string', description: 'Repeat interval, same format as `in` (min 1m).' },
+      time: { type: 'string', description: 'Repeat at this 24-hour clock time, e.g. "09:00".' },
+      days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }, description: 'With `time`: weekdays to run (default every day).' },
+      timezone: { type: 'string', description: 'With `time`: IANA timezone, e.g. "Europe/Brussels" (default: the server’s). Pass the user’s if known.' },
+      maxRuns: { type: 'integer', minimum: 1, maximum: schedules.MAX_RUNS, description: 'Stop repeating after this many runs.' },
+      until: { type: 'string', description: 'Stop repeating after this ISO 8601 time.' },
+      maxCostUsd: { type: 'number', minimum: 0.01, description: 'Stop repeating after this much spend in USD from now. Only priced turns count.' }
     }, required: ['message'], additionalProperties: false } } },
   schedule_list: { type: 'function', function: {
     name: 'schedule_list',
-    description: 'List this chat’s pending schedules: its recurring task (if any) and one-off wakes, each with id, message, next due time, repeat and runs left.',
+    description: 'List this chat’s pending schedules with id, message, next due time, repeat and runs left.',
     parameters: { type: 'object', properties: {}, required: [], additionalProperties: false } } },
   schedule_cancel: { type: 'function', function: {
     name: 'schedule_cancel',
-    description: 'Cancel one of this chat’s pending schedules by id (from schedule_wake or schedule_list). Without an id it cancels the chat’s recurring task.',
+    description: 'Cancel one of this chat’s pending schedules.',
     parameters: { type: 'object', properties: {
-      id: { type: 'string', description: 'The schedule id, e.g. "wake-…". Omit to cancel the recurring task.' }
+      id: { type: 'string', description: 'From schedule_wake or schedule_list. Omit to cancel the recurring task.' }
     }, required: [], additionalProperties: false } } }
 });
 
