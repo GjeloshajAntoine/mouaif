@@ -180,18 +180,17 @@ function toolNameList(specs) {
 
 function makeDiscoverToolSpec(specs) {
   const names = toolNameList(specs);
-  const list = names.length ? names.join(', ') : '(none)';
   return {
     type: 'function',
     function: {
       name: DISCOVER_TOOL_NAME,
-      description: 'Discover the complete description and parameter schema for one available tool before calling it. Available tools: ' + list + '.',
+      description: 'Get one tool\u2019s full description and parameter schema before calling it.',
       parameters: {
         type: 'object',
         properties: {
           toolName: {
             type: 'string',
-            description: 'Name of the tool to expand.',
+            description: 'Tool to expand.',
             enum: names
           }
         },
