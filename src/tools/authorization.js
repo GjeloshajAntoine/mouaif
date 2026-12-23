@@ -129,6 +129,21 @@ function listPending(projectDir, chatId) {
   });
 }
 
+// waitingSince(projectDir, chatId) -> { since, tool } | null
+//
+// The oldest prompt a chat is parked on. The run bar uses it to say that a
+// scheduled run is waiting for the user (src/runs.js).
+function waitingSince(projectDir, chatId) {
+  if (!projectDir || !chatId) return null;
+  const session = sessions.get(sessionKey(projectDir, chatId));
+  if (!session) return null;
+  let oldest = null;
+  for (const pending of session.pending.values()) {
+    if (pending.since && (!oldest || pending.since < oldest.since)) oldest = { since: pending.since, tool: pending.tool };
+  }
+  return oldest;
+}
+
 // attachReview(projectDir, chatId, callId, review) -> boolean
 //
 // Attach a completed shell review (src/shellReview.js) to the approval request
@@ -1102,6 +1117,7 @@ async function authorize(input) {
   };
   session.pending.set(callId, {
     tool,
+    since: Date.now(),
     flow: input.flow === 'retry' ? 'retry' : 'wait',
     resolve: (value) => { cleanupAbort(); resolveWait(value); },
     reject: (value) => { cleanupAbort(); rejectWait(value); },
@@ -1252,6 +1268,7 @@ getAuthorization,
   grantForSession,
   cancelSession,
   listPending,
+  waitingSince,
   settleAnsweredPrompts,
   // Attach a completed shell review to a parked approval request so a
   // reconnecting client still sees the verdict (see src/shellReview.js).

@@ -233,7 +233,7 @@ export function formatToolArgs(args, toolName) {
   if (name === 'ask_user') return args.question || '';
   if (name === 'task') return (args.action || '') + (args.title ? ': ' + args.title : '');
   if (name === 'report_progress') return args.title || '';
-  if (name === 'schedule_wake') return [args.in ? 'in ' + args.in : args.at ? 'at ' + args.at : '', args.every ? 'every ' + args.every : '', args.time ? 'daily at ' + args.time : '', args.message].filter(Boolean).join(' · ');
+  if (name === 'schedule_wake') return [args.in ? 'in ' + args.in : args.at ? 'at ' + args.at : '', args.every ? 'every ' + args.every : '', args.time ? (Array.isArray(args.days) ? args.days.join(', ') : 'daily') + ' at ' + args.time : '', args.message].filter(Boolean).join(' · ');
   if (name === 'schedule_cancel') return args.id || '';
   if (name === 'webhook_create') return [String(args.method || 'POST').toUpperCase(), args.prompt].filter(Boolean).join(' · ');
   if (name === 'hook_create') return [args.event, args.name, args.command || (args.script ? (args.shell || 'bash') + ' script' : ''), args.scope === 'app' ? 'every chat' : args.scope === 'project' ? 'this project' : ''].filter(Boolean).join(' · ');
@@ -278,9 +278,19 @@ export function formatToolArgs(args, toolName) {
   if (name === 'subagent_group_status') return /^group-[0-9a-f]{8}-/i.test(String(args.groupId || '')) ? String(args.groupId).slice(0, 14) + '…' : (args.groupId || 'current group');
   if (name === 'subagent_decision') return [args.name, args.proposal].filter(Boolean).join(': ');
   if (name === 'subagent_conflict') return [args.name, args.summary].filter(Boolean).join(': ');
-  if (args && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0) return '';
-  try { return JSON.stringify(args, null, 2); }
-  catch { return String(args); }
+  return genericArgsText(args);
+}
+
+// genericArgsText(args) -> string
+//
+// `key: value · key: value` for a tool without a formatter of its own (every
+// MCP tool), in both the closed and the open head.
+function genericArgsText(args) {
+  if (args && typeof args === 'object' && !Array.isArray(args)) {
+    return Object.entries(args).filter(([, v]) => v !== undefined)
+      .map(([k, v]) => k + ': ' + (v && typeof v === 'object' ? JSON.stringify(v) : String(v))).join(' · ');
+  }
+  try { return JSON.stringify(args, null, 2); } catch { return String(args); }
 }
 
 // formatToolArgsFull(args, toolName) -> string
@@ -288,8 +298,7 @@ export function formatToolArgs(args, toolName) {
 // The complete call arguments, as the expanded tool card renders them.
 // The head shows one clipped line — bounded by TOOL_ARGS_PREVIEW_CHARS in
 // text and by the row width in CSS — so a `shell` command (a commit-message
-// heredoc, a compound `&&` chain) is unreadable there and the expanded card
-// is the only place the user can read what the model actually ran. This
+// heredoc, a compound `&&` chain) is unreadable until the card is opened. This
 // restores the line breaks the head's one-line formatter collapses, and
 // falls back to pretty JSON for unknown shapes — both render in a <pre>.
 export function formatToolArgsFull(args, toolName) {
@@ -318,7 +327,7 @@ export function formatToolArgsFull(args, toolName) {
   if (name === 'subagent') return String(args.task || '');
   if (name === 'ask_user') return String(args.question || '');
   if (name === 'task') return String(args.action || '') + (args.title ? ': ' + args.title : '');
-  if (name === 'schedule_wake') return [args.in ? 'In ' + args.in : args.at ? 'At ' + args.at : '', args.every ? 'Every ' + args.every : '', args.time ? 'At ' + args.time + (Array.isArray(args.days) ? ' on ' + args.days.join(', ') : ' every day') + (args.timezone ? ' (' + args.timezone + ')' : '') : '', args.until ? 'Until ' + args.until : '', args.maxRuns ? 'Up to ' + args.maxRuns + ' runs' : '', args.jobId ? 'Or when ' + args.jobId + ' finishes' : '', '', String(args.message || '')].join('\n').trim();
+  if (name === 'schedule_wake') return [args.in ? 'In ' + args.in : args.at ? 'At ' + args.at : '', args.every ? 'Every ' + args.every : '', args.time ? 'At ' + args.time + (Array.isArray(args.days) ? ' on ' + args.days.join(', ') : ' every day') + (args.timezone ? ' (' + args.timezone + ')' : '') : '', args.until ? 'Until ' + args.until : '', args.maxRuns ? 'Up to ' + args.maxRuns + ' runs' : '', args.jobId ? 'Or when ' + args.jobId + ' finishes' : ''].filter(Boolean).concat(String(args.message || '')).join('\n').trim();
   if (name === 'schedule_cancel') return String(args.id || '');
   if (name === 'webhook_create') return ['Accepts ' + String(args.method || 'POST').toUpperCase(), '', String(args.prompt || '')].join('\n').trim();
   if (name === 'hook_create') return [String(args.event || '') + (args.name ? ' · ' + args.name : ''), args.command ? String(args.command) : String(args.script || '')].join('\n').trim();
@@ -331,12 +340,31 @@ export function formatToolArgsFull(args, toolName) {
   if (name === 'cli_send') return '$ ' + String(args.input || '') + (args.raw ? '   [keys, no Enter]' : '');
   if (name === 'cli_read') return 'Read terminal output' + (args.since ? ' after #' + args.since : '');
   if (name === 'mouaif') return mouaifArgSummary(args);
-  if (args && typeof args === 'object' && !Array.isArray(args)) {
-    const entries = Object.entries(args).filter(([, v]) => v !== undefined);
-    if (!entries.length) return '';
-    return entries.map(([k, v]) => k + ': ' + (v && typeof v === 'object' ? JSON.stringify(v) : String(v))).join(' · ');
-  }
-  try { return JSON.stringify(args, null, 2); } catch { return String(args); }
+  return genericArgsText(args);
+}
+
+// isLongToolRequest(full) -> bool
+//
+// A request too long to print in the card head without burying the output.
+export function isLongToolRequest(full) {
+  return full.length > 1000 || full.split('\n').length > 12;
+}
+
+// expandedHeadArgs(args, toolName) -> string
+//
+// The complete call, for the head of an OPEN card. The head is the only place
+// a request is shown, so opening the card unclips it there instead of printing
+// it a second time in the body. Empty when the one-line head must stay as it
+// is: no arguments, a delegated run (its conversation holds the task), or a
+// long request, which the body folds behind "show full request".
+export function expandedHeadArgs(args, toolName) {
+  const name = normalizeToolName(toolName);
+  if (args == null || isSubagentTool(name)) return '';
+  // A batch's full form is raw JSON; its paths are the readable request, and
+  // the per-file sections below carry the ranges and diffs.
+  const batch = name === 'group_read' || name === 'group_edit';
+  const full = (batch ? formatToolArgs(args, name) : formatToolArgsFull(args, name)).trim();
+  return !full || full === '{}' || full === '[]' || isLongToolRequest(full) ? '' : full;
 }
 
 // coerceToolResult(r, name) -> object | string
@@ -370,6 +398,16 @@ export function formatBytes(n) {
   if (v < 1024) return v + ' B';
   if (v < 1024 * 1024) return Math.round(v / 1024) + ' KB';
   return (Math.round((v / (1024 * 1024)) * 10) / 10) + ' MB';
+}
+
+// '14:30' today, 'Tue 14:30' within a week, 'Tue 4 Mar 14:30' further away.
+export function formatClock(iso, nowMs = Date.now(), locale) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = { hour: '2-digit', minute: '2-digit' };
+  if (date.toDateString() === new Date(nowMs).toDateString()) return date.toLocaleTimeString(locale, time);
+  const near = Math.abs(date.getTime() - nowMs) < 6 * 24 * 60 * 60 * 1000;
+  return date.toLocaleString(locale, near ? { weekday: 'short', ...time } : { weekday: 'short', day: 'numeric', month: 'short', ...time });
 }
 
 // formatResultSummary(name, r) -> string | null
@@ -498,8 +536,9 @@ export function formatResultSummary(name, r) {
   if (n === 'webpreview') return r.mode || null;
   if (n === 'cli_send') return ({ prompt: 'done', settled: 'done', quiet: 'output stopped', timeout: 'still running', exited: 'shell exited', sent: 'sent', cancelled: 'cancelled' })[r.state] || null;
   if (n === 'cli_read') return typeof r.output === 'string' ? (r.output ? r.output.split('\n').length + ' lines' : 'no new output') : null;
-  if (n === 'schedule_wake' && r.recurring) return (r.repeat || 'recurring').toLowerCase() + (r.replacedPrevious ? ' · replaced the previous' : '');
-  if (n === 'schedule_wake') return r.dueInSeconds != null ? 'due in ' + (r.dueInSeconds >= 3600 ? Math.round(r.dueInSeconds / 360) / 10 + 'h' : r.dueInSeconds >= 60 ? Math.round(r.dueInSeconds / 60) + 'm' : r.dueInSeconds + 's') + (r.every ? ' · every ' + r.every : '') : null;
+  // A clock time stays true after the wake has run; "due in 20m" does not.
+  if (n === 'schedule_wake' && r.recurring) return ['first run ' + formatClock(r.dueAt), r.replacedPrevious ? 'replaced the previous' : ''].filter(Boolean).join(' · ');
+  if (n === 'schedule_wake') return r.dueAt ? 'for ' + formatClock(r.dueAt) : null;
   if (n === 'schedule_list') return Array.isArray(r.schedules) ? r.schedules.length + ' pending' : null;
   if (n === 'schedule_cancel') return r.cancelled ? 'cancelled' : r.status || null;
   if (n === 'webhook_create') return r.method ? r.method + (r.created ? ' · link ready' : ' · updated') : null;
@@ -541,7 +580,12 @@ export function formatResultSummary(name, r) {
     return r.name || null;
   }
   if (n === 'subagent_conflict') return r.state || (r.conflict && r.conflict.state) || null;
-  return null;
+  // Any other result that reports a state shows it: `{ state }`, or the one
+  // object it wraps (`{ job: { state } }`).
+  if (typeof r !== 'object' || Array.isArray(r)) return null;
+  const inner = Object.values(r).filter((v) => v && typeof v === 'object' && !Array.isArray(v));
+  const state = r.state || r.status || (inner.length === 1 && (inner[0].state || inner[0].status));
+  return typeof state === 'string' && state.length <= 24 ? state.replace(/_/g, ' ') : null;
 }
 
 // progressLevelOf(name, r) -> { current, total, percent, status, message } | null
@@ -571,25 +615,12 @@ export function progressLevelOf(name, r) {
   return { current, total, percent, status, message };
 }
 
-// formatReadableToolResult(r) -> string
+// boundToolResult(r) -> value
 //
-// Best-effort string view of a structured result. Used when the
-// per-tool renderer doesn't have a richer preview.
-export function formatReadableToolResult(r, structured = false) {
-  if (r == null) return '';
-  if (typeof r === 'string') {
-    const s = r.trim();
-    try { return formatReadableToolResult(JSON.parse(s), structured); } catch { return r; }
-  }
-  if (!structured) {
-    if (r.error) return typeof r.error === 'string' ? r.error : (r.error.message || 'error');
-    if (typeof r.output === 'string') return r.output;
-    if (typeof r.text === 'string') return r.text;
-    if (typeof r.stdout === 'string' || typeof r.stderr === 'string') {
-      return [r.stdout, r.stderr].filter(Boolean).join('\n');
-    }
-  }
-  if (typeof r !== 'object') return String(r);
+// A copy safe to paint: cycles, depth, item counts and total text are capped,
+// and secret-shaped fields are redacted. Shared by the structured view
+// (toolData.js) and the raw text below.
+export function boundToolResult(r) {
   const seen = new WeakSet();
   let nodes = 0;
   let remaining = 60000;
@@ -611,7 +642,29 @@ export function formatReadableToolResult(r, structured = false) {
     [key, /api.?key|password|secret|authorization|cookie|credential|(?:access|refresh|auth)[_-]?token/i.test(key) ? '[redacted]' : bound(item, depth + 1)])
     .concat(entries.length > 100 ? [['[preview]', 'additional fields capped']] : []));
   };
-  const safe = bound(r);
+  return bound(r);
+}
+
+// formatReadableToolResult(r) -> string
+//
+// Best-effort string view of a structured result. Used when the
+// per-tool renderer doesn't have a richer preview.
+export function formatReadableToolResult(r, structured = false) {
+  if (r == null) return '';
+  if (typeof r === 'string') {
+    const s = r.trim();
+    try { return formatReadableToolResult(JSON.parse(s), structured); } catch { return r; }
+  }
+  if (!structured) {
+    if (r.error) return typeof r.error === 'string' ? r.error : (r.error.message || 'error');
+    if (typeof r.output === 'string') return r.output;
+    if (typeof r.text === 'string') return r.text;
+    if (typeof r.stdout === 'string' || typeof r.stderr === 'string') {
+      return [r.stdout, r.stderr].filter(Boolean).join('\n');
+    }
+  }
+  if (typeof r !== 'object') return String(r);
+  const safe = boundToolResult(r);
   if (!structured && safe && typeof safe === 'object' && !Array.isArray(safe)) {
     const lines = [];
     for (const [k, v] of Object.entries(safe)) {
@@ -757,4 +810,34 @@ function parseSearchMatchesBody(body) {
     currentPath = stack.filter(Boolean).concat(name).join('/');
   }
   return matches;
+}
+
+// scheduleView(name, r) -> object | null
+//
+// What an opened scheduling card says: when it runs, how it repeats and when it
+// stops, in the reader's own time zone. The request (with the prompt) is in the
+// card head, and ids, run limits and UTC times stay in the raw result. The keys
+// are the labels; toolRender.js paints them with the shared data view.
+export function scheduleView(name, r) {
+  if (!r || r.error || typeof r !== 'object') return null;
+  const n = normalizeToolName(name);
+  const runs = (count) => count + (count === 1 ? ' run' : ' runs');
+  const ends = (x) => [x.runsLeft != null ? 'after ' + runs(x.runsLeft) : '', x.until ? 'on ' + formatClock(x.until) : ''].filter(Boolean).join(' or ');
+  if (n === 'schedule_wake' && r.dueAt) {
+    const repeats = r.recurring || !!r.every;
+    const view = { [repeats ? 'First run' : 'Runs']: formatClock(r.dueAt), Repeats: repeats ? r.repeat || 'every ' + r.every : 'No, once' };
+    if (repeats) view.Stops = ends(r) || 'When you stop it';
+    if (r.replacedPrevious) view.Replaced = 'The earlier recurring task in this chat';
+    return view;
+  }
+  if (n === 'schedule_list' && Array.isArray(r.schedules)) {
+    return { Scheduled: r.schedules.map((x) => {
+      const repeats = x.recurring || !!x.every;
+      const item = { title: 'Next run ' + formatClock(x.dueAt), message: x.message, Repeats: repeats ? x.repeat || 'every ' + x.every : 'No, once' };
+      if (repeats && ends(x)) item.Stops = ends(x);
+      if (x.lastError) item['Last error'] = x.lastError;
+      return item;
+    }) };
+  }
+  return null;
 }

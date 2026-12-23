@@ -879,7 +879,8 @@ function startChatTurn(body, lifecycle = {}, sessionToken = null) {
         }
       }
     };
-    // `origin` marks a prompt that mouaif itself started (a recurring task's run).
+    // `origin` marks a prompt the user did not send (a recurring task's run, an
+    // agent's start_chat).
     // It is only honoured here, never from an HTTP request body.
     runChatStream(body, sink, body.chatId, sessionToken, lifecycle, { origin: body.origin, hookOrigin: body.hookOrigin }).catch((e) => {
       resolve({ ok: false, code: e.code || 'EINTERNAL', error: e.message || String(e) });
@@ -1340,12 +1341,13 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // also canonicalizes provider-specific call ids for cross-model resumes.
   // The OpenAI `/chat/completions` answer is shared with the advertisement
   // gate in src/ai-stream.js so the two cannot list different providers;
-  // `codex` and `anthropic` are named here because they serialize the pairs
-  // in their own shape (Responses function_call/function_call_output,
-  // Messages tool_use/tool_result).
+  // `codex`, `anthropic` and `gemini` are named here because they serialize the
+  // pairs in their own shape (Responses function_call/function_call_output,
+  // Messages tool_use/tool_result, generateContent functionCall/functionResponse).
   const supportsOpenAIToolHistory = supportsOpenAIToolLoop(model.provider)
     || ai.ENDPOINTS[model.provider]?.localOnly // Replay paired calls as CLI transcript context.
     || model.provider === 'codex'
+    || model.provider === 'gemini'
     || model.provider === 'anthropic';
   let toolFeedbackMaxBytes;
   try { toolFeedbackMaxBytes = settings.getApp().toolFeedbackMaxBytes; } catch { /* default applies */ }
@@ -1354,7 +1356,8 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
     toolFeedbackMaxBytes,
     toolOutput: resolvedToolOutput,
     model: { provider: model.provider, id: model.id },
-    thinkingBlocks: replaysThinkingBlocks(model)
+    thinkingBlocks: replaysThinkingBlocks(model),
+    reasoningContent: model.provider === 'deepseek'
   };
   const context = messages.contextFromLastRun(history);
   let wire = new Map();
@@ -1451,10 +1454,11 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   // `hiddenReasoningTokens` (reasoning counted in completionTokens but
   // never streamed) is kept so tok/s can leave those tokens out.
   function roundUsageBlock(roundUsage) {
-    const block = {
-      promptTokens: roundUsage.promptTokens,
-      completionTokens: roundUsage.completionTokens
-    };
+    // `contextTokens` replaces a prompt count that adds up several requests
+    // (CLI providers); null means the context size is not known.
+    const promptTokens = roundUsage.contextTokens === undefined ? roundUsage.promptTokens : roundUsage.contextTokens;
+    const block = { completionTokens: roundUsage.completionTokens };
+    if (promptTokens != null) block.promptTokens = promptTokens;
     // Left out when the provider reported no count, which is not zero.
     if (roundUsage.cacheReadTokens != null) block.cacheReadTokens = roundUsage.cacheReadTokens;
     if (roundUsage.cacheCreationTokens != null) block.cacheCreationTokens = roundUsage.cacheCreationTokens;
@@ -2290,6 +2294,9 @@ function finishNotice(reason) {
   if (r === 'pause_turn') return 'EPAUSED: The provider paused this turn (pause_turn). Send a follow-up to let the model continue.';
   if (/^(content_filter|SAFETY|RECITATION|PROHIBITED_CONTENT|BLOCKLIST|SPII|IMAGE_SAFETY)$/.test(r)) {
     return 'EFILTERED: The provider\'s content filter stopped the reply (' + r + ').';
+  }
+  if (/^(MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL|TOO_MANY_TOOL_CALLS|MISSING_THOUGHT_SIGNATURE)$/.test(r)) {
+    return 'ETOOLCALL: The provider stopped the reply because of a tool call (' + r + '). Send a follow-up to try again.';
   }
   return '';
 }

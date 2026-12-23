@@ -265,6 +265,8 @@ export function modelsForPicker(state) {
       if (existing) {
         if (m.live) existing.live = true;
         if (m.liveOnly) existing.liveOnly = true;
+        // A saved model often has no name of its own; use the provider's.
+        if (m.label && (!existing.label || existing.label === m.id)) existing.label = m.label;
         continue;
       }
       out.set(key, { id: m.id, provider, label: m.label, live: !!m.live, liveOnly: !!m.liveOnly });

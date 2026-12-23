@@ -78,6 +78,16 @@ return out;
 // follow-up { kind: 'hook', hookId, depth, run } (run counts from 1).
 function normalizeOrigin(o) {
 if (!o || typeof o !== 'object') return null;
+// A prompt an agent wrote with a chat tool (start_chat, attach_chat_image);
+// `chatId` is the chat it runs in, `agent` its name when it is a named
+// subagent, `modelId`/`providerId` the model it ran on. Each may be absent.
+if (o.kind === 'agent') {
+const out = { kind: 'agent' };
+for (const key of ['chatId', 'agent', 'modelId', 'providerId']) {
+if (typeof o[key] === 'string' && o[key]) out[key] = o[key].slice(0, 200);
+}
+return out;
+}
 const run = Number.isSafeInteger(o.run) && o.run > 0 ? o.run : null;
 if (!run) return null;
 if (o.kind === 'schedule') {
@@ -351,7 +361,17 @@ const modelKey = replayWire.modelKey(options && options.model);
 const wireOf = (row) => (wires && row && Number.isSafeInteger(row.seq) && wires.get(row.seq)) || null;
 // Same model: the row can go back exactly as that model's provider saw it.
 const exactOf = (row) => { const w = wireOf(row); return w && modelKey && w.model === modelKey ? w : null; };
-const blocksOf = (w) => (w && options.thinkingBlocks !== false && Array.isArray(w.blocks) && w.blocks.length ? { anthropicBlocks: w.blocks } : {});
+const blocksOf = (w) => (w && options.thinkingBlocks !== false ? {
+...(Array.isArray(w.blocks) && w.blocks.length ? { anthropicBlocks: w.blocks } : {}),
+...(Array.isArray(w.details) && w.details.length ? { reasoning_details: w.details } : {})
+} : {});
+const signatureOf = (w) => (w && w.signature ? { thoughtSignature: w.signature } : {});
+// DeepSeek wants the reasoning of every earlier reply back. It is on the text
+// row of its round; a round that only thought before its calls saved a row
+// with no text, whose reasoning waits here for the first of those calls.
+const withReasoning = !!(options && options.reasoningContent);
+const reasoningOf = (m) => (options.model && m.modelId === options.model.id && typeof m.reasoning === 'string' ? m.reasoning : '');
+let waitingReasoning = '';
 const out = [];
 const usedIds = new Set();
 let pairNumber = 0;
@@ -419,7 +439,7 @@ const round = typeof m.round === 'string' ? m.round : '';
 const joinsRound = !!(round && openRound && openRound.key === round
 && out.length === openRound.start + openRound.results.length);
 if (joinsRound) {
-openRound.assistant.tool_calls.push({ id: wireId, type: 'function', function: { name, arguments: args } });
+openRound.assistant.tool_calls.push({ id: wireId, type: 'function', function: { name, arguments: args }, ...signatureOf(exact) });
 } else {
 flushImages();
 const previous = out[out.length - 1];
@@ -429,9 +449,11 @@ if (mergePreviousAssistant) out.pop();
 const assistant = {
 role: 'assistant',
 content: exact && exact.text !== undefined ? exact.text : mergePreviousAssistant ? previous.content : null,
-tool_calls: [{ id: wireId, type: 'function', function: { name, arguments: args } }],
+tool_calls: [{ id: wireId, type: 'function', function: { name, arguments: args }, ...signatureOf(exact) }],
+...(withReasoning ? { reasoning_content: mergePreviousAssistant ? previous.reasoning_content || '' : waitingReasoning } : {}),
 ...blocksOf(exact)
 };
+waitingReasoning = '';
 out.push(assistant);
 openRound = round ? { key: round, assistant, start: out.length, results: [] } : null;
 }
@@ -473,6 +495,7 @@ continue;
 const content = contentOf(m);
 flushImages();
 if (m.role === 'user') {
+waitingReasoning = '';
 // What this prompt brought along (mentions, a changed artifact list, hook
 // context) stays with it on every later turn.
 const added = wireOf(m);
@@ -481,9 +504,12 @@ out.push({ role: 'user', content: added && added.context ? withHookContext(conte
 continue;
 }
 if (m.role === 'assistant' && (content == null || (typeof content === 'string' && !content.trim()))) {
+if (withReasoning) waitingReasoning = reasoningOf(m);
 continue;
 }
-out.push({ role: m.role, content, ...(m.role === 'assistant' ? blocksOf(exactOf(m)) : {}) });
+waitingReasoning = '';
+out.push({ role: m.role, content, ...(m.role === 'assistant' ? blocksOf(exactOf(m)) : {}),
+...(withReasoning && m.role === 'assistant' ? { reasoning_content: reasoningOf(m) } : {}) });
 }
 flushImages();
 return out;

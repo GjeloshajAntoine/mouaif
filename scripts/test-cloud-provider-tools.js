@@ -149,7 +149,10 @@ async function runCloud(provider) {
       capturedBodies.length === 2 && capturedBodies[1].messages.some((m) => m.role === 'assistant' && Array.isArray(m.tool_calls)),
       JSON.stringify(capturedBodies[1] && capturedBodies[1].messages));
     check(provider + ': the tool result message is OpenAI-shaped (tool_call_id)',
-      capturedBodies.length === 2 && capturedBodies[1].messages.some((m) => m.role === 'tool' && m.tool_call_id === 'call_cloud_1'),
+      capturedBodies.length === 2 && capturedBodies[1].messages.some((m) => m.role === 'tool'
+        // Mistral takes nine-character ids only.
+        && (provider === 'mistral' ? /^[a-zA-Z0-9]{9}$/.test(m.tool_call_id) : m.tool_call_id === 'call_cloud_1')
+        && capturedBodies[1].messages.some((a) => a.tool_calls && a.tool_calls[0].id === m.tool_call_id)),
       JSON.stringify(capturedBodies[1] && capturedBodies[1].messages));
     check(provider + ': the final answer streamed', text === 'Tool ran.', text);
     check(provider + ': the turn reported ok', !!(result && result.ok === true), JSON.stringify(result));

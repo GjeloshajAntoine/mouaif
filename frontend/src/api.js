@@ -507,7 +507,10 @@ let sharesReady = null;
 // the next project-scoped call tries again, so signing in is enough.
 let sharesStale = true;
 let sharesLoading = false;
+let sharesAsked = 0;
+let sharesApplied = 0;
 export async function loadShareState() {
+  const turn = ++sharesAsked;
   let next = null;
   let status = 0;
   try {
@@ -515,9 +518,17 @@ export async function loadShareState() {
     status = r.status;
     if (r.status === 200) next = await r.json();
   } catch { /* offline: no shares for now */ }
-  // Signed out (401) or offline (0): try again on the next project call. Any
-  // other answer (an older server's 404) means no sharing here.
-  sharesStale = !next && (status === 0 || status === 401);
+  // A newer load already answered: this list is older than the one in use.
+  if (turn < sharesApplied) return shareState.value;
+  sharesApplied = turn;
+  // Signed out (401), offline (0) or a server that is failing: try again on the
+  // next project call. Any other answer (an older server's 404) means no
+  // sharing here.
+  const unknown = !next && (status === 0 || status === 429 || status >= 500);
+  sharesStale = unknown || status === 401;
+  // Not knowing is not the same as having no shares: dropping the list would
+  // send a shared project's calls to this mouaif, which does not have it.
+  if (unknown && shareState.value.loaded) return shareState.value;
   sharedByDir.clear();
   const s = next || { enabled: false, machine: '', incoming: [], outgoing: [], addresses: [] };
   for (const share of s.incoming || []) {

@@ -57,7 +57,7 @@ Tools, **Tool groups** and **Arguments match** only apply to `tool.before` and `
 - **Tools**: tool names, comma-separated. `*` matches anything, so `mcp__github__*` matches every tool of that MCP server. Empty = every tool.
 - **Tool groups**: the groups of **Settings → Project → Tools**: **Shell**, **Files**, **Subagents**, **Chat tools**, **mouaif app** and **MCP servers** (every MCP tool). None ticked = every group. With tool names as well, a call must match both.
 - **Arguments match**: a regular expression searched in the call's arguments, written as JSON (`{"cmd":"git push -f origin main"}`). Empty = any arguments. A pattern gets 250 ms. A slower one counts as no match and shows as failed in **Recent runs**, unless the hook has **Block when the hook fails or times out** ticked: then the call is blocked.
-- **Sent by**: who sent the turn's prompt: **You**, **Webhook**, **Recurring task**, **MCP App** or **Hook follow-up** (a turn a `turn.end` hook started). None ticked = everyone.
+- **Sent by**: who sent the turn's prompt: **You**, **Agent** (a prompt an agent sent with `start_chat`), **Webhook**, **Recurring task**, **MCP App** or **Hook follow-up** (a turn a `turn.end` hook started). None ticked = everyone.
 
 ### Writing a hook
 

@@ -217,7 +217,7 @@ try {
     const search = value => draw().find(n => n.type === 'input').props.onInput({ currentTarget: { value } });
     const row = id => draw().find(n => n.props['aria-label'] === 'Select model ' + id);
     assert.equal(draw().find(n => n.props.class === 'mp__id').props.children, 'My Claude default');
-    assert.equal(draw().filter(n => n.props.children === 'CLI default').length, allowNativeIds ? 1 : 0);
+    assert.equal(draw().filter(n => n.props.m?.label === 'CLI default').length, allowNativeIds ? 1 : 0);
     search(nativeId);
     assert.ok(!row(nativeId), 'no inferred provider on All');
     const chip = label => draw().find(n => /^mp__chip\b/.test(n.props.class) && toChildArray(n.props.children).some(c => c === label || c?.props?.children === label));
@@ -235,6 +235,18 @@ try {
     }
     search('a'.repeat(200));
     assert.ok(row('a'.repeat(200)));
+  }
+  {
+    // The name leads, with the exact ID under it, in the rows and the trigger.
+    const draw = await mount('ModelPickerField', 'ModelPickerField', {
+      open: true, variant: 'chat', value: { providerId: 'local', modelId: 'anthropic/claude-opus-5.6' },
+      models: [{ id: 'anthropic/claude-opus-5.6', provider: 'local', label: 'Anthropic: Claude Opus 5.6' },
+        { id: 'm-latest', provider: 'local', label: 'm-latest (m-4)' }, { id: 'plain', provider: 'local', label: 'plain', note: 'audio in' }]
+    });
+    assert.equal(draw().find(n => n.props.class === 'mp__id').props.children, 'Claude Opus 5.6');
+    const lines = draw().filter(n => n.type?.name === 'RowName').map(n => toChildArray(n.type(n.props).props.children)
+      .map(c => toChildArray(c.props.children).join('')));
+    assert.deepEqual(lines, [['Anthropic: Claude Opus 5.6', 'anthropic/claude-opus-5.6'], ['m-latest (m-4)'], ['plain', 'audio in']]);
   }
   for (const [file, wanted] of [['chat/ChatHeader', true], ['SettingsAgents', true], ['ShellReviewPage', true],
     ['AuthModelPicker', true], ['DictationPage', false], ['LiveVoicePage', false]]) {

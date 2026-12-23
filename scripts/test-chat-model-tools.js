@@ -121,7 +121,7 @@ async function main() {
       };
     });
   };
-  out = await call('start_chat', { chatId, content: 'First prompt' });
+  out = await tools.runAppTool('start_chat', { chatId, content: 'First prompt' }, { projectDir, chatId: 'calling-chat', model: { id: 'alpha', provider: 'ollama' } });
   assert.equal(out.ok, true);
   assert.equal(out.result.started, true);
   assert.equal(out.result.url, '#/chat/' + chatId);
@@ -129,6 +129,8 @@ async function main() {
   assert.equal(running.model.id, 'gamma');
   assert.equal(running.chatId, chatId);
   assert.equal(messages.listMessages(projectDir, chatId)[0].content, 'First prompt');
+  assert.deepEqual(messages.listMessages(projectDir, chatId)[0].origin, { kind: 'agent', chatId: 'calling-chat', modelId: 'alpha', providerId: 'ollama' }, 'the prompt is marked as the agent\'s');
+  assert.deepEqual(running.hookOrigin, { kind: 'agent' }, 'hooks see who sent it');
   assert.equal((await call('start_chat', { chatId, content: 'Duplicate' })).result.code, 'EALREADY_RUNNING');
   assert.equal(messages.listMessages(projectDir, chatId).length, 1, 'busy rejection does not append');
   complete();
@@ -137,7 +139,9 @@ async function main() {
   out = await call('get_chat', { chatId, includeMessages: true });
   assert.equal(out.result.chat.messages.at(-1).role, 'assistant');
 
-  await call('start_chat', { chatId, content: 'Fails later' });
+  await tools.runAppTool('start_chat', { chatId, content: 'Fails later' }, { projectDir, chatId: 'calling-chat', nestedSubagent: true,
+    model: { id: 'alpha', provider: 'ollama' }, orchestrationScope: { owner: { agent: 'reviewer', name: null } } });
+  assert.equal(messages.listMessages(projectDir, chatId).at(-1).origin.agent, 'reviewer', 'a subagent is named');
   complete('Background fixture failure');
   await waitFinished(chatId);
   assert.match(messages.listMessages(projectDir, chatId).at(-1).content, /Background fixture failure/);

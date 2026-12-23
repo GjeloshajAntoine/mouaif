@@ -14,15 +14,15 @@ const NAMES = Object.freeze(['schedule_wake', 'schedule_list', 'schedule_cancel'
 const SPECS = Object.freeze({
   schedule_wake: { type: 'function', function: {
     name: 'schedule_wake',
-    description: 'Run a prompt in this chat later, once (`in` or `at`) or on a repeat (`every` or `time`). One-off wakes keep this chat’s context; repeating runs start fresh each time, so put what they need in `message` or a project file. A chat has one recurring task (a new one replaces it) plus any one-off wakes. Schedules survive restarts: a missed one-off runs at the next start, missed repeats are skipped.',
+    description: 'Run a prompt in this chat later, once (`in` or `at`) or on a repeat (`every` or `time`; the first run is one interval away or at the next such time unless `in` or `at` is given). One-off wakes keep this chat’s context; repeating runs start fresh each time, so put what they need in `message` or a project file. A chat has one recurring task (a new one replaces it) plus any one-off wakes. Schedules survive restarts: a missed one-off runs at the next start, missed repeats are skipped.',
     parameters: { type: 'object', properties: {
       message: { type: 'string', description: 'The prompt, sent as a user message (max ' + schedules.MAX_MESSAGE_CHARS + ' chars).' },
       in: { type: 'string', description: 'Delay before the first run, e.g. "90s", "1h30m" or "1d" (min 10s).' },
-      at: { type: 'string', description: 'First run as ISO 8601, e.g. "2026-10-27T09:00:00Z".' },
+      at: { type: 'string', description: 'First run at a time: "18:00" (its next occurrence) or "2026-10-27T09:00", both in `timezone`, or ISO 8601 with an offset.' },
       every: { type: 'string', description: 'Repeat interval, same format as `in` (min 1m).' },
       time: { type: 'string', description: 'Repeat at this 24-hour clock time, e.g. "09:00".' },
       days: { type: 'array', items: { type: 'string', enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] }, description: 'With `time`: weekdays to run (default every day).' },
-      timezone: { type: 'string', description: 'With `time`: IANA timezone, e.g. "Europe/Brussels" (default: the server’s). Pass the user’s if known.' },
+      timezone: { type: 'string', description: 'IANA timezone of `at` and `time`, e.g. "Europe/Brussels" (default: the server’s, ' + Intl.DateTimeFormat().resolvedOptions().timeZone + '). Pass the user’s if known.' },
       maxRuns: { type: 'integer', minimum: 1, maximum: schedules.MAX_RUNS, description: 'Stop repeating after this many runs.' },
       until: { type: 'string', description: 'Stop repeating after this ISO 8601 time.' },
       maxCostUsd: { type: 'number', minimum: 0.01, description: 'Stop repeating after this much spend in USD from now. Only priced turns count.' }
@@ -74,6 +74,8 @@ function createRunners({ store = schedules.sharedStore(), now = Date.now,
   getChat = (projectDir, chatId) => require('../chats.js').getChat(projectDir, chatId),
   runOf = (projectDir, chatId) => { try { return require('../runs.js').sharedManager().get(projectDir, chatId); } catch { return null; } },
   openRun = (ctx, args) => require('../runs.js').sharedManager().startRecurring(ctx, args),
+  // The share this chat is being used through, or null (src/share-gate.js).
+  callerShare = () => { const caller = require('../share-gate.js').currentCaller(); return (caller && caller.shareId) || null; },
   closeRun = (ctx, reason) => require('../runs.js').sharedManager().closeRecurring(ctx.projectDir, ctx.chatId, reason),
   limits = {} } = {}) {
   const minDelayMs = limits.minDelayMs == null ? schedules.MIN_DELAY_MS : limits.minDelayMs;
@@ -89,13 +91,13 @@ function createRunners({ store = schedules.sharedStore(), now = Date.now,
       if (!message) throw err('EBADINPUT', 'message must not be empty');
       if (message.length > schedules.MAX_MESSAGE_CHARS) throw err('EBADINPUT', 'message is longer than ' + schedules.MAX_MESSAGE_CHARS + ' characters');
       if (args.every != null && args.time != null) throw err('EBADINPUT', 'give `every` or `time`, not both');
-      if ((args.days != null || args.timezone != null) && args.time == null) throw err('EBADINPUT', '`days` and `timezone` only make sense with `time`');
+      if (args.days != null && args.time == null) throw err('EBADINPUT', '`days` only makes sense with `time`');
       const repeats = args.every != null || args.time != null;
       if (!repeats && (args.maxRuns != null || args.until != null || args.maxCostUsd != null)) {
         throw err('EBADINPUT', '`maxRuns`, `until` and `maxCostUsd` only make sense with `every` or `time`');
       }
       if (args.in != null && args.at != null) throw err('EBADINPUT', 'give only one of `in` or `at`');
-      if (args.in == null && args.at == null && args.time == null) throw err('EBADINPUT', 'give `in` or `at`, or `time` for a daily schedule');
+      if (args.in == null && args.at == null && !repeats) throw err('EBADINPUT', 'give `in` or `at`, or `every` or `time` to repeat');
       const time = now();
       let everyMs = null;
       if (args.every != null) {
@@ -105,10 +107,9 @@ function createRunners({ store = schedules.sharedStore(), now = Date.now,
       const spec = args.time != null ? schedules.parseClock({ time: args.time, days: args.days, timezone: args.timezone }) : null;
       let dueAt;
       if (args.in != null) dueAt = time + schedules.parseDuration(args.in);
-      else if (args.at != null) {
-        dueAt = Date.parse(args.at);
-        if (!Number.isFinite(dueAt)) throw err('EBADINPUT', '`at` must be an ISO 8601 timestamp such as "2026-10-27T09:00:00Z"');
-      } else dueAt = schedules.nextClockSlot(spec, time + minDelayMs);
+      else if (args.at != null) dueAt = schedules.parseAt(args.at, args.timezone, time + minDelayMs);
+      else if (everyMs) dueAt = time + everyMs;
+      else dueAt = schedules.nextClockSlot(spec, time + minDelayMs);
       if (dueAt == null) throw err('EBADINPUT', 'No such time in the next week');
       if (dueAt < time + minDelayMs) throw err('EBADINPUT', 'The wake must be at least ' + Math.round(minDelayMs / 1000) + ' seconds from now');
       if (dueAt > time + schedules.MAX_HORIZON_MS) throw err('EBADINPUT', 'The wake is more than 30 days away');
@@ -131,8 +132,8 @@ function createRunners({ store = schedules.sharedStore(), now = Date.now,
       if (!chat.modelId) throw err('EBADINPUT', 'Select a model for this chat first; a wake needs one to run');
       // Legacy persisted job-linked wakes remain deliverable by the queue, but
       // new model-facing schedules are time-based only.
-      const created = store.create({ projectDir, chatId, message, dueAt, everyMs, spec, untilAt, runsLeft });
-      const result = { ok: true, id: created.id, dueAt: new Date(dueAt).toISOString(), dueInSeconds: Math.round((dueAt - time) / 1000),
+      const created = store.create({ projectDir, chatId, message, dueAt, everyMs, spec, untilAt, runsLeft, shareId: callerShare() });
+      const result = { ok: true, id: created.id, dueAt: new Date(dueAt).toISOString(), dueLocal: schedules.describeInstant(dueAt, args.timezone), dueInSeconds: Math.round((dueAt - time) / 1000),
         every: everyMs ? Math.round(everyMs / 1000) + 's' : null, runsLeft, pendingInChat: created.pending };
       if (repeats) {
         const row = store.get(projectDir, chatId, created.id);

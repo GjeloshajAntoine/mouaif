@@ -169,7 +169,7 @@ extension `user` (app) / `project` (project) / `chat` so there is one code path.
 | Event | Fires | Can | Payload highlights |
 | --- | --- | --- | --- |
 | `chat.created` | after a chat row is created | observe | chat id, title, origin |
-| `prompt.submit` | in `runChatStream` before the user message is appended | block, add context | `content`, attachment count, `origin` (`user`/`webhook`/`schedule`/`app`/`hook`) |
+| `prompt.submit` | in `runChatStream` before the user message is appended | block, add context | `content`, attachment count, `origin` (`user`/`agent`/`webhook`/`schedule`/`app`/`hook`) |
 | `turn.start` | after the run marker is set, before the first provider request | observe | model, provider, thinking level |
 | `tool.before` | in `runSingleToolCall` after `restoreArgs` and the surface checks, before `authorize` | block, ask, rewrite args, add context | tool, args, family, MCP server slug |
 | `tool.after` | after `dispatchTool` returns, before the `tool` message is pushed to `convo` | add context, redact result text (never replace) | tool, args, ok, result (capped), duration |

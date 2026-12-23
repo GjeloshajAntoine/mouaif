@@ -14,7 +14,11 @@ function describe(type, row = {}) {
   const gemini = type === 'gemini';
   const ollama = type === 'ollama';
   const codex = type === 'codex';
-  if (!(openai || router || claude || gemini || ollama || codex)) return [];
+  if (!(openai || router || claude || gemini || ollama || codex)) {
+    // A CLI takes its reasoning effort and nothing else.
+    const efforts = require('./ai-cli').effortsFor(type);
+    return efforts.length ? [{ key: 'thinkingLevel', label: 'Reasoning', type: 'enum', values: [...efforts] }] : [];
+  }
   const params = row.supportedParameters;
   const supports = key => Array.isArray(params) ? params.includes(key)
     : Object.hasOwn(params || {}, key) && params[key] !== false;
@@ -28,7 +32,7 @@ function describe(type, row = {}) {
   let thinking = row.thinking;
   if (!thinking && traits?.thinking === 'budget') thinking = { kind: 'budget' };
   if (!thinking && traits?.thinking === 'adaptive') thinking = { kind: 'levels', levels: traits.efforts };
-  const disable = claude || (router && !row.reasoningMandatory) || (gemini && /^gemini-2\.5-flash/.test(row.id));
+  const disable = (claude && traits?.canDisable !== false) || (router && !row.reasoningMandatory) || (gemini && /^gemini-2\.5-flash/.test(row.id));
   if (ollama) choice('thinkingLevel', 'Thinking', ['on', 'off']);
   else if (thinking?.kind === 'levels' && Array.isArray(thinking.levels)) {
     const levels = thinking.levels.filter(v => typeof v === 'string' && /^[a-z_-]{1,32}$/i.test(v) &&
@@ -58,9 +62,11 @@ function describe(type, row = {}) {
     fields.push({ key: 'maxOutputTokens', label: 'Max output tokens', type: 'integer', min: 1,
       max: traits?.maxOutput || 2147483647, step: 1 });
   }
-  number('temperature', 'Temperature', 0, claude || type === 'mistral' ? 1 : 2);
-  number('top_p', 'Top P', 0, 1);
-  if (!openai) number('top_k', 'Top K', 0, 2147483647, 1);
+  // Claude 4.7 and later reject every sampling parameter.
+  const sampling = !traits || traits.sampling;
+  if (sampling) number('temperature', 'Temperature', 0, claude || type === 'mistral' ? 1 : 2);
+  if (sampling) number('top_p', 'Top P', 0, 1);
+  if (!openai && sampling) number('top_k', 'Top K', 0, 2147483647, 1);
   if (openai || router || gemini) {
     number('frequency_penalty', 'Frequency penalty', -2, 2);
     number('presence_penalty', 'Presence penalty', -2, 2);

@@ -735,9 +735,14 @@ width: 3px;
 border-radius: var(--r-pill);
 background: var(--accent);
 }
-.mp__row-id { font-weight: 500; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mp__row.is-active .mp__row-id { color: var(--accent-hi); font-weight: 600; }
-.mp__row-label { font-size: 0.7rem; color: var(--fg-soft); flex: 0 1 42%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp__row-name { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; line-height: 1.3; }
+.mp__row-id { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Names wrap: the version is at the end, where an ellipsis would hide it. */
+.mp__row-label { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.mp__row.is-active .mp__row-name > :first-child { color: var(--accent-hi); font-weight: 600; }
+/* Second line: the exact ID under a readable name, or a note under an ID. */
+.mp__row-note, .mp__row-label + .mp__row-id {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.66rem; font-weight: 400; color: var(--muted); }
 .mp__row-meta {
   flex: 0 0 auto;
   max-width: 35%;

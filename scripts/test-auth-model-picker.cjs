@@ -156,7 +156,7 @@ await tap('.auth-model-picker .mp__trigger');
 await pickProvider('two');
 await check('explicit pick is a provider-qualified one-run override', `selections.at(-1).modelOverride.providerId === 'two' && selections.at(-1).modelOverride.modelId === 'beta'`);
 await check('override summary updates', `document.querySelector('.auth-model-picker').textContent.includes('Runs on two / beta (this run only)')`);
-await check('a one-run pick is the chosen row', `document.querySelector('.auth-model-picker .mp__trigger').textContent.includes('beta')`);
+await check('a one-run pick is the chosen row', `document.querySelector('.auth-model-picker .mp__trigger').textContent.includes('Beta')`);
 await check('360px approval has no horizontal overflow', 'document.documentElement.scrollWidth <= 360');
 await evaluate(`authPickerTest.render(null, document.getElementById('fixture'));
 authPickerTest.render(authPickerTest.h(authPickerTest.AuthModelPicker, { models: [], initialValue: { providerId: 'gone', modelId: 'ghost' }, modelSource: 'agent' }), document.getElementById('fixture'));`);

@@ -1092,7 +1092,8 @@ try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* ignore */ 
 
   check('pickerModels reshapes rows for the shared model picker', () => {
     assert.deepEqual(dictation.pickerModels([{ id: 'whisper-1', provider: 'groq', label: 'Whisper', kind: 'x' }]),
-      [{ id: 'whisper-1', provider: 'groq', label: 'Whisper' }]);
+      [{ id: 'whisper-1', provider: 'groq', label: 'Whisper', note: dictation.modelBadge({ kind: 'x' }) }]);
+    assert.equal(dictation.pickerModels([{ id: 'whisper-1', provider: 'groq', label: 'whisper-1' }])[0].label, '', 'an ID is not a name');
     assert.deepEqual(dictation.pickerModels(null), []);
   });
 

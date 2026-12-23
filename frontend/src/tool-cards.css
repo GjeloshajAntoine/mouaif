@@ -116,6 +116,18 @@ button.tool-card__head {
   text-overflow: ellipsis;
 }
 .tool-card.is-expanded .tool-card__args { white-space: nowrap; }
+/* An open card shows its request once, here, in full. A long request keeps
+   the one-line head and folds in the body instead (expandedHeadArgs). */
+.tool-card .tool-card__args.tool-card__args--full {
+  flex: 1 1 0;
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+:is(.tool-card__head, .tool-card__subagent-tool):has(> .tool-card__args--full) { align-items: flex-start; }
+/* Keep the status dot on the first line of a wrapped request. */
+.tool-card__args--full ~ .tool-card__pill { align-self: flex-start; margin-top: 3px; }
 /* Compact inline header, the same height as every other tool card head.
    Agent/task previews give up space on phones; the full names/task remain
    in the nested conversation, while cost and status always stay visible. */
@@ -139,6 +151,8 @@ button.tool-card__head {
 .tool-card__head > .tool-card__result-summary,
 .tool-card__head > .tool-card__summary { flex: 0 1 auto; }
 .tool-card__head > .tool-card__pill { flex: 0 0 auto; }
+/* A call without arguments still keeps its summary and dot at the right edge. */
+.tool-card__head:not(:has(> .tool-card__args)) > .tool-card__name { margin-right: auto; }
 
 /* The virtual row and the rich card use different summary classes. Both
    must yield to the status dot on a narrow head. */
@@ -189,6 +203,18 @@ button.tool-card__head {
 .tool-card__pill--partial { background: var(--warning); animation: none; }
 .tool-preview__structured summary, details.tool-preview__args > summary { display: flex; align-items: center; cursor: pointer; white-space: normal; padding: 1px 0; }
 .tool-preview__structured { white-space: normal; }
+/* A flex summary loses its native marker; draw the caret so the fold reads as one. */
+.tool-preview__structured > summary::before, details.tool-preview__args > summary::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 7px 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+.tool-preview__structured[open] > summary::before, details.tool-preview__args[open] > summary::before { transform: rotate(45deg); }
 .tool-preview__structured .tool-preview__pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @keyframes tool-card-pulse {
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); opacity: 1; }
@@ -850,12 +876,10 @@ button.tool-card__head {
   max-height: none;
   min-height: 1.5rem;
 }
-/* The full call arguments above a result, shown when the head had to
-   ellipsize them. It is NOT a surface of its own — the card container
-   (`.tool-preview--terminal.tool-preview--with-args`) owns the background,
-   border and padding that both this block and the output sit inside; a
-   second surface here read as a divider line between the command and its
-   own output, and a separate tone implied the command was secondary to it.
+/* A long request, folded above the result. It is NOT a surface of its own —
+   the card container (`.tool-preview--terminal.tool-preview--with-args`) owns
+   the background, border and padding that both this block and the output sit
+   inside.
    It has no scroll box of its own either: the card body is the single
    scroller, so a long command scrolls with its output instead of trapping
    the swipe in a nested box. */
@@ -1228,6 +1252,77 @@ padding-right: 10px;
   color: var(--muted-2);
   text-align: right;
 }
+
+/* ---- Structured result, the default view (toolData.js) ------------ */
+/* Tools without a renderer of their own: label/value rows in one box, a
+   small card per list item. Same surfaces and type scale as the updated
+   settings card below. */
+.tool-data {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: 0.76rem;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tool-data + .tool-preview__structured { margin-top: 2px; font-size: 0.72rem; color: var(--muted); }
+.tool-data__rows {
+  display: grid;
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
+  gap: 3px 12px;
+  align-items: baseline;
+  margin: 0;
+}
+.tool-data__label { color: var(--muted); font-size: 0.72rem; }
+.tool-data__rows > .tool-data__label { overflow-wrap: break-word; }
+.tool-data__value { grid-column: 2; margin: 0; min-width: 0; color: var(--fg); }
+.tool-data__rows > .tool-data__value:only-child { grid-column: 1 / -1; }
+.tool-data__value--empty { color: var(--muted); }
+.tool-data__section { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* A section inside a section steps in, so the nesting stays readable. */
+.tool-data__section > .tool-data__section { padding-left: 8px; border-left: 2px solid var(--border); }
+.tool-data__heading { color: var(--fg-soft); font-size: 0.72rem; font-weight: 600; }
+.tool-data__text { margin: 0; color: var(--fg); white-space: pre-wrap; }
+.tool-data__text--code {
+  padding: 4px 6px;
+  background: var(--bg);
+  border-radius: var(--r-sm);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+.tool-data__list { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.tool-data__list--plain > li { padding: 1px 0; }
+.tool-data__item { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 5px 0; }
+.tool-data__item + .tool-data__item { border-top: 1px solid var(--border); }
+.tool-data__item:first-child { padding-top: 0; }
+.tool-data__item:last-child { padding-bottom: 0; }
+.tool-data__item-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.tool-data__item-title { flex: 1 1 auto; min-width: 0; color: var(--fg); font-weight: 600; }
+.tool-data__item-text { color: var(--fg-soft); white-space: pre-wrap; }
+.tool-data__item-meta { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--fg-soft); font-size: 0.72rem; }
+.tool-data__pair { min-width: 0; }
+.tool-data__state { flex: none; color: var(--fg-soft); font-size: 0.72rem; }
+.tool-data__state::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--muted-2);
+  vertical-align: 1px;
+}
+.tool-data__state--ok::before { background: var(--success); }
+.tool-data__state--busy::before { background: var(--accent); }
+.tool-data__state--err::before { background: var(--danger); }
+.tool-preview__note { color: var(--muted); font-size: 0.72rem; white-space: normal; }
 
 /* ---- Updated settings preview (settingsChanges.js) ---------------- */
 /* One row per changed setting, drawn like a Settings row: the name, then

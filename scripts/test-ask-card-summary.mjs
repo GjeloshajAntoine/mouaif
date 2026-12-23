@@ -53,8 +53,8 @@ check('no raw JSON leaks into the head line',
   formatToolArgs(ARGS, 'ask_user').includes('"options"'), false);
 check('a missing question degrades to the empty string',
   formatToolArgs({ options: ARGS.options }, 'ask_user'), '');
-check('an unknown tool still falls back to JSON',
-  formatToolArgs({ a: 1 }, 'mcp__x__y').includes('"a"'), true);
+check('an unknown tool lists its arguments as key: value',
+  formatToolArgs({ a: 1, b: 'x' }, 'mcp__x__y'), 'a: 1 · b: x');
 
 // ---- result summary (the collapsed card's trailing slot) -------------
 check('the recorded answer is the summary', formatResultSummary('ask_user', RESULT), 'main');

@@ -3,6 +3,9 @@
 // virtual list math (frontend/src/components/chat/useVariableVirtualList.js).
 
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import {
   normalizeTranscriptRows,
   layoutChatApps,
@@ -17,6 +20,39 @@ import {
   projectAnchor,
   computeVirtualRange
 } from '../frontend/src/components/chat/useVariableVirtualList.js';
+
+// A prompt an agent sent with a chat tool is labelled with that agent or its
+// model, not "user", by the mounted row component.
+{
+  const require = createRequire(import.meta.url);
+  // transcript.js pulls in the app and router; a prompt row does not use it.
+  const built = await build({
+    stdin: {
+      contents: "export { TranscriptRowView } from './TranscriptRows.jsx';",
+      resolveDir: fileURLToPath(new URL('../frontend/src/components/chat', import.meta.url))
+    },
+    bundle: true, write: false, format: 'cjs', platform: 'node', external: ['preact', './transcript.js']
+  });
+  const module = { exports: {} };
+  new Function('module', 'exports', 'require', built.outputFiles[0].text)(module, module.exports,
+    (id) => (id === './transcript.js' ? {} : require(id)));
+  // A prompt row has no hooks, so its tree can be read without a renderer.
+  const find = (node, cls) => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) return node.map((n) => find(n, cls)).find(Boolean) || null;
+    return node.props.class === cls ? node : find(node.props.children, cls);
+  };
+  const roleOf = (origin) => {
+    const [row] = normalizeTranscriptRows([{ role: 'user', content: 'Hi', seq: 1, origin }]);
+    const view = module.exports.TranscriptRowView({ row });
+    return find(view.type(view.props), 'chat-msg__role').props.children;
+  };
+  assert.equal(roleOf(undefined), 'user');
+  assert.equal(roleOf({ kind: 'schedule', scheduleId: 's', run: 1 }), 'user');
+  assert.equal(roleOf({ kind: 'agent', modelId: 'gpt-5', providerId: 'openai' }), 'gpt-5');
+  assert.equal(roleOf({ kind: 'agent', agent: 'reviewer', modelId: 'gpt-5' }), 'reviewer', 'a named agent wins over its model');
+  assert.equal(roleOf({ kind: 'agent', chatId: 'calling-chat' }), 'agent', 'the caller is unknown');
+}
 
 // A saved open and an optimistic reopen must not compete for one iframe.
 {

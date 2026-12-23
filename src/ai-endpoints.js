@@ -15,6 +15,7 @@
 // BUILDERS + PARSERS entry at the bottom, and (if the auth shape
 // differs) an entry in src/auth.js.
 
+const crypto = require('node:crypto');
 const { joinUrl, firstStringField } = require('./util.js');
 const codex = require('./ai-codex.js');
 const cli = require('./ai-cli.js');
@@ -32,6 +33,9 @@ const { providers, PRIORITIES } = require('./registry');
 //   requireCred     true -> 401/403 with no cred is a typed ENO_APIKEY
 //                   (openai-compatible, azure, mistral, groq, deepseek);
 //                   false -> unauthenticated list works (openrouter)
+//   labelFor        optional upstream row -> name shown for it
+//   keep            optional upstream row -> boolean; drops rows of this slice
+//   extra           optional fields every kept row gets
 async function openAIShapedListModels(def, cred, signal) {
   let r;
   try {
@@ -43,10 +47,19 @@ async function openAIShapedListModels(def, cred, signal) {
   }
   if (!r.ok) throw httpError(r);
   const body = await r.json();
-  return parseOpenAIShapedModels(body, def.thinkingFor);
+  const rows = def.keep && Array.isArray(body?.data) ? { ...body, data: body.data.filter((m) => m && def.keep(m)) } : body;
+  const models = parseOpenAIShapedModels(rows, def.thinkingFor, def.labelFor);
+  return def.extra ? models.map((m) => ({ ...m, ...def.extra })) : models;
 }
 
 // ---- Provider endpoints ------------------------------------------------
+
+// catalogUrl(provider, baseUrl, path) — a catalog request goes where the chat
+// goes: to the connection's own base URL when it has one. Asking the public
+// service instead would hand it the key of a private gateway.
+function catalogUrl(provider, baseUrl, path) {
+  return (String(baseUrl || '').trim() || ENDPOINTS[provider].baseUrl).replace(/\/+$/, '') + path;
+}
 
 // geminiModelsUrl(baseUrl) — the Gemini catalog endpoint for a connection.
 // The models list is a fixed path under the API root, so a connection pointed
@@ -127,10 +140,10 @@ const ENDPOINTS = {
     baseUrl: 'https://api.anthropic.com',
     chatPath: '/v1/messages',
     anthropicVersion: '2023-06-01',
-    // Anthropic does not expose a public list-models endpoint; the
-    // /v1/models beta is OAuth-only and is not reachable with a
-    // standard API key. Ship a curated catalog that mirrors the
-    // models documented at https://docs.claude.com/en/docs/about-claude/models.
+    // A curated catalog, so an Anthropic-compatible proxy without a models
+    // endpoint works too. Keep it to the models that are active on
+    // https://platform.claude.com/docs/en/about-claude/model-deprecations:
+    // a request to a retired one fails with a 404.
     // Each entry's thinking descriptor follows the model: effort levels
     // for adaptive-thinking models, a token budget for the older ones.
     listModels: async () => parseCuratedModels(ANTHROPIC_MODEL_CATALOG, anthropicThinkingFor),
@@ -242,9 +255,9 @@ const ENDPOINTS = {
     // list unauthenticated, so missing cred is fine here; upstream
     // errors are surfaced as EUPSTREAM with the upstream status, and
     // a network failure is EUNREACHABLE (handled like the others).
-    listModels: async (cred, signal) => openAIShapedListModels({
+    listModels: async (cred, signal, baseUrl) => openAIShapedListModels({
 name: 'openrouter',
-url: ENDPOINTS.openrouter.baseUrl + '/models',
+url: catalogUrl('openrouter', baseUrl, '/models'),
 authHeader: ENDPOINTS.openrouter.authHeader,
 thinkingFor: thinkingForOpenRouterModel,
 requireCred: false
@@ -258,9 +271,9 @@ requireCred: false
 // carry (an audio-input chat row such as `openai/gpt-audio`) answers
 // `400 Model openai/gpt-audio does not exist`. The dictation catalog
 // therefore reads this slice instead of filtering the chat one.
-listTranscriptionModels: async (cred, signal) => openAIShapedListModels({
+listTranscriptionModels: async (cred, signal, baseUrl) => openAIShapedListModels({
 name: 'openrouter',
-url: ENDPOINTS.openrouter.baseUrl + '/models?output_modalities=transcription',
+url: catalogUrl('openrouter', baseUrl, '/models?output_modalities=transcription'),
 authHeader: ENDPOINTS.openrouter.authHeader,
 thinkingFor: thinkingForOpenRouterModel,
 requireCred: false
@@ -273,9 +286,9 @@ requireCred: false
 // This slice lets the agent editor's model picker offer an image model so a
 // subagent can be pinned to one. Unauthenticated like /models (its docs
 // call it anonymously too).
-listImageModels: async (cred, signal) => openAIShapedListModels({
+listImageModels: async (cred, signal, baseUrl) => openAIShapedListModels({
 name: 'openrouter',
-url: ENDPOINTS.openrouter.baseUrl + '/images/models',
+url: catalogUrl('openrouter', baseUrl, '/images/models'),
 authHeader: ENDPOINTS.openrouter.authHeader,
 thinkingFor: thinkingForOpenRouterModel,
 requireCred: false
@@ -346,10 +359,24 @@ staticHeaders: {
     // offer api.mistral.ai's models while the chat went to the configured one.
     listModels: async (cred, signal, baseUrl) => openAIShapedListModels({
       name: 'mistral',
-      url: (baseUrl || ENDPOINTS.mistral.baseUrl).replace(/\/+$/, '') + '/models',
+      url: catalogUrl('mistral', baseUrl, '/models'),
       authHeader: ENDPOINTS.mistral.authHeader,
-      thinkingFor: (mm) => thinkingForOpenAIModel(mm.id)
-    }, cred, signal),
+      // Mistral lists every product together and says which rows can chat. The
+      // others (embeddings, OCR, moderation, speech) only fail in a chat. A
+      // gateway that reports no capabilities keeps all its rows.
+      keep: (m) => m.capabilities?.completion_chat !== false,
+      labelFor: labelForMistralModel,
+      thinkingFor: thinkingForMistralModel
+      }, cred, signal),
+      // The speech-to-text rows of the same list, for dictation. The realtime
+      // ones speak another protocol and are not marked audio_transcription.
+      listTranscriptionModels: async (cred, signal, baseUrl) => {
+      const def = { name: 'mistral', url: catalogUrl('mistral', baseUrl, '/models'), authHeader: ENDPOINTS.mistral.authHeader, labelFor: labelForMistralModel };
+      const rows = await openAIShapedListModels({ ...def, keep: (m) => m.capabilities?.audio_transcription === true,
+        extra: { inputModalities: ['audio'], outputModalities: ['transcription'] } }, cred, signal);
+      // Nothing marked (a gateway): let the caller filter the chat list by name.
+      return rows.length ? rows : ENDPOINTS.mistral.listModels(cred, signal, baseUrl);
+      },
   },
   // Groq: OpenAI-shaped chat completions at
   // https://api.groq.com/openai/v1/chat/completions with a Bearer key.
@@ -359,9 +386,9 @@ staticHeaders: {
     baseUrl: 'https://api.groq.com/openai/v1',
     chatPath: '/chat/completions',
     authHeader: (cred) => ({ 'Authorization': 'Bearer ' + cred }),
-    listModels: async (cred, signal) => openAIShapedListModels({
+    listModels: async (cred, signal, baseUrl) => openAIShapedListModels({
       name: 'groq',
-      url: ENDPOINTS.groq.baseUrl + '/models',
+      url: catalogUrl('groq', baseUrl, '/models'),
       authHeader: ENDPOINTS.groq.authHeader,
       thinkingFor: (mm) => thinkingForOpenAIModel(mm.id)
     }, cred, signal),
@@ -374,9 +401,9 @@ staticHeaders: {
     baseUrl: 'https://api.deepseek.com',
     chatPath: '/chat/completions',
     authHeader: (cred) => ({ 'Authorization': 'Bearer ' + cred }),
-    listModels: async (cred, signal) => openAIShapedListModels({
+    listModels: async (cred, signal, baseUrl) => openAIShapedListModels({
       name: 'deepseek',
-      url: ENDPOINTS.deepseek.baseUrl + '/models',
+      url: catalogUrl('deepseek', baseUrl, '/models'),
       authHeader: ENDPOINTS.deepseek.authHeader,
       thinkingFor: (mm) => thinkingForOpenAIModel(mm.id)
     }, cred, signal),
@@ -419,19 +446,21 @@ const COPILOT_MODEL_CATALOG = [
 ];
 
 const ANTHROPIC_MODEL_CATALOG = [
-  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2',            contextWindow: 1000000 },
-  { id: 'claude-opus-5-5',  label: 'Claude Opus 5.5',             contextWindow: 1000000 },
-  { id: 'claude-sonnet-5-5',label: 'Claude Sonnet 5.5',           contextWindow: 1000000 },
-  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5',            contextWindow: 1000000 },
-  { id: 'claude-opus-4',    label: 'Claude Opus 4',               contextWindow: 200000 },
-  { id: 'claude-opus-4.1',  label: 'Claude Opus 4.1',             contextWindow: 200000 },
-  { id: 'claude-opus-4.5',  label: 'Claude Opus 4.5',             contextWindow: 200000 },
-  { id: 'claude-sonnet-4',  label: 'Claude Sonnet 4',             contextWindow: 200000 },
-  { id: 'claude-sonnet-4.5',label: 'Claude Sonnet 4.5',           contextWindow: 200000 },
-  { id: 'claude-sonnet-5',  label: 'Claude Sonnet 5',             contextWindow: 1000000 },
-  { id: 'claude-haiku-4.5', label: 'Claude Haiku 4.5',            contextWindow: 200000 },
-  { id: 'claude-3-5-sonnet-20241022', label: 'Claude 3.5 Sonnet (legacy)', contextWindow: 200000 },
-  { id: 'claude-3-5-haiku-20241022',  label: 'Claude 3.5 Haiku (legacy)',  contextWindow: 200000 }
+  { id: 'claude-fable-5-2', label: 'Claude Fable 5.2', contextWindow: 1000000 },
+  { id: 'claude-fable-5-1', label: 'Claude Fable 5.1', contextWindow: 1000000 },
+  { id: 'claude-fable-5', label: 'Claude Fable 5', contextWindow: 1000000 },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', contextWindow: 1000000 },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', contextWindow: 1000000 },
+  { id: 'claude-opus-5', label: 'Claude Opus 5', contextWindow: 1000000 },
+  { id: 'claude-opus-4-8', label: 'Claude Opus 4.8', contextWindow: 1000000 },
+  { id: 'claude-opus-4-7', label: 'Claude Opus 4.7', contextWindow: 1000000 },
+  { id: 'claude-opus-4-6', label: 'Claude Opus 4.6', contextWindow: 1000000 },
+  { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', contextWindow: 1000000 },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', contextWindow: 1000000 },
+  { id: 'claude-sonnet-5', label: 'Claude Sonnet 5', contextWindow: 1000000 },
+  { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', contextWindow: 1000000 },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', contextWindow: 1000000 },
+  { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', contextWindow: 200000 }
 ];
 
 function httpError(resp) {
@@ -515,6 +544,14 @@ function thinkingForOpenAIModel(id) {
   return { kind: 'levels', levels: OPENAI_THINKING_LEVELS.slice() };
 }
 
+// thinkingForMistralModel(m) — Mistral reports each model's own
+// `reasoning_efforts`; a row without the field falls back to its name.
+function thinkingForMistralModel(m) {
+  if (!Array.isArray(m.reasoning_efforts)) return m.capabilities ? undefined : thinkingForOpenAIModel(m.id);
+  const levels = m.reasoning_efforts.filter((v) => typeof v === 'string' && /^[a-z_-]{1,32}$/i.test(v));
+  return levels.length ? { kind: 'levels', levels } : undefined;
+}
+
 // thinkingForOpenRouterModel(m) — OpenRouter reports per-model
 // `supported_parameters` (and on some revisions a `reasoning` block)
 // on GET /api/v1/models. Map that onto our descriptor.
@@ -559,14 +596,28 @@ function contextWindowFrom(m) {
   return undefined;
 }
 
-function parseOpenAIShapedModels(body, thinkingFor) {
+// labelForMistralModel(row) — Mistral lists each model once per alias, and
+// `name` is the ID of the model behind it, or a real name for a few. An alias
+// that hides its version (`mistral-large-latest`) says which one it is now.
+function labelForMistralModel(m) {
+  const id = String(m.id);
+  const aliases = Array.isArray(m.aliases) ? m.aliases.filter((a) => typeof a === 'string') : [];
+  const name = typeof m.name === 'string' ? m.name.trim() : '';
+  if (name && name !== id && !aliases.includes(name)) return name;
+  const versioned = (s) => /\d/.test(s) && !/latest/.test(s);
+  if (versioned(id)) return id;
+  const target = [name, ...aliases].find(versioned);
+  return target ? `${id} (${target})` : id;
+}
+
+function parseOpenAIShapedModels(body, thinkingFor, labelFor) {
   const arr = Array.isArray(body && body.data) ? body.data : [];
   const out = [];
   for (const m of arr) {
     if (!m || !m.id) continue;
     const rec = {
       id: String(m.id),
-      label: m.id,
+      label: labelFor ? labelFor(m) : (typeof m.name === 'string' && m.name.trim()) || String(m.id),
       contextWindow: contextWindowFrom(m)
     };
     // OpenRouter advertises real per-model prices on GET /api/v1/models
@@ -790,7 +841,7 @@ function parseGeminiModels(body, opts) {
     }
     // Gemini 2.5+ models accept generationConfig.thinkingConfig with a
     // raw thinkingBudget token count.
-    if (/gemini-(2\.5|[3-9])/.test(id)) rec.thinking = { kind: 'budget' };
+    if (m.thinking === true || /gemini-(2\.5|[3-9])/.test(id)) rec.thinking = { kind: 'budget' };
     out.push(rec);
   }
   return out;
@@ -1374,6 +1425,26 @@ function samplingOptions(model, names, supports = () => true) {
   return options;
 }
 
+// Mistral accepts only tool call ids of exactly nine letters or digits. Ids from
+// another model, a subagent or a rebuilt history are hashed, the same way every
+// time, so a call and its result still match and the prompt cache holds.
+function mistralCallId(id) {
+  if (!id || /^[A-Za-z0-9]{9}$/.test(id)) return id;
+  return crypto.createHash('sha256').update(String(id)).digest('hex').slice(0, 9);
+}
+
+function withMistralCallIds(m) {
+  if (m && m.role === 'tool' && m.tool_call_id) return { ...m, tool_call_id: mistralCallId(m.tool_call_id) };
+  if (m && Array.isArray(m.tool_calls)) return { ...m, tool_calls: m.tool_calls.map((c) => ({ ...c, id: mistralCallId(c.id) })) };
+  return m;
+}
+
+// DeepSeek answers 400 to a request with tools when an earlier assistant message
+// lacks its `reasoning_content`. A message another model wrote has none.
+function withDeepSeekReasoning(m) {
+  return m && m.role === 'assistant' && typeof m.reasoning_content !== 'string' ? { ...m, reasoning_content: '' } : m;
+}
+
 function buildOpenAIRequest(model, messages, stream, specs, requestOpts) {
   checkProvider(model.provider, model.auth);
   const def = ENDPOINTS[model.provider] || ENDPOINTS['openai-compatible'];
@@ -1424,6 +1495,8 @@ function buildOpenAIRequest(model, messages, stream, specs, requestOpts) {
   // native path uses. Other OpenAI-shaped providers are untouched.
   const effectiveMessages = isOpenRouterAnthropicModel(model)
     ? injectOpenRouterAnthropicCache(messages)
+    : model.provider === 'mistral' ? messages.map(withMistralCallIds)
+    : model.provider === 'deepseek' ? messages.map(withDeepSeekReasoning)
     : messages;
 
   const body = {
@@ -1500,6 +1573,8 @@ function buildOpenAIRequest(model, messages, stream, specs, requestOpts) {
     else if (disabled && !model.reasoningMandatory) body.reasoning = { enabled: false };
     else if (tl === 'on') body.reasoning = { enabled: true };
     else if (!disabled && /^[a-z_-]+$/i.test(tl)) body.reasoning = { effort: tl };
+  } else if (model.provider === 'deepseek' && disabled) {
+    body.thinking = { type: 'disabled' };
   } else if (!router && /^[a-z_-]+$/i.test(tl)) {
     body.reasoning_effort = disabled ? 'none' : tl;
   }
@@ -1763,7 +1838,9 @@ function injectOpenRouterAnthropicCache(messages) {
 // proxy serving another family) keeps the budget form and a moderate cap
 // that such endpoints accept. `bindsThinking` marks the models that check a
 // replayed thinking block against the conversation that produced it
-// (Fable/Mythos 5.1+, Opus/Sonnet/Haiku 5.5+).
+// (Fable/Mythos 5.1+, Opus/Sonnet/Haiku 5.5+). `canDisable`: thinking can be
+// turned off; the others answer 400 to `disabled`. `sampling`: temperature,
+// top_p and top_k are accepted (Claude 4.7 and later answer 400).
 function anthropicModelTraits(id) {
   const s = String(id || '').toLowerCase();
   let family = '';
@@ -1776,22 +1853,23 @@ function anthropicModelTraits(id) {
   }
   const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
   if (!family) {
-    if (/claude/.test(s)) return { known: false, maxOutput: 64000, thinking: 'adaptive', efforts: ALL };
-    return { known: false, maxOutput: 16000, thinking: 'budget', efforts: [] };
+    if (/claude/.test(s)) return { known: false, maxOutput: 64000, thinking: 'adaptive', efforts: ALL, canDisable: false, sampling: false };
+    return { known: false, maxOutput: 16000, thinking: 'budget', efforts: [], canDisable: true, sampling: true };
   }
   if (family === 'fable' || family === 'mythos' || major >= 5) {
     const bindsThinking = major > 5 || (major === 5 && minor >= (family === 'fable' || family === 'mythos' ? 1 : 5));
-    return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ALL, bindsThinking };
+    const canDisable = major === 5 && (family === 'haiku' || ((family === 'opus' || family === 'sonnet') && minor < 5));
+    return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ALL, bindsThinking, canDisable, sampling: false };
   }
   if (major === 4) {
-    if (minor >= 7) return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ALL };
-    if (minor === 6) return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ['low', 'medium', 'high', 'max'] };
-    if (family === 'opus' && minor < 5) return { known: true, maxOutput: 32000, thinking: 'budget', efforts: [] };
-    return { known: true, maxOutput: 64000, thinking: 'budget', efforts: [] };
+    if (minor >= 7) return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ALL, canDisable: true, sampling: false };
+    if (minor === 6) return { known: true, maxOutput: 128000, thinking: 'adaptive', efforts: ['low', 'medium', 'high', 'max'], canDisable: true, sampling: true };
+    if (family === 'opus' && minor < 5) return { known: true, maxOutput: 32000, thinking: 'budget', efforts: [], canDisable: true, sampling: true };
+    return { known: true, maxOutput: 64000, thinking: 'budget', efforts: [], canDisable: true, sampling: true };
   }
-  if (major === 3 && minor >= 7) return { known: true, maxOutput: 64000, thinking: 'budget', efforts: [] };
-  if (major === 3 && minor >= 5) return { known: true, maxOutput: 8192, thinking: 'none', efforts: [] };
-  return { known: true, maxOutput: 4096, thinking: 'none', efforts: [] };
+  if (major === 3 && minor >= 7) return { known: true, maxOutput: 64000, thinking: 'budget', efforts: [], canDisable: true, sampling: true };
+  if (major === 3 && minor >= 5) return { known: true, maxOutput: 8192, thinking: 'none', efforts: [], canDisable: true, sampling: true };
+  return { known: true, maxOutput: 4096, thinking: 'none', efforts: [], canDisable: true, sampling: true };
 }
 
 // The beta that lets a request say what happens to a thinking block whose
@@ -1808,7 +1886,13 @@ function isAnthropicHost(model) {
 // binds them answers 400 once anything before a block changed (a setting, a
 // tool switched off). Anthropic's own API can be told to drop such a block
 // instead; a proxy may not know that beta, so it gets the turns without them.
+// OpenRouter's `reasoning_details` follow the same rule, and it cannot be told
+// to drop one.
 function replaysThinkingBlocks(model) {
+  if (model && model.provider === 'openrouter') {
+    const traits = anthropicModelTraits(model.id);
+    return !/claude/i.test(model.id) || (traits.known && !traits.bindsThinking);
+  }
   if (!model || model.provider !== 'anthropic') return false;
   return !anthropicModelTraits(model.id).bindsThinking || isAnthropicHost(model);
 }
@@ -1864,6 +1948,14 @@ function mergeAnthropicToolResults(messages) {
   return out;
 }
 
+// anthropicModelId(model) — Anthropic's ids have no dots, but this app's catalog
+// once offered `claude-haiku-4.5`, and saved chats still name it. A proxy keeps
+// whatever id it was given.
+function anthropicModelId(model) {
+  const id = String(model.id || '');
+  return isAnthropicHost(model) && /^claude-/.test(id) ? id.replace(/(\d)\.(?=\d)/g, '$1-') : model.id;
+}
+
 function buildAnthropicRequest(model, messages, stream, specs) {
   const systemMsgs = messages.filter(m => m.role === 'system');
   const systemContent = systemMsgs.map(m => systemContentText(m.content)).filter(Boolean).join('\n\n');
@@ -1892,7 +1984,7 @@ function buildAnthropicRequest(model, messages, stream, specs) {
   // with every tool switched off.
   markLastMessage(convertedMessages);
   const body = {
-    model: model.id,
+    model: anthropicModelId(model),
     max_tokens: maxOutputNum || defaultMaxTokens,
     // Anthropic prompt caching: the system message (profile + agent files +
     // custom prompt + feature summary) is stable across every turn of a
@@ -1923,9 +2015,13 @@ function buildAnthropicRequest(model, messages, stream, specs) {
   // keeps the chat's Thinking block filling in. Older models take a raw
   // token budget: "low"=2048, "medium"=8192, "high"=16384, or a number.
   // An empty level sends no thinking field (the model's default).
-  const disabled = ['off', 'none'].includes(String(model.thinkingLevel || '').trim());
+  // Thinking that cannot be turned off runs at the lowest effort instead.
+  const off = ['off', 'none'].includes(String(model.thinkingLevel || '').trim());
+  const disabled = off && traits.canDisable;
   if (disabled && traits.thinking !== 'none') {
     body.thinking = { type: 'disabled' };
+  } else if (off && traits.thinking === 'adaptive') {
+    body.output_config = { effort: 'low' };
   } else if (model.thinkingLevel && traits.thinking === 'adaptive') {
     const effort = anthropicEffort(model.thinkingLevel, traits.efforts);
     if (effort) {
@@ -1965,7 +2061,7 @@ function buildAnthropicRequest(model, messages, stream, specs) {
       beta = THINKING_BINDING_BETA;
     }
   }
-  if (!body.thinking || disabled) {
+  if (traits.sampling && (!body.thinking || disabled)) {
     const sampling = samplingOptions(model, { temperature: 'temperature', top_p: 'top_p', top_k: 'top_k' });
     // Claude rejects simultaneous temperature and nucleus sampling.
     if (sampling.temperature != null) delete sampling.top_p;
@@ -1989,7 +2085,63 @@ function buildAnthropicRequest(model, messages, stream, specs) {
 const isThinkingBlock = (b) => !!b && (b.type === 'thinking' || b.type === 'redacted_thinking');
 const hasThinkingBlock = (list) => list.some((m) => Array.isArray(m.content) && m.content.some(isThinkingBlock));
 
-function buildGeminiRequest(model, messages, stream) {
+// Gemini 3 and later refuse a function call sent back without the signature it
+// came with. This documented value stands in for a call another model made.
+const GEMINI_NO_SIGNATURE = 'skip_thought_signature_validator';
+
+// geminiThinks(model) — may the request ask for thought summaries? A model that
+// does not think refuses it.
+function geminiThinks(model) {
+  if (/image|tts|audio|live|banana|2\.5-flash-lite/i.test(model.id)) return false;
+  return !!model.thinking || /gemini-(2\.5|[3-9]|[a-z]+$|(pro|flash|flash-lite)-latest$)/i.test(model.id);
+}
+
+// geminiContents(model, messages) — the conversation in Gemini's shape. Tool
+// calls are `functionCall` parts of a model turn; the results of one round
+// share the turn right after it.
+function geminiContents(model, messages) {
+  const signed = /^gemini-(?![12]\b)/i.test(model.id);
+  const out = [];
+  const add = (role, parts, kind) => {
+    if (!parts.length) return;
+    const last = out[out.length - 1];
+    // A function call must directly follow a user turn, so two model turns in
+    // a row become one.
+    if (last && last.role === role && (role === 'model' || (kind && last.kind === kind))) last.parts.push(...parts);
+    else out.push({ role, parts, kind });
+  };
+  for (const m of messages) {
+    if (m.role === 'system') continue;
+    if (m.role === 'tool') {
+      const text = typeof m.content === 'string' ? m.content : systemContentText(m.content);
+      add('user', [{ functionResponse: { id: m.tool_call_id || undefined, name: m.name || 'tool', response: { result: text } } }], 'results');
+    } else if (m.role === 'assistant') {
+      const calls = Array.isArray(m.tool_calls) ? m.tool_calls : [];
+      const parts = m.content || !calls.length ? openAIContentToGeminiParts(m.content) : [];
+      calls.forEach((c, index) => {
+        let args = {};
+        try { args = JSON.parse(c.function.arguments); } catch { /* unreadable arguments */ }
+        if (!args || typeof args !== 'object' || Array.isArray(args)) args = {};
+        const thoughtSignature = c.thoughtSignature || (signed && index === 0 ? GEMINI_NO_SIGNATURE : undefined);
+        parts.push({ functionCall: { id: c.id || undefined, name: c.function.name, args }, ...(thoughtSignature ? { thoughtSignature } : {}) });
+      });
+      add('model', parts);
+    } else {
+      add('user', openAIContentToGeminiParts(m.content));
+    }
+  }
+  return out.map(({ role, parts }) => ({ role, parts }));
+}
+
+function openAIToolsToGemini(specs) {
+  const functionDeclarations = (Array.isArray(specs) ? specs : [])
+    .map((s) => s && s.function)
+    .filter((fn) => fn && fn.name)
+    .map((fn) => ({ name: fn.name, description: fn.description || fn.name, ...(fn.parameters ? { parametersJsonSchema: fn.parameters } : {}) }));
+  return functionDeclarations.length ? [{ functionDeclarations }] : null;
+}
+
+function buildGeminiRequest(model, messages, stream, specs) {
   const methods = Array.isArray(model.generationMethods) ? model.generationMethods : [];
   const imagen = /^imagen/i.test(model.id) || (methods.includes('predict') && !methods.includes('generateContent'));
   if (imagen) {
@@ -2011,16 +2163,16 @@ function buildGeminiRequest(model, messages, stream) {
   // (`[{ type: 'text', text }]`). Joining `m.content` directly sent
   // "[object Object]" as the entire system instruction.
   const systemContent = systemMsgs.map(m => systemContentText(m.content)).filter(Boolean).join('\n\n');
-  const contents = messages
-    .filter(m => m.role !== 'system')
-    .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: openAIContentToGeminiParts(m.content) }));
-  const body = { contents };
+  const body = { contents: geminiContents(model, messages) };
   const image = (Array.isArray(model.outputModalities) && model.outputModalities.includes('image')) || /(^|-)image($|-)/i.test(model.id);
   const config = samplingOptions(model, {
     temperature: 'temperature', top_p: 'topP', top_k: 'topK', seed: 'seed',
     frequency_penalty: 'frequencyPenalty', presence_penalty: 'presencePenalty', stop: 'stopSequences'
   });
   if (image) config.responseModalities = ['TEXT', 'IMAGE'];
+  // Image models and the older Gemma models take no function declarations.
+  const tools = image || /^gemma-[123]/i.test(model.id) ? null : openAIToolsToGemini(specs);
+  if (tools) body.tools = tools;
   const maxOut = positiveInteger(model.maxOutputTokens);
   if (maxOut) config.maxOutputTokens = maxOut;
   if (systemContent) body.systemInstruction = { role: 'system', parts: [{ text: systemContent }] };
@@ -2039,6 +2191,10 @@ function buildGeminiRequest(model, messages, stream) {
     if (budget > 0 || (['off', 'none'].includes(tl) && /gemini-2\.5-flash/i.test(model.id))) {
       config.thinkingConfig = { thinkingBudget: budget };
     }
+  }
+  // Thoughts come back only on request, and only while thinking is on.
+  if (geminiThinks(model) && config.thinkingConfig?.thinkingBudget !== 0) {
+    config.thinkingConfig = { ...config.thinkingConfig, includeThoughts: true };
   }
   if (Object.keys(config).length) body.generationConfig = config;
   return {
@@ -2138,6 +2294,23 @@ function firstFiniteNumberOrNull(...values) {
 
 // firstStringField() is shared from src/util.js.
 
+// contentPartEvents(content) — Mistral's reasoning models stream `content` as
+// a list of parts: `{ type: 'thinking', thinking: [{ type: 'text', text }] }`
+// and `{ type: 'text', text }`. One chunk can end the thinking and start the
+// answer, so skipping lists loses the first characters of the reply.
+function* contentPartEvents(content) {
+  for (const part of content) {
+    if (part?.type === 'text' && typeof part.text === 'string' && part.text) {
+      yield { name: 'message', data: { delta: part.text } };
+    } else if (part?.type === 'thinking') {
+      const text = Array.isArray(part.thinking)
+        ? part.thinking.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('')
+        : typeof part.thinking === 'string' ? part.thinking : '';
+      if (text) yield { name: 'reasoning', data: { delta: text } };
+    }
+  }
+}
+
 function* parseOpenAISSE(eventName, data) {
   if (!data) return;
   // OpenAI uses the literal "[DONE]" as a stream terminator. Suppress it.
@@ -2160,6 +2333,7 @@ function* parseOpenAISSE(eventName, data) {
     if (image) yield image;
   }
   if (!delta && message && typeof message.content === 'string') yield { name: 'message', data: { delta: message.content } };
+  if (message && Array.isArray(message.content)) yield* contentPartEvents(message.content);
   const reasoning = firstStringField(delta, [
     'reasoning',
     'reasoning_content',
@@ -2170,6 +2344,10 @@ function* parseOpenAISSE(eventName, data) {
   ]);
   if (reasoning) {
     yield { name: 'reasoning', data: { delta: reasoning } };
+  }
+  // OpenRouter: the same reasoning with its signatures, to send back.
+  if (delta && Array.isArray(delta.reasoning_details) && delta.reasoning_details.length) {
+    yield { name: 'reasoning_details', data: delta.reasoning_details };
   }
   if (choice && choice.message) {
     const messageReasoning = firstStringField(choice.message, [
@@ -2441,7 +2619,9 @@ function* parseAnthropicSSE(eventName, data, toolAcc) {
   }
 }
 
-function* parseGeminiSSE(eventName, data) {
+// `turn` ({ calls }) numbers the function calls across the frames of one upstream
+// turn, like the Anthropic accumulator above.
+function* parseGeminiSSE(eventName, data, turn = { calls: 0 }) {
   if (!data) return;
   let obj;
   try { obj = JSON.parse(data); } catch { yield { name: 'passthrough', data: { raw: data } }; return; }
@@ -2457,12 +2637,21 @@ function* parseGeminiSSE(eventName, data) {
         const image = generatedImageEvent(inline.data, inline.mimeType || inline.mime_type);
         if (image) yield image;
       }
+      if (part.functionCall && part.functionCall.name) {
+        yield { name: 'tool_call_delta', data: {
+          index: turn.calls++, id: part.functionCall.id || undefined, thoughtSignature: part.thoughtSignature || undefined,
+          function: { name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args || {}) }
+        } };
+      }
       if (typeof part.thought === 'string') yield { name: 'reasoning', data: { delta: part.thought } };
       else if (part.thought === true && typeof part.text === 'string') yield { name: 'reasoning', data: { delta: part.text } };
       else if (typeof part.text === 'string') yield { name: 'message', data: { delta: part.text } };
     }
   }
   if (cand && cand.finishReason) yield { name: 'finish', data: { reason: cand.finishReason } };
+  // A blocked prompt gets no candidate at all.
+  const blocked = obj.promptFeedback && obj.promptFeedback.blockReason;
+  if (blocked) yield { name: 'error', data: { code: 'EFILTERED', message: 'Gemini blocked this prompt (' + blocked + '). Rephrase it and try again.' } };
   if (obj.usageMetadata) {
     const metadata = obj.usageMetadata;
     yield {
@@ -2482,6 +2671,11 @@ function* parseGeminiSSE(eventName, data) {
   if (obj.error) {
     yield { name: 'error', data: { code: 'EUPSTREAM', message: obj.error.message || 'gemini error' } };
   }
+}
+
+function geminiTurnParser() {
+  const turn = { calls: 0 };
+  return (eventName, data) => parseGeminiSSE(eventName, data, turn);
 }
 
 function* parseOllamaNDJSON(_eventName, data) {
@@ -2532,7 +2726,8 @@ listLiveModels,
 providerFor,
 endpointFor: (model) => providerFor(model).endpoint,
 createParser: (provider, cliTools) => provider === 'codex' ? codex.createParser()
-  : Object.hasOwn(cli.endpoints, provider) ? cli.createParser(provider, cliTools) : PARSERS[provider],
+  : Object.hasOwn(cli.endpoints, provider) ? cli.createParser(provider, cliTools)
+  : provider === 'gemini' ? geminiTurnParser() : PARSERS[provider],
 requireApiKey,
   fetchWithAuth,
   codexSession,

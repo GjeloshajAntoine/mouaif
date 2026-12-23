@@ -210,6 +210,8 @@ const LONG_CMD = [
   'MSG',
   'git log --oneline -1'
 ].join('\n');
+// Over the head's budget: the body folds it instead.
+const HUGE_CMD = Array.from({ length: 40 }, (_, i) => 'echo step ' + i).join('\n');
 
 function classesOf(body) {
   return body.children.map((c) => c.className);
@@ -244,7 +246,7 @@ async function testToolRow() {
     return node;
   };
   const root = create('div');
-  const call = { role: 'tool', phase: 'call', toolCallId: 's1', name: 'shell', args: { cmd: 'npm test' } };
+  const call = { role: 'tool', phase: 'call', toolCallId: 's1', name: 'shell', args: { cmd: 'npm test &&\nnpm run lint' } };
   const show = (content, liveShellOutput) => {
     const messages = [call];
     if (content) messages.push({ ...call, phase: 'result', ok: true, content });
@@ -265,7 +267,14 @@ async function testToolRow() {
     assert.equal(root.querySelector('.tool-card__pre--live').children[0].data, 'first');
     show(null, 'first and second');
     assert.equal(root.querySelector('.tool-card__pre--live').children[0].data, 'first and second');
+    const headArgs = () => root.querySelector('.tool-card__args');
+    const headText = () => headArgs().children[0].data;
+    assert.equal(headText(), call.args.cmd, 'an open row shows the whole request in the head');
+    assert.match(headArgs().className, /tool-card__args--full/);
+    assert.equal(root.querySelector('.tool-preview__args'), null, 'and does not repeat it in the body');
     await toggle();
+    assert.equal(headText(), 'npm test && npm run lint', 'a closed row returns to the one-line preview');
+    assert.doesNotMatch(headArgs().className, /tool-card__args--full/);
     show(JSON.stringify({ stdout: 'saved', exitCode: 0 }), 'stale');
     assert.equal(root.querySelector('.tool-preview__terminal'), null, 'closed results stay lazy');
     await toggle();
@@ -305,62 +314,36 @@ async function testToolRow() {
 function main() {
   const mod = installContext();
 
-  // ---- 1. A long command is shown in full, above the output --------
+  // ---- 1. The body does not repeat a request the head shows --------
+  for (const [label, result] of [
+    ['success', { ok: true, stdout: 'a\nb\n', stderr: '', exitCode: 0, identity: 'bash', durationMs: 5 }],
+    ['failure', { ok: false, error: 'command failed', exitCode: 2, identity: 'bash', durationMs: 9 }]
+  ]) {
+    const body = makeNode('div');
+    mod.renderShellToolResult(body, result, { cmd: LONG_CMD });
+    check(label + ': the command is not repeated above the output',
+      !body.querySelector('.tool-preview__args') && !textOf(body).includes('git commit'), textOf(body));
+    check(label + ': the output is still rendered', !!body.querySelector('.tool-preview__terminal'));
+    check(label + ': the output keeps its own box',
+      !body.classList.contains('tool-preview--with-args'), body.className);
+  }
+
+  // ---- 2. A request too long for the head folds above the output ----
   {
     const body = makeNode('div');
     mod.renderShellToolResult(body, {
-      ok: true, stdout: '8e358e08 feat(chat): reuse transcript rows\n', stderr: '',
-      exitCode: 0, identity: 'mouaif shell · linux · bash (/bin/bash)', durationMs: 33
-    }, { cmd: LONG_CMD });
+      ok: true, stdout: 'done\n', stderr: '', exitCode: 0, identity: 'bash', durationMs: 5
+    }, { cmd: HUGE_CMD });
+    const block = body.querySelector('.tool-preview__args');
     const pre = body.querySelector('.tool-preview__pre--args');
-    check('a long command renders in the expanded body', !!pre);
-    check('the command is complete, not truncated to the head budget',
-      !!pre && pre.textContent === LONG_CMD, pre ? String(pre.textContent.length) : 'missing');
-    check('the command keeps its line breaks',
-      !!pre && pre.textContent.split('\n').length === LONG_CMD.split('\n').length);
-    const out = body.querySelector('.tool-preview__terminal');
-    check('the output is still rendered', !!out && /8e358e08/.test(out.textContent));
+    check('a long request is a folded disclosure', !!block && block.tagName === 'DETAILS' && !block.open);
+    check('the folded request is complete', !!pre && pre.textContent === HUGE_CMD);
     const order = classesOf(body);
-    check('the command comes before the output',
+    check('the folded request comes before the output',
       order.indexOf('tool-preview__args') !== -1
-      && order.indexOf('tool-preview__args') < order.lastIndexOf('tool-preview__terminal'),
-      order.join(' | '));
-  }
-
-  // ---- 2. A command is shown even when the head "fits" ---------------
-  //
-  // The head ellipsizes its TEXT at TOOL_ARGS_PREVIEW_CHARS, but CSS also
-  // clips it to the row width. A 120-character command is under the text
-  // cap yet still renders as `cd /home/ubuntu/mouaif && git diff --ca…` on
-  // a 390 px screen, so deciding "the head already showed it" from the
-  // length alone kept the command hidden on most cards. The block is now
-  // unconditional: if there are arguments, the expanded card shows them.
-  {
-    const midCmd = 'y'.repeat(120);
-    const body = makeNode('div');
-    mod.renderShellToolResult(body, {
-      ok: true, stdout: 'a\nb\n', stderr: '', exitCode: 0, identity: 'bash', durationMs: 5
-    }, { cmd: midCmd });
-    const pre = body.querySelector('.tool-preview__pre--args');
-    check('a command under the head text cap is still shown in full',
-      !!pre && pre.textContent === midCmd, pre ? String(pre.textContent.length) : 'missing');
-    check('its output renders as before',
-      /a\nb/.test(textOf(body.querySelector('.tool-preview__terminal'))));
-    check('a shown command still flags the body as flat',
+      && order.indexOf('tool-preview__args') < order.lastIndexOf('tool-preview__terminal'), order.join(' | '));
+    check('the folded request shares one surface with the output',
       body.classList.contains('tool-preview--with-args'), body.className);
-  }
-
-  // ---- 3. The failing-result path keeps the same order --------------
-  {
-    const body = makeNode('div');
-    mod.renderShellToolResult(body, {
-      ok: false, error: 'command failed', exitCode: 2, identity: 'bash', durationMs: 9
-    }, { cmd: LONG_CMD });
-    const order = classesOf(body);
-    check('an error card shows the command too', !!body.querySelector('.tool-preview__pre--args'));
-    check('the command precedes the failure text',
-      order.indexOf('tool-preview__args') < order.lastIndexOf('tool-preview__terminal'),
-      order.join(' | '));
   }
 
   for (const error of ['timed out', 'aborted']) {
@@ -392,35 +375,6 @@ function main() {
       !body.querySelector('.tool-preview__pre--args'));
   }
 
-  // ---- 5. The command block is flagged, so the body can go flat -----
-  //
-  // A shell card that shows a command AND its output is one continuous
-  // terminal: no border lines in the body (the CSS keys off
-  // `.tool-preview--with-args`). A card that shows output alone keeps its
-  // box, so the class tracks the presence of the command block.
-  {
-    const withCmd = makeNode('div');
-    mod.renderShellToolResult(withCmd, {
-      ok: true, stdout: 'o\n', stderr: '', exitCode: 0, identity: 'bash'
-    }, { cmd: LONG_CMD });
-    check('a command flags the body as showing arguments',
-      withCmd.classList.contains('tool-preview--with-args'), withCmd.className);
-
-    const shortCmd = makeNode('div');
-    mod.renderShellToolResult(shortCmd, {
-      ok: true, stdout: 'o\n', stderr: '', exitCode: 0, identity: 'bash'
-    }, { cmd: 'ls -la' });
-    check('a short command also flags the body (the head clips it too)',
-      shortCmd.classList.contains('tool-preview--with-args'), shortCmd.className);
-
-    const noArgs = makeNode('div');
-    mod.renderShellToolResult(noArgs, {
-      ok: true, stdout: 'o\n', stderr: '', exitCode: 0, identity: 'bash'
-    }, null);
-    check('a result with no arguments does not flag the body',
-      !noArgs.classList.contains('tool-preview--with-args'), noArgs.className);
-  }
-
   // ---- 6. The command survives either render order ------------------
   //
   // Regression: the args recovery in renderMessageRow was gated to
@@ -445,8 +399,12 @@ function main() {
     const expandAndRead = (refs) => {
       const card = refs.transcript.current.children[0];
       if (typeof card._lazyBody === 'function') card._lazyBody();
-      const pre = card.querySelector('.tool-preview__pre--args');
-      return { present: !!pre, full: !!pre && pre.textContent === LONG_CMD, rows: refs.transcript.current.children.length };
+      transcriptMod.syncHeadArgs(card, true);
+      const args = card.querySelector('.tool-card__args');
+      const full = !!args && args.textContent === LONG_CMD && args.classList.contains('tool-card__args--full');
+      transcriptMod.syncHeadArgs(card, false);
+      const closed = !!args && !args.textContent.includes('\n') && !args.classList.contains('tool-card__args--full');
+      return { present: closed, full, rows: refs.transcript.current.children.length };
     };
 
     // Result row first: the call row is still in the backfill when the

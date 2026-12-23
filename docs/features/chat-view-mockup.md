@@ -32,7 +32,7 @@ The renderer bundle is transported as a base64 data-script URL so the proxy's ro
 - Scroll to **Live, failure, and interaction states** to finish a running shell, review long arguments, failures, dismissed questions, empty results, images, progress, pending questions, and authorization.
 - Check narrow widths first: 360, 390, and 430 CSS pixels.
 
-The page covers all 43 current native tools, two representative MCP text/image results, and an unknown-tool fallback. It is not an exhaustive catalogue of external MCP tools or every argument combination. Embedded MCP Apps and provider/network behavior are covered by their own tests, not simulated here.
+The page covers all 43 current native tools, four representative MCP results (text, image, JSON data, empty), and an unknown-tool fallback. It is not an exhaustive catalogue of external MCP tools or every argument combination. Embedded MCP Apps and provider/network behavior are covered by their own tests, not simulated here.
 
 Nothing runs a shell command, deletes a chat, changes settings, restarts the app, or registers an MCP server. The preview serves synthetic data. Question and authorization decisions are handled locally inside the preview, including when opened through mouaif's local preview proxy; they never reach the app's real authorization API. Other API requests return 404.
 
@@ -49,7 +49,7 @@ The handler now distinguishes an explicit open (`_userCollapsed === false`) from
 The production cards and mockup stay compact on narrow screens:
 
 - Ordinary headers stay single-line rows with full-width tap areas, keyboard focus, Enter/Space support, and expanded-state announcements.
-- Generic results format structured objects as compact `key: value` lines while keeping nested data and offering **View full details (bounded)** when payloads are large or capped.
+- Generic results show labelled rows, state dots and list entries, with the original data under **Raw result**.
 - Long requests start folded behind **show full request**, leaving output accessible while preserving one card-body scroller and production height caps.
 - Mixed batches show a warning-colored **Partial success** state, with success/failure counts retained.
 - Approval cards show compact action titles, essential arguments or diffs, and a single-row **Once / Session / Always / Deny** bar with Sending, Retry, and Approved/Denied feedback in place. Catalogue mounts opt out of autofocus and auto-scroll, and the mockup uses a compact sticky control bar without per-card wrapper headings.

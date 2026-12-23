@@ -18,7 +18,7 @@
 //   - `report_progress` could not be disabled by its `off` gate.
 //
 // The assertions below cover the export itself, the layered resolution
-// (per-tool over the per-server entry), and the guard against the opposite
+// (server off first, then per-tool over per-server), and the guard against the opposite
 // failure — filtering tools that carry no override at all.
 
 const fs = require('fs');
@@ -112,27 +112,29 @@ function main() {
   check('exactly two specs were dropped', kept.length === SPECS.length - 2,
     'dropped ' + (SPECS.length - kept.length));
 
-  // ---- 3. A per-tool entry outranks the per-server entry -------------
+  // ---- 3. Server off closes the server; otherwise the tool entry wins -
   writeMcpFile({
     mode: 'ask',
     servers: { git: { mode: 'off' }, chrome_debug: { mode: 'allow' } },
-    tools: { 'mcp__git__git_log': { mode: 'allow' } }
+    tools: { 'mcp__git__git_log': { mode: 'allow' }, 'mcp__chrome_debug__click': { mode: 'off' } }
   });
 
-  const toolCfg = authz.effectiveConfig(projectDir, 'mcp__git__git_log');
-  check('per-tool allow outranks per-server off', toolCfg.mode === 'allow',
+  const closedCfg = authz.effectiveConfig(projectDir, 'mcp__git__git_log');
+  check('per-server off outranks a per-tool allow', closedCfg.mode === 'off' && closedCfg.source === 'project-server',
+    'mode = ' + closedCfg.mode + ', source = ' + closedCfg.source);
+  const toolCfg = authz.effectiveConfig(projectDir, 'mcp__chrome_debug__click');
+  check('per-tool off outranks per-server allow', toolCfg.mode === 'off',
     'mode = ' + toolCfg.mode + ', source = ' + toolCfg.source);
   check('per-tool override is sourced from the project', toolCfg.source === 'project-tool',
     'source = ' + toolCfg.source);
-
-  const siblingCfg = authz.effectiveConfig(projectDir, 'mcp__git__git_status');
-  check('sibling tools stay off under the per-server entry', siblingCfg.mode === 'off',
+  const siblingCfg = authz.effectiveConfig(projectDir, 'mcp__chrome_debug__hover');
+  check('sibling tools keep the per-server entry', siblingCfg.mode === 'allow',
     'mode = ' + siblingCfg.mode);
 
   const kept2 = applyMcpOffGate(SPECS, projectDir).map((s) => s.function.name);
-  check('the re-enabled tool is advertised again', kept2.includes('mcp__git__git_log'),
+  check('no tool of the off server is advertised', !kept2.some((name) => name.startsWith('mcp__git__')),
     'kept: ' + kept2.join(', '));
-  check('the still-off sibling is dropped', !kept2.includes('mcp__git__git_status'),
+  check('the off tool is dropped', !kept2.includes('mcp__chrome_debug__click'),
     'kept: ' + kept2.join(', '));
 
   // ---- 4. An unreadable config keeps every tool advertised -----------

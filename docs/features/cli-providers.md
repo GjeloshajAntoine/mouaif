@@ -8,7 +8,7 @@ Use Claude Code, Codex CLI, Gemini CLI or GitHub Copilot CLI with the account al
 
 1. Install a current official CLI and complete its normal login **as the OS user running mouaif**. For a container, the executable and login must be available inside that container. Check that the command works in the server environment, not just on the phone or laptop opening the page.
 2. Open **Settings → Providers → + Add provider → Use a CLI on the server**. Choose the program, optionally name the connection and tap **Add provider**. Saving explicitly authorizes use of that server account. **Check for CLI** checks the executable on PATH without sending a prompt. It does not check credentials or plan eligibility.
-3. In a chat, open the model picker and tap the provider chip. Pick **CLI default** or enter an exact model ID supported by that CLI in search and select **Use native ID**. Send a short message to confirm access. The picker does not enumerate your subscription’s models. The header, chat switcher, agent list, agent details and review cards name the CLI, for example **Codex CLI default**. The agent editor, the subagent approval card and CLI auto-approve accept native IDs the same way.
+3. In a chat, open the model picker and tap the provider chip. Pick **CLI default**, or for Claude Code one of its current models, such as **Claude Opus 5.6** (`opus`). The names come from the installed CLI, without sending a prompt; each entry follows the latest model of its family, so the version changes when Claude Code moves on. If the CLI cannot answer, the names read **(latest)** instead. For any other or older model, enter its exact ID in search and select **Use native ID**. Send a short message to confirm access. The picker does not check which models your subscription includes. The header, chat switcher, agent list, agent details and review cards name the CLI, for example **Codex CLI default**. The agent editor, the subagent approval card and CLI auto-approve accept native IDs the same way.
 4. In the chat’s **Tools** menu, select the tools you want. Start with **Ask** for shell and file changes. For example, ask the agent to read a project file and run a test. Review each approval card before allowing the action. File and shell tools use the chat’s working folder. **Stop** cancels the CLI turn and outstanding approval waits; it cannot undo completed actions.
 
 | Connection | Server command | Sign-in |
@@ -36,9 +36,12 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
 - **mouaif stays in charge of tools.** The CLI runs its own model loop, but each tool call goes through mouaif's permission checks, hooks and tool cards. Calls run one at a time.
 - **No CLI session is resumed.** The conversation is sent to the CLI again on each turn.
 - **Streaming depends on the CLI.** Some clients, including Codex, deliver whole messages instead of individual tokens.
-- **Token counts are not an invoice.** They are recorded when the CLI reports them. Tokens per second leaves out approval waits and tool execution.
+- **Claude Code shows its thinking and a cost.** The cost is Claude Code's own estimate at API prices. On a subscription it is not what you pay. The other CLIs report no cost.
+- **Claude Code's reasoning effort can be set.** Choose **low** to **max** in the model's settings. Without a choice, Claude Code uses its own default. The other CLIs have no such setting in mouaif.
+- **Token counts are not an invoice.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution.
 - **A turn can end on a tool call.** mouaif adds a note instead of asking the CLI again, because a new run could repeat its actions.
-- **Text only.** Image attachments, dictation, voice and borrowed providers are not supported. Input is limited to 8 MiB and output to 16 MiB.
+- **Long silences are allowed.** A CLI that prints nothing for 30 minutes is stopped. Use **Stop** to end it sooner.
+- **Text only.** Images from earlier in the chat are replaced by a short note, so you can switch a chat to a CLI. New image attachments, dictation, voice and borrowed providers are not supported. Input is limited to 8 MiB and output to 16 MiB.
 - **Not a sandbox.** The CLI starts in a private temporary directory with restrictive options, but this is not OS isolation. Its global policies and configuration can still affect which tools are available.
 
 If tools are missing, check the chat's tool selection, the project's authorization settings and your provider's MCP policy, then update the CLI.

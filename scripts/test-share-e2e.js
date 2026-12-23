@@ -474,6 +474,36 @@ async function main(tmp) {
     assert.ok(!fullList.body.tools.some((t) => t.name === 'restart_app'), 'restart_app is never listed through a share');
     ok('a files-and-shell share passes the shell route to the project\'s own tool settings');
 
+    // ---- Scheduled wakes use the chat's provider ----------------------------------------------------
+    settings.setProject(projectDir, { tools: { mouaif: { mode: 'allow' } } });
+    const schedules = require('../src/schedules.js');
+    const wakes = schedules.sharedStore();
+    const wakeChat = await call(B, asBob, 'POST', S('/api/chats'), { projectDir });
+    const wakeChatId = wakeChat.body.chat.id;
+    const picked = await call(B, asBob, 'PATCH', S('/api/chats/' + wakeChatId), { projectDir, modelId: 'mock', providerId: 'openai-compatible' });
+    assert.equal(picked.status, 200, picked.text);
+    const rowsOf = () => require('../src/messages.js').listMessages(projectDir, wakeChatId);
+    const setWake = async () => {
+      worker.postMessage({ type: 'steps', steps: [{ tool: 'schedule_wake', args: { message: 'Look again', in: '20 minutes' } }, { text: 'Wake set' }] });
+      const set = await call(B, asBob, 'POST', S('/api/chats/' + wakeChatId + '/messages/stream'),
+        { projectDir, modelId: 'mock', providerId: 'openai-compatible', content: 'wake me' });
+      assert.match(set.text, /Wake set/);
+      const [row] = wakes.list(projectDir, wakeChatId);
+      assert.ok(row, 'the wake is stored on the sharing machine');
+      assert.equal(row.shareId, shareId);
+      return row;
+    };
+    const wakeRow = await setWake();
+    providerRequests.length = 0;
+    worker.postMessage({ type: 'steps', steps: [{ text: 'Woken answer' }] });
+    wakes.release(wakeRow, 1); // due now; the server's own ticker fires it
+    await waitFor('the wake to be answered', async () => rowsOf().some((m) => m.role === 'assistant' && /Woken answer/.test(m.content)), 12000);
+    assert.equal(providerRequests.length, 1);
+    assert.equal(providerRequests[0].auth, 'Bearer sk-adder-only', 'the adding mouaif made the provider call');
+    assert.equal(wakes.get(projectDir, wakeChatId, wakeRow.id).status, 'done');
+    ok('a scheduled wake of a shared chat runs with the adding mouaif\'s provider');
+    const orphan = await setWake();
+
     // ---- Stop sharing: immediate on both sides ----------------------------------------------------
     const stopped = await call(A, asAlice, 'DELETE', '/api/share/shares/' + shareId);
     assert.equal(stopped.status, 200);
@@ -485,6 +515,10 @@ async function main(tmp) {
     assert.equal(gone.status, 404);
     await waitFor('the connection to close', async () => !share.online(sharerView.body.outgoing[0].peer.id));
     ok('stop sharing removes the project from the other mouaif at once and closes the idle connection');
+    wakes.release(orphan, 1);
+    await waitFor('the wake to be cancelled', async () => wakes.get(projectDir, wakeChatId, orphan.id).status === 'cancelled', 12000);
+    assert.match(rowsOf().at(-1).content, /did not run: the project is no longer shared/);
+    ok('a wake left behind by a stopped share is cancelled, and the chat says why');
 
     // ---- Later shares need no code ------------------------------------------------------------------
     const again = await call(A, asAlice, 'POST', '/api/share/shares', { address: B, projectDir, access: 'files' });

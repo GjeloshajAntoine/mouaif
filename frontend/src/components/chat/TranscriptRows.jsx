@@ -11,6 +11,7 @@ import { useContext, useState, useLayoutEffect, useRef, useMemo } from 'preact/h
 import { renderMarkdown } from '../../markdown.js';
 import { formatCost, formatTokens } from '../../usage.js';
 import {
+  expandedHeadArgs,
   formatToolArgs,
   formatResultSummary,
   isExpectedToolFailure,
@@ -24,6 +25,7 @@ import { ToolCardBody } from './ToolCardBody.jsx';
 import { toolCardLabel, syncRichToolCard } from './transcript.js';
 import { verdictMeta } from './shellReview.js';
 import { copyText, messageCopyText } from './utils.js';
+import { promptRoleLabel } from './messageKind.js';
 
 function formatTime(ts) {
   if (!ts) return '';
@@ -155,7 +157,7 @@ export function UserMessageRow({ row }) {
     'data-origin': row.origin && row.origin.kind ? row.origin.kind : undefined
   },
     h('div', { class: 'chat-msg__head' },
-      h('div', { class: 'chat-msg__role' }, 'user'),
+      h('div', { class: 'chat-msg__role' }, promptRoleLabel(row.origin, modelLabel)),
       badge ? h('span', { class: 'chat-msg__origin' }, badge) : null,
       h('span', { class: 'chat-msg__ts', hidden: !time }, time)
     ),
@@ -436,6 +438,8 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
   // Keep the header uniform with rich cards: auto-expand failures and live
   // shell/group_cli calls, but always allow an explicit user choice to win.
   const expanded = userOpen ?? (row.ok === false || (!hasResult && (name === 'shell' || name === 'group_cli')));
+  // An open card prints its request once, unclipped, in the head.
+  const openArgs = useMemo(() => (expanded ? expandedHeadArgs(row.args, name) : ''), [expanded, row.args, name]);
 
   // Keep the one-line summary visible even when the card holds a preview,
   // and mirror the rich-card class name so CSS rules target both uniformly.
@@ -467,7 +471,9 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
      )
     ),
     h('span', { class: 'tool-card__name' }, toolCardLabel(name)),
-    argsPreview ? h('pre', { class: 'tool-card__args', title: fullArgsText }, argsPreview) : null,
+    openArgs || argsPreview
+     ? h('pre', { class: 'tool-card__args' + (openArgs ? ' tool-card__args--full' : ''), title: fullArgsText }, openArgs || argsPreview)
+     : null,
     resultSummary ? h('span', { class: 'tool-card__result-summary' }, resultSummary) : null,
     h('span', { class: 'tool-card__pill ' + pillClass, 'aria-label': pillText, title: pillText }, pillText)
    ),

@@ -12,10 +12,12 @@
 //                  messages sent just before the prompt (mentions, the artifact
 //                  list), hook context added to it, and the artifact note last
 //                  announced
-//   tool call row  { model, args, id, text, blocks }
+//   tool call row  { model, args, id, text, blocks, details, signature }
 //                  the model's own argument text; `id` keeps a call id the
 //                  portable form would rename; `text` / `blocks` belong to the
-//                  round's assistant message and sit on its first call
+//                  round's assistant message and sit on its first call, like
+//                  `details` (OpenRouter's reasoning_details); `signature` is
+//                  the call's own (Gemini)
 //   tool result    { model, content, images }
 //                  the text sent, and whether its pictures were sent
 //   final answer   { model, blocks }
@@ -88,11 +90,13 @@ function roundWire(rows, round, options, reconstruct) {
     if (call.function.arguments !== JSON.stringify(row.args || {})) wire.args = call.function.arguments;
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(call.id)) wire.id = true;
     if (index === 0) {
-      const { content, anthropicBlocks } = round.assistant;
+      const { content, anthropicBlocks, reasoning_details: details } = round.assistant;
       if (plainAssistant && content !== plainAssistant.content) wire.text = content;
       const blocks = slimBlocks(anthropicBlocks);
       if (blocks) wire.blocks = blocks;
+      if (details) wire.details = details;
     }
+    if (call.thoughtSignature) wire.signature = call.thoughtSignature;
     if (Object.keys(wire).length) out.push([row.seq, Object.assign({ model }, wire)]);
 
     // A background worker reports later; its result replaces the receipt.

@@ -35,7 +35,7 @@ function normalizeModels(list) {
     const provider = m.provider || '';
     const key = provider + '\u0000' + m.id;
     if (out.has(key)) continue;
-    out.set(key, { id: m.id, provider, label: m.label || '', ghost: !!m.ghost, live: !!m.live, liveOnly: !!m.liveOnly });
+    out.set(key, { id: m.id, provider, label: m.label || '', note: m.note || '', ghost: !!m.ghost, live: !!m.live, liveOnly: !!m.liveOnly });
   }
   return Array.from(out.values());
 }
@@ -84,6 +84,24 @@ function rowFromKey(key, list) {
   return (list || []).find((m) => keyOf(m) === key) || { id, provider, label: '' };
 }
 
+// readableName(m) — the provider's name for a model, '' when it only has an ID.
+function readableName(m) {
+  return m && m.label && m.label !== m.id ? m.label : '';
+}
+
+// RowName — the readable name with the exact ID under it. The ID is left out
+// when the name already contains it (`mistral-large-latest (mistral-large-4)`).
+// A row without a name shows its ID, then the caller's `note` if there is one.
+function RowName({ m }) {
+  const name = readableName(m);
+  const badge = m.live ? h('span', { class: 'mp__badge mp__badge--live' }, 'LIVE') : null;
+  return h('span', { class: 'mp__row-name' },
+    name ? h('span', { class: 'mp__row-label' }, name, badge) : null,
+    name && name.includes(m.id) ? null : h('span', { class: 'mp__row-id' }, m.id, name ? null : badge),
+    !name && m.note ? h('span', { class: 'mp__row-note' }, m.note) : null
+  );
+}
+
 // Pin glyph (filled when pinned, outline otherwise). Mirrors the old
 // imperative chat picker's icon.
 function PinIcon({ pinned }) {
@@ -100,7 +118,7 @@ function PinIcon({ pinned }) {
 // ModelPickerField
 //
 // props:
-//   models          — array of { id, provider?, label?, ghost? }
+//   models          — array of { id, provider?, label?, note?, ghost? }
 //   value           — controlled { providerId, modelId } selection
 //   onChange        — (selection | null) => void; parent updates value
 //   allowClear      — bool, show a "clear/inherit" action row at the top
@@ -398,7 +416,7 @@ export function ModelPickerField(props) {
     if (qq) rows = rows.filter((m) => matches(m, qq));
     // Match src/ai-cli.js: only model IDs, never flags or command lines.
     if (native && id !== 'default' && /^[a-zA-Z0-9][a-zA-Z0-9._:/+\[\]-]{0,199}$/.test(id) && !rows.some(m => m.id === id)) {
-      rows.push({ provider: providerFilter, id, label: 'Use native ID' });
+      rows.push({ provider: providerFilter, id, note: 'Use native ID' });
     }
     return rows;
   }, [list, providerFilter, q, native]);
@@ -447,7 +465,11 @@ export function ModelPickerField(props) {
     if (searchRef.current) searchRef.current.focus({ preventScroll: true });
   }
 
-  const trigId = sel ? modelLabel(sel.modelId, sel.providerId) : (allowClear ? clearLabel : placeholder);
+  // The trigger is narrow: drop the vendor from names like "Anthropic: Claude
+  // Opus 5.6". A CLI default keeps its own wording, which names the CLI.
+  const selName = sel ? modelLabel(sel.modelId, sel.providerId) : '';
+  const selRow = sel && selName === sel.modelId ? list.find((m) => keyOf(m) === selectedKey) : null;
+  const trigId = sel ? (readableName(selRow).replace(/^[^:]+: /, '') || selName) : (allowClear ? clearLabel : placeholder);
   const trigProvider = sel ? providerLabel(sel.providerId) : (noProviders ? 'add a provider in Settings → Providers' : '');
   const isEmpty = !sel && !allowClear;
   const rootClass = 'mp'
@@ -618,10 +640,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
               'aria-label': 'Select model ' + m.id,
               onClick: () => pick(m)
               },
-              h('span', { class: 'mp__row-id' }, m.id,
-              m.live ? h('span', { class: 'mp__badge mp__badge--live' }, 'LIVE') : null
-              ),
-              m.label && m.label !== m.id ? h('span', { class: 'mp__row-label' }, m.label) : null,
+              h(RowName, { m }),
               h('span', { class: 'mp__row-meta' }, m.ghost ? 'unavailable' : providerLabel(m.provider || ''))
               ),
               preferencesButton(m),
@@ -659,8 +678,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
         'aria-label': 'Select model ' + m.id,
         onClick: () => pick(m)
         },
-        h('span', { class: 'mp__row-id' }, m.id),
-        m.label && m.label !== m.id ? h('span', { class: 'mp__row-label' }, m.label) : null,
+        h(RowName, { m }),
         h('span', { class: 'mp__row-meta' }, providerLabel(m.provider || ''))
         ),
         preferencesButton(m),

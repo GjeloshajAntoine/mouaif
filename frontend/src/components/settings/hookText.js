@@ -18,7 +18,7 @@ export const EVENT_LABELS = {
 export const TOOL_EVENTS = ['tool.before', 'tool.after'];
 // Events where a block (or a failure with "block on failure") stops something.
 export const BLOCKING_EVENTS = ['prompt.submit', 'tool.before'];
-export const ORIGIN_LABELS = { user: 'You', webhook: 'Webhook', schedule: 'Recurring task', app: 'MCP App', hook: 'Hook follow-up' };
+export const ORIGIN_LABELS = { user: 'You', agent: 'Agent', webhook: 'Webhook', schedule: 'Recurring task', app: 'MCP App', hook: 'Hook follow-up' };
 export const DECISION_LABELS = { continue: 'ran', block: 'blocked', ask: 'asked', error: 'failed', skipped: 'skipped' };
 // Tool families, as the authorization gates group them (src/hooks.js FAMILIES).
 export const FAMILY_LABELS = { shell: 'Shell', file: 'Files', subagent: 'Subagents', chats: 'Chat tools', mouaif: 'mouaif app', mcp: 'MCP servers' };

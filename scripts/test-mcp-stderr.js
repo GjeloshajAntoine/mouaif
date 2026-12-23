@@ -118,7 +118,8 @@ async function main() {
   // 6) The cap is measured in characters and truncation is reported.
   const flood = writeFixture('flood.js', [
     'for (let i = 0; i < 4000; i++) process.stderr.write("x".repeat(64) + "\\n");',
-    'process.exit(1);'
+    // Not process.exit(): it drops whatever is still queued for the pipe.
+    'process.exitCode = 1;'
   ]);
   const floodServer = mcp.addServer(projectDir, { name: 'Flood', command: process.execPath, args: [flood] });
   let floodError = null;

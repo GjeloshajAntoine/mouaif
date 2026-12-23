@@ -695,16 +695,15 @@ return null;
 // needs { id, provider, label } and keys a selection on provider+id, which is
 // exactly the pair the transcribe endpoint needs.
 //
-// The picker renders `label` as the row's second line under the id, so it gets
-// whichever of the two is more informative: a real display name when the
-// provider gave one (`Whisper large v3`), otherwise the badge explaining why
-// the row is here (`from provider · audio in`). A live OpenRouter row's label
-// is just its slug repeated, which is why it does not win.
+// The picker puts a real display name (`Whisper large v3`) above the id. A row
+// without one shows its id over the badge explaining why the row is here
+// (`from provider · audio in`).
 export function pickerModels(models) {
   return (Array.isArray(models) ? models : []).map((m) => ({
     id: m.id,
     provider: m.provider || '',
-    label: (m.label && m.label !== m.id) ? m.label : modelBadge(m)
+    label: (m.label && m.label !== m.id) ? m.label : '',
+    note: modelBadge(m)
   }));
 }
 

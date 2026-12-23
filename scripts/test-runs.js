@@ -12,6 +12,7 @@ const settings = require('../src/settings.js');
 const runs = require('../src/runs.js');
 const schedules = require('../src/schedules.js');
 const scheduleTool = require('../src/tools/schedule.js');
+const authz = require('../src/tools/authorization.js');
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -42,6 +43,7 @@ const manager = runs.createRunManager({
     const row = scheduleStore.recurring(dir, id);
     return row ? schedules.describeRecurring(row) : null;
   },
+  getWaiting: (dir, id) => authz.waitingSince(dir, id),
   idleNudgeMs: 10 * MIN
 });
 const scheduler = schedules.createScheduler({
@@ -301,6 +303,18 @@ async function main() {
   assert.equal((await recur({ message: 'poke', in: '5m' })).result.code, 'ERUN_ENDED');
   const again = await recur({ message: 'Daily check', time: '08:00', timezone: 'UTC' });
   assert.deepEqual([again.result.run.status, again.result.run.turnsUsed, again.result.run.schedule.text], ['running', 0, 'Every day at 08:00 (UTC)']);
+
+  // A run parked on an approval says since when, and stops saying it once answered.
+  assert.equal(manager.view(manager.get(projectDir, 'chat-r')).waiting, null);
+  const before = Date.now();
+  const asked = await authz.authorize({ projectDir, chatId: 'chat-r', callId: 'parked', tool: 'shell', cmd: 'curl example.com' });
+  assert.equal(asked.decision, 'prompt');
+  const { waiting } = manager.view(manager.get(projectDir, 'chat-r'));
+  assert.equal(waiting.tool, 'shell');
+  assert.ok(Date.parse(waiting.since) >= before && Date.parse(waiting.since) <= Date.now());
+  authz.recordDecision(projectDir, 'chat-r', 'parked', 'allow-once');
+  await asked.wait;
+  assert.equal(manager.view(manager.get(projectDir, 'chat-r')).waiting, null);
 
   // Pause holds the task; cancelling it from the assistant closes the run; Stop cancels it.
   manager.pause(projectDir, 'chat-r');

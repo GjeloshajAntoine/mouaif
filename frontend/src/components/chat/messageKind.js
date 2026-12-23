@@ -47,3 +47,15 @@ export function messageKind(m) {
       return 'system';
   }
 }
+
+/**
+ * Role label of a user-role row: a prompt an agent sent with a chat tool
+ * (start_chat, attach_chat_image) carries the subagent's name, or else its model.
+ * @param {{ kind?: string, agent?: string, modelId?: string, providerId?: string }|null|undefined} origin
+ * @param {(modelId: string, providerId?: string) => string} modelLabel api.js modelLabel
+ * @returns {string}
+ */
+export function promptRoleLabel(origin, modelLabel) {
+  if (!origin || origin.kind !== 'agent') return 'user';
+  return origin.agent || (origin.modelId && modelLabel(origin.modelId, origin.providerId)) || 'agent';
+}

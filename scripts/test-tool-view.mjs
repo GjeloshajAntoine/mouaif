@@ -137,6 +137,7 @@ check('ToolViewEditor renders mode cards, presets, search filter, and live previ
       return [states[idx], (v) => { states[idx] = typeof v === 'function' ? v(states[idx]) : v; }];
     },
     ToolTree: 'ToolTree',
+    Icon: 'Icon',
     sectionIcon: () => 'icon',
     MAX_CATEGORIES,
     MAX_NAME_LENGTH,

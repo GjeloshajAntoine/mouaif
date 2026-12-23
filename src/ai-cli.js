@@ -12,14 +12,22 @@ const { registerLiveChild, clearLiveChild } = require('./tools/shell.js');
 const clients = {
   'claude-cli': {
     binary: 'claude', label: 'Claude Code', env: ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN'],
+    // Claude Code's own aliases: each one follows the latest model of its
+    // family. Used when the CLI cannot say which version that is.
+    models: [['fable', 'Claude Fable (latest)'], ['opus', 'Claude Opus (latest)'], ['sonnet', 'Claude Sonnet (latest)'], ['haiku', 'Claude Haiku (latest)']],
+    currentModels: claudeModels,
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'], // --effort
     args: ['--print', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
-      '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
+      '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+      // Without this, current models send their thinking blocks empty.
+      '--settings', '{"showThinkingSummaries":true}']
   },
   'codex-cli': {
     binary: 'codex', label: 'Codex CLI', env: ['CODEX_HOME'],
     args: ['exec', '--json', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
       '--sandbox', 'read-only', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"',
-      '-c', 'features.shell_tool=false', '-c', 'features.unified_exec=false', '-c', 'features.multi_agent=false']
+      // mouaif caps tool results itself; do not cut them a second time.
+      '-c', 'tool_output_token_limit=125000', '-c', 'features.shell_tool=false', '-c', 'features.unified_exec=false', '-c', 'features.multi_agent=false']
   },
   'gemini-cli': {
     binary: 'gemini', label: 'Gemini CLI', env: ['GEMINI_CLI_HOME', 'GOOGLE_CLOUD_PROJECT'],
@@ -36,7 +44,8 @@ function failure(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
-// Catalog checks do not start an agent, test a login or spend a request.
+// Catalog checks do not start an agent, test a login or spend a request. Only
+// Claude Code is started for one, to name its models (see claudeModels).
 async function executable(binary) {
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
     if (!path.isAbsolute(dir)) continue;
@@ -57,9 +66,15 @@ function buildRequest(model, messages) {
   }
   const args = [...clients[provider].args];
   if (id !== 'default') args.push('--model', id);
+  // A level left over from another provider's model is not passed on.
+  if (clients[provider].efforts?.includes(model.thinkingLevel)) args.push('--effort', model.thinkingLevel);
   if (provider === 'codex-cli') args.push('-');
-  const turns = messages.map(({ role, content, tool_calls, tool_call_id, name }) => {
-    const parts = Array.isArray(content) ? content : [{ type: 'text', text: content ?? '' }];
+  // An attachment on the prompt being answered is refused. An older one, from
+  // before the chat moved to this CLI, only leaves a note in its place.
+  const prompted = messages.findLastIndex(m => m.role === 'user');
+  const turns = messages.map(({ role, content, tool_calls, tool_call_id, name }, index) => {
+    let parts = Array.isArray(content) ? content : [{ type: 'text', text: content ?? '' }];
+    if (index < prompted) parts = parts.map(p => (p?.type === 'image_url' ? { type: 'text', text: '[image not available in this chat model]' } : p));
     if (parts.some(p => p?.type !== 'text' || typeof p.text !== 'string')) {
       throw failure('EBADINPUT', 'CLI providers support text only. Choose a different provider for attachments.');
     }
@@ -85,6 +100,31 @@ function environment(client, cwd) {
   return env;
 }
 
+// Claude Code answers `initialize` with its model list before any prompt, so
+// this names the version behind each alias without spending a request. Models
+// it marks `overflow` are older versions; their IDs can still be typed.
+async function claudeModels(client, file, signal) {
+  const cwd = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mouaif-ai-'));
+  try {
+    const run = promisify(execFile)(file, ['--print', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
+      '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
+    { cwd, env: environment(client, cwd), windowsHide: true, signal, timeout: 5000, maxBuffer: 4 * 1024 * 1024, killSignal: 'SIGKILL' });
+    run.child.stdin.on('error', () => { /* early exit: the promise reports it */ });
+    run.child.stdin.end(JSON.stringify({ type: 'control_request', request_id: 'models', request: { subtype: 'initialize' } }) + '\n');
+    const { stdout } = await run;
+    for (const line of stdout.split('\n')) {
+      if (!line.includes('"control_response"')) continue;
+      const rows = JSON.parse(line).response?.response?.models;
+      if (!Array.isArray(rows)) continue;
+      return rows.filter(m => m && typeof m.value === 'string' && m.value !== 'default' && !m.overflow && typeof m.displayName === 'string' && m.displayName)
+        .map(m => [m.value, /^claude\b/i.test(m.displayName) ? m.displayName : 'Claude ' + m.displayName]);
+    }
+    return [];
+  } finally {
+    await fs.promises.rm(cwd, { recursive: true, force: true });
+  }
+}
+
 async function prepare(provider, file, options, signal, args, mcp) {
   // Allow the private MCP server only. Its operations still require the
   // selected chat's actual mouaif permissions, including Ask and Off.
@@ -107,7 +147,7 @@ async function prepare(provider, file, options, signal, args, mcp) {
     if (mcp) args[args.indexOf('--allowed-mcp-server-names') + 1] = 'mouaif';
     await fs.promises.writeFile(path.join(dir, 'settings.json'), JSON.stringify({
     mcpServers: mcp ? { mouaif: { ...mcp, trust: true, timeout: 3600000 } } : {},
-    tools: { core: [], discoveryCommand: '', callCommand: '' }, skills: { enabled: false },
+    tools: { core: [], discoveryCommand: '', callCommand: '', truncateToolOutputThreshold: 0 }, skills: { enabled: false },
       hooksConfig: { enabled: false }, mcp: { serverCommand: '' }, advanced: { ignoreLocalEnv: true }
     }));
     options.env.GEMINI_CLI_TRUST_WORKSPACE = 'true';
@@ -208,6 +248,9 @@ function createParser(provider, toolsEnabled = false) {
   let anyText = false;
   let usedTools = false;
   let finished = false;
+  let severalRequests = false;
+  let lastPromptTokens = 0; // the latest model request's own prompt
+  let lastError = '';
   function* parse(_event, line) {
     const row = JSON.parse(line);
     const { type, data, item, event } = row;
@@ -220,12 +263,28 @@ function createParser(provider, toolsEnabled = false) {
       || row.message?.content?.some?.(p => p.type === 'tool_use') || ['mcp_tool_call', 'tool_call'].includes(item?.type)))) {
     throw new Error(`${clients[provider].label} reported unexpected tool use. Check the CLI configuration.`);
     }
+    if (item?.type === 'mcp_tool_call' || type === 'tool_use') severalRequests = true;
     let delta;
     let usage;
+    let cost;
     let error;
-    if (type === 'error' && row.severity !== 'warning') error = row.message || row.error?.message || 'CLI request failed';
+    if (type === 'error' && row.severity !== 'warning') {
+      const message = row.message || row.error?.message || 'CLI request failed';
+      // Codex also reports a reconnect it recovers from as an error row. Only
+      // turn.failed, or an exit without turn.completed, means the turn failed.
+      if (provider === 'codex-cli') lastError = message;
+      else error = message;
+    }
     if (provider === 'claude-cli') {
       if (type === 'stream_event' && event?.delta?.type === 'text_delta') delta = event.delta.text;
+      if (type === 'stream_event' && event?.delta?.type === 'thinking_delta' && event.delta.thinking) {
+        yield { name: 'reasoning', data: { delta: event.delta.thinking } };
+      }
+      if (type === 'stream_event' && event?.type === 'message_start') {
+        const sent = event.message?.usage || {};
+        lastPromptTokens = (Number(sent.input_tokens) || 0) + (Number(sent.cache_read_input_tokens) || 0)
+          + (Number(sent.cache_creation_input_tokens) || 0);
+      }
       if (type === 'assistant' && !received && !row.error) {
         delta = row.message?.content?.filter(p => p.type === 'text').map(p => p.text).join('');
       }
@@ -234,9 +293,15 @@ function createParser(provider, toolsEnabled = false) {
         // `result` repeats the last text, which may predate a final tool call.
         if (!anyText) delta = row.result;
         usage = row.usage || {};
+        // Claude Code's own estimate at API prices.
+        if (row.total_cost_usd > 0) cost = row.total_cost_usd;
       }
     } else if (provider === 'codex-cli') {
-      if (type === 'item.completed' && item?.type === 'agent_message') delta = item.text;
+      if (item) lastError = ''; // it recovered
+      if (type === 'item.completed' && item?.type === 'agent_message' && item.text) {
+        // Whole messages, not deltas: keep two in a row apart.
+        delta = (received ? '\n\n' : '') + item.text;
+      }
       if (type === 'turn.failed') error = row.error?.message || 'Codex failed';
       if (type === 'turn.completed') usage = row.usage || {};
     } else if (provider === 'gemini-cli') {
@@ -264,17 +329,23 @@ function createParser(provider, toolsEnabled = false) {
       const cacheReadTokens = Number(usage.cache_read_input_tokens ?? usage.cached_input_tokens ?? usage.cached ?? usage.cacheReadTokens) || 0;
       const cacheCreationTokens = Number(usage.cache_creation_input_tokens ?? usage.cache_write_input_tokens) || 0;
       const input = Number(usage.input_tokens ?? usage.inputTokens) || 0;
+      // These counts add up every model request of the run, which is right for
+      // the price but not for the context size. Claude reports each request;
+      // for the others the size is only known when there was just one.
+      const contextTokens = lastPromptTokens || (usedTools || severalRequests ? null : undefined);
       yield { name: 'done', data: { usage: {
         promptTokens: provider === 'claude-cli' ? input + cacheReadTokens + cacheCreationTokens : input,
         completionTokens: Number(usage.output_tokens ?? usage.outputTokens) || 0,
-        reasoningTokens: Number(usage.reasoning_output_tokens) || 0, cacheReadTokens, cacheCreationTokens
-      } } };
+        reasoningTokens: Number(usage.reasoning_output_tokens) || 0, cacheReadTokens, cacheCreationTokens, contextTokens
+      }, ...(cost ? { providerCost: cost } : {}) } };
     }
   }
   parse.nextSegment = () => { received = false; usedTools = true; };
+  // The CLI's own explanation, for a run that ended without a result.
+  parse.lastError = () => (lastError && !finished ? `${clients[provider].label}: ${String(lastError).slice(0, 1000)}` : '');
   // Ending on a tool call is a complete turn: its actions already ran.
   parse.finish = () => finished && (received || usedTools) ? null : {
-    code: 'EUPSTREAM', message: `${clients[provider].label} returned no complete text response. Check CLI version, sign-in and model access.`
+    code: 'EUPSTREAM', message: parse.lastError() || `${clients[provider].label} returned no complete text response. Check CLI version, sign-in and model access.`
   };
   return parse;
 }
@@ -284,11 +355,19 @@ const builders = {};
 const parsers = {};
 for (const [provider, client] of Object.entries(clients)) {
   endpoints[provider] = {
+    // A CLI can think for minutes without printing anything (Codex sends whole
+    // messages) and handles its own network timeouts.
+    idleMs: 30 * 60 * 1000,
     localOnly: true, keyOptional: true, preserveOrder: true, streamFormat: 'ndjson',
     openStream: async (req, signal, tools) => ({ ok: true, body: output(req, signal, tools) }),
-    listModels: async () => {
-      await executable(client.binary);
-      return [{ id: 'default', label: `${client.label} · CLI default`, inputModalities: ['text'], outputModalities: ['text'] }];
+    listModels: async (_cred, signal) => {
+      const file = await executable(client.binary);
+      let models = [];
+      // An older CLI, or one that is signed out, keeps the built-in names.
+      try { models = await client.currentModels?.(client, file, signal) || []; }
+      catch (error) { if (signal?.aborted) throw error; }
+      return [['default', `${client.label} · CLI default`], ...(models.length ? models : client.models || [])]
+        .map(([id, label]) => ({ id, label, inputModalities: ['text'], outputModalities: ['text'] }));
     },
     listTranscriptionModels: async () => [], listImageModels: async () => [], listLiveModels: async () => []
   };
@@ -296,4 +375,6 @@ for (const [provider, client] of Object.entries(clients)) {
   parsers[provider] = (name, line) => createParser(provider)(name, line);
 }
 
-module.exports = { endpoints, builders, parsers, createParser };
+const effortsFor = (provider) => (Object.hasOwn(clients, provider) && clients[provider].efforts) || [];
+
+module.exports = { endpoints, builders, parsers, createParser, effortsFor };

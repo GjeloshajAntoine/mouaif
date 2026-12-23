@@ -246,13 +246,13 @@ function installDom() {
 
 // ---- Module loader ---------------------------------------------------
 
-// loadMessageKind() -> the real messageKind(), for the vm-loaded transcript.
+// loadMessageKind() -> the real messageKind.js exports, for the vm-loaded transcript.
 function loadMessageKind() {
   const source = fs.readFileSync(path.join(__dirname, '../frontend/src/components/chat/messageKind.js'), 'utf8')
     .replace(/^export /gm, '');
   const context = vm.createContext({ String });
-  vm.runInContext(source + '; this.messageKind = messageKind;', context);
-  return context.messageKind;
+  vm.runInContext(source + '; this.messageKind = messageKind; this.promptRoleLabel = promptRoleLabel;', context);
+  return { messageKind: context.messageKind, promptRoleLabel: context.promptRoleLabel };
 }
 
 function loadModule(relPath, globals, exportsSource) {
@@ -264,7 +264,7 @@ function loadModule(relPath, globals, exportsSource) {
     console, JSON, Math, Date, Number, String, Boolean, Array, Object, Set, Map, WeakMap, Promise, Error,
     isFinite, parseFloat, parseInt, encodeURIComponent, decodeURIComponent, setTimeout, clearTimeout,
     // Real row classifier: the Proxy's auto-stub would make every row unknown.
-    messageKind: loadMessageKind(),
+    ...loadMessageKind(),
     afterTranscriptAppend() {},
     updateUsageSummary() {},
     scrollToolBodyToBottom() {},

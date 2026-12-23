@@ -18,7 +18,7 @@ A wake is a saved prompt plus a time, stored in the app database. It survives a 
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `schedule_wake` | `message` (required, up to 4000 characters). First run: `in` (`"90s"`, `"15m"`, `"2h"`, `"1h30m"`, `"1d"`) or `at` (an ISO 8601 time). To repeat: `every` (an interval, at least 1 minute) **or** `time` (a 24-hour clock time) with optional `days` and `timezone`. Optional `maxRuns`, `until` and `maxCostUsd` for a repeat. | `id`, the due time, `dueInSeconds`, `repeat`, `runsLeft`, and for a repeat its [run](long-running-runs.md). |
+| `schedule_wake` | `message` (required, up to 4000 characters). First run: `in` (`"90s"`, `"15m"`, `"1h30m"`, `"20 minutes"`) or `at` (`"18:00"`, `"2026-10-27T09:00"`, or an ISO 8601 time with an offset). To repeat: `every` (an interval, at least 1 minute) **or** `time` (a 24-hour clock time) with optional `days` and `timezone`. Optional `maxRuns`, `until` and `maxCostUsd` for a repeat. | `id`, the due time in UTC (`dueAt`) and in the timezone used (`dueLocal`), `dueInSeconds`, `repeat`, `runsLeft`, and for a repeat its [run](long-running-runs.md). |
 | `schedule_list` | none | This chat's pending schedules, soonest first. |
 | `schedule_cancel` | `id`, or nothing to cancel the recurring task | `cancelled: true`, or the status it already had. |
 
@@ -26,6 +26,14 @@ A wake is a saved prompt plus a time, stored in the app database. It survives a 
 
 - **An interval** — `every: "30m"`, `"6h"`, `"1d"`. The next run is counted from the *planned* time, not from when the last run finished, so it does not drift. Intervals ignore daylight saving.
 - **A clock time** — `time: "09:00"`, optionally `days` (default every day) and `timezone` (an IANA name such as `Europe/Brussels`; default the machine's). It follows daylight saving, so "09:00" stays 09:00. Without `in` or `at` the first run is the next such time.
+
+Without `in` or `at`, an interval starts one interval from now.
+
+`at` without an offset is a clock time in `timezone`, and so is `time`. When the assistant gives no `timezone`, that is the computer's own, which on a server is often UTC. `dueLocal` in the result names the timezone that was used.
+
+### What the card shows
+
+The closed card says when the wake runs (`for 14:20`, or `first run Thu 08:00` for a repeat). Open it for the time, how it repeats, when it stops and, for `schedule_list`, each pending schedule with its prompt. Times are in your browser's timezone.
 
 ### How it ends
 
@@ -47,13 +55,14 @@ A chat has one recurring task: setting a new one replaces the old one (the resul
 
 ### Permissions
 
-The three tools follow the **mouaif** family gate in **Settings → Project** (Off / Ask / Allow). A woken turn uses the chat's normal tool permissions, so anything that needs approval waits for you as usual.
+The three tools follow the **mouaif** family gate in **Settings → Project** (Off / Ask / Allow). A woken turn uses the chat's normal tool permissions, so anything that needs approval waits for you as usual. While it waits the run stays open, and later runs cannot start: the slots that pass are skipped. The bar above the composer then says **Waiting for your approval** and since when. For a task that must run unattended, set the tools it uses to **Allow** (or add its commands to the allowlist).
 
 ## Behavior
 
 - **A run is an ordinary turn in the same chat.** It uses the chat's selected model, prompt and tool settings. A recurring run starts with exactly the prompt you set, as a plain user message, and nothing else is added. The model's context begins at that prompt: earlier runs, and anything said before the task was set, are in the chat above it but are not sent to the model. Replying in the chat after a run keeps that run's context, until the next run starts a new one. A one-off wake arrives labelled `⏰ Scheduled wake-up`, so the assistant knows it came from its own schedule.
 - **Runs never overlap.** If a run comes due while the previous turn (or you) is still streaming in the chat, it waits and starts when the chat is free. Slots missed in the meantime, or while mouaif was down, are skipped, not replayed: you get one run, then the next slot after it.
-- **Failures retry.** A wake that cannot start (for example the provider is down) is retried with a growing delay and marked `failed` after three attempts. The last error is kept.
+- **Failures retry.** A wake that cannot start (for example the provider is down) is retried with a growing delay and marked `failed` after three attempts. The chat then shows a message with the reason.
+- **Shared projects use the same provider as the chat.** See [Share a project](share-project.md#scheduled-wake-ups).
 - **Safety net.** A recurring task opens a [run](long-running-runs.md) with limits sized to it: your `maxRuns` and `until`, otherwise one year and a large turn allowance, plus `maxCostUsd` if given. You can Pause, Resume or Stop it from the bar above the composer.
 - **Limits.** At most 20 pending schedules per chat, a first run between 10 seconds and 30 days away, an interval of at least a minute, and at most 10000 runs.
 - **Chats own their schedules.** A chat sees and cancels only its own. Deleting a chat cancels them. A chat with no selected model cannot schedule one.

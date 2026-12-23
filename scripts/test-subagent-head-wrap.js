@@ -272,6 +272,11 @@ function main() {
   {
     const card = modelNode('div', ['tool-card', 'tool-card__result']);
     const head = modelNode('span', ['tool-card__head'], card);
+    const full = modelNode('pre', ['tool-card__args', 'tool-card__args--full'],
+      modelNode('span', ['tool-card__head'], modelNode('div', ['tool-card', 'is-expanded'])));
+    check('an open card unclips the request in its head',
+      valueOf(css, full, 'white-space') === 'pre-wrap' && valueOf(css, full, 'overflow') === 'visible',
+      valueOf(css, full, 'white-space') + ' / ' + valueOf(css, full, 'overflow'));
     check('a generic head does not wrap its lines',
       valueOf(css, head, 'flex-wrap') === '(unset)', valueOf(css, head, 'flex-wrap'));
   }

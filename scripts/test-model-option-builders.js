@@ -138,7 +138,7 @@ test('Anthropic: enabled budget leaves answer room and suppresses temperature', 
 test('Gemini: generationConfig merges sampling, cap and thinking budget', () => {
   const body = build('gemini', { ...sampling, top_k: 24, thinkingLevel: '4096', maxOutputTokens: 8192 }, 'gemini-2.5-flash');
   contains(body.generationConfig, { temperature: 0, topP: 0.85, topK: 24, seed: 0, frequencyPenalty: -0.25,
-    presencePenalty: 0.5, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 4096 } });
+    presencePenalty: 0.5, maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 4096, includeThoughts: true } });
   omits(body, [...Object.keys(sampling), 'top_k', 'maxOutputTokens']);
 });
 

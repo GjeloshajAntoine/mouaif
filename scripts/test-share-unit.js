@@ -122,6 +122,40 @@ async function main() {
     assert.throws(() => a.open({}), { code: 'ESHARE_OFFLINE' });
   });
 
+  await test('a socket that stopped taking frames ends the stream instead of throwing', async () => {
+    let closing = false;
+    const a = new mux.Mux({ dialer: true, send: () => { if (closing) throw new Error('closing'); } });
+    const { PassThrough } = require('node:stream');
+    const s = a.open({ k: 'http' });
+    const source = new PassThrough();
+    mux.pipeReadableToStream(source, s);
+    const ended = new Promise((resolve) => s.once('abort', resolve));
+    closing = true;
+    source.write('x');
+    assert.equal(await ended, 'closing');
+    assert.equal(s.end(), undefined);
+    assert.throws(() => a.open({}), /closing/);
+    assert.equal(a.streams.size, 0);
+  });
+
+  await test('a borrowed call cancelled before it starts is refused, not left waiting', async () => {
+    const share = require('../src/share.js');
+    const link = new mux.Mux({ dialer: true, send: () => {} });
+    share._state.conns.set('peer', { mux: link });
+    try {
+      const call = share.borrowFetch({ model: { id: 'm', provider: 'mistral', borrowed: { peerId: 'peer', shareId: 's' } }, messages: [], signal: AbortSignal.abort() });
+      await assert.rejects(Promise.race([call, new Promise((r) => setTimeout(r, 200))]), { name: 'AbortError' });
+    } finally { share._state.conns.delete('peer'); }
+  });
+
+  await test('a borrowed model keeps its connection and parses as its type', () => {
+    const { borrowedModel } = require('../src/share.js');
+    const model = borrowedModel('m', 'mistral-2', null, { peerId: 'p', shareId: 's' });
+    assert.equal(model.provider, 'mistral');
+    assert.equal(model.providerId, 'mistral-2');
+    assert.throws(() => borrowedModel('m', 'nope-2', null, { peerId: 'p', shareId: 's' }), { code: 'EUNKNOWN_PROVIDER' });
+  });
+
   await test('identity keys sign and verify; addresses normalize', () => {
     const me = store.identity();
     assert.equal(store.identity().publicKey, me.publicKey, 'one stable key pair');

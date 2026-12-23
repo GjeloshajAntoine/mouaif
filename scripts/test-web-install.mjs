@@ -49,7 +49,7 @@ check('publishing rebuilds the UI through prepack', () => {
 check('the published package ships the built UI', () => {
   assert.ok(Array.isArray(pkg.files), 'package.json has a files list');
   assert.ok(
-    pkg.files.includes('frontend/dist'),
+    pkg.files.some((entry) => entry.replace(/\/$/, '') === 'frontend/dist'),
     'frontend/dist must be in package.json files'
   );
   // The bundle the server serves must exist in the repository, or an install

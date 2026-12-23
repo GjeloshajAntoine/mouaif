@@ -17,6 +17,7 @@ import { afterTranscriptAppend, scrollToolBodyToBottomSoon, cancelToolBodyScroll
 import {
   isSubagentTool,
   normalizeToolName,
+  expandedHeadArgs,
   formatToolArgs,
   formatResultSummary,
   isExpectedToolFailure,
@@ -28,6 +29,7 @@ import {
 import {
   renderToolResultBody,
   renderFileBatchToolResult,
+  renderGenericToolResult,
   renderGroupCliToolResult,
   zoomableImage
 } from './toolRender.js';
@@ -51,7 +53,7 @@ import {
 } from './toolRender.js';
 import { renderUsageMeta } from './usage.js';
 import { retryPayloadForError } from './retry.js';
-import { messageKind } from './messageKind.js';
+import { messageKind, promptRoleLabel } from './messageKind.js';
 import { syncAgentNetwork } from './agentNetworkState.js';
 import { applyHookNotesToCard, promptHookContextElement } from './hookNotes.js';
 // agentLabel(agentName) -> string
@@ -463,7 +465,8 @@ export function appendMessageToTranscript(m, isLive, refs, state) {
     const modelId = m.modelId || (state.chat && state.chat.modelId) || 'assistant';
     role.textContent = modelLabel(modelId);
   } else {
-    role.textContent = m.role;
+    role.textContent = m.role === 'user' ? promptRoleLabel(m.origin, modelLabel) : m.role;
+    if (m.role === 'user' && m.origin && m.origin.kind === 'agent') row.dataset.origin = 'agent';
   }
   const body = document.createElement('div');
   body.className = 'chat-msg__body';
@@ -1042,6 +1045,7 @@ function buildSubagentToolRow(name, id, argsText, argsObj) {
   const row = document.createElement('div');
   row.className = 'tool-card__subagent-tool';
   if (id) row.dataset.nestedToolId = String(id);
+  row.dataset.toolName = normalizeToolName(name);
   const toggle = document.createElement('button');
   toggle.type = 'button';
   toggle.className = 'tool-card__subagent-toggle';
@@ -1185,6 +1189,34 @@ function setNestedRowOpen(row, open) {
   else row.classList.remove('is-open');
   const toggle = row.querySelector('.tool-card__subagent-toggle');
   if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  syncHeadArgs(row, open);
+}
+
+// syncHeadArgs(root, open)
+//
+// An open card or nested row prints its whole request in the head, and the
+// one-line preview comes back when it closes. Same rule as ToolCardRow.
+function syncHeadArgs(root, open) {
+  const el = root.querySelector('.tool-card__args');
+  if (!el) return;
+  const name = root.dataset.toolName || '';
+  const full = open ? expandedHeadArgs(root._toolArgs, name) : '';
+  if (el._preview == null) el._preview = el.textContent;
+  el.textContent = full || el._preview;
+  if (full) el.classList.add('tool-card__args--full');
+  else el.classList.remove('tool-card__args--full');
+}
+
+// syncCardHead(card)
+//
+// Bring the head in line with the card's `is-expanded` class.
+function syncCardHead(card) {
+  const head = card.querySelector('.tool-card__head');
+  if (!head) return;
+  const open = card.classList.contains('is-expanded');
+  head.setAttribute('aria-expanded', String(open));
+  // Subagent heads stay on one line; the lookup would reach nested rows.
+  if (!card.classList.contains('tool-card--subagent')) syncHeadArgs(card, open);
 }
 
 // snapshotNestedRowState(root) -> Map<nestedToolId, boolean>
@@ -1318,7 +1350,7 @@ function finishToolCardHead(head, toolName, args, pillClass, pillText, resultSum
     // lands (see appendToolResultCard).
     card._userCollapsed = !card.classList.contains('is-expanded');
     if (card.dataset && !card._userCollapsed) card.dataset.userOpen = '1';
-    head.setAttribute('aria-expanded', String(!card._userCollapsed));
+    syncCardHead(card);
     // Result bodies build lazily on first expand (see
     // appendToolResultCard). Triggering the build here — inside the
     // toggle handler that always runs on tap — is robust regardless of
@@ -1501,7 +1533,7 @@ export function appendToolCallCard(toolCall, refs, isReplay) {
 // Other tools have no expandable body until a tool_result arrives.
 // Their header already shows the call arguments; creating a body here
 // would expose placeholder text instead of actual tool output.
-  card.querySelector('.tool-card__head')?.setAttribute('aria-expanded', String(card.classList.contains('is-expanded')));
+  syncCardHead(card);
   transcriptInsert(refs, card);
   indexToolCard(refs, id, card);
   // While a subagent is running, it stays pinned to the bottom of the
@@ -1653,7 +1685,7 @@ export function handleShellOutputEvent(data, refs) {
   // _userCollapsed undefined, so it still opens on the first delta.
   if (!card.classList.contains('is-expanded') && !card._userCollapsed) {
     card.classList.add('is-expanded');
-    card.querySelector('.tool-card__head')?.setAttribute('aria-expanded', 'true');
+    syncCardHead(card);
   }
   const hint = card.querySelector('.tool-card__shell-live-hint');
   if (hint && hint.textContent !== 'Running…') hint.textContent = 'Running…';
@@ -2300,7 +2332,7 @@ card.classList.add('is-expanded');
 } else if (isMcpAppCreate) {
 if (!card._userCollapsed) card.classList.add('is-expanded');
 } else if (card._userCollapsed !== false) card.classList.remove('is-expanded');
-  card.querySelector('.tool-card__head')?.setAttribute('aria-expanded', String(card.classList.contains('is-expanded')));
+  syncCardHead(card);
   // The expand above can happen without a tap (a failed result opens itself).
   // A delegated transcript kept in `subagent_chat_store` was armed for the
   // first expand, so an auto-expanded card has to fire it here too — the tap
@@ -2403,15 +2435,7 @@ function renderSubagentToolPreview(parent, name, raw, args) {
   if (toolName === 'search_files') return renderSearchFilesInPreview(preview, r, args);
   if (toolName === 'edit_file') return renderEditFileInPreview(preview, r, args);
   if (toolName === 'write_file') return renderWriteFileInPreview(preview, r, args);
-  if (r && Array.isArray(r.content)) {
-    const lines = [];
-    for (const c of r.content) {
-      if (c && typeof c.text === 'string') lines.push(c.text);
-      else lines.push(String(c && (c.text || c.type) || c));
-    }
-    return renderPreviewInPreview(preview, lines.join('\n'), 'tool-preview__pre');
-  }
-  return renderPreviewInPreview(preview, formatReadableToolResult(r), 'tool-preview__pre');
+  return renderGenericToolResult(preview, r, args, toolName);
 }
 
 // Per-tool preview helpers used by renderSubagentToolPreview. They
@@ -3657,7 +3681,7 @@ function restoreExpandedState(exp, root) {
       card._userCollapsed = true;
       card.classList.remove('is-expanded');
     }
-    card.querySelector('.tool-card__head')?.setAttribute('aria-expanded', String(card.classList.contains('is-expanded')));
+    syncCardHead(card);
     // A card whose body was already built before the rebuild builds it
     // again up front so the transcript is identical after the rebuild —
     // not an empty body waiting for a tap that already happened.

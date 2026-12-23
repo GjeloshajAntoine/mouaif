@@ -57,6 +57,8 @@ Use actual model identities from the search results; example availability depend
 
 `start_chat` targets an existing chat with a selected model. It sends the supplied `content` (up to 200,000 characters), not the composer draft or draft images. The tool returns after the prompt is stored and the background turn starts; it does not wait for the answer. Starting a busy chat returns `EALREADY_RUNNING` without appending another prompt. A missing chat returns `ENOTFOUND`; empty content or a missing model returns `EBADINPUT`.
 
+In the target chat, a prompt an agent sent is labelled with its sender instead of **user**: the subagent's name if a named subagent sent it, otherwise the model (for example **gpt-5**). The same goes for an image an agent posts there as a message with `attach_chat_image`. Prompts sent before this label existed keep **user**.
+
 Enable/select `search_models`, `create_chat`, `update_chat`, and `start_chat` as needed in the chat’s Tools card or **Settings → Project → Tools → Chats**. Each function uses the ordinary authorization gate. Starting a chat does not grant the target chat any extra tool permissions; its own settings and approvals apply.
 
 ## Response behavior

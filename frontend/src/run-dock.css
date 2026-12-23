@@ -24,6 +24,8 @@
 .run-dock--paused { --run-color: var(--warning); }
 .run-dock--stalled { --run-color: var(--danger); }
 .run-dock--exhausted { --run-color: var(--warning); }
+/* A recurring task stuck on an approval or a question. */
+.run-dock--waiting { --run-color: var(--warning); }
 
 .run-dock__dot {
   flex: 0 0 auto;

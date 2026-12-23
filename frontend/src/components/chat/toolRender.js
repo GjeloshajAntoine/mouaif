@@ -10,12 +10,16 @@ import {
   formatBytes,
   formatReadableToolResult,
   formatToolArgsFull,
+  isLongToolRequest,
+  isSubagentTool,
   normalizeToolName,
-  parsePlainFileToolResult
+  parsePlainFileToolResult,
+  scheduleView
 } from './tools.js';
 import { modelLabel } from '../../api.js';
 import { openBackLayer } from '../../backLayers.js';
 import { renderSettingsChanges } from './settingsChanges.js';
+import { renderToolData } from './toolData.js';
 // Caps for the expanded write_file content preview. The tool itself
 // allows a 1 MB write; painting that as one text node would jank the
 // expand, so the preview truncates and says so.
@@ -34,9 +38,8 @@ function renderToolMeta(parent, items) {
 
 // appendToolArgs(body, args, name)
 //
-// Append the call's arguments block once when non-empty. Shared by every
-// tool preview renderer so each card consistently shows what was requested
-// above what came back — including on errors and in nested subagent rows.
+// Append the folded full request when the card head cannot carry it. Shared by
+// every tool preview renderer, including errors and nested subagent rows.
 function appendToolArgs(body, args, name) {
   if (args == null) return null;
   const block = buildToolArgs(args, name);
@@ -46,32 +49,20 @@ function appendToolArgs(body, args, name) {
 
 // buildToolArgs(args, name) -> Element | null
 //
-// Build the card's complete call arguments: what the model actually ran or
-// asked for, rendered above the result.
-//
-// Always rendered when there are arguments. It is NOT conditional on the
-// collapsed head having been truncated, because the two are not comparable:
-// the head truncates the ARGUMENT TEXT at TOOL_ARGS_PREVIEW_CHARS (220),
-// while CSS also clips the head to the row width (`flex: 1 1 auto` +
-// `overflow: hidden` + `text-overflow: ellipsis`). On a 390 px screen the
-// visible head is roughly 30–50 characters, so a command of, say, 120
-// characters was "not truncated" by the 220-char test yet read as
-// `cd /home/ubuntu/mouaif && git diff --ca…` — the rest was never
-// displayed anywhere. Treating that as already-shown is what kept the
-// command invisible on most cards.
+// The folded "show full request" disclosure for a request too long for the
+// head. An ordinary request returns null: the head of an open card already
+// shows it in full (expandedHeadArgs), and a second copy above the result
+// only pushed the output down. A delegated run's head always stays on one
+// line, so its request keeps the block whatever its length.
 export function buildToolArgs(args, name) {
   if (args == null) return null;
   const full = formatToolArgsFull(args, name);
-  // An empty argument object (`{}`) or array stringifies to a two-character
-  // non-empty string, which would render an "Arguments" block containing
-  // nothing useful. A call with no arguments shows no block.
-  if (!full || !full.trim() || full.trim() === '{}' || full.trim() === '[]') return null;
-  const longRequest = full.length > 1000 || full.split('\n').length > 12;
-  const wrap = document.createElement(longRequest ? 'details' : 'div');
+  if (!full || (!isLongToolRequest(full) && !isSubagentTool(name))) return null;
+  const wrap = document.createElement('details');
   wrap.className = 'tool-preview__args';
-  const label = document.createElement(longRequest ? 'summary' : 'div');
+  const label = document.createElement('summary');
   label.className = 'tool-preview__meta';
-  label.textContent = (name === 'shell' ? 'Command' : 'Arguments') + (longRequest ? ' · show full request' : '');
+  label.textContent = (name === 'shell' ? 'Command' : 'Arguments') + ' · show full request';
   const pre = createPreviewPre(full, 'tool-preview__pre tool-preview__pre--args');
   wrap.appendChild(label);
   wrap.appendChild(pre);
@@ -560,55 +551,102 @@ function renderWebpreviewToolResult(body, r, args) {
   renderPreviewPre(body, r.mode === 'live' ? 'Live preview open for the user.' : 'Preview ready for the user.', 'tool-preview__pre');
 }
 
+// appendRawResult(body, r)
+//
+// The folded, bounded JSON under a structured view. Built on first open.
+function appendRawResult(body, r) {
+  const details = document.createElement('details');
+  details.className = 'tool-preview__structured';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Raw result';
+  details.appendChild(summary);
+  let built = false;
+  details.addEventListener('toggle', () => {
+    if (built || !details.open) return;
+    built = true; renderPreviewPre(details, formatReadableToolResult(r, true), 'tool-preview__pre');
+  });
+  body.appendChild(details);
+}
+
+// parseJsonBlock(text) -> object | null
+//
+// Many MCP tools answer with JSON inside a text block.
+function parseJsonBlock(text) {
+  if (text.length > MAX_WRITE_PREVIEW_CHARS || !/^\s*[[{]/.test(text)) return null;
+  try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : null; } catch { return null; }
+}
+
+// isTextResult(r) -> boolean
+//
+// A result whose answer is its text: a plain string, an error, captured
+// output, or an object holding nothing but one text field.
+function isTextResult(r) {
+  if (!r || typeof r !== 'object') return true;
+  if (Array.isArray(r)) return false;
+  if (r.error || typeof r.stdout === 'string' || typeof r.stderr === 'string') return true;
+  const keys = Object.keys(r).filter((k) => k !== 'ok');
+  return keys.length === 1 && (typeof r.output === 'string' || typeof r.text === 'string');
+}
+
+function renderDataResult(body, r) {
+  const view = renderToolData(body, r);
+  if (view.empty) renderPreviewNote(body, 'No output.');
+  if (view.partial && !view.empty) appendRawResult(body, r);
+}
+
+function renderPreviewNote(body, text) {
+  const note = document.createElement('div');
+  note.className = 'tool-preview__note';
+  note.textContent = text;
+  body.appendChild(note);
+}
+
 // renderGenericToolResult(body, r, args)
 //
 // Fallback for tools without a dedicated renderer (MCP tools, etc.).
-// Walks the `content` array of an MCP envelope and renders text
-// blocks, images, and resource stubs.
+// Structured data goes through the shared data view (toolData.js); an MCP
+// `content` array renders its blocks in order: text, JSON text as data,
+// images, and resource stubs.
 //
-// `args` is the call's own arguments. Every dedicated renderer that has
-// arguments to show renders them (shell's command, write_file's content);
-// this fallback did not, so an MCP card showed only what came BACK and had
-// no record of what was asked — a response with no request beside it. Like
-// the shell card it is rendered ABOVE the result, so every expanded card
-// reads "what ran, then what came back".
+// `args` is the call's own arguments, used for the folded long request.
 function renderGenericToolResult(body, r, args, toolName) {
+  body.classList.add('tool-preview');
   const argsBlock = args != null ? buildToolArgs(args, toolName || null) : null;
   if (argsBlock) body.appendChild(argsBlock);
-  if (r && Array.isArray(r.content)) {
-    const lines = [];
+  if (r && Array.isArray(r.content) && (r.content.length || !r.error)) {
+    let lines = [];
+    const flush = () => {
+      const text = lines.join('\n');
+      if (text.trim()) renderPreviewPre(body, text, 'tool-preview__pre');
+      lines = [];
+    };
     for (const c of r.content) {
-      if (c && typeof c.text === 'string') lines.push(c.text);
+      const data = c && typeof c.text === 'string' ? parseJsonBlock(c.text) : null;
+      if (data) { flush(); renderDataResult(body, data); }
+      else if (c && typeof c.text === 'string') lines.push(c.text);
       else if (c && c.type === 'image') {
         const img = imageBlockToElement(c);
-        if (img) body.appendChild(zoomableImage(img, 'image result'));
+        if (img) { flush(); body.appendChild(zoomableImage(img, 'image result')); }
         else lines.push('[image]');
       } else if (c && c.type === 'resource') {
         const imgBlock = resourceImageBlock(c);
         const img = imgBlock && imageBlockToElement(imgBlock);
-        if (img) body.appendChild(zoomableImage(img, (c.resource && c.resource.uri) || 'image resource'));
+        if (img) { flush(); body.appendChild(zoomableImage(img, (c.resource && c.resource.uri) || 'image resource')); }
         else lines.push('[resource] ' + JSON.stringify(c.resource || c));
       }
       else lines.push(String(c && (c.text || c.type) || c));
     }
-    if (lines.length) renderPreviewPre(body, lines.join('\n'), 'tool-preview__pre');
+    flush();
+    if (body.childElementCount === (argsBlock ? 1 : 0)) renderPreviewNote(body, 'No output.');
     return;
   }
+  if (!isTextResult(r)) return renderDataResult(body, r);
   const preview = formatReadableToolResult(r);
+  if (!preview.trim()) return renderPreviewNote(body, 'No output.');
   const capped = preview.length > 16000;
-  renderPreviewPre(body, capped ? preview.slice(0, 16000) + '\n[preview capped — expand details]' : preview, 'tool-preview__pre');
-  if (r && typeof r === 'object' && (capped || preview.length > 600)) {
-    const details = document.createElement('details');
-    details.className = 'tool-preview__structured';
-    const summary = document.createElement('summary'); summary.textContent = 'View full details (bounded)';
-    details.appendChild(summary);
-    let built = false;
-    details.addEventListener('toggle', () => {
-      if (built || !details.open) return;
-      built = true; renderPreviewPre(details, formatReadableToolResult(r, true), 'tool-preview__pre');
-    });
-    body.appendChild(details);
-  }
+  renderPreviewPre(body, capped ? preview.slice(0, 16000) + '\n[preview capped — open Raw result]' : preview, 'tool-preview__pre');
+  const detail = r && typeof r === 'object' && Object.keys(r).some((k) => !['ok', 'error', 'code', 'stdout', 'stderr', 'output', 'text'].includes(k));
+  if (r && typeof r === 'object' && (capped || detail)) appendRawResult(body, r);
 }
 
 // renderMouaifToolResult(body, r, args, name)
@@ -671,17 +709,7 @@ function renderSettingsToolResult(body, r, args, name) {
   if (!r || typeof r !== 'object' || !Array.isArray(r.changes)) return false;
   appendToolArgs(body, args, name || 'update_settings');
   if (!renderSettingsChanges(body, r)) return false;
-  const details = document.createElement('details');
-  details.className = 'tool-preview__structured';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Raw result';
-  details.appendChild(summary);
-  let built = false;
-  details.addEventListener('toggle', () => {
-    if (built || !details.open) return;
-    built = true; renderPreviewPre(details, formatReadableToolResult(r, true), 'tool-preview__pre');
-  });
-  body.appendChild(details);
+  appendRawResult(body, r);
   return true;
 }
 
@@ -917,6 +945,7 @@ export function renderToolResultBody(body, toolResult, isSubagentFn) {
   if (name === 'edit_file') return renderEditFileToolResult(body, r, args);
   if (name === 'write_file') return renderWriteFileToolResult(body, r, args);
   if (name === 'task') return renderTaskToolResult(body, r, args);
+  if (scheduleView(name, r)) return renderScheduleToolResult(body, r, args, name);
   if (name === 'webpreview') return renderWebpreviewToolResult(body, r, args);
   if ((name === 'update_settings' || name === 'mouaif') && renderSettingsToolResult(body, r, args, name)) return;
   if (['list_chats', 'search_chats', 'mouaif'].includes(name)) return renderMouaifToolResult(body, r, args, name);
@@ -927,6 +956,15 @@ export function renderToolResultBody(body, toolResult, isSubagentFn) {
     return;
   }
   renderGenericToolResult(body, r, args, name);
+}
+
+// schedule_wake and schedule_list: when it runs, how it repeats, when it stops.
+function renderScheduleToolResult(body, r, args, name) {
+  body.classList.add('tool-preview');
+  appendToolArgs(body, args, name);
+  if (Array.isArray(r.schedules) && !r.schedules.length) return renderPreviewNote(body, 'Nothing is scheduled in this chat.');
+  renderToolData(body, scheduleView(name, r));
+  appendRawResult(body, r);
 }
 
 function renderHookBlockedResult(body, r, args, name) {

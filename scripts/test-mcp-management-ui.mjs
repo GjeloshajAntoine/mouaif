@@ -249,6 +249,7 @@ function createScopedHarness(fetchImpl) {
     fn(exports, (spec) => {
       if (spec === 'preact') return preactStub;
       if (spec === 'preact/hooks') return hooksStub;
+      if (spec === 'preact/compat') return { createPortal: (node) => node };
       if (spec === '@preact/signals') return require('@preact/signals');
       const resolved = resolveLocal(spec, absFile);
       if (resolved === '__css__') return {};

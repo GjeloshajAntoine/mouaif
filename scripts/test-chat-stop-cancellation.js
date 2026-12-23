@@ -45,6 +45,9 @@ async function runStoppedTurn(chatId, outcome) {
   assert.equal(started.ok, true, 'turn starts before Stop');
   const controller = shared.runningChatCancels.get(shared.runningKey(projectDir, chatId));
   assert.ok(controller, 'running turn has a cancellation controller');
+  // The turn is prepared (hooks, prompt) before it reaches the provider.
+  for (let i = 0; i < 1000 && !release; i++) await tick();
+  assert.ok(release, 'the turn reached the provider');
   controller.abort(new Error('user cancelled chat'));
   release();
   await waitFinished(chatId);

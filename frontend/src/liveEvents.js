@@ -168,7 +168,7 @@ export function isLiveEventsDown(projectDir) {
   return !!(stream && stream.down);
 }
 
-// subscribeChanges({ projectDir, project, app, runEnd, chatId, onChange }) -> unsubscribe
+// subscribeChanges({ projectDir, project, app, runEnd, pending, chatId, onChange }) -> unsubscribe
 //
 // For views that just refetch when something they show may have changed.
 // `onChange()` runs for:
@@ -177,8 +177,10 @@ export function isLiveEventsDown(projectDir) {
 //  - an `app_changed` notice whose `what` is in `app`;
 //  - with `runEnd`, a turn ending in the project (`chat_run` running:false):
 //    the model may have edited the files the view reads;
+//  - with `pending`, an approval or question parked or settled (`auth_pending`)
+//    in `chatId`;
 //  - every (re)connect, including the tab being shown again.
-export function subscribeChanges({ projectDir = '', project = [], app = [], runEnd = false, chatId = '', onChange }) {
+export function subscribeChanges({ projectDir = '', project = [], app = [], runEnd = false, pending = false, chatId = '', onChange }) {
   return subscribeLiveEvents({
     projectDir,
     onEvent(name, data) {
@@ -189,6 +191,8 @@ export function subscribeChanges({ projectDir = '', project = [], app = [], runE
         if (!app.includes(data.what)) return;
       } else if (name === 'chat_run') {
         if (!runEnd || data.running) return;
+      } else if (name === 'auth_pending') {
+        if (!pending || data.chatId !== chatId) return;
       } else return;
       onChange(data);
     },

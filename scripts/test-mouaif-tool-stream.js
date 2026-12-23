@@ -196,11 +196,11 @@ async function main() {
   assert.equal(mcp.listServers(projectDir).length, appCount);
 
   // A family Off also hides and blocks the new native tool.
-  authz.setAuthorization(projectDir, { tools: { mouaif: { mode: 'off' } } });
+  authz.setAuthorization(projectDir, { tools: { chats: { mode: 'off' } } });
   out = await call(host, appArgs, { advertised: false });
   assert.equal(out.ok, false);
   assert.equal(mcp.listServers(projectDir).length, appCount);
-  authz.setAuthorization(projectDir, { tools: { mouaif: { mode: 'ask' } } });
+  authz.setAuthorization(projectDir, { tools: { chats: { mode: 'ask' } } });
 
   // The running chat cannot delete itself.
   out = await call(host, { action: 'delete', chatId: host.id, confirm: true });

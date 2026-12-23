@@ -90,10 +90,11 @@ check('remove-image button uses the compact 32px dismiss target', /width:\s*var\
 // wrap (or a control too small to tap). Measured in Chrome at
 // 320/340/360/390/414/430 px: one row, head 55px, four 44px-tall controls,
 // 8px gaps, no overflow.
-const narrowStart = css.indexOf('@media (max-width: 430px)');
+const viewerCss = fs.readFileSync(path.join(__dirname, '../frontend/src/chat-webpreview.css'), 'utf8');
+const narrowStart = viewerCss.indexOf('@media (max-width: 430px)');
 // Slice the block and drop the `@media ... {` wrapper plus its closing brace,
 // leaving only flat rules to parse.
-const narrowRaw = css.slice(narrowStart, css.indexOf('\n.wp__body {', narrowStart));
+const narrowRaw = viewerCss.slice(narrowStart, viewerCss.indexOf('\n.wp__body {', narrowStart));
 const narrow = narrowRaw.slice(narrowRaw.indexOf('{') + 1, narrowRaw.lastIndexOf('}'));
 // Strip comments before matching: the blocks are heavily commented, and a
 // comment that quotes the old declaration (e.g. "do NOT offset this with
@@ -119,7 +120,7 @@ const declsFor = (src, sel) => {
   return hit.map((r) => r.decls).join('\n');
 };
 const narrowRule = (sel) => declsFor(narrow, sel);
-const baseRule = (sel) => declsFor(css, sel);
+const baseRule = (sel) => declsFor(viewerCss, sel);
 const REVIEWER = '.wp__sheet:not(.wp__prompt-sheet)';
 const HEAD = REVIEWER + ' .wp__head';
 // Every selector the phone block declares, so the scoping can be asserted.

@@ -76,6 +76,7 @@ class MuxStream extends EventEmitter {
     this.mux = mux;
     this.id = id;
     this.head = head || null;
+    this.sent = null; // the REQ head of a stream this side opened
     this.credit = WINDOW_BYTES;
     this.unacked = 0;
     this.localEnded = false;
@@ -84,10 +85,22 @@ class MuxStream extends EventEmitter {
     this.abortReason = null;
   }
 
+  // Ship one frame. The socket stops taking frames as soon as the other side
+  // starts closing it, a moment before 'close' reaches the mux. The callers
+  // are event handlers with nobody to catch, so that ends the stream instead
+  // of throwing.
+  _ship(frame) {
+    try { this.mux._send(frame); return true; }
+    catch (e) {
+      if (!this.aborted) this._abortLocal((e && e.message) || 'share connection closed', false);
+      return false;
+    }
+  }
+
   // Send this side's head (RES on a received stream).
   respond(head) {
     if (this.aborted) return;
-    this.mux._send(encodeFrame(T.RES, this.id, head || {}));
+    this._ship(encodeFrame(T.RES, this.id, head || {}));
   }
 
   // Send body bytes. Returns false when the credit is used up; wait for
@@ -97,7 +110,7 @@ class MuxStream extends EventEmitter {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     for (let at = 0; at < buf.length; at += MAX_CHUNK) {
       const part = buf.subarray(at, Math.min(buf.length, at + MAX_CHUNK));
-      this.mux._send(encodeFrame(T.DATA, this.id, part));
+      if (!this._ship(encodeFrame(T.DATA, this.id, part))) return false;
       this.credit -= part.length;
     }
     return this.credit > 0;
@@ -106,8 +119,7 @@ class MuxStream extends EventEmitter {
   end() {
     if (this.aborted || this.localEnded) return;
     this.localEnded = true;
-    this.mux._send(encodeFrame(T.END, this.id));
-    this._maybeDone();
+    if (this._ship(encodeFrame(T.END, this.id))) this._maybeDone();
   }
 
   abort(reason) {
@@ -127,7 +139,7 @@ class MuxStream extends EventEmitter {
     const credit = Buffer.allocUnsafe(4);
     credit.writeUInt32BE(Math.min(this.unacked, 0xffffffff), 0);
     this.unacked = 0;
-    this.mux._send(encodeFrame(T.WINDOW, this.id, credit));
+    this._ship(encodeFrame(T.WINDOW, this.id, credit));
   }
 
   _abortLocal(reason, notifyPeer) {
@@ -170,8 +182,9 @@ class Mux extends EventEmitter {
     this.nextId += 2;
     if (this.nextId > 0xfffffff0) this.nextId = (id % 2) ? 1 : 2;
     const stream = new MuxStream(this, id, null);
+    stream.sent = head || {};
+    this._send(encodeFrame(T.REQ, id, stream.sent));
     this.streams.set(id, stream);
-    this._send(encodeFrame(T.REQ, id, head || {}));
     return stream;
   }
 

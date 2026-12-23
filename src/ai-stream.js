@@ -838,6 +838,24 @@ function reminderFoldsIntoSystemPrefix(model) {
   return isOpenRouterAnthropicModel(model);
 }
 
+// addReasoningDetails(list, chunks) — join OpenRouter's streamed
+// `reasoning_details` into the blocks they are pieces of: text or summary
+// pieces of one block follow each other, and its signature comes last.
+function addReasoningDetails(list, chunks) {
+  for (const chunk of chunks) {
+    if (!chunk || typeof chunk !== 'object') continue;
+    const last = list[list.length - 1];
+    const field = chunk.type === 'reasoning.text' ? 'text' : chunk.type === 'reasoning.summary' ? 'summary' : '';
+    if (field && last && last.type === chunk.type && last.index === chunk.index) {
+      const joined = (last[field] || '') + (chunk[field] || '');
+      for (const [key, value] of Object.entries(chunk)) if (value != null) last[key] = value;
+      last[field] = joined;
+    } else {
+      list.push({ ...chunk });
+    }
+  }
+}
+
 // buildUpstreamRequest(model, messages, specs, requestOpts) — the provider
 // request for one turn: the provider's buildRequest, plus the OpenAI tool
 // list for the providers that take it in the body. Shared by the local path
@@ -1521,8 +1539,13 @@ async function streamChatInScope(opts) {
       tool_calls: calls.map(c => ({
         id: c.id || undefined,
         type: 'function',
-        function: { name: c.name, arguments: c.arguments || '{}' }
+        function: { name: c.name, arguments: c.arguments || '{}' },
+        // Gemini only: the call goes back with the signature it came with.
+        ...(c.thoughtSignature ? { thoughtSignature: c.thoughtSignature } : {})
       })),
+      // DeepSeek and OpenRouter want the round's reasoning back too.
+      ...(model.provider === 'deepseek' ? { reasoning_content: result.reasoningText } : {}),
+      ...(result.reasoningDetails ? { reasoning_details: result.reasoningDetails } : {}),
       // Anthropic only: the round's thinking blocks with their
       // signatures, which the next request must send back unchanged
       // (src/ai-endpoints.js openAIMessageToAnthropic).
@@ -1644,7 +1667,7 @@ async function streamChatInScope(opts) {
   // genuinely silent one does. UPSTREAM_IDLE_MS covers the quiet gap
   // before the first token too (models can "think" for a long time
   // before emitting anything).
-  const UPSTREAM_IDLE_MS = 180000; // 3 min of total silence = stuck
+  const UPSTREAM_IDLE_MS = def.idleMs || 180000; // 3 min of total silence = stuck
   const upstreamCtl = new AbortController();
   let idleTimer = null;
   let waitingForTool = false;
@@ -1715,7 +1738,7 @@ async function streamChatInScope(opts) {
       const idle = upstreamCtl.signal.reason && upstreamCtl.signal.reason.message === 'provider idle timeout';
       const clientGone = signal && signal.aborted;
       if (clientGone) return { ok: false, error: { code: 'EABORTED', message: 'aborted' } };
-      if (idle) return { ok: false, error: { code: 'ETIMEOUT', message: 'Provider sent nothing for 3 minutes — the request was cancelled. Try again.' } };
+      if (idle) return { ok: false, error: { code: 'ETIMEOUT', message: 'Provider sent nothing for ' + Math.round(UPSTREAM_IDLE_MS / 60000) + ' minutes — the request was cancelled. Try again.' } };
       return { ok: false, error: { code: 'EABORTED', message: 'aborted' } };
     }
     return { ok: false, error: { code: 'ENETWORK', message: e.message || 'network error' }, beforeStream: true };
@@ -1791,6 +1814,7 @@ async function streamChatInScope(opts) {
   // content blocks in streamed order for replay in the next tool round.
   let finishReason = '';
   const assistantBlocks = [];
+  const reasoningDetails = []; // OpenRouter
   // Per-round usage trackers. OpenAI-shaped providers report usage once
   // on the final chunk (with stream_options.include_usage), but some
   // compatible gateways stamp a running total on every chunk. Summing
@@ -1799,6 +1823,10 @@ async function streamChatInScope(opts) {
   // tool rounds, completion tokens and cost are genuinely new and do sum.
   let roundPromptTokens = null;
   let roundCompletionTokens = null;
+  // Set by CLI providers, whose promptTokens add up several model requests:
+  // the last request's own prompt, or null when that is not known. The price
+  // uses promptTokens; the context size uses this.
+  let roundContextTokens;
   // Anthropic prompt-cache metrics. `cache_read_input_tokens` are tokens
   // served from the provider's prompt cache (billed at ~10% of the input
   // rate); `cache_creation_input_tokens` are the tokens written into the
@@ -1889,8 +1917,9 @@ async function streamChatInScope(opts) {
       if (!clientGone) onEvent('error', { code: 'EABORTED', message: 'aborted' });
       return { ok: false, error: { code: 'EABORTED', message: 'aborted' } };
     }
-    onEvent('error', { code: 'EUPSTREAM', message: e.message || 'stream error' });
-    return { ok: false, error: { code: 'EUPSTREAM', message: e.message || 'stream error' } };
+    const message = (turnParser.lastError && turnParser.lastError()) || e.message || 'stream error';
+    onEvent('error', { code: 'EUPSTREAM', message });
+    return { ok: false, error: { code: 'EUPSTREAM', message } };
   }
   stopIdle();
   if (signal && outerAbort) signal.removeEventListener('abort', outerAbort);
@@ -1931,7 +1960,7 @@ async function streamChatInScope(opts) {
   // Collapse the accumulator into an ordered list of tool calls.
   const toolCalls = [];
   for (const tc of toolAcc.values()) {
-    if (tc.name) toolCalls.push({ id: tc.id, name: tc.name, arguments: tc.arguments });
+    if (tc.name) toolCalls.push({ id: tc.id, name: tc.name, arguments: tc.arguments, ...(tc.thoughtSignature ? { thoughtSignature: tc.thoughtSignature } : {}) });
   }
   // MiniMax/OpenRouter compatibility: if no native OpenAI tool call was
   // emitted, recover calls serialized into assistant text. OpenRouter text is
@@ -1950,7 +1979,8 @@ async function streamChatInScope(opts) {
     // delta the client already rendered.
     if (assistantText) onEvent('message', { delta: assistantText });
   }
-  return { ok: true, assistantText, toolCalls, images,
+  return { ok: true, assistantText, toolCalls, images, reasoningText,
+    ...(model.provider === 'openrouter' && reasoningDetails.length ? { reasoningDetails } : {}),
     ...(assistantBlocks.some((b) => b.type === 'thinking' || b.type === 'redacted_thinking') ? { anthropicBlocks: assistantBlocks } : {}) };
 
   function apply(ev) {
@@ -2005,6 +2035,8 @@ async function streamChatInScope(opts) {
       // a 0/absent value must not clobber a real number.
       if (isFinite(p) && p > 0) roundPromptTokens = p;
       if (isFinite(c) && c > 0) roundCompletionTokens = c;
+      roundContextTokens = ev.data.usage.contextTokens;
+      const context = roundContextTokens === undefined ? p : Number(roundContextTokens);
       roundCacheReadTokens = cacheCount(ev.data.usage.cacheReadTokens, roundCacheReadTokens);
       roundCacheCreationTokens = cacheCount(ev.data.usage.cacheCreationTokens, roundCacheCreationTokens);
       if (ev.data.usage.cacheDiagnostics) roundCacheDiagnostics = ev.data.usage.cacheDiagnostics;
@@ -2015,8 +2047,8 @@ async function streamChatInScope(opts) {
       // refresh its context-usage line mid-exchange (tool rounds).
       // Anthropic already streams usage_input/usage_output; this
       // covers OpenAI-shaped providers that only report on `done`.
-      if (isFinite(p) && p > 0) {
-      const inputPayload = { promptTokens: p };
+      if (isFinite(context) && context > 0) {
+      const inputPayload = { promptTokens: context };
       if (isFinite(cr) && cr > 0) inputPayload.cacheReadTokens = cr;
       if (isFinite(cc) && cc > 0) inputPayload.cacheCreationTokens = cc;
       onEvent('usage_input', inputPayload);
@@ -2084,6 +2116,8 @@ async function streamChatInScope(opts) {
       }
     } else if (ev.name === 'assistant_block') {
       if (ev.data && typeof ev.data === 'object') assistantBlocks.push(ev.data);
+    } else if (ev.name === 'reasoning_details') {
+      addReasoningDetails(reasoningDetails, ev.data);
     } else if (ev.name === 'tool_call_delta') {
       // OpenAI streams tool calls as a list of deltas. Accumulate
       // by `index`. The first delta carries the `id`; subsequent
@@ -2104,6 +2138,7 @@ async function streamChatInScope(opts) {
       let cur = toolAcc.get(idx);
       if (!cur) { cur = { id: null, name: '', arguments: '' }; toolAcc.set(idx, cur); }
       if (d.id) cur.id = d.id;
+      if (d.thoughtSignature) cur.thoughtSignature = d.thoughtSignature;
       if (d.function) {
         if (typeof d.function.name === 'string' && d.function.name) cur.name = d.function.name;
         if (typeof d.function.arguments === 'string') cur.arguments += d.function.arguments;
@@ -2131,7 +2166,8 @@ async function streamChatInScope(opts) {
     const hasCost = typeof roundProviderCost === 'number' && isFinite(roundProviderCost) && roundProviderCost >= 0;
     if (!hasUsage && !hasCost) return;
     const speed = roundSpeed();
-    if (promptTokens > 0) usage.promptTokens = promptTokens;
+    const context = roundContextTokens === undefined ? {} : { contextTokens: roundContextTokens };
+    if (promptTokens > 0) usage.promptTokens = roundContextTokens === undefined ? promptTokens : (roundContextTokens || 0);
     billedRounds.push({ promptTokens, completionTokens,
     cacheReadTokens: roundCacheReadTokens, cacheCreationTokens: roundCacheCreationTokens });
     if (completionTokens > 0) usage.completionTokens = (usage.completionTokens || 0) + completionTokens;
@@ -2142,6 +2178,7 @@ async function streamChatInScope(opts) {
       try {
         onRoundUsage({
           promptTokens,
+          ...context,
           completionTokens,
           cacheReadTokens: roundCacheReadTokens,
           cacheCreationTokens: roundCacheCreationTokens,
@@ -2164,6 +2201,7 @@ async function streamChatInScope(opts) {
     try {
       onRoundCommit({
       promptTokens,
+      ...context,
       completionTokens,
       cacheReadTokens: roundCacheReadTokens || 0,
       cacheCreationTokens: roundCacheCreationTokens || 0,
@@ -2175,6 +2213,7 @@ async function streamChatInScope(opts) {
     }
     roundUsageCommitted = true;
     roundPromptTokens = null;
+    roundContextTokens = undefined;
     roundCompletionTokens = null;
     roundCacheReadTokens = null;
     roundCacheCreationTokens = null;
@@ -2284,7 +2323,8 @@ async function streamChatInScope(opts) {
     const completionTokens = Number(report.completionTokens);
     if (isFinite(promptTokens) && promptTokens > 0) delegatedUsage.promptTokens += promptTokens;
     if (isFinite(completionTokens) && completionTokens > 0) delegatedUsage.completionTokens += completionTokens;
-    const cost = (typeof report.cost === 'number' && isFinite(report.cost) && report.cost > 0) ? report.cost : null;
+    // Subtracting running totals leaves float dust (4e-16); that is not a cost.
+    const cost = (typeof report.cost === 'number' && isFinite(report.cost) && report.cost > 1e-12) ? report.cost : null;
     if (cost != null) {
       delegatedProviderCost = (delegatedProviderCost || 0) + cost;
       // Surface the increment to the SSE stream so the chat's "Total"
@@ -2704,8 +2744,13 @@ async function streamChatInScope(opts) {
       // pinned model is borrowed too. The adding mouaif checks that it
       // offers it and resolves its image API from its own catalog.
       const rec = selection.model;
+      const type = require('./share.js').borrowedType(rec.provider);
+      if (!type) {
+        const r = { error: { code: 'EUNKNOWN_PROVIDER', message: 'Unknown provider: ' + rec.provider } };
+        return { ok: false, content: JSON.stringify(r), result: r };
+      }
       nestedModel = Object.assign({}, projectModelRecord(rec), {
-        provider: rec.provider, auth: 'borrowed', borrowed: model.borrowed
+        provider: type, providerId: rec.provider, auth: 'borrowed', borrowed: model.borrowed
       });
       } else if (!inherited) {
       const rec = selection.model;
@@ -2814,7 +2859,8 @@ async function streamChatInScope(opts) {
       const promptTokens = Number(round.promptTokens);
       const completionTokens = Number(round.completionTokens);
       if (isFinite(promptTokens) && promptTokens > 0) {
-      mirror.lastPromptTokens = promptTokens;
+      const contextTokens = round.contextTokens === undefined ? promptTokens : Number(round.contextTokens);
+      if (contextTokens > 0) mirror.lastPromptTokens = contextTokens;
       mirror.billedPromptTokens += promptTokens;
       }
         if (isFinite(completionTokens) && completionTokens > 0) mirror.completionTokens += completionTokens;

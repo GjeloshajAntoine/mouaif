@@ -36,7 +36,9 @@ If an invitation cannot be created, choose **Share by address instead** on the o
 ### After that
 
 - Each WebRTC invitation is for one project. Subsequent manual shares to the same address need no pairing code.
-- **Stop sharing** on the sharing machine removes the project from the other mouaif at once. **Leave shared project** in the card's **⋯** menu, on the other mouaif, does the same from that side.
+- **Stop sharing** on the sharing machine removes the project from the other mouaif at once. **Leave shared project** in the card's **⋯** menu, on the other mouaif, does the same from that side. If the sharing machine is off, it is told when it is back.
+- Changing what a share allows, or stopping it, also applies to a chat that is running: it loses the shell at once, or ends.
+- Adding another project from the same mouaif does not interrupt chats that are running.
 - When the sharing machine is off, the card shows **offline** and its chats cannot be read. It comes back on its own when the machine reconnects.
 - The cost on a shared card is what the adding mouaif's providers were billed for that project.
 - The project count at the top of the list includes shared projects.
@@ -64,9 +66,18 @@ A chat of a shared project, used from the mouaif it was added on, never needs a 
 4. The sharing machine parses the stream with the same parser it uses for its own providers.
 
 - Cancelling a run, or the 3-minute idle timeout, cancels the provider call on the adding side. If the connection drops, both sides stop.
+- If the adding mouaif has several connections of one provider, the chat uses the one picked for its model.
 - A model the adding mouaif does not offer is refused with `EMODEL_NOT_OFFERED`. So the connection cannot be used to sign arbitrary requests with its credentials.
 - The adding mouaif records each call's tokens and cost. The sharing machine prices the chat with the same pricing the adding mouaif sent back, so both sides show the same cost.
 - The model picker of a shared project lists the adding mouaif's models. Dictation also uses the adding mouaif's providers.
+
+### Scheduled wake-ups
+
+A [wake-up or recurring task](scheduled-wakes.md) set in a shared chat uses the same model and provider as the chat, so it is billed to the adding mouaif, even when nobody has the chat open.
+
+- If the two machines are not connected when it comes due, it waits and runs once they reconnect.
+- If the project is no longer shared, or the share now allows files only, the wake is cancelled and the chat says so.
+- This needs an up-to-date mouaif on the sharing machine. A wake set before the sharing machine was updated keeps using that machine's own providers: ask for it again.
 
 ## Rules
 
@@ -85,7 +96,7 @@ A chat of a shared project, used from the mouaif it was added on, never needs a 
 
 - The adding mouaif sees chat content, because it makes the provider calls.
 - Chat history lives on the sharing machine. When that machine is off, the chats cannot be read from the other mouaif.
-- Scheduled wake-ups and webhook turns of a shared chat run on the sharing machine later, outside the request. They use the sharing machine's own providers.
+- Webhook turns of a shared chat run on the sharing machine later, outside the request. They use the sharing machine's own providers.
 - The `search_models` tool lists the sharing machine's provider catalogs, not the adding mouaif's.
 - If the same folder path is already a registered project on the adding mouaif, adding is refused (`ESHARE_DIR_CONFLICT`).
 - A live view of the sharing machine's browser is not available. NAT and firewall restrictions may prevent direct connectivity.

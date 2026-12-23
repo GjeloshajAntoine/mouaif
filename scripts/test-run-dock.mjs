@@ -1,6 +1,6 @@
 // What the run dock says about a run (frontend/src/components/chat/runDock.js).
 import assert from 'node:assert/strict';
-import { runListItems, runWhen, runsLabel, formatLeft, formatNext, runLine, isActive, ATTENTION, STATUS_TEXT } from '../frontend/src/components/chat/runDock.js';
+import { runListItems, runWhen, runsLabel, formatLeft, formatNext, formatClock, recurringHead, runLine, isActive, ATTENTION, STATUS_TEXT } from '../frontend/src/components/chat/runDock.js';
 
 assert.equal(formatLeft(null), '');
 assert.equal(formatLeft(0), '0m left');
@@ -27,9 +27,27 @@ assert.equal(formatNext('2027-03-01T16:00:00Z', at), 'next in 6h');
 assert.equal(formatNext('2027-03-04T10:00:00Z', at), 'next in 3d');
 const recurring = { kind: 'recurring', status: 'running', turnsUsed: 4, maxTurns: 100000, costUsed: 0.4, maxCost: null, endReason: null,
   schedule: { text: 'Weekdays at 09:00 (Europe/Brussels)', nextAt: '2027-03-01T15:30:00Z' } };
-assert.equal(runLine(recurring, at), 'Weekdays at 09:00 (Europe/Brussels) · next in 5h 30m · 4 runs · $0.40');
-assert.equal(runLine({ ...recurring, maxTurns: 10, maxCost: 2 }, at), 'Weekdays at 09:00 (Europe/Brussels) · next in 5h 30m · 4/10 runs · $0.40 of $2');
-assert.equal(runLine({ ...recurring, status: 'paused' }, at), 'Weekdays at 09:00 (Europe/Brussels) · 4 runs · $0.40', 'a paused task has no next run');
+assert.equal(runLine(recurring), 'Weekdays at 09:00 (Europe/Brussels) · 4 runs · $0.40');
+assert.match(runLine({ ...recurring, turnsUsed: 1 }), / · 1 run · /);
+// The first line says when the next run is, and follows the clock it is given.
+const clock = (iso) => formatClock(iso, at, 'en-GB');
+assert.match(clock('2027-03-01T10:45:00Z'), /^\d\d:\d\d$/, 'today: time only');
+assert.match(clock('2027-03-03T10:45:00Z'), /^Wed,? \d\d:\d\d$/);
+assert.match(clock('2027-03-20T10:45:00Z'), /20 Mar/);
+assert.equal(clock('nope'), '');
+const next = clock(recurring.schedule.nextAt);
+assert.deepEqual(recurringHead(recurring, at, 'en-GB'), { strong: 'Next run ' + next, rest: 'in 5h 30m' });
+assert.equal(recurringHead(recurring, at + 30 * 60000, 'en-GB').rest, 'in 5h');
+assert.deepEqual(recurringHead(recurring, Date.parse(recurring.schedule.nextAt) + 1000, 'en-GB'), { strong: 'Next run', rest: 'starting' });
+assert.deepEqual(recurringHead({ ...recurring, status: 'paused' }, at), { strong: 'Paused', rest: '' });
+// A run parked on the user says so instead of counting down.
+const parked = { ...recurring, waiting: { since: '2027-03-01T09:12:00Z', tool: 'shell' } };
+assert.deepEqual(recurringHead(parked, at, 'en-GB'), { strong: 'Waiting for your approval', rest: 'since ' + clock('2027-03-01T09:12:00Z') });
+assert.equal(recurringHead({ ...parked, waiting: { ...parked.waiting, tool: 'ask_user' } }, at).strong, 'Waiting for your answer');
+assert.equal(runLine(parked), 'Weekdays at 09:00 (Europe/Brussels) · later runs are on hold · 4 runs · $0.40');
+assert.equal(recurringHead({ ...parked, status: 'exhausted' }, at).strong, 'Budget reached', 'a finished task waits for nothing');
+assert.equal(runLine({ ...recurring, maxTurns: 10, maxCost: 2 }), 'Weekdays at 09:00 (Europe/Brussels) · 4/10 runs · $0.40 of $2');
+assert.equal(runLine({ ...recurring, status: 'paused' }), 'Weekdays at 09:00 (Europe/Brussels) · 4 runs · $0.40', 'a paused task has no next run');
 
 assert.equal(isActive(run), true);
 assert.equal(isActive({ status: 'paused' }), true);

@@ -9,6 +9,14 @@ const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { ListToolsRequestSchema, CallToolRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
 
+// mouaif already caps what a tool sends the model (toolFeedbackMaxBytes).
+// Claude Code would cut again: a long result goes to a file the model cannot
+// open, unless its tool declares a higher limit (500,000 is the maximum), and
+// the middle of an error result over 10,000 characters is dropped. A long
+// failure is therefore sent as a normal result; its text says that it failed.
+const MAX_RESULT_CHARS = 500000;
+const MAX_ERROR_CHARS = 10000;
+
 async function openBridge(cwd, { specs, invoke }, signal) {
   const address = process.platform === 'win32' ? `\\\\.\\pipe\\mouaif-${randomUUID()}` : path.join(cwd, 'tools.sock');
   // Unix sockets silently truncate paths on some platforms. Never put the
@@ -17,7 +25,8 @@ async function openBridge(cwd, { specs, invoke }, signal) {
   const tools = new Map();
   for (const { function: fn } of specs) {
     if (!fn?.name) continue;
-    tools.set(fn.name, { name: fn.name, description: fn.description, inputSchema: fn.parameters || { type: 'object' } });
+    tools.set(fn.name, { name: fn.name, description: fn.description, inputSchema: fn.parameters || { type: 'object' },
+      _meta: { 'anthropic/maxResultSizeChars': MAX_RESULT_CHARS } });
   }
   const sockets = new Set();
   const lifetime = new AbortController();
@@ -41,7 +50,7 @@ async function openBridge(cwd, { specs, invoke }, signal) {
         abort.throwIfAborted();
         const call = { id: 'cli_' + randomUUID(), name: params.name, arguments: JSON.stringify(params.arguments || {}) };
         const { ok, text } = await invoke(call, abort);
-        return { isError: !ok, content: [{ type: 'text', text }] };
+        return { isError: !ok && text.length <= MAX_ERROR_CHARS, content: [{ type: 'text', text }] };
       });
       pending = task.catch(() => {});
       return task;

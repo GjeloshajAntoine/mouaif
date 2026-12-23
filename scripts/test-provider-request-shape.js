@@ -226,8 +226,64 @@ function delegatedCostChecks() {
   check('a numeric string is accepted', fn({ totalCost: '0.003' }) === 0.003);
 }
 
+// What each Claude model accepts, from
+// https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration
+function claudeModelChecks() {
+  const { ANTHROPIC_MODEL_CATALOG } = require('../src/ai-endpoints.js');
+  const { describe } = require('../src/model-fields.js');
+  const build = (id, extra) => BUILDERS.anthropic({ provider: 'anthropic', id, apiKey: 'k', ...extra }, [{ role: 'user', content: 'q' }], true).body;
+  const alwaysThinks = ['fable-5-2', 'fable-5-1', 'fable-5', 'opus-5-6', 'opus-5-5', 'sonnet-5-6', 'sonnet-5-5'];
+  const samples = ['opus-4-6', 'sonnet-4-6', 'haiku-4-5'];
+  for (const { id } of ANTHROPIC_MODEL_CATALOG) {
+    const short = id.replace('claude-', '');
+    check(id + ': the id is one Anthropic uses', /^claude-[a-z]+-\d(-\d)?$/.test(id));
+    const off = build(id, { thinkingLevel: 'off' });
+    const keys = describe('anthropic', { id }).map((f) => f.key);
+    const levels = describe('anthropic', { id }).find((f) => f.key === 'thinkingLevel').values;
+    if (alwaysThinks.includes(short)) {
+      check(id + ': thinking off means the lowest effort', !off.thinking && off.output_config.effort === 'low', JSON.stringify(off));
+      check(id + ': off is not offered', !levels.includes('off'));
+    } else {
+      check(id + ': thinking can be turned off', off.thinking.type === 'disabled' && !off.output_config && levels.includes('off'), JSON.stringify(off));
+    }
+    const accepts = samples.includes(short);
+    for (const extra of [{}, { thinkingLevel: 'off' }]) {
+      const body = build(id, { temperature: 0.2, top_k: 5, ...extra });
+      check(id + ': sampling is sent only where it is accepted', accepts ? body.temperature === 0.2 && body.top_k === 5 : !('temperature' in body) && !('top_k' in body), JSON.stringify(body));
+    }
+    check(id + ': sampling is offered only where it is accepted', keys.includes('temperature') === accepts && keys.includes('top_p') === accepts && keys.includes('top_k') === accepts);
+  }
+  check('an id saved from the old catalog still works', build('claude-haiku-4.5').model === 'claude-haiku-4-5');
+  check('a proxy keeps the id it was given', build('claude-haiku-4.5', { baseUrl: 'https://proxy.test' }).model === 'claude-haiku-4.5');
+}
+
+function otherProviderChecks() {
+  const id = 'call_history_1';
+  const convo = [{ role: 'user', content: 'q' },
+    { role: 'assistant', content: null, tool_calls: [{ id, type: 'function', function: { name: 'shell', arguments: '{}' } }, { id: 'abcDEF123', type: 'function', function: { name: 'shell', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: id, name: 'shell', content: 'ok' }, { role: 'tool', tool_call_id: 'abcDEF123', name: 'shell', content: 'ok' }];
+  const sent = BUILDERS.mistral({ provider: 'mistral', id: 'm', apiKey: 'k' }, convo, true).body.messages;
+  const ids = sent[1].tool_calls.map((c) => c.id);
+  check('Mistral gets nine-character call ids that still match', /^[a-zA-Z0-9]{9}$/.test(ids[0]) && ids[1] === 'abcDEF123'
+    && sent[2].tool_call_id === ids[0] && sent[3].tool_call_id === ids[1] && convo[2].tool_call_id === id, JSON.stringify(sent));
+  const deep = BUILDERS.deepseek({ provider: 'deepseek', id: 'deepseek-flash', apiKey: 'k', thinkingLevel: 'off' }, convo, true).body;
+  check('DeepSeek thinking is turned off with its own switch', deep.thinking.type === 'disabled' && !deep.reasoning_effort);
+
+  const specs = [{ type: 'function', function: { name: 'shell', description: 'run', parameters: { type: 'object' } } }];
+  const gemini = (model, extra) => BUILDERS.gemini({ id: model, apiKey: 'k', ...extra }, convo, true, specs).body;
+  check('Gemini 3 and later ask for thoughts', gemini('gemini-4-neon').generationConfig.thinkingConfig.includeThoughts === true);
+  check('Gemini: no thoughts are asked for with thinking off', !gemini('gemini-2.5-flash', { thinkingLevel: 'off' }).generationConfig.thinkingConfig.includeThoughts);
+  check('Gemini: models that do not think are not asked', !gemini('gemini-2.0-flash').generationConfig);
+  check('Gemini: no stand-in signature for older models', !JSON.stringify(gemini('gemini-2.5-pro')).includes('skip_thought'));
+  check('Gemini: image models get no tools', !gemini('gemini-3-pro-image').tools && !!gemini('gemini-2.0-flash').tools);
+  const blocked = [...PARSERS.gemini('', JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' }, usageMetadata: { promptTokenCount: 3 } }))];
+  check('Gemini: a blocked prompt is reported', blocked[0].name === 'error' && blocked[0].data.code === 'EFILTERED' && /SAFETY/.test(blocked[0].data.message), JSON.stringify(blocked));
+}
+
 try {
   main();
+  claudeModelChecks();
+  otherProviderChecks();
   delegatedCostChecks();
 } catch (e) {
   console.error(e);

@@ -37,7 +37,18 @@ exports.exercise = async (binary, args, rows) => {
   const client = new Client({ name: binary, version: '1' });
   await client.connect(new StdioClientTransport(config(binary, args)));
   try {
-    const names = (await client.listTools()).tools.map(t => t.name);
+    const { tools } = await client.listTools();
+    const names = tools.map(t => t.name);
+    // Claude Code writes a long result to a file unless its tool allows it.
+    for (const tool of tools) assert.equal(tool._meta['anthropic/maxResultSizeChars'], 500000);
+    if (args.includes('exercise-large')) {
+      const large = await client.callTool({ name: 'shell', arguments: { cmd: "printf '%020000d' 0; exit 3" } });
+      // Claude Code drops the middle of a long error result.
+      assert.ok(!large.isError && large.content[0].text.length > 20000, 'long failures are sent whole');
+      assert.match(large.content[0].text, /"ok":false/);
+      for (const row of rows) console.log(JSON.stringify(row));
+      return;
+    }
     assert.ok(names.includes('read_file') && names.includes('shell') && !names.includes('write_file'), JSON.stringify(names));
     const forged = await client.callTool({ name: 'write_file', arguments: { path: 'unexpected', content: 'no' } });
     assert.equal(forged.isError, true);

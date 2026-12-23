@@ -72,6 +72,32 @@ async function main() {
   await bad({ message: 'x', in: '5m', jobId: 'job-nope' }, 'EBADINPUT');
 
   // ---- create / list / cancel ---------------------------------------------------
+  // Ordinary ways to say a time are accepted, and a wall-clock time is read in
+  // the given timezone (Brussels is an hour ahead of UTC in winter).
+  {
+    for (const [text, ms] of [['20 minutes', 20 * MIN], ['20min', 20 * MIN], ['1 hour', 60 * MIN], ['1 hour and 30 mins', 90 * MIN], ['1h 30m', 90 * MIN], ['2 days', 2880 * MIN]]) {
+      assert.equal(schedules.parseDuration(text), ms, text);
+    }
+    for (const bad of ['20 months', 'one hour', '5 minutes ago']) assert.throws(() => schedules.parseDuration(bad), { code: 'EBADINPUT' }, bad);
+    const noon = Date.parse('2026-12-23T12:00:00Z');
+    const at = (value, zone) => new Date(schedules.parseAt(value, zone, noon)).toISOString();
+    assert.equal(at('2026-12-23T18:00:00Z', 'Europe/Brussels'), '2026-12-23T18:00:00.000Z', 'an offset is exact');
+    assert.equal(at('2026-12-23T18:00:00+01:00'), '2026-12-23T17:00:00.000Z');
+    assert.equal(at('2026-12-23T18:00', 'Europe/Brussels'), '2026-12-23T17:00:00.000Z');
+    assert.equal(at('2026-07-01 18:00:30', 'Europe/Brussels'), '2026-07-01T16:00:30.000Z', 'summer time');
+    assert.equal(at('18:00', 'Europe/Brussels'), '2026-12-23T17:00:00.000Z');
+    assert.equal(at('09:00', 'Europe/Brussels'), '2026-12-24T08:00:00.000Z', 'a time that has passed is tomorrow');
+    for (const bad of ['tomorrow', '2026-12-23', '25:00', '']) assert.throws(() => at(bad), { code: 'EBADINPUT' }, bad);
+    assert.throws(() => at('18:00', 'Mars/Base'), { code: 'EBADINPUT' });
+    chats['chat-natural'] = { modelId: 'm1' };
+    const natural = ctx('chat-natural');
+    const hourly = await run('schedule_wake', { message: 'hourly', every: '1h', timezone: 'Europe/Brussels' }, natural);
+    assert.equal(hourly.result.dueInSeconds, 3600, 'a repeat starts one interval from now');
+    assert.match(hourly.result.dueLocal, /\(Europe\/Brussels\)$/);
+    assert.equal((await run('schedule_wake', { message: 'x', every: '1h', days: ['mon'] }, natural)).result.code, 'EBADINPUT');
+    await run('schedule_cancel', {}, natural);
+    opened.length = 0;
+  }
   const once = await run('schedule_wake', { message: 'check the build', in: '2h' });
   assert.ok(once.ok, JSON.stringify(once.result));
   assert.equal(once.result.dueInSeconds, 7200);
@@ -346,6 +372,47 @@ async function main() {
   assert.deepEqual(await dead.tick(), []);
   assert.equal((await tool.runScheduleTool('schedule_list', {}, ctx(), tool.createRunners({
     store: schedules.createScheduleStore({ getDb() { throw new Error('locked'); } }), now, getChat }))).result.code, 'ESTORE');
+
+  // A wake set through a shared project runs as that share, waits while it is
+  // offline, and is cancelled (and reported) once it is gone.
+  {
+    chats['chat-shared'] = { modelId: 'm1', providerId: 'p1' };
+    const sharedCtx = ctx('chat-shared');
+    const viaShare = tool.createRunners({ store, now, getChat, runOf: () => null, openRun: () => ({}), closeRun: () => {}, callerShare: () => 'share-1' });
+    let link = { offline: 'waiting for the other mouaif' };
+    let as = null;
+    const turns = [];
+    const given = [];
+    let answer = { ok: true };
+    const s2 = schedules.createScheduler({ store, now, getChat, getJob: () => ({ state: 'running' }),
+      startTurn: async (body) => { turns.push({ chatId: body.chatId, as }); return answer; },
+      shareCaller: (id) => { assert.equal(id, 'share-1'); return link; },
+      runAs: async (caller, fn) => { as = caller; try { return await fn(); } finally { as = null; } },
+      hooks: { failed: (r, reason) => given.push([r.chatId, reason]) } });
+    const mine = (list, id) => list.find((o) => o.id === id)?.outcome;
+    const wake = async (runners) => (await tool.runScheduleTool('schedule_wake', { message: 'shared', in: '1m' }, sharedCtx, runners)).result.id;
+    let id = await wake(viaShare);
+    clock += 2 * MIN;
+    assert.equal(mine(await s2.tick(), id), 'offline');
+    assert.equal(store.get(projectDir, 'chat-shared', id).attempts, 0, 'waiting is not a failed attempt');
+    assert.equal(store.get(projectDir, 'chat-shared', id).lastError, link.offline);
+    assert.equal(turns.filter((t) => t.chatId === 'chat-shared').length, 0);
+    link = { caller: { shareId: 'share-1' } };
+    clock += MIN;
+    assert.equal(mine(await s2.tick(), id), 'done');
+    assert.deepEqual(turns.filter((t) => t.chatId === 'chat-shared').map((t) => t.as), [link.caller]);
+    id = await wake(viaShare);
+    link = { gone: 'no longer shared' };
+    clock += 2 * MIN;
+    assert.equal(mine(await s2.tick(), id), 'cancelled');
+    assert.deepEqual(given.splice(0), [['chat-shared', 'no longer shared']]);
+    id = await wake(runners);
+    assert.equal(store.get(projectDir, 'chat-shared', id).shareId, null, 'a wake set locally has no share');
+    answer = { ok: false, error: 'provider down' };
+    for (let i = 0; i < 3; i++) { clock += 5 * MIN; await s2.tick(); }
+    assert.equal(store.get(projectDir, 'chat-shared', id).status, 'failed');
+    assert.deepEqual(given.filter((g) => g[0] === 'chat-shared'), [['chat-shared', 'provider down']], 'reported once, after the last attempt');
+  }
 
   // The ticker is unref'd and can be stopped.
   const live = schedules.createScheduler({ store, startTurn: async () => ({ ok: true }), getChat, getJob: () => ({}), tickMs: 20 });

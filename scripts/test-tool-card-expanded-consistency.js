@@ -15,12 +15,9 @@
 //      query — while the same call built from its call row read
 //      `Read | src/a.js lines 1-50 | ok`.
 //
-//   2. Only the shell renderer rendered the call's arguments. `buildToolArgs`
-//      already labelled a non-shell block "Arguments" and was written to be
-//      general, but nothing but `renderShellToolResult` called it, so an MCP
-//      card showed the result and never what was asked. `search_files` also
-//      never showed the SCOPE it ran against, because the scope is an
-//      argument and the result carries only the query.
+//   2. The call was printed twice: clipped in the head and again in an
+//      "Arguments" block above the result. The head of an open card now shows
+//      it in full, once, and the body starts with the result.
 //
 //   3. `list_files` / `search_files` rows clipped with `text-overflow:
 //      ellipsis` instead of wrapping, so a deep path or a long matched line
@@ -191,6 +188,7 @@ function installContext() {
   };
   loadSrc('mermaid.js');
   loadSrc('components/chat/tools.js');
+  loadSrc('components/chat/toolData.js');
   loadSrc('components/chat/toolRender.js');
   const transcript = fs.readFileSync(path.join(CHAT_DIR, 'transcript.js'), 'utf8')
     .replace(/^import[\s\S]*?from\s+'[^']+';$/gm, '')
@@ -232,7 +230,8 @@ const CASES = [
     args: { cmd: 'cd /x && ls -la' },
     result: { stdout: 'a\nb', stderr: '', exitCode: 0, identity: 'bash', durationMs: 3 },
     headFragment: 'cd /x && ls -la',
-    bodyFragment: 'cd /x && ls -la'
+    openHead: 'cd /x && ls -la',
+    bodyFragment: 'a\nb'
   },
   {
     name: 'read_file', id: 'call_read',
@@ -261,16 +260,17 @@ const CASES = [
     name: 'mcp__x__search', id: 'call_mcp',
     args: { query: 'weather', limit: 5 },
     result: { content: [{ type: 'text', text: 'result text' }] },
-    headFragment: '"query": "weather"',
-    // The MCP card showed only the response; it must also show the request.
-    bodyFragment: 'query: weather'
+    headFragment: 'query: weather · limit: 5',
+    openHead: 'query: weather',
+    bodyFragment: 'result text'
   },
   {
     name: 'git_diff_unstaged', id: 'call_git',
     args: { repo_path: '/proj' },
     result: { content: [{ type: 'text', text: 'diff --git a' }] },
     headFragment: 'repo_path',
-    bodyFragment: 'repo_path: /proj'
+    openHead: 'repo_path: /proj',
+    bodyFragment: 'diff --git a'
   }
 ];
 
@@ -321,14 +321,25 @@ function main() {
       'head=' + JSON.stringify(head.replace(/\n+/g, ' | ')) + ' wanted=' + JSON.stringify(c.headFragment));
   }
 
-  // ---- 3. The expanded body shows what the model asked for ----------
+  // ---- 3. An open card shows the request once, then the result -------
   for (const c of CASES) {
     const refs = makeRefs();
     mod.appendToolResultCard({ id: c.id, name: c.name, ok: true, result: c.result, args: c.args }, refs);
     const card = refs.transcript.current.children[0];
     if (card && typeof card._lazyBody === 'function') card._lazyBody();
     const body = card ? textOf(card.querySelector('.tool-card__body')) : '';
-    check(c.name + ': the expanded body shows the call',
+    const headArgs = card.querySelector('.tool-card__args');
+    const preview = headArgs.textContent;
+    mod.syncHeadArgs(card, true);
+    check(c.name + ': the open head shows the whole request',
+      headArgs.textContent.includes(c.openHead || c.headFragment)
+      && headArgs.classList.contains('tool-card__args--full'), headArgs.textContent);
+    mod.syncHeadArgs(card, false);
+    check(c.name + ': closing restores the one-line head',
+      headArgs.textContent === preview && !headArgs.classList.contains('tool-card__args--full'));
+    check(c.name + ': the body does not repeat the request block',
+      !card.querySelector('.tool-preview__args'), body);
+    check(c.name + ': the expanded body shows the result',
       body.includes(c.bodyFragment),
       'body=' + JSON.stringify(body.replace(/\n+/g, ' | ')) + ' wanted=' + JSON.stringify(c.bodyFragment));
   }

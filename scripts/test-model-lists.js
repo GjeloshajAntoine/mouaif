@@ -479,6 +479,71 @@ async function main() {
       lastUrl === 'https://api.mistral.ai/v1/models', 'url=' + lastUrl);
   });
 
+  // 21b-2) Mistral lists every product in one catalog. Only chat rows belong
+  //        in the chat picker; dictation gets the speech-to-text ones.
+  const mistralRows = [
+    { id: 'mistral-large-4', capabilities: { completion_chat: true }, reasoning_efforts: ['low', 'medium', 'high'] },
+    { id: 'codestral-2508', capabilities: { completion_chat: true }, reasoning_efforts: null },
+    { id: 'mistral-embed', capabilities: { completion_chat: false } },
+    { id: 'voxtral-mini-transcribe-3', capabilities: { completion_chat: false, audio_transcription: true } }
+  ];
+  await withStubbedFetch(async () => ({ ok: true, status: 200, statusText: 'OK', json: async () => ({ data: mistralRows }) }), async () => {
+    const chat = await ai.listModels('mistral', 'k');
+    check('mistral: only chat models are listed', chat.map((m) => m.id).join() === 'codestral-2508,mistral-large-4', JSON.stringify(chat));
+    check('mistral: reported reasoning levels are offered', chat[1].thinking?.levels.join() === 'low,medium,high' && !chat[0].thinking);
+    const speech = await ai.listTranscriptionModels('mistral', 'k');
+    check('mistral: dictation lists the speech-to-text models',
+      speech.length === 1 && speech[0].id === 'voxtral-mini-transcribe-3' && speech[0].outputModalities[0] === 'transcription', JSON.stringify(speech));
+  });
+  await withStubbedFetch(async () => ({ ok: true, status: 200, statusText: 'OK', json: async () => ({ data: [{ id: 'voxtral-x' }] }) }), async () => {
+    check('mistral gateway without capabilities keeps its rows',
+      (await ai.listModels('mistral', 'k')).length === 1 && (await ai.listTranscriptionModels('mistral', 'k')).length === 1);
+  });
+
+  // Names: an alias that hides its version says which model it is now.
+  const named = [
+    { id: 'mistral-large-latest', name: 'mistral-large-4', aliases: ['mistral-large-4'] },
+    { id: 'mistral-large-4', name: 'mistral-large-4', aliases: ['mistral-large-latest'] },
+    { id: 'mistral-medium-latest', name: 'mistral-medium-latest', aliases: ['mistral-medium', 'mistral-medium-3-5'] },
+    { id: 'mistral-medium-3-5', name: 'mistral-medium-latest', aliases: ['mistral-medium-latest'] },
+    { id: 'voxtral-small-2507', name: 'Voxtral Small Transcribe', aliases: [] }
+  ];
+  await withStubbedFetch(async () => ({ ok: true, status: 200, statusText: 'OK', json: async () => ({ data: named }) }), async () => {
+    const labels = Object.fromEntries((await ai.listModels('mistral', 'k')).map((m) => [m.id, m.label]));
+    check('mistral: names show the version behind an alias', JSON.stringify(named.map((m) => labels[m.id])) === JSON.stringify([
+      'mistral-large-latest (mistral-large-4)', 'mistral-large-4', 'mistral-medium-latest (mistral-medium-3-5)', 'mistral-medium-3-5', 'Voxtral Small Transcribe'
+    ]), JSON.stringify(labels));
+    check('openrouter: the provider\'s own name is used', (await ai.listModels('openrouter', null)).some((m) => m.label === 'Voxtral Small Transcribe'));
+  });
+
+  // 21b-3) A Mistral reasoning model streams content as parts, and one chunk
+  //        can close the thinking and open the answer.
+  {
+    const content = [{ type: 'thinking', thinking: [{ type: 'text', text: 'so 391' }] }, { type: 'text', text: '3' }];
+    for (const key of ['delta', 'message']) {
+      const events = [...ai.PARSERS.mistral('message', JSON.stringify({ choices: [{ [key]: { content } }] }))]
+        .filter((e) => ['reasoning', 'message'].includes(e.name)).map((e) => e.name + ':' + e.data.delta);
+      check('mistral ' + key + ': thinking and answer parts both arrive', events.join('|') === 'reasoning:so 391|message:3', events.join('|'));
+    }
+  }
+
+  // 21c) The same rule for the others: asking the public service sent it the
+  //      key of a private gateway.
+  await withStubbedFetch(async (url) => {
+    lastUrl = url;
+    return { ok: true, status: 200, statusText: 'OK', json: async () => ({ data: [] }) };
+  }, async () => {
+    const gateway = 'https://gateway.corp.example/v1/';
+    for (const p of ['groq', 'deepseek', 'openrouter']) {
+      await ai.listModels(p, 'k', undefined, gateway);
+      check(p + ' listModels: configured base URL used', lastUrl === gateway + 'models', 'url=' + lastUrl);
+    }
+    await ai.listTranscriptionModels('openrouter', 'k', undefined, gateway);
+    check('openrouter transcription list: configured base URL used', lastUrl === gateway + 'models?output_modalities=transcription', 'url=' + lastUrl);
+    await ai.listImageModels('openrouter', 'k', undefined, gateway);
+    check('openrouter image list: configured base URL used', lastUrl === gateway + 'images/models', 'url=' + lastUrl);
+  });
+
   // 22) New providers: missing cred + 401 -> ENO_APIKEY. Azure is asked with
   //     the deployment URL a real connection carries (it has no public default
   //     resource, so an empty base URL is a separate, earlier EBADINPUT).

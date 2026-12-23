@@ -12,9 +12,11 @@ import { h, Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
 import { subscribeChanges } from '../../liveEvents.js';
-import { runLine, STATUS_TEXT, ATTENTION, isActive, runListItems, runWhen, runsLabel, PROMPT_MAX } from './runDock.js';
+import { runLine, recurringHead, STATUS_TEXT, ATTENTION, isActive, runListItems, runWhen, runsLabel, PROMPT_MAX } from './runDock.js';
 
 const CONFIRM_MS = 4000;
+// How often the bar's countdown is redrawn.
+const CLOCK_MS = 15000;
 
 function dismissKey(chatId) { return 'mouaif.runDock.dismissed.' + chatId; }
 function readDismissed(chatId) {
@@ -37,6 +39,7 @@ export function RunDock({ projectDir, chatId, onJumpToSeq }) {
   const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [promptError, setPromptError] = useState('');
+  const [nowMs, setNowMs] = useState(Date.now);
 
   useEffect(() => {
     if (!projectDir || !chatId) return undefined;
@@ -57,9 +60,18 @@ export function RunDock({ projectDir, chatId, onJumpToSeq }) {
       } catch { /* offline: keep the last state */ }
     };
     load();
-    const unsubscribe = subscribeChanges({ projectDir, chatId, project: ['run'], runEnd: true, onChange: load });
+    const unsubscribe = subscribeChanges({ projectDir, chatId, project: ['run'], runEnd: true, pending: true, onChange: load });
     return () => { stopped = true; unsubscribe(); };
   }, [projectDir, chatId]);
+
+  // The times on the bar are relative to now, so they need a clock of their own.
+  const ticking = !!run && run.kind === 'recurring' && run.status === 'running';
+  useEffect(() => {
+    if (!ticking) return undefined;
+    setNowMs(Date.now());
+    const timer = setInterval(() => setNowMs(Date.now()), CLOCK_MS);
+    return () => clearInterval(timer);
+  }, [ticking, run]);
 
   useEffect(() => {
     if (!confirmStop) return undefined;
@@ -153,11 +165,14 @@ export function RunDock({ projectDir, chatId, onJumpToSeq }) {
   };
   const dismiss = () => { writeDismissed(chatId, run.startedAt); setDismissed(run.startedAt); };
 
-  return h(Fragment, null, promptPanel, panel, h('div', { class: 'run-dock run-dock--' + run.status, role: 'group', 'aria-label': run.kind === 'recurring' ? 'Recurring task' : 'Long-running run' },
+  const recurring = run.kind === 'recurring';
+  const head = recurring ? recurringHead(run, nowMs) : { strong: STATUS_TEXT[run.status] || run.status, rest: run.goal };
+  return h(Fragment, null, promptPanel, panel, h('div', { class: 'run-dock run-dock--' + run.status + (active && run.waiting ? ' run-dock--waiting' : ''), role: 'group', 'aria-label': recurring ? 'Recurring task' : 'Long-running run' },
     h('span', { class: 'run-dock__dot', 'aria-hidden': 'true' }),
     h('div', { class: 'run-dock__text' },
-      h('div', { class: 'run-dock__goal', title: run.goal }, h('strong', null, run.kind === 'recurring' && run.status === 'running' ? 'Recurring' : STATUS_TEXT[run.status] || run.status), ' · ', run.goal),
-      h('div', { class: 'run-dock__meta' }, error || runLine(run))
+      h('div', { class: 'run-dock__goal', title: run.goal }, h('strong', null, head.strong), head.rest ? ' · ' + head.rest : ''),
+      h('div', { class: 'run-dock__meta' }, error || runLine(run)),
+      recurring ? h('div', { class: 'run-dock__meta' }, run.goal) : null
     ),
     promptButton,
     scheduledRuns ? runsButton : null,

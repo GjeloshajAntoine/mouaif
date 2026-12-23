@@ -8,7 +8,7 @@ Without a run, one-off wake-ups still work but have no budget, no controls and n
 
 ## Recurring tasks
 
-When the assistant sets a recurring task with `schedule_wake` (`every` or `time`), mouaif opens a run for the chat with limits sized to the schedule: the task's `maxRuns` and `until` if it has them, otherwise a year and a large turn allowance, plus its `maxCostUsd` if it has one. The bar shows the schedule instead of a turn budget: `Weekdays at 09:00 (Europe/Brussels) · next in 5h 30m · 4 runs · $0.40`.
+When the assistant sets a recurring task with `schedule_wake` (`every` or `time`), mouaif opens a run for the chat with limits sized to the schedule: the task's `maxRuns` and `until` if it has them, otherwise a year and a large turn allowance, plus its `maxCostUsd` if it has one. The bar shows the schedule instead of a turn budget: first when the next run starts (`Next run 14:30 · in 45m`, kept up to date while you watch), then `Weekdays at 09:00 (Europe/Brussels) · 4 runs · $0.40`, then the prompt. When a run is stuck on an approval or a question, the first line says `Waiting for your approval · since 08:43` instead, and later runs are on hold until you answer.
 
 - **Pause** holds the task: runs that come due are delivered after **Resume**. **Stop** cancels the task.
 - A recurring task is never nudged: its schedule is its next step. The run ends, and you are notified, when the schedule does (count or end date reached, or the assistant cancels it).

@@ -51,15 +51,20 @@ out = projects.reorderProjects([b.id, b.id, d.id, b.id]);
 t('duplicate ids count once', names(out) === 'b,d,a,c', names(out));
 
 const settings = require('../src/settings.js');
-const realSetApp = settings.setApp;
+const realUpdateApp = settings.updateApp;
 let writes = 0;
-settings.setApp = (...args) => { writes++; return realSetApp.apply(settings, args); };
+// updateApp skips the write when the updater hands back the same object.
+settings.updateApp = (update) => realUpdateApp.call(settings, (app) => {
+  const next = update(app);
+  if (next !== app) writes++;
+  return next;
+});
 projects.reorderProjects([b.id, d.id, a.id, c.id]);
 t('an unchanged order writes nothing', writes === 0, 'writes: ' + writes);
 projects.reorderProjects([d.id, b.id]);
 t('a changed order writes once', writes === 1, 'writes: ' + writes);
 projects.reorderProjects([b.id, d.id, a.id, c.id]);
-settings.setApp = realSetApp;
+settings.updateApp = realUpdateApp;
 
 out = projects.reorderProjects([]);
 t('an empty list changes nothing', names(out) === 'b,d,a,c', names(out));

@@ -122,13 +122,20 @@ function createCard() {
     nav: (path) => { navigated.push(path); },
     Fragment: 'fragment',
     PromptIcon: 'prompt-icon',
+    WEBHOOK_ICON_PATH: 'M0 0',
+    HOOK_ICON_PATH: 'M0 0',
+    Icon: 'icon', ShareSheet: 'share-sheet', PopoverMenu: 'popover-menu',
+    ProjectCardExtensions: 'project-card-extensions', ExtensionMenu: 'extension-menu',
+    shareState: { value: { incoming: [], outgoing: [] } }, loadShareState() {}, shareApi: async () => ({}),
+    subscribeChanges: () => () => {}, projectCards: (own) => own, projectCountText: () => '',
+    confirmAction: async () => true,
     pinnedProfiles: () => [],
     useClickOutside() {},
     useLongPressReorder: () => ({ start() {}, suppress() {}, isDragging: () => false }),
     formatCost: (n) => '$' + n.toFixed(2),
     confirm: () => true,
     alert() {},
-    useRef, useState, useEffect, h,
+    useRef, useState, useEffect, useLayoutEffect: useEffect, h,
     fetchJson: async (url) => {
       if (url.startsWith('/api/projects/registered')) return { status: 200, body: { projects: [PROJECT] } };
       if (url.startsWith('/api/chats/search')) {

@@ -67,8 +67,9 @@ const EVENT_FIELDS = Object.freeze({
 // The model's hook tools (src/tools/hooks.js). Tool hooks never match them,
 // so a hook cannot lock the user out of cleanup or rewrite another hook.
 const HOOK_TOOLS = Object.freeze(['hook_create', 'hook_list', 'hook_delete']);
-// `hook` is a follow-up turn a turn.end hook started.
-const ORIGINS = Object.freeze(['user', 'webhook', 'schedule', 'app', 'hook']);
+// `hook` is a follow-up turn a turn.end hook started; `agent` is a prompt an
+// agent sent with start_chat.
+const ORIGINS = Object.freeze(['user', 'agent', 'webhook', 'schedule', 'app', 'hook']);
 // Tool families a hook can match: the authorization gates (`shell`, `file`,
 // `subagent`, `chats`, `mouaif`) plus `mcp` for every MCP server tool.
 const FAMILIES = Object.freeze(['shell', 'file', 'subagent', 'chats', 'mouaif', 'mcp']);

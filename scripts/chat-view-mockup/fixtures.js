@@ -88,6 +88,8 @@ export const TOOL_CASES = [
   { name: 'group_edit', args: { edits: [{ path: 'src/example.js', oldText: '3000', newText: '5732' }] }, result: { succeededCount: 1, failedCount: 0, results: [{ path: 'src/example.js', ok: true, result: edit }] } },
   { name: 'mcp__demo__snapshot', args: { pageId: 1, verbose: false }, result: { content: [{ type: 'text', text: 'RootWebArea "Mobile tool review"\n  button "Expand tool"' }] } },
   { name: 'mcp__demo__image', args: { pageId: 1 }, result: { content: [{ type: 'image', mimeType: 'image/png', data: IMAGE.split(',')[1] }] } },
+  { name: 'mcp__demo__records', args: { status: 'open', limit: 2 }, result: { content: [{ type: 'text', text: JSON.stringify({ total: 2, updatedAt: '2026-10-26T14:00:00.000Z', records: [{ id: 'rec-1', title: 'Check the narrow layout', status: 'in_progress', owner: 'reviewer', tags: ['mobile', 'cards'] }, { id: 'rec-2', title: 'Publish the docs', status: 'done', owner: 'builder' }] }) }] } },
+  { name: 'mcp__demo__empty', args: {}, result: { content: [] } },
   { name: 'unknown_tool', args: { query: 'fallback rendering' }, result: { items: ['A tool without a dedicated renderer still shows request and result.'] } }
 ];
 

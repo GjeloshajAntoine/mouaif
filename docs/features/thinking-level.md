@@ -8,9 +8,11 @@ The selected value is sent to the AI provider's API as the appropriate native fi
 
 - **OpenAI-compatible** (including OpenRouter, GitHub Copilot): maps to `reasoning_effort` — any provider-reported level is passed through verbatim (`"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, …)
 - **Anthropic**, current models (Opus 4.6 and later, Sonnet 5 and later, every Claude 5 model): maps to adaptive thinking, `thinking: { type: "adaptive", display: "summarized" }` plus `output_config.effort` (`low` … `max`). These models reject a raw `budget_tokens`. A stored token budget is mapped to the nearest effort (≤4096 low, ≤12000 medium, ≤32000 high, above that xhigh), and a level the model lacks steps down to the closest one it has. `display: "summarized"` keeps the Thinking block filling in, since these models omit thinking text by default.
-- **Anthropic**, older models (Sonnet 4 / 4.5, Opus 4 / 4.1 / 4.5, Haiku 4.5, Sonnet 3.7): maps to `thinking.budget_tokens` (low=2048, medium=8192, high=16384, or a custom number). The budget is capped at **100 000** tokens and at the model's output ceiling minus 4096, and `max_tokens` is raised to at least `budget + 4096` so the answer and any tool arguments have room after the thinking.
+- **Anthropic**, older models (Haiku 4.5 and other Claude models before 4.6): maps to `thinking.budget_tokens` (low=2048, medium=8192, high=16384, or a custom number). The budget is capped at **100 000** tokens and at the model's output ceiling minus 4096, and `max_tokens` is raised to at least `budget + 4096` so the answer and any tool arguments have room after the thinking.
+- **Anthropic**, thinking **off**: Fable and Mythos models, Opus and Sonnet 5.5 and 5.6 always think. **Off** is not offered for them, and a chat that still has it saved runs at the lowest effort. Claude 4.7 and later also reject temperature, Top P and Top K, so those settings are hidden and not sent.
 - In a tool round with thinking on, the Anthropic thinking blocks (with their signatures) are sent back unchanged ahead of the tool calls they produced; the API refuses the follow-up request otherwise.
-- **Gemini** (2.5+ models): maps to `generationConfig.thinkingConfig.thinkingBudget`
+- **Gemini** (2.5+ models): maps to `generationConfig.thinkingConfig.thinkingBudget`, and asks for the thoughts so the Thinking block fills in
+- **DeepSeek**: maps to `reasoning_effort`; **off** sends `thinking: { type: "disabled" }`
 - **Ollama**: maps to the boolean `think` flag on the chat request
 
 ## Thinking capability descriptors
@@ -33,8 +35,10 @@ Where the descriptor comes from, per provider:
 
 - **OpenRouter** — parsed from the per-model `supported_parameters` on `GET /api/v1/models`. Models with `reasoning` support get `levels`; Anthropic-family slugs get `budget`.
 - **OpenAI-compatible** — inferred statically from the model id (reasoning families: `o*`, `gpt-5*`, plus common third-party reasoning markers). The upstream `/models` endpoint does not report reasoning support, so this is a best-effort signal; unknown ids get no descriptor and the UI falls back to presets.
+- **Mistral** — the `reasoning_efforts` each model reports on `GET /v1/models`.
+- **Claude Code CLI** — `low` to `max` for every model, passed as `--effort`.
 - **Anthropic** — the curated catalog marks adaptive-thinking models with `levels` (`low`, `medium`, `high`, `xhigh`, `max`; Opus 4.6 has no `xhigh`), older Claude models with `budget`, and Claude 3.5 and older with nothing.
-- **Gemini** — `gemini-2.5` and newer ids are marked `budget`.
+- **Gemini** — models that Google's list marks as thinking, and `gemini-2.5` and newer ids, are marked `budget`.
 - **GitHub Copilot** — the curated catalog infers per family: OpenAI reasoning models → `levels`, Claude / Gemini 2.5+ → `budget`.
 - **Ollama** — provider-level `toggle` descriptor (`think` boolean), applied to every project model on that provider via `/api/ai/models`.
 

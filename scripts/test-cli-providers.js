@@ -49,12 +49,21 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('GitHub Copilot CLI ${version}'); process.exit(0); }
 const prompt = fs.readFileSync(0, 'utf8');
+if (args.includes('--input-format')) {
+  // Claude Code's model list: answered before any prompt, so not a request.
+  if (JSON.parse(prompt).request.subtype !== 'initialize') process.exit(1);
+  if (!fs.existsSync(${JSON.stringify(path.join(root, 'names'))})) process.exit(1);
+  const m = (value, displayName, more) => ({ value, displayName, ...more });
+  console.log(JSON.stringify({ type: 'control_response', response: { response: { models: [
+    m('default', 'Default (recommended)'), m('opus', 'Opus 5.6'), m('claude-opus-5', 'Opus 5', { overflow: true }) ] } } }));
+  process.exit(0);
+}
 const cwd = process.cwd();
 const secret = process.env.OPENAI_API_KEY;
-const core = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/settings.json')).tools.core : null;
-fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, cwd, secret, core })+'\\n');
+const gemini = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/settings.json')).tools : {};
+fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold })+'\\n');
 const rows = ${JSON.stringify(samples[binary])};
-if (args.includes('exercise') || args.includes('exercise-silent')) {
+if (args.some(a => a.startsWith('exercise'))) {
   if (args.includes('exercise-silent')) {
     // Text, then tools, then only the terminal row.
     const last = rows.pop();
@@ -69,6 +78,7 @@ if (args.includes('exercise') || args.includes('exercise-silent')) {
 }
 else if (args.includes('hang')) { setInterval(()=>{},1000); }
 else if (args.includes('bad')) { console.log('garbage'); }
+else if (args.includes('dropped')) { console.log(JSON.stringify({type:'error',message:'Reconnecting... 5/5'})); process.exitCode = 1; }
 else if (args.includes('error')) { console.log(JSON.stringify({type:'turn.failed',error:{message:'login required'}})); }
 else {
   if (args.includes('truncated')) rows.pop();
@@ -109,6 +119,17 @@ async function run() {
       assert.equal((await call(live, undefined, 503)).code, 'EUNREACHABLE');
       fixture(binary);
       assert.equal((await call(live)).models[0].id, 'default');
+      assert.deepEqual((await call(live)).models.slice(1).map(m => m.id), provider === 'claude-cli' ? ['fable', 'opus', 'sonnet', 'haiku'] : []);
+      if (provider === 'claude-cli') {
+        fs.writeFileSync(path.join(root, 'names'), '');
+        assert.deepEqual((await call(live + '&_bust=1')).models.slice(1).map(m => [m.id, m.label]), [['opus', 'Claude Opus 5.6']],
+          'the CLI names the version behind each alias');
+      }
+      const levels = provider === 'claude-cli' ? ['low', 'medium', 'high', 'xhigh', 'max'] : undefined;
+      assert.deepEqual(require('../src/model-fields.js').describe(provider, { id: 'default' })[0]?.values, levels);
+      const build = (thinkingLevel) => ai.BUILDERS[provider]({ id: 'default', provider, thinkingLevel }, messages).args;
+      assert.equal(build('high').includes('--effort'), !!levels);
+      assert.equal(build('8192').includes('--effort'), false, 'a token budget is not an effort');
       for (const slice of ['transcription', 'image']) assert.deepEqual((await call(live + '&purpose=' + slice)).models, []);
       assert.equal(await offeredModel(provider, 'default'), null);
       assert.equal(fs.existsSync(requests), false, 'catalog must not run a CLI');
@@ -130,7 +151,7 @@ async function run() {
       assert.equal(last.secret, undefined);
       assert.notEqual(last.cwd, project);
       assert.ok(!fs.existsSync(last.cwd));
-      if (binary === 'gemini') assert.deepEqual(last.core, []);
+      if (binary === 'gemini') { assert.deepEqual(last.core, []); assert.equal(last.cut, 0); }
       if (binary === 'copilot') assert.ok(last.args.includes('--available-tools=mouaif/*'));
       if (binary === 'claude') assert.equal(last.args[last.args.indexOf('--tools') + 1], '');
       if (binary === 'codex') assert.ok(last.args.includes('read-only'));
@@ -191,6 +212,43 @@ async function run() {
       assert.match(texts[1], /did not provide a final response/);
       if (binary !== 'copilot') assert.ok(rounds.at(-1).streamingMs < 1400, binary + ' ' + rounds.at(-1).streamingMs);
     }
+    // A run's token counts add up every model request. The price needs that
+    // sum, the context size needs the last request alone.
+    const context = async (provider, id) => {
+      const inputs = [], rounds = [];
+      const result = await ai.streamChat({
+        model: { id, provider }, projectDir: project, chatId: chat.id, enabledTools: ['read_file', 'shell'], messages,
+        onRoundUsage: usage => rounds.push(usage),
+        onEvent(name, data) {
+          if (name === 'usage_input') inputs.push(data.promptTokens);
+          if (name === 'authorization_required') auth.recordDecision(project, chat.id, data.callId, 'deny');
+        }
+      });
+      assert.ok(result.ok, JSON.stringify(result.error));
+      return { inputs, shown: result.usage.promptTokens, billed: rounds.at(-1).promptTokens };
+    };
+    assert.deepEqual(await context(type, 'default'), { inputs: [5], shown: 5, billed: 5 });
+    assert.deepEqual(await context(type, 'exercise'), { inputs: [], shown: 0, billed: 5 }, 'not known after a tool call');
+    const start = n => ({ type: 'stream_event', event: { type: 'message_start', message: { usage: { input_tokens: n, cache_read_input_tokens: 100 } } } });
+    samples.claude.unshift(start(10), start(20));
+    samples.claude.at(-1).usage = { input_tokens: 30, cache_read_input_tokens: 200, output_tokens: 2 };
+    fixture('claude');
+    assert.deepEqual(await context('claude-cli', 'exercise'), { inputs: [120], shown: 120, billed: 230 });
+    // Claude Code's thinking and its own cost estimate reach the chat.
+    samples.claude.splice(1, 0, { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'thinking_delta', thinking: 'let me think' } } });
+    samples.claude.at(-1).total_cost_usd = 0.0125;
+    fixture('claude');
+    const thoughts = [];
+    const priced = await ai.streamChat({ model: { id: 'default', provider: 'claude-cli' }, messages,
+      onEvent(name, data) { if (name === 'reasoning') thoughts.push(data.delta); } });
+    assert.deepEqual(thoughts, ['let me think']);
+    assert.equal(priced.providerCost, 0.0125);
+    assert.match(readCalls().at(-1).args.join(' '), /--settings \{"showThinkingSummaries":true\}/);
+
+    auth.setAuthorization(project, { tools: { file: { mode: 'allow' }, shell: { mode: 'allow' } } });
+    await context('claude-cli', 'exercise-large');
+    auth.setAuthorization(project, { tools: { file: { mode: 'allow' }, shell: { mode: 'ask' } } });
+
     const cancel = new AbortController();
     const stopped = await ai.streamChat({
     model: { id: 'exercise', provider: type }, projectDir: project, chatId: chat.id,
@@ -230,6 +288,20 @@ async function run() {
     assert.equal((await send('--unsafe')).error.code, 'EBADMODEL');
     assert.equal((await ai.chat({ id: 'default', provider: type, borrowed: {} }, messages)).error.code, 'ECLILOCAL');
     assert.equal((await ai.chat({ id: 'default', provider: type }, [{ role: 'user', content: [{ type: 'image_url' }] }])).error.code, 'EBADINPUT');
+    // An image from before the chat moved to this CLI must not block it.
+    const picture = { type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } };
+    const older = [{ role: 'user', content: [{ type: 'text', text: 'see this' }, picture] }, { role: 'assistant', content: 'seen' }];
+    assert.equal((await ai.chat({ id: 'default', provider: type }, [...older, { role: 'user', content: 'plain text' }])).text, 'answer:codex');
+    const sent = readCalls().at(-1).prompt;
+    assert.ok(sent.includes('see this') && sent.includes('[image not available') && !sent.includes('QUJD'));
+    assert.equal((await ai.chat({ id: 'default', provider: type }, [...older, { role: 'user', content: [picture] }])).error.code, 'EBADINPUT');
+    // Codex reports a reconnect it recovers from as an error row.
+    samples.codex.splice(1, 0, { type: 'error', message: 'Reconnecting... 1/5' });
+    // Two whole messages in a row stay apart.
+    samples.codex.splice(1, 0, { type: 'item.completed', item: { type: 'agent_message', text: 'Checking.' } });
+    fixture('codex');
+    assert.equal((await send('default')).text, 'Checking.\n\nanswer:codex');
+    assert.match((await send('dropped')).error.message, /Codex CLI: Reconnecting\.\.\. 5\/5/);
     assert.match((await send('bad')).error.message, /Invalid CLI response/);
     assert.match((await send('error')).error.message, /login required/);
     assert.match((await send('truncated')).error.message, /no complete text/);
@@ -242,6 +314,13 @@ async function run() {
     assert.doesNotMatch(err.message, /private stderr/);
     fixture('copilot', '1.0.114');
     assert.match((await ai.chat({ id: 'default', provider: 'copilot-cli' }, messages)).error.message, /1.0.115/);
+    // A silent CLI gets far longer than an HTTP provider, but not forever.
+    const endpoint = ai.ENDPOINTS[type];
+    assert.ok(endpoint.idleMs > 10 * 60 * 1000);
+    const { idleMs } = endpoint;
+    endpoint.idleMs = 1000;
+    try { assert.equal((await send('hang')).error.code, 'ETIMEOUT'); }
+    finally { endpoint.idleMs = idleMs; }
     const ctrl = new AbortController();
     const task = send('hang', { signal: ctrl.signal });
     for (let i = 0; i < 100 && !readCalls().at(-1).args.includes('hang'); i++) await new Promise(r => setTimeout(r, 20));

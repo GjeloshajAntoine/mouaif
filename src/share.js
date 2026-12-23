@@ -27,6 +27,7 @@ const { duplexPair } = require('node:stream');
 
 const store = require('./share-store.js');
 const gate = require('./share-gate.js');
+const { connectionIdOf } = require('./providerConnections.js');
 const { Mux, pipeReadableToStream, pipeStreamToWritable, streamToWebReadable } = require('./share-mux.js');
 
 const PROTO = 1;
@@ -39,7 +40,12 @@ const MAX_PAYLOAD = 16 * 1024 * 1024;
 const MAX_UNPAIRED_CONNECTIONS = 8;
 const MAX_UNPAIRED_OFFERS = 20;
 const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000, 60_000];
+// A WebRTC peer is waited for, not dialed: a long pause between two waits only
+// makes the other side miss us.
+const RTC_BACKOFF_MAX_MS = 5000;
 const BORROW_IDLE_MS = 180_000;
+// How long a replaced connection may finish the requests it still carries.
+const RETIRE_MAX_MS = 10 * 60_000;
 
 // Request headers the adding mouaif passes on. Cookies, Origin and
 // Authorization belong to the adding mouaif's own session and never travel.
@@ -56,6 +62,7 @@ const state = {
   serverConfig: null,
   wss: null,
   conns: new Map(),       // peerId -> Conn (authenticated, either direction)
+  retiring: new Set(),    // replaced Conns finishing their open requests
   dialers: new Map(),     // peerId -> { stopped, timer, attempt, connecting }
   unpaired: 0,
   upgradeAttempts: new Map()
@@ -125,9 +132,45 @@ class Conn {
   }
 }
 
-function registerConn(conn) {
+// Requests a connection still carries. The app event stream never ends and the
+// browser reopens it, so it does not count.
+function busy(conn) {
+  return [...conn.mux.streams.values()].some((s) => !/^\/events(\?|$)/.test(String((s.head || s.sent || {}).path || '')));
+}
+
+// An invitation for another project opens a second connection to a mouaif that
+// is already linked. New requests use it; the old one closes once what it was
+// carrying (a running chat, a provider call) is done.
+function retire(conn) {
+  state.retiring.add(conn);
+  const until = Date.now() + RETIRE_MAX_MS;
+  const timer = setInterval(() => {
+    if (state.retiring.has(conn) && busy(conn) && Date.now() < until) return;
+    clearInterval(timer);
+    if (state.retiring.has(conn)) conn.close('replaced by a newer connection');
+  }, 1000);
+  timer.unref();
+}
+
+function connsOf(peerId) {
+  return [state.conns.get(peerId), ...state.retiring].filter((c) => c && c.peerId === peerId);
+}
+
+// End what is still running over a share that was just stopped.
+function abortShare(share) {
+  for (const conn of connsOf(share.peerId)) {
+    for (const stream of [...conn.mux.streams.values()]) {
+      if ((stream.head || stream.sent || {}).share === share.id) stream.abort('the project is no longer shared');
+    }
+  }
+}
+
+function registerConn(conn, { keepOld = false } = {}) {
   const old = state.conns.get(conn.peerId);
-  if (old && old !== conn) old.close('replaced by a newer connection');
+  if (old && old !== conn) {
+    if (keepOld) retire(old);
+    else old.close('replaced by a newer connection');
+  }
   state.conns.set(conn.peerId, conn);
   // A peer coming online or going away changes what the share sheets show.
   store.shareChanged();
@@ -150,13 +193,14 @@ function registerConn(conn) {
   ping.unref();
   ws.on('close', () => {
     clearInterval(ping);
+    state.retiring.delete(conn);
     conn.close('share connection closed');
     if (state.conns.get(conn.peerId) === conn) { state.conns.delete(conn.peerId); store.shareChanged(); }
     if (conn.direction === 'in' && conn.unpaired) {
       state.unpaired = Math.max(0, state.unpaired - 1);
       forgetUnpaired(conn.peerId);
     }
-    if (conn.direction === 'out') scheduleRedial(conn.peerId);
+    if (conn.direction === 'out' && !state.conns.has(conn.peerId)) scheduleRedial(conn.peerId);
   });
   ws.on('error', () => { /* 'close' follows */ });
 }
@@ -169,6 +213,7 @@ function nonce() { return crypto.randomBytes(24).toString('base64url'); }
 // a typed error the share sheet can show.
 const invites = require('./share-invites');
 async function dial(peer, transport) {
+  const keepOld = !!transport; // an invitation; a redial replaces a dead link
   if (!transport && peer.address.startsWith('rtc:')) {
     transport = (await invites.reconnect(peer)).socket;
     if (!state.server || !liveOutgoingShares(peer.id).length) {
@@ -236,7 +281,7 @@ async function dial(peer, transport) {
         // is needed before anything can be added again.
         if (!msg.paired && peer.paired) store.updatePeer(peer.id, { paired: false });
         const conn = new Conn({ ws, peerId: peer.id, direction: 'out', machine: remote.machine, remotePaired: !!msg.paired });
-        registerConn(conn);
+        registerConn(conn, { keepOld: !!keepOld });
         sendOffers(conn);
         return resolve(conn);
       }
@@ -279,7 +324,7 @@ function handleUpgrade(req, socket, head) {
   state.wss.handleUpgrade(req, socket, head, (ws) => acceptSocket(ws));
 }
 
-function acceptSocket(ws, expected) {
+function acceptSocket(ws, expected, keepOld = false) {
   const me = store.identity();
   const myNonce = nonce();
   let step = 'hello';
@@ -319,7 +364,7 @@ function acceptSocket(ws, expected) {
       ws.removeListener('message', onMessage);
       const conn = new Conn({ ws, peerId: peer.id, direction: 'in', machine: peer.machine });
       if (!peer.paired) { conn.unpaired = true; state.unpaired++; }
-      registerConn(conn);
+      registerConn(conn, { keepOld });
       conn.send({ t: 'ready', paired: peer.paired });
       return;
     }
@@ -375,7 +420,8 @@ function scheduleRedial(peerId) {
   if (!d || d.stopped || !state.server) return;
   if (!liveOutgoingShares(peerId).length) { stopPeer(peerId); return; }
   if (d.timer) return;
-  const delay = BACKOFF_MS[Math.min(d.attempt, BACKOFF_MS.length - 1)];
+  let delay = BACKOFF_MS[Math.min(d.attempt, BACKOFF_MS.length - 1)];
+  if (String((store.getPeer(peerId) || {}).address).startsWith('rtc:')) delay = Math.min(delay, RTC_BACKOFF_MAX_MS);
   d.attempt++;
   d.timer = setTimeout(() => {
     d.timer = null;
@@ -388,8 +434,11 @@ function scheduleRedial(peerId) {
 function stopPeer(peerId) {
   const d = state.dialers.get(peerId);
   if (d) { d.stopped = true; if (d.timer) clearTimeout(d.timer); state.dialers.delete(peerId); }
-  const conn = state.conns.get(peerId);
-  if (conn && conn.direction === 'out') { state.conns.delete(peerId); conn.close('no more shared projects'); }
+  for (const conn of connsOf(peerId)) {
+    if (conn.direction !== 'out') continue;
+    if (state.conns.get(peerId) === conn) state.conns.delete(peerId);
+    conn.close('no more shared projects');
+  }
 }
 
 // ---- Control messages ---------------------------------------------------------------------
@@ -459,7 +508,7 @@ function onControlFromSharer(conn, msg) {
   }
   if (msg.t === 'unshare') {
     const s = store.getShare(msg.id);
-    if (s && s.direction === 'in' && s.peerId === conn.peerId) store.deleteShare(s.id);
+    if (s && s.direction === 'in' && s.peerId === conn.peerId) { store.deleteShare(s.id); abortShare(s); }
   }
 }
 
@@ -500,7 +549,10 @@ function onControlFromAdder(conn, msg) {
   }
   if (msg.t === 'unshare') {
     const s = store.getShare(msg.id);
-    if (s && s.direction === 'out' && s.peerId === conn.peerId) store.deleteShare(s.id);
+    if (s && (s.direction !== 'out' || s.peerId !== conn.peerId)) return;
+    if (s) { store.deleteShare(s.id); abortShare(s); }
+    // Say so, and the other side can forget it left.
+    conn.send({ t: 'unshare', id: msg.id });
     if (!liveOutgoingShares(conn.peerId).length) stopPeer(conn.peerId);
   }
 }
@@ -583,20 +635,14 @@ async function serveForwarded(conn, stream, head) {
   } catch (e) {
     return respondJson(stream, e.status || 403, { error: e.message, code: e.code || 'ESHARE_ROUTE' });
   }
+  if (stream.aborted) return;
   if (!state.server) return respondJson(stream, 503, { error: 'Server not ready', code: 'ESHARE_OFFLINE' });
   // Feed the request into the local server over an in-memory connection.
   // The server end of the pair is marked as a share caller: the route table
   // sees `req.socket.mouaifShare` and skips the browser session gates, which
   // a forwarded request has no cookie for (src/http-server.js).
   const [clientEnd, serverEnd] = duplexPair();
-  serverEnd.mouaifShare = Object.freeze({
-    shareId: share.id,
-    peerId: conn.peerId,
-    projectDir: share.projectDir,
-    access: share.access,
-    machine: conn.machine,
-    borrow: true
-  });
+  serverEnd.mouaifShare = shareCallerFor(share, conn);
   serverEnd.remoteAddress = 'share:' + conn.peerId;
   state.server.emit('connection', serverEnd);
   const headers = { host: 'mouaif-share', connection: 'close' };
@@ -712,7 +758,7 @@ function borrowFetch({ model, messages, specs, requestOpts, signal, chatId, agen
   if (model.maxOutputTokens) options.maxOutputTokens = String(model.maxOutputTokens);
   let stream;
   try {
-    stream = conn.mux.open({ k: 'borrow', share: b.shareId, providerId: model.provider, modelId: model.id, options });
+    stream = conn.mux.open({ k: 'borrow', share: b.shareId, providerId: connectionIdOf(model), modelId: model.id, options });
   } catch (e) { return Promise.reject(typed('ESHARE_OFFLINE', e.message)); }
   stream.write(Buffer.from(JSON.stringify({
     messages,
@@ -726,6 +772,12 @@ function borrowFetch({ model, messages, specs, requestOpts, signal, chatId, agen
     else signal.addEventListener('abort', onAbort, { once: true });
   }
   return new Promise((resolve, reject) => {
+    // Cancelled or cut off before anyone was listening for it.
+    if (stream.aborted) {
+      const cancelled = !!(signal && signal.aborted);
+      return reject(Object.assign(new Error(String(stream.abortReason || 'aborted')),
+        cancelled ? { name: 'AbortError' } : { code: 'ESHARE_DROPPED', borrowed: true }));
+    }
     stream.once('head', (h) => {
       if (h.error) {
         if (signal) signal.removeEventListener('abort', onAbort);
@@ -760,13 +812,56 @@ function borrowFetch({ model, messages, specs, requestOpts, signal, chatId, agen
   });
 }
 
+// `access` is read from the share each time: a turn outlives the request that
+// started it, and must not keep a shell the share lost since, or go on once
+// sharing stopped ('none').
+function shareCallerFor(share, conn) {
+  return Object.freeze({
+    shareId: share.id,
+    peerId: conn.peerId,
+    projectDir: share.projectDir,
+    get access() {
+      let now = null;
+      try { now = store.getShare(share.id); } catch { /* store closed */ }
+      return now && now.status === 'active' ? now.access : 'none';
+    },
+    machine: conn.machine,
+    borrow: true
+  });
+}
+
+// scheduledCaller(shareId) -> { caller } | { offline: reason } | { gone: reason }
+//
+// Who a wake set through a share runs as when it comes due. The share is read
+// again each time: one that was stopped, or limited to files since, no longer
+// starts turns.
+function scheduledCaller(shareId) {
+  const share = store.getShare(shareId);
+  if (!share || share.direction !== 'out' || share.status !== 'active') return { gone: 'the project is no longer shared with the mouaif that set it' };
+  if (share.access !== 'full') return { gone: 'the share now allows files only, which excludes scheduled turns' };
+  const conn = online(share.peerId) ? state.conns.get(share.peerId) : null;
+  if (!conn) return { offline: 'waiting for the mouaif this project was added on to reconnect' };
+  return { caller: shareCallerFor(share, conn) };
+}
+
+// The provider type behind one of the adding mouaif's connection ids. Its
+// connections are not known here, but nextConnectionId() names them after their
+// type: `mistral`, then `mistral-2`.
+function borrowedType(connectionId) {
+  const { ENDPOINTS } = require('./ai.js');
+  const known = (id) => Object.prototype.hasOwnProperty.call(ENDPOINTS, id);
+  if (known(connectionId)) return connectionId;
+  const type = String(connectionId).replace(/-\d+$/, '');
+  return known(type) ? type : '';
+}
+
 // The model record a share caller's chat runs with on the sharing machine.
 // Identity and safe selection metadata only: there is no credential here.
 function borrowedModel(modelId, providerId, projectDir, caller) {
-  const ai = require('./ai.js');
   const provider = typeof providerId === 'string' ? providerId.trim() : '';
   if (!provider) throw typed('EBADINPUT', 'Pick a model again: a shared project needs the provider of its model');
-  if (!ai.ENDPOINTS[provider]) throw typed('EUNKNOWN_PROVIDER', 'Unknown provider: ' + provider);
+  const type = borrowedType(provider);
+  if (!type) throw typed('EUNKNOWN_PROVIDER', 'Unknown provider: ' + provider);
   const { projectModelRecord } = require('./util.js');
   let meta = {};
   try {
@@ -776,7 +871,8 @@ function borrowedModel(modelId, providerId, projectDir, caller) {
   } catch { /* metadata is optional */ }
   return Object.assign({}, meta, {
     id: modelId,
-    provider,
+    provider: type,
+    providerId: provider,
     auth: 'borrowed',
     borrowed: { peerId: caller.peerId, shareId: caller.shareId, machine: caller.machine || '' }
   });
@@ -868,7 +964,13 @@ async function serveBorrow(conn, stream, head) {
   stream.once('abort', () => { try { ctl.abort(new Error('aborted by the sharing machine')); } catch { /* settled */ } });
   let upstream;
   try {
-    upstream = await ai.fetchWithAuth(model, req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: ctl.signal });
+    const post = (body) => ai.fetchWithAuth(model, req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(body), signal: ctl.signal });
+    upstream = await post(req.body);
+    // Same fallback as an unshared chat (src/ai-stream.js).
+    if (model.provider === 'codex' && upstream.status === 400) {
+      const body = await require('./ai-codex.js').withoutDiagnostics(req.body, upstream);
+      if (body) upstream = await post(body);
+    }
   } catch (e) {
     clearTimeout(idle);
     return fail('ENETWORK', 'Provider unreachable from the adding mouaif: ' + (e.message || e), 502);
@@ -1025,7 +1127,10 @@ function stopShare(id) {
   if (!share || share.status === 'removed') throw typed('ENOTFOUND', 'Share not found', 404);
   const conn = state.conns.get(share.peerId);
   if (share.direction === 'out') {
+    const peer = store.getPeer(share.peerId);
     if (conn && conn.send({ t: 'unshare', id: share.id })) store.deleteShare(share.id);
+    // A mouaif that never paired forgot the offer when it disconnected.
+    else if (!peer || !peer.paired) store.deleteShare(share.id);
     else store.setShareStatus(share.id, 'removed'); // told on the next connection
     if (!store.listShares({ direction: 'out', peerId: share.peerId }).length) {
       if (conn) stopPeer(share.peerId);
@@ -1035,8 +1140,10 @@ function stopShare(id) {
   } else {
     // Removed on the adding side: tombstone it so a later offer is refused.
     store.setShareStatus(share.id, 'removed');
+    // It is dropped once the sharing machine confirms.
     if (conn) conn.send({ t: 'unshare', id: share.id });
   }
+  abortShare(share);
   return { ok: true };
 }
 
@@ -1067,7 +1174,7 @@ async function acceptShare(id, code) {
 function newCode(id) {
   requireEnabled();
   const share = store.getShare(id);
-  if (!share || share.direction !== 'out') throw typed('ENOTFOUND', 'Share not found', 404);
+  if (!share || share.direction !== 'out' || share.status === 'removed') throw typed('ENOTFOUND', 'Share not found', 404);
   const peer = store.getPeer(share.peerId);
   if (peer.paired) return { code: null, paired: true };
   return { code: store.issueCode(peer.id), paired: false };
@@ -1087,7 +1194,8 @@ async function offer(socket, pub, body, entry) {
   const target = store.outgoingPeerFor('rtc:' + pub);
   const peer = store.updatePeer(target.id, { publicKey: pub });
   const project = require('./projects').listProjects().find(p => p.path === body.projectDir);
-  if (!project || store.listShares({ direction: 'out', peerId: peer.id }).some(s => s.projectDir === project.path)) {
+  // An offer nobody accepted is offered again under the new code.
+  if (!project || store.listShares({ direction: 'out', peerId: peer.id }).some(s => s.projectDir === project.path && s.status === 'active')) {
     throw typed('ESHARE_EXISTS', 'Project unavailable or already shared');
   }
   const share = store.createOutgoingShare({ peerId: peer.id, projectDir: project.path, projectName: project.name, access: body.access === 'full' ? 'full' : 'files' });
@@ -1106,7 +1214,7 @@ function receive(socket, pub) {
       clearTimeout(timer);
       reject(typed('ESHARE_INVITE', 'Invitation unavailable or project already shared', 409));
     });
-    acceptSocket(socket, pub);
+    acceptSocket(socket, pub, true);
   });
 }
 
@@ -1169,16 +1277,33 @@ function attach(server, serverConfig) {
     let peers = [];
     try { peers = store.listPeers('out'); } catch { return; }
     for (const p of peers) {
+      // Nothing is left to say to a mouaif that never paired, and an invitation
+      // does not survive a restart.
+      if (!p.paired) {
+        for (const s of liveOutgoingShares(p.id)) {
+          if (s.status === 'removed' || String(p.address).startsWith('rtc:')) store.deleteShare(s.id);
+        }
+      }
       if (!liveOutgoingShares(p.id).length) continue;
       connectPeer(p.id).catch(() => scheduleRedial(p.id));
     }
   };
   const pending = new Set();
+  const farewells = new Map(); // peerId -> tries, when only left shares remain
   const retry = setInterval(() => {
     if (!enabled()) return;
     for (const p of store.listPeers('in')) {
       if (!p.paired || p.address !== 'rtc:incoming' || online(p.id) || pending.has(p.id)) continue;
-      if (!store.listShares({ direction: 'in', peerId: p.id }).length) continue;
+      const shares = store.listShares({ direction: 'in', peerId: p.id, includeRemoved: true });
+      if (!shares.length) continue;
+      if (shares.some((s) => s.status !== 'removed')) farewells.delete(p.id);
+      else {
+        // Left while that machine was off: tell it when it is back. Every 5
+        // seconds for a minute, then once a minute.
+        const tries = farewells.get(p.id) || 0;
+        farewells.set(p.id, tries + 1);
+        if (tries >= 12 && tries % 12) continue;
+      }
       pending.add(p.id);
       invites.reconnect(p).then(({ socket }) => {
         if (state.server === server && enabled() && !online(p.id)) acceptSocket(socket, p.publicKey);
@@ -1200,8 +1325,9 @@ function detach(server) {
     if (d.timer) clearTimeout(d.timer);
   }
   state.dialers.clear();
-  for (const conn of [...state.conns.values()]) conn.close('server stopping');
+  for (const conn of [...state.conns.values(), ...state.retiring]) conn.close('server stopping');
   state.conns.clear();
+  state.retiring.clear();
   state.unpaired = 0;
   if (state.wss) { try { state.wss.close(); } catch { /* closed */ } state.wss = null; }
   state.server = null;
@@ -1218,6 +1344,8 @@ module.exports = {
   borrowFetch,
   preferenceContext,
   borrowedModel,
+  borrowedType,
+  scheduledCaller,
   offeredModel,
   stateForClient,
   createShare,

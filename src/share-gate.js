@@ -200,6 +200,9 @@ function toolDenied(name, args) {
   if (!caller) return null;
   const tool = String(name || '');
   const a = args && typeof args === 'object' ? args : {};
+  // Stopped while a turn it started was still running (src/share.js reads the
+  // share's current access each time).
+  if (caller.access === 'none') return 'This project is no longer shared';
   if (NEVER.has(tool)) return tool + ' is not available through a shared project';
   if ((tool === 'get_settings' || tool === 'update_settings') && a.scope === 'app') {
     return 'App settings are not available through a shared project';

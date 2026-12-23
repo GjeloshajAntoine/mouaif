@@ -71,11 +71,9 @@ function isOpenAIShaped(provider) {
 //     request the server mis-reads. Ollama's OpenAI surface at `/v1` is
 //     reachable through the openai-compatible provider, which is what the docs
 //     recommend (see docs/features/local-openai-servers.md).
-//   - `gemini` speaks a per-model `generateContent` action path.
-//   - `codex` (Responses) and `anthropic` (Messages) speak their own tool
-//     shapes, which their own builders convert. They are named explicitly at
-//     the two call sites below rather than listed here, because each needs a
-//     different `specs` hand-off (Codex gets them from its builder).
+//   - `codex` (Responses), `anthropic` (Messages) and `gemini`
+//     (`generateContent`) speak their own tool shapes, which their own
+//     builders convert from the `specs` they are given.
 const OPENAI_CHAT_TOOL_PROVIDERS = Object.freeze([
   'openai-compatible', 'openrouter', 'github-copilot',
   'azure', 'mistral', 'groq', 'deepseek'

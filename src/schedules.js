@@ -47,7 +47,8 @@ const CREATE = `
     last_error  TEXT,
     anchor_at   INTEGER,
     until_at    INTEGER,
-    spec        TEXT
+    spec        TEXT,
+    share_id    TEXT
   );
   CREATE INDEX IF NOT EXISTS idx_wake_schedule_due ON wake_schedule (status, due_at);
   CREATE INDEX IF NOT EXISTS idx_wake_schedule_chat ON wake_schedule (project_dir, chat_id, status)
@@ -55,12 +56,14 @@ const CREATE = `
 
 const UNITS = { s: 1000, m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000 };
 
-// parseDuration("90s" | "15m" | "2h" | "1d" | "1h30m" | 45) -> milliseconds.
+const UNIT_WORDS = /(\d)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|[smhd])(?![a-z])/g;
+
+// parseDuration("90s" | "15m" | "2h" | "1d" | "1h30m" | "20 minutes" | 45) -> ms.
 // A bare number means seconds. Anything else is an error, never a guess.
 function parseDuration(value) {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.round(value * 1000);
   if (typeof value !== 'string' || !value.trim()) throw err('EBADINPUT', 'A duration like "90s", "15m", "2h" or "1d" is required');
-  const text = value.trim().toLowerCase();
+  const text = value.trim().toLowerCase().replace(UNIT_WORDS, (_, digit, unit) => digit + unit[0]).replace(/(?:\s|,|\band\b)+/g, '');
   if (/^\d+(\.\d+)?$/.test(text)) return Math.round(Number(text) * 1000);
   const parts = text.match(/^(\d+(?:\.\d+)?[smhd])+$/);
   if (!parts) throw err('EBADINPUT', 'Invalid duration "' + value + '": use units s, m, h or d, for example "90s", "15m", "1h30m"');
@@ -91,12 +94,43 @@ function zonedToUtc(y, mo, d, h, mi, timeZone) {
   return second;
 }
 
+// A named timezone, or the server's when none is given. Unknown names throw.
+function parseZone(timezone) {
+  const tz = timezone == null ? localZone() : String(timezone);
+  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { throw err('EBADINPUT', 'Unknown timezone "' + tz + '": use an IANA name such as "Europe/Brussels" or "UTC"'); }
+  return tz;
+}
+
+// parseAt(value, timezone, afterMs) -> the UTC instant, in milliseconds.
+// "2026-10-27T09:00:00Z" and "...+01:00" are exact. A date and time without an
+// offset, or a bare "18:00" (its next occurrence), is a wall-clock time in
+// `timezone`, never silently UTC.
+function parseAt(value, timezone, afterMs) {
+  const text = String(value).trim();
+  const tz = parseZone(timezone);
+  if (/^\d{1,2}:\d{2}$/.test(text)) return nextClockSlot(parseClock({ time: text, timezone: tz }), afterMs);
+  const wall = text.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/);
+  const at = Date.parse(wall ? text.replace(' ', 'T') + 'Z' : text);
+  if (!Number.isFinite(at) || (!wall && !/(?:z|[+-]\d{2}:?\d{2})$/i.test(text))) {
+    throw err('EBADINPUT', '`at` must be a time such as "18:00", "2026-10-27T09:00" (in `timezone`) or "2026-10-27T09:00:00Z"');
+  }
+  if (!wall) return at;
+  const [y, mo, d, h, mi, s] = wall.slice(1).map((n) => Number(n || 0));
+  return zonedToUtc(y, mo, d, h, mi, tz) + s * 1000;
+}
+
+// "Wed, 23 Dec 2026, 18:00 (Europe/Brussels)"
+function describeInstant(ms, timezone) {
+  const tz = parseZone(timezone);
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    .format(new Date(ms)) + ' (' + tz + ')';
+}
+
 // parseClock({ time: "09:00", days?: ["mon", ...], timezone? }) -> spec
 function parseClock({ time, days, timezone } = {}) {
   const m = typeof time === 'string' ? time.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/) : null;
   if (!m) throw err('EBADINPUT', '`time` must be a 24-hour clock time such as "09:00"');
-  const tz = timezone == null ? localZone() : String(timezone);
-  try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { throw err('EBADINPUT', 'Unknown timezone "' + tz + '": use an IANA name such as "Europe/Brussels" or "UTC"'); }
+  const tz = parseZone(timezone);
   let set = [0, 1, 2, 3, 4, 5, 6];
   if (days != null) {
     if (!Array.isArray(days) || !days.length) throw err('EBADINPUT', '`days` must list at least one of ' + DAY_NAMES.join(', '));
@@ -154,7 +188,7 @@ function rowToSchedule(row) {
     everyMs: row.every_ms, runsLeft: row.runs_left, jobId: row.job_id, jobScope: row.job_scope ? JSON.parse(row.job_scope) : null,
     status: row.status, createdAt: row.created_at, lastRunAt: row.last_run_at, runCount: row.run_count,
     attempts: row.attempts, lastError: row.last_error, anchorAt: row.anchor_at, untilAt: row.until_at,
-    spec: row.spec ? JSON.parse(row.spec) : null };
+    spec: row.spec ? JSON.parse(row.spec) : null, shareId: row.share_id || null };
 }
 
 // createScheduleStore({ getDb, now }) -> store. Methods throw ESTORE when the
@@ -167,7 +201,7 @@ function createScheduleStore({ getDb = () => require('./settings.js').getDb(), n
       const handle = getDb();
       handle.exec(CREATE);
       const columns = new Set(handle.prepare('PRAGMA table_info(wake_schedule)').all().map((c) => c.name));
-      for (const [name, type] of [['anchor_at', 'INTEGER'], ['until_at', 'INTEGER'], ['spec', 'TEXT']]) {
+      for (const [name, type] of [['anchor_at', 'INTEGER'], ['until_at', 'INTEGER'], ['spec', 'TEXT'], ['share_id', 'TEXT']]) {
         if (!columns.has(name)) handle.exec('ALTER TABLE wake_schedule ADD COLUMN ' + name + ' ' + type);
       }
       db = handle;
@@ -191,11 +225,11 @@ function createScheduleStore({ getDb = () => require('./settings.js').getDb(), n
         throw err('ETOOL_CAP', 'This chat already has ' + MAX_PENDING_PER_CHAT + ' pending schedules; cancel one first');
       }
       const id = 'wake-' + randomUUID();
-      d.prepare(`INSERT INTO wake_schedule (id, project_dir, chat_id, message, due_at, every_ms, runs_left, job_id, job_scope, status, created_at, anchor_at, until_at, spec)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`).run(id, schedule.projectDir, schedule.chatId, schedule.message,
+      d.prepare(`INSERT INTO wake_schedule (id, project_dir, chat_id, message, due_at, every_ms, runs_left, job_id, job_scope, status, created_at, anchor_at, until_at, spec, share_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`).run(id, schedule.projectDir, schedule.chatId, schedule.message,
         schedule.dueAt, schedule.everyMs || null, schedule.runsLeft == null ? null : schedule.runsLeft,
         schedule.jobId || null, schedule.jobScope ? JSON.stringify(schedule.jobScope) : null, now(),
-        schedule.dueAt, schedule.untilAt || null, schedule.spec ? JSON.stringify(schedule.spec) : null);
+        schedule.dueAt, schedule.untilAt || null, schedule.spec ? JSON.stringify(schedule.spec) : null, schedule.shareId || null);
       return { id, pending: pending + 1, replaced };
     },
     // The chat's pending recurring task, or null.
@@ -256,9 +290,10 @@ function createScheduleStore({ getDb = () => require('./settings.js').getDb(), n
         .run(failed ? 'failed' : 'pending', attempts, time + 30000 * attempts, String(message).slice(0, 500), row.id);
       return failed ? 'failed' : 'pending';
     },
-    release(row, time) {
-      // The chat is busy: try again soon without counting an attempt.
-      open().prepare('UPDATE wake_schedule SET due_at = ? WHERE id = ?').run(time, row.id);
+    release(row, time, note = null) {
+      // The chat is busy (or its share is offline, said in `note`): try again
+      // soon without counting an attempt.
+      open().prepare('UPDATE wake_schedule SET due_at = ?, last_error = COALESCE(?, last_error) WHERE id = ?').run(time, note, row.id);
     }
   };
 }
@@ -283,26 +318,48 @@ function finalText(reason) {
 //   gate(projectDir, chatId)          -> { action: 'send' | 'hold' | 'cancel' | 'final', reason? }
 //   delivered(projectDir, chatId, gate) after a wake started a turn
 //   onTick()                           once per tick (the run watchdog)
-function createScheduler({ store, now = Date.now, startTurn, getChat, getJob, lifecycle = {}, tickMs = TICK_MS, hooks = {} } = {}) {
+//   failed(row, reason)                a due wake was given up on: tell the chat
+//
+// shareCaller(shareId) and runAs(caller, fn) serve a wake set through a shared
+// project: its turn runs as that share, so it has the same providers and tool
+// limits as a message typed in the chat (docs/features/share-project.md).
+function createScheduler({ store, now = Date.now, startTurn, getChat, getJob, lifecycle = {}, tickMs = TICK_MS, hooks = {},
+  shareCaller = (id) => require('./share.js').scheduledCaller(id), runAs = (caller, fn) => require('./share-gate.js').runAsCaller(caller, fn) } = {}) {
   let timer = null;
   let ticking = false;
+  function giveUp(row, reason) {
+    if (hooks.failed) { try { hooks.failed(row, reason); } catch { /* the row keeps the reason */ } }
+  }
+  function retry(row, time, reason) {
+    const outcome = store.retry(row, time, reason);
+    if (outcome === 'failed') giveUp(row, reason);
+    return outcome;
+  }
   async function fire(row, reason, jobState) {
     const time = now();
     let chat = null;
     try { chat = getChat(row.projectDir, row.chatId); } catch { chat = null; }
     if (!chat) { store.cancel(row.projectDir, row.chatId, row.id, 'chat no longer exists'); return 'cancelled'; }
-    if (!chat.modelId) { store.retry({ ...row, attempts: MAX_ATTEMPTS - 1 }, time, 'the chat has no model selected'); return 'failed'; }
+    if (!chat.modelId) return retry({ ...row, attempts: MAX_ATTEMPTS - 1 }, time, 'the chat has no model selected');
     if (row.untilAt && time > row.untilAt) { store.expire(row); return 'done'; }
     let gate = { action: 'send' };
     if (hooks.gate) { try { gate = hooks.gate(row.projectDir, row.chatId) || gate; } catch { /* a broken gate must not eat wakes */ } }
     if (gate.action === 'hold') { store.release(row, time + 30000); return 'held'; }
     if (gate.action === 'cancel') { store.cancel(row.projectDir, row.chatId, row.id, gate.reason || 'blocked by the run'); return 'cancelled'; }
+    let caller = null;
+    if (row.shareId) {
+      const link = shareCaller(row.shareId);
+      if (link.gone) { store.cancel(row.projectDir, row.chatId, row.id, link.gone); giveUp(row, link.gone); return 'cancelled'; }
+      if (link.offline) { store.release(row, time + 30000, link.offline); return 'offline'; }
+      caller = link.caller;
+    }
     store.lease(row.id, time + LEASE_MS);
     let result;
     try {
-      result = await startTurn({ projectDir: row.projectDir, chatId: row.chatId, modelId: chat.modelId,
+      const start = () => startTurn({ projectDir: row.projectDir, chatId: row.chatId, modelId: chat.modelId,
         providerId: chat.providerId || '', content: gate.action === 'final' ? finalText(gate.reason) : wakeText(row, reason, jobState),
         origin: gate.action !== 'final' && (row.everyMs || row.spec) ? { kind: 'schedule', scheduleId: row.id, run: row.runCount + 1 } : undefined }, lifecycle);
+      result = await (caller ? runAs(caller, start) : start());
     } catch (e) { result = { ok: false, code: e.code || 'EINTERNAL', error: e.message || String(e) }; }
     if (result && result.ok) {
       const settled = store.fired(row, now());
@@ -310,7 +367,7 @@ function createScheduler({ store, now = Date.now, startTurn, getChat, getJob, li
       return settled;
     }
     if (result && result.code === 'EALREADY_RUNNING') { store.release(row, now() + 15000); return 'busy'; }
-    return store.retry(row, now(), (result && (result.error || result.code)) || 'could not start the chat');
+    return retry(row, now(), (result && (result.error || result.code)) || 'could not start the chat');
   }
   async function tick() {
     if (ticking) return [];
@@ -367,6 +424,11 @@ function startScheduler({ lifecycle } = {}) {
       const manager = require('./runs.js').sharedManager(lifecycle);
       return { gate: (projectDir, chatId) => manager.gate(projectDir, chatId),
         delivered: (projectDir, chatId, gate) => manager.delivered(projectDir, chatId, gate),
+        failed: (row, reason) => {
+          const messages = require('./messages.js');
+          const what = row.everyMs || row.spec ? 'The recurring task stopped' : 'The scheduled wake-up did not run';
+          messages.appendMessage(row.projectDir, row.chatId, { role: 'system', content: '\u26a0 ' + what + ': ' + reason, clientId: messages.newClientId('e') });
+        },
         onTick: () => manager.watch() };
     })()
   });
@@ -377,6 +439,6 @@ function startScheduler({ lifecycle } = {}) {
 module.exports = {
   parseDuration, createScheduleStore, createScheduler, startScheduler, sharedStore,
   MIN_DELAY_MS, MIN_EVERY_MS, MAX_HORIZON_MS, MAX_PENDING_PER_CHAT, MAX_RUNS,
-  parseClock, nextClockSlot, nextSlot, describeRepeat, describeRecurring,
+  parseClock, parseAt, describeInstant, nextClockSlot, nextSlot, describeRepeat, describeRecurring,
   MAX_MESSAGE_CHARS, MAX_ATTEMPTS, LEASE_MS
 };

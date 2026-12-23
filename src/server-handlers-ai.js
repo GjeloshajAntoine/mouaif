@@ -215,7 +215,7 @@ async function handleAI(req, res, parsed) {
     }
     let r;
     try {
-      r = await fetch(ai.ENDPOINTS.openrouter.baseUrl + '/credits', {
+      r = await fetch(baseUrl.replace(/\/+$/, '') + '/credits', {
         headers: { ...ai.ENDPOINTS.openrouter.authHeader(cred), ...ai.ENDPOINTS.openrouter.staticHeaders }
       });
     } catch (e) {

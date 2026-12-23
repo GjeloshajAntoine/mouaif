@@ -33,11 +33,27 @@ let script = [];
 function openaiRound(round) {
   const out = [];
   const delta = (d) => out.push({ choices: [{ index: 0, delta: d }] });
+  if (round.thinking) {
+    // DeepSeek's field, and OpenRouter's in two pieces with the signature last.
+    delta({ reasoning_content: round.thinking });
+    delta({ reasoning_details: [{ type: 'reasoning.text', text: round.thinking, index: 0 }] });
+    delta({ reasoning_details: [{ type: 'reasoning.text', text: '!', signature: 'sig-' + round.thinking, index: 0 }, { type: 'reasoning.encrypted', data: 'enc', index: 1 }] });
+  }
   if (round.text) delta({ content: round.text });
   (round.calls || []).forEach((c, index) => delta({ tool_calls: [{ index, id: c.id, function: { name: c.name, arguments: c.args } }] }));
   out.push({ choices: [{ index: 0, delta: {}, finish_reason: round.calls ? 'tool_calls' : 'stop' }] });
   out.push({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 40 } } });
   return out.map((o) => 'data: ' + JSON.stringify(o) + '\n\n').join('') + 'data: [DONE]\n\n';
+}
+
+// Each call in its own frame, the signature on the first, as Gemini sends them.
+function geminiRound(round) {
+  const parts = [];
+  if (round.thinking) parts.push({ text: round.thinking, thought: true });
+  if (round.text) parts.push({ text: round.text });
+  (round.calls || []).forEach((c, i) => parts.push({ functionCall: { name: c.name, args: JSON.parse(c.args), id: c.id }, ...(i ? {} : { thoughtSignature: 'sig-' + c.id }) }));
+  return parts.map((part, i) => 'data: ' + JSON.stringify({ candidates: [{ content: { role: 'model', parts: [part] }, ...(i === parts.length - 1 ? { finishReason: 'STOP' } : {}) }],
+    usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 5 } }) + '\n\n').join('');
 }
 
 function anthropicRound(round) {
@@ -74,9 +90,9 @@ const canon = (m) => JSON.stringify(m && Array.isArray(m.content) && m.content.l
   ? Object.assign({}, m, { content: m.content[0].text }) : m);
 
 function comparePrefix(label, live, replay) {
-  const a = strip(live.messages);
-  const b = strip(replay.messages);
-  for (const key of ['system', 'tools']) {
+  const a = strip(live.messages || live.contents);
+  const b = strip(replay.messages || replay.contents);
+  for (const key of ['system', 'systemInstruction', 'tools']) {
     check(label + ': ' + key + ' unchanged', JSON.stringify(strip(live)[key]) === JSON.stringify(strip(replay)[key]));
   }
   let at = a.findIndex((m, i) => canon(m) !== canon(b[i]));
@@ -115,7 +131,7 @@ async function twoTurns(projectDir, modelId, rounds, second) {
       const round = script.shift() || { text: 'ok' };
       if (round.status) { res.writeHead(round.status, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: { message: round.error } })); }
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      res.end(/\/messages$/.test(req.url) ? anthropicRound(round) : openaiRound(round));
+      res.end(/\/messages$/.test(req.url) ? anthropicRound(round) : /:streamGenerateContent/.test(req.url) ? geminiRound(round) : openaiRound(round));
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -124,13 +140,18 @@ async function twoTurns(projectDir, modelId, rounds, second) {
     models: [
       { id: 'mock', provider: 'openai-compatible', label: 'Mock' },
       { id: 'mock-two', provider: 'openai-compatible', label: 'Mock two' },
-      { id: 'claude-opus-4-8', provider: 'anthropic', label: 'Claude' }
+      { id: 'claude-opus-4-8', provider: 'anthropic', label: 'Claude' },
+      { id: 'deepseek-flash', provider: 'deepseek', label: 'DeepSeek' },
+      { id: 'google/gemini-4-neon', provider: 'openrouter', label: 'Router' },
+      { id: 'anthropic/claude-opus-5.6', provider: 'openrouter', label: 'Router Claude' },
+      { id: 'gemini-4-neon', provider: 'gemini', label: 'Gemini' }
     ],
     tools: { shell: { enabled: true, mode: 'allow' }, file: { enabled: true, mode: 'allow' }, subagent: { enabled: true, mode: 'allow' } }
   });
   settings.setApp({ providers: [
     { id: 'openai-compatible', type: 'openai-compatible', baseUrl, apiKey: 'k' },
-    { id: 'anthropic', type: 'anthropic', baseUrl, apiKey: 'k' }
+    { id: 'anthropic', type: 'anthropic', baseUrl, apiKey: 'k' },
+    ...['deepseek', 'openrouter', 'gemini'].map((id) => ({ id, type: id, baseUrl, apiKey: 'k' }))
   ] });
 
   // One round per way the replay used to drift from the live request.
@@ -162,6 +183,36 @@ async function twoTurns(projectDir, modelId, rounds, second) {
 
   const lastAnswer = claude.replay.messages[claude.replay.messages.length - 2];
   check('Claude: the final answer keeps its thinking block', lastAnswer.content[0].signature === 'sig-last', JSON.stringify(lastAnswer));
+
+  // ---- Reasoning other providers want back -------------------------------
+  {
+    const replies = (request) => request.messages.filter((m) => m.role === 'assistant');
+    const deep = await twoTurns(projectDir, 'deepseek-flash', think);
+    comparePrefix('DeepSeek reasoning', deep.live, deep.replay);
+    check('DeepSeek: every reply goes back with its reasoning', JSON.stringify(replies(deep.replay).map((m) => m.reasoning_content)) === '["plan","more","last"]', JSON.stringify(replies(deep.replay)));
+    const moved = await twoTurns(projectDir, 'mock', [think[0], { text: 'Done.' }], 'deepseek-flash');
+    check('DeepSeek: a reply by another model gets an empty reasoning field', replies(moved.replay).length === 2 && replies(moved.replay).every((m) => m.reasoning_content === ''), JSON.stringify(replies(moved.replay)));
+    const away = await twoTurns(projectDir, 'deepseek-flash', think, 'mock');
+    check('DeepSeek: another provider never gets the field', !/reasoning_content/.test(JSON.stringify(away.replay)));
+
+    const router = await twoTurns(projectDir, 'google/gemini-4-neon', think);
+    comparePrefix('OpenRouter reasoning details', router.live, router.replay);
+    check('OpenRouter: streamed pieces are joined, with their signature', JSON.stringify(replies(router.live)[0].reasoning_details)
+      === '[{"type":"reasoning.text","text":"plan!","index":0,"signature":"sig-plan"},{"type":"reasoning.encrypted","data":"enc","index":1}]', JSON.stringify(replies(router.live)[0]));
+    const bound = await twoTurns(projectDir, 'anthropic/claude-opus-5.6', think);
+    check('OpenRouter: bound Claude thinking goes back within the turn only', /sig-plan/.test(JSON.stringify(bound.live)) && !/sig-/.test(JSON.stringify(bound.replay)));
+
+    const gemini = await twoTurns(projectDir, 'gemini-4-neon', think);
+    comparePrefix('Gemini tool rounds', gemini.live, gemini.replay);
+    const turns = gemini.replay.contents;
+    check('Gemini: tools are declared', gemini.live.tools[0].functionDeclarations.some((f) => f.name === 'shell' && f.parametersJsonSchema.type === 'object'));
+    check('Gemini: turns alternate and one round\'s results share a turn', turns.map((t) => t.role).join() === 'user,model,user,model,user,model,user'
+      && turns[4].parts.length === 2 && turns[4].parts.every((p) => p.functionResponse && p.functionResponse.response.result), JSON.stringify(turns));
+    check('Gemini: calls go back with their own signature and id', turns[3].parts[0].thoughtSignature === 'sig-toolu_2' && turns[3].parts[1].functionCall.id === 'toolu_3' && !turns[3].parts[1].thoughtSignature, JSON.stringify(turns[3]));
+    check('Gemini: thoughts are shown', messages.listMessages(projectDir, gemini.chatId).some((m) => m.role === 'assistant' && m.reasoning === 'plan'));
+    const foreign = await twoTurns(projectDir, 'mock', [think[0], { text: 'Done.' }], 'gemini-4-neon');
+    check('Gemini: a call by another model gets the stand-in signature', foreign.replay.contents[1].parts.find((p) => p.functionCall).thoughtSignature === 'skip_thought_signature_validator', JSON.stringify(foreign.replay.contents[1]));
+  }
 
   // ---- What the row store keeps, and for whom ----------------------------
   {

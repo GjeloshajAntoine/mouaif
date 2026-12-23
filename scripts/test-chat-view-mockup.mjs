@@ -75,7 +75,7 @@ try {
         const select = document.querySelector('#render-path'); select.value = ${JSON.stringify(renderPath)};
         select.dispatchEvent(new Event('change'));
         return { count: mockup.mounted.length,
-          missing: mockup.mounted.filter(item => !item.card || !item.card.classList.contains('is-expanded') || !item.card.querySelector('.tool-card__body')?.textContent.trim()).map(item => item.test.name),
+          missing: mockup.mounted.filter(item => !item.card || !item.card.classList.contains('is-expanded') || !(item.card.querySelector('.tool-card__body')?.textContent.trim() || item.card.querySelector('.tool-card__body img'))).map(item => item.test.name),
           overflow: mockup.mounted.filter(item => { const r = item.card.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }).map(item => item.test.name),
           nestedCount: document.querySelectorAll('#tools .tool-card__subagent-toggle').length,
           nestedOpen: [...document.querySelectorAll('#tools .tool-card__subagent-toggle')].every(toggle => toggle.getAttribute('aria-expanded') === 'true'),
@@ -165,7 +165,7 @@ try {
       unknown: document.querySelector('#tool-unknown_tool .tool-card__body').textContent };
   })()`);
   assert.ok(accessibility.closed && accessibility.opened && accessibility.height > 0 && accessibility.height <= 36 && accessibility.tabIndex === 0);
-  assert.match(accessibility.settings, /promptSize/);
+  assert.match(accessibility.settings, /Prompt size/);
   assert.match(accessibility.unknown, /without a dedicated renderer/);
   assert.match(review.batchHead, /Partial success/);
   assert.deepEqual(await evaluate('window.fixtureErrors'), [], 'no browser runtime errors');

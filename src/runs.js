@@ -143,11 +143,18 @@ function goalOf(text) { return String(text || '').trim().replace(/\s+/g, ' ').sl
 // createRunManager({ store, now, getCost, scheduleStore, isChatRunning, cancelTurn,
 //   startTurn, getChat, notify }) -> manager
 function createRunManager({ store, now = Date.now, getCost = () => 0, cancelSchedules = () => 0, hasPendingSchedule = () => false,
-  isChatRunning = () => false, cancelTurn = () => false, startTurn, getChat = () => null, notify = () => {}, describeSchedule = () => null,
+  isChatRunning = () => false, cancelTurn = () => false, startTurn, getChat = () => null, notify = () => {}, describeSchedule = () => null, getWaiting = () => null,
   idleNudgeMs = IDLE_NUDGE_MS, lifecycle = {} } = {}) {
   const idleSince = new Map();
 
   function key(run) { return run.projectDir + '\u0000' + run.chatId; }
+  // The approval or question an active recurring task is parked on, or null.
+  // Until it is answered the turn stays open and later runs cannot start.
+  function waitingOf(run) {
+    if (run.kind !== 'recurring' || !ACTIVE.includes(run.status)) return null;
+    const waiting = getWaiting(run.projectDir, run.chatId);
+    return waiting ? { since: new Date(waiting.since).toISOString(), tool: waiting.tool } : null;
+  }
   function view(run) {
     if (!run) return null;
     const costUsed = Math.max(0, getCost(run.projectDir, run.chatId) - run.startCost);
@@ -158,7 +165,7 @@ function createRunManager({ store, now = Date.now, getCost = () => 0, cancelSche
       minutesLeft: Math.max(0, Math.round((run.deadlineAt - time) / 60000)), nudges: run.nudges,
       startedAt: new Date(run.createdAt).toISOString(), endedAt: run.endedAt ? new Date(run.endedAt).toISOString() : null,
       endReason: run.endReason, summary: run.summary, kind: run.kind,
-      schedule: run.kind === 'recurring' ? describeSchedule(run.projectDir, run.chatId) : null };
+      schedule: run.kind === 'recurring' ? describeSchedule(run.projectDir, run.chatId) : null, waiting: waitingOf(run) };
   }
   // Why this run may not take another turn, or null.
   function budgetReason(run) {
@@ -358,6 +365,7 @@ function sharedManager(lifecycle) {
         return row ? schedules.describeRecurring(row) : null;
       } catch { return null; }
     },
+    getWaiting: (projectDir, chatId) => require('./tools/authorization.js').waitingSince(projectDir, chatId),
     hasPendingSchedule: (projectDir, chatId) => { try { return scheduleStore.list(projectDir, chatId).length > 0; } catch { return false; } },
     isChatRunning: (projectDir, chatId) => {
       const s = require('./server-shared.js');

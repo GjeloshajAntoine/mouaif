@@ -354,6 +354,21 @@ function resolveWorkingFolderChatId(args, opts) {
   throw typedError('EBADINPUT', 'chatId is required (no current chat to default to)');
 }
 
+// Marks a prompt as written by the calling agent, so the transcript and hooks
+// do not take it for the user's own. Names the subagent making the call, if
+// one is, and the model it runs on.
+function agentOrigin(opts) {
+  const { chatId, model, nestedSubagent, orchestrationScope } = opts || {};
+  const run = nestedSubagent && orchestrationScope ? orchestrationScope.owner : null;
+  return {
+    kind: 'agent',
+    chatId,
+    agent: run ? run.agent || run.name : undefined,
+    modelId: model ? model.id : undefined,
+    providerId: model ? require('../providerConnections.js').connectionIdOf(model) : undefined
+  };
+}
+
 function requireChat(projectDir, chatId) {
   const chat = chats.getChat(projectDir, chatId);
   if (!chat) throw typedError('ENOTFOUND', 'chat not found: ' + chatId);
@@ -448,7 +463,7 @@ async function runChats(args, opts) {
     }
     if (!chat.modelId) throw typedError('EBADINPUT', 'select a model with update_chat before starting this chat');
     const started = await require('../server-handlers-chats.js').startChatTurn({ projectDir, chatId,
-      modelId: chat.modelId, providerId: chat.providerId || '', content: args.content }, opts && opts.lifecycle);
+      modelId: chat.modelId, providerId: chat.providerId || '', content: args.content, origin: agentOrigin(opts) }, opts && opts.lifecycle);
     if (!started.ok) return fail(started.code || 'EMOUAIF', started.error || 'Could not start chat');
     return ok({ ok: true, started: true, projectDir, chat: chatSummary(chats.getChat(projectDir, chatId)),
       url: '#/chat/' + encodeURIComponent(chatId) });
@@ -724,7 +739,8 @@ async function runAttachments(args, opts) {
       role: 'user',
       content,
       attachments: [loaded.attachment],
-      clientId: messages.newClientId('u')
+      clientId: messages.newClientId('u'),
+      origin: agentOrigin(opts)
     });
     return ok({
       ok: true,

@@ -139,7 +139,7 @@ await ok('viewer offers a fullscreen toggle for the whole overlay', () => {
   assert.match(src, /class: 'wp__action wp__action--fs'/, 'no fullscreen button');
 });
 await ok('full-screen overlay keeps the app chrome on a white surface', () => {
-  const css = fs.readFileSync(path.join(here, '../frontend/src/chat-composer.css'), 'utf8');
+  const css = fs.readFileSync(path.join(here, '../frontend/src/chat-webpreview.css'), 'utf8');
   const block = css.split('.wp__overlay--fs')[1] || '';
   assert.match(block, /background:\s*#fff/, 'no white fullscreen surface');
   assert.match(block, /padding:\s*0/, 'fullscreen overlay still pads for the sheet');

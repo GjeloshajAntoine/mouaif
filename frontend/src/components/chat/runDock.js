@@ -1,4 +1,7 @@
 // Pure helpers for the run dock (RunDock.jsx): what to say about a run.
+import { formatClock } from './tools.js';
+export { formatClock };
+
 // The longest prompt a recurring task accepts (src/schedules.js MAX_MESSAGE_CHARS).
 export const PROMPT_MAX = 4000;
 export const ATTENTION = ['stalled', 'exhausted'];
@@ -23,6 +26,21 @@ export function formatNext(iso, nowMs = Date.now()) {
   return 'next in ' + Math.round(minutes / 1440) + 'd';
 }
 
+// The bar's first line for a recurring task: what happens next, or what the
+// task is stuck on. `strong` is the state, `rest` the detail after it.
+export function recurringHead(run, nowMs = Date.now(), locale) {
+  if (isActive(run) && run.waiting) {
+    return { strong: run.waiting.tool === 'ask_user' ? 'Waiting for your answer' : 'Waiting for your approval',
+      rest: 'since ' + formatClock(run.waiting.since, nowMs, locale) };
+  }
+  if (run.status === 'running' && run.schedule) {
+    const next = formatNext(run.schedule.nextAt, nowMs);
+    return next === 'next now' ? { strong: 'Next run', rest: 'starting' }
+      : { strong: 'Next run ' + formatClock(run.schedule.nextAt, nowMs, locale), rest: next.replace(/^next /, '') };
+  }
+  return { strong: STATUS_TEXT[run.status] || run.status, rest: '' };
+}
+
 function costParts(run) {
   if (run.maxCost != null) return ['$' + run.costUsed.toFixed(2) + ' of $' + run.maxCost];
   return run.costUsed > 0 ? ['$' + run.costUsed.toFixed(2)] : [];
@@ -31,11 +49,11 @@ function costParts(run) {
 // A recurring task has no turn budget worth showing unless it was given a count.
 const OPEN_ENDED_TURNS = 100000;
 
-export function runLine(run, nowMs = Date.now()) {
+export function runLine(run) {
   if (run.kind === 'recurring') {
     const parts = [run.schedule ? run.schedule.text : ''];
-    if (run.status === 'running' && run.schedule) parts.push(formatNext(run.schedule.nextAt, nowMs));
-    parts.push(run.maxTurns < OPEN_ENDED_TURNS ? run.turnsUsed + '/' + run.maxTurns + ' runs' : run.turnsUsed + ' runs');
+    if (isActive(run) && run.waiting) parts.push('later runs are on hold');
+    parts.push(run.maxTurns < OPEN_ENDED_TURNS ? run.turnsUsed + '/' + run.maxTurns + ' runs' : run.turnsUsed + (run.turnsUsed === 1 ? ' run' : ' runs'));
     parts.push(...costParts(run));
     if (run.endReason && !isActive(run)) parts.push(run.endReason);
     return parts.filter(Boolean).join(' · ');
