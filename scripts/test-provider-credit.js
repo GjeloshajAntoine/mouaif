@@ -60,6 +60,8 @@ async function main() {
     !credit.supportsBalance('openrouter'));
   check('anthropic/gemini have no balance route',
     !credit.supportsBalance('anthropic') && !credit.supportsBalance('gemini'));
+  check('native CLI connections have no account-balance route',
+    ['claude-cli', 'codex-cli', 'gemini-cli', 'copilot-cli'].every(provider => !credit.supportsBalance(provider)));
 
   // ---- origin handling -------------------------------------------------
   check('originOf strips /v1 from the API base',

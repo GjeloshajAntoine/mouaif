@@ -92,6 +92,23 @@ async function main() {
     r = await get('ollama');
     check('ollama: supported=false', r.status === 200 && r.body.supported === false);
 
+    // Native CLIs own their sign-in and billing. Token counts, per-run cost
+    // estimates and spending ceilings are not a remaining account balance.
+    setProviders([
+      { id: 'claude-cli', type: 'claude-cli' },
+      { id: 'codex-cli', type: 'codex-cli' },
+      { id: 'codex-cli-2', type: 'codex-cli' },
+      { id: 'gemini-cli', type: 'gemini-cli' },
+      { id: 'copilot-cli', type: 'copilot-cli' }
+    ]);
+    for (const provider of ['claude-cli', 'codex-cli', 'codex-cli-2', 'gemini-cli', 'copilot-cli']) {
+      calls.length = 0;
+      r = await get(provider);
+      check(provider + ': supported=false without credentials or an upstream call',
+        r.status === 200 && r.body.supported === false && calls.length === 0,
+        r.status + ' ' + JSON.stringify(r.body) + ' calls=' + calls.length);
+    }
+
     // ---- OpenAI-shaped, prepaid credit grants -------------------------
     setProviders([{ id: 'openai-compatible', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-upstream' }]);
     stubRoutes = {
