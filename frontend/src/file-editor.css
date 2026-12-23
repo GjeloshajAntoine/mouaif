@@ -12,6 +12,9 @@
   width: 100%;
   min-width: 0;
   position: relative;
+  /* One size and one gap for every button in the modal's bars. */
+  --fe-btn: 28px;
+  --fe-gap: 4px;
 }
 
 /* ---- Top navigation bar (compact size, generous button spacing) ----- */
@@ -21,17 +24,16 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 5px 8px;
+  padding: 6px 8px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
 }
 .fe__path-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--fe-gap);
   width: 100%;
   min-width: 0;
-  min-height: 28px;
 }
 .fe__head-title {
   flex: 1 1 auto;
@@ -45,15 +47,15 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--fe-gap);
 }
 .fe__path-input-wrap { flex: 1 1 0; width: 0; min-width: 0; }
 .fe__path-input {
   display: block;
   width: 100%;
   min-width: 0;
-  height: 28px;
-  min-height: 28px;
+  height: var(--fe-btn);
+  min-height: var(--fe-btn);
   font-family: var(--font-mono);
   font-size: 0.72rem;
   padding: 0 8px;
@@ -63,57 +65,54 @@
   color: var(--fg);
 }
 .fe__path-input:focus { border-color: var(--accent); outline: none; box-shadow: none; }
-.fe__go-btn {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 8px;
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-
-/* Compact icon buttons (28x28) with breathing room between them. */
-.fe__iconbtn {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
-  font-size: 0.72rem;
-  border-radius: var(--r-sm);
-}
-.fe__iconbtn.is-active { background: var(--accent-soft); color: var(--accent); }
-@media (hover: hover) {
-  .fe__iconbtn.is-active:hover { background: var(--accent-soft); color: var(--accent); }
-}
-.fe__iconbtn.is-spinning svg { animation: mouaif-spin 0.8s linear infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .fe__iconbtn.is-spinning svg { animation: none; }
-}
-
-/* Extension slot button inside the 28px header bar */
+/* Bar buttons: .icon-btn at the modal's one size. The painted face stays
+   small; ::after grows the hit area to the full bar height, but sideways only
+   to the middle of the gap, so neighbours never take each other's taps. */
+.fe__btn,
 .fe__ext .ext-menu__btn {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
+  position: relative;
+  width: var(--fe-btn);
+  min-width: var(--fe-btn);
+  height: var(--fe-btn);
+  min-height: var(--fe-btn);
 }
-
-/* The phone toolbar has up to six adjacent controls. Spend the desktop
-   gaps on their actual targets instead of overlapping hit areas. */
-@media (max-width: 719px) {
-  .fe__path-row, .fe__head-actions { gap: 2px; }
-  .fe__path-row .fe__iconbtn, .fe__path-row .fe__go-btn {
-    min-width: var(--tap);
-    min-height: var(--tap);
-  }
-  .fe__path-input { min-height: var(--tap); font-size: 1rem; }
+.fe__btn::after,
+.fe__ext .ext-menu__btn::after {
+  content: '';
+  position: absolute;
+  inset: -6px calc(var(--fe-gap) / -2);
 }
-
-/* Layout toggle (split ↔ full editor). */
-.fe__layout-icon--side { display: none; }
-@media (min-width: 720px) {
-  .fe__layout-icon--stack { display: none; }
-  .fe__layout-icon--side { display: inline; }
+@media (hover: hover) {
+  .fe__btn:hover:enabled { background: var(--surface-3); }
+  .fe__btn.icon-btn--close:hover:enabled { background: var(--danger-soft); }
 }
+.fe__btn:disabled { opacity: 0.4; }
+.fe__btn.is-active,
+.fe__btn.is-active:hover:enabled { background: var(--accent-soft); color: var(--accent); }
+.fe__btn.is-spinning svg { animation: mouaif-spin 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .fe__btn.is-spinning svg { animation: none; }
+}
+.fe__btn--text {
+  width: auto;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 719.98px) {
+  .fe__btn--compact { width: var(--fe-btn); padding: 0; }
+  .fe__btn--compact .fe__btn-label { display: none; }
+  /* 16px keeps iOS from zooming the page when the field is focused. */
+  .fe__path-input { font-size: 1rem; }
+}
+/* Save is quiet until there is something to save, then it is the one filled
+   button in the bar. */
+.fe__save-btn { padding: 0 10px; }
+.fe__save-btn:enabled,
+.fe__save-btn:hover:enabled { background: var(--accent); color: var(--on-accent); }
+.fe__save-btn:active:enabled { background: var(--accent-press); }
 
 /* Secondary breadcrumb strip below the main header row so buttons have room */
 .fe__crumbs-row {
@@ -221,6 +220,17 @@
   }
 }
 .fe__sheet--full .fe__list-wrap { display: none; }
+/* Full screen fills the window on wider screens too, not just the card. */
+@media (min-width: 720px) {
+  .fe__overlay:has(.fe__sheet--full) { --sheet-desktop-pad: 0px; }
+  .fe__sheet--full {
+    --sheet-width: 100%;
+    --sheet-max-width: 100%;
+    --sheet-height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+}
 
 .fe__list-meta {
   position: sticky;
@@ -260,9 +270,6 @@
   color: var(--fg);
   user-select: none;
   border-left: 2px solid transparent;
-}
-@media (min-width: 720px) and (not (any-pointer: coarse)) {
-  .fe__editor-actions .tap-target::after { content: none; }
 }
 @media (hover: hover) {
   .fe__row:hover { background: var(--surface-3); }
@@ -307,6 +314,8 @@
 
 .fe__editor-wrap {
   flex: 1 1 0;
+  /* Let a long file name truncate instead of pushing Save off the sheet. */
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -318,8 +327,7 @@
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  padding: 3px 8px 3px 10px;
-  min-height: 34px;
+  padding: 6px 8px 6px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
 }
@@ -330,32 +338,10 @@
   gap: 8px;
   min-width: 0;
 }
+/* Full screen on a phone keeps one row, so the folder prefix gives its room to
+   the file name; the full path stays in the title. */
 @media (max-width: 719.98px) {
-  /* Narrow full sheet: file name and sheet navigation on the first row,
-     the file actions wrapped onto a row of their own. */
-  .fe__sheet--full .fe__editor-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "top nav" "actions actions";
-    align-items: center;
-    gap: 5px 8px;
-    padding: 4px 8px;
-    min-height: 0;
-  }
-  .fe__sheet--full .fe__editor-top {
-    grid-area: top;
-    min-height: 26px;
-  }
-  .fe__sheet--full .fe__editor-nav { grid-area: nav; }
-  .fe__sheet--full .fe__editor-actions { grid-area: actions; }
-  .fe__sheet:not(.fe__sheet--full) .fe__editor-actions .fe__draft-craft {
-    min-width: 26px;
-    padding: 0 6px;
-    justify-content: center;
-  }
-  .fe__sheet:not(.fe__sheet--full) .fe__editor-actions .fe__draft-craft span {
-    display: none;
-  }
+  .fe__sheet--full .fe__editor-dir { display: none; }
 }
 .fe__editor-path {
   flex: 1 1 auto;
@@ -369,14 +355,18 @@
   white-space: nowrap;
 }
 .fe__editor-dir {
-  flex: 0 1 auto;
+  /* Shrinks to nothing before the name starts to. */
+  flex: 0 9999 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--muted);
 }
 .fe__editor-name {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
   color: var(--fg);
 }
@@ -386,58 +376,28 @@
   margin-left: 4px;
   font-weight: 700;
 }
-.fe__editor-actions {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  display: flex;
-  align-items: center;
-  gap: .25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.fe__editor-actions::-webkit-scrollbar { display: none; }
-.fe__editor-actions .btn {
-  flex-shrink: 0;
-  height: var(--tap-xs);
-  min-height: var(--tap-xs);
-  padding: 0 .5rem;
-  font-size: .78rem;
-  font-weight: 600;
-  border-radius: var(--r-sm);
-  gap: 4px;
-}
-.fe__editor-actions .fe__iconbtn {
-  width: var(--tap-xs);
-  min-width: var(--tap-xs);
-  height: var(--tap-xs);
-  min-height: var(--tap-xs);
-}
-@media (any-pointer: coarse), (max-width: 719px) {
-  .fe__row { min-height: var(--tap); }
-  .fe__editor-head { padding-block: 0; }
-  .fe__editor-actions { padding-block: var(--compact-pad); }
-  .fe__editor-actions .fe__iconbtn { margin-inline: var(--compact-pad); }
-  .fe__editor-actions .btn,
-  .fe__sheet:not(.fe__sheet--full) .fe__editor-actions .fe__draft-craft { min-width: var(--tap); }
-  .fe__editor-nav .fe__iconbtn { min-width: var(--tap); min-height: var(--tap); }
-}
+.fe__editor-actions,
 .fe__editor-nav {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--fe-gap);
 }
-/* Full editor on wider screens: a hairline divides the file actions from
-   the sheet navigation that ends the row. */
-@media (min-width: 720px) {
-  .fe__editor-nav::before {
-    content: '';
-    width: 1px;
-    height: 16px;
-    margin-right: 2px;
-    background: var(--border-strong);
-  }
+/* A hairline divides the file's actions from the view controls: the
+   full-screen button and the ✕, which end the row. */
+.fe__editor-nav::before {
+  content: '';
+  width: 1px;
+  height: 16px;
+  margin-right: 4px;
+  background: var(--border-strong);
+}
+/* No actions (a plain image): nothing to divide. */
+.fe__editor-actions:empty,
+.fe__editor-actions:empty + .fe__editor-nav::before { display: none; }
+
+@media (any-pointer: coarse), (max-width: 719px) {
+  .fe__row { min-height: var(--tap); }
 }
 
 .fe__editor-host {

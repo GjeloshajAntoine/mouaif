@@ -37,6 +37,7 @@ import { useModal } from '../hooks/useModal.js';
 import { ConfirmSheet } from './inspector/ConfirmSheet.jsx';
 import { ARTIFACTS_CHANGED } from './chat/extensionEvents.js';
 import { ExtensionMenu } from './chat/ExtensionMenu.jsx';
+import { Icon } from './Icon.jsx';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -206,6 +207,24 @@ async function apiReadMedia(projectDir, filePath, chatId) {
   return { body: r.body };
 }
 
+// ---- Bar buttons -------------------------------------------------------
+
+// Every button in the modal's bars. `text` adds a visible label; with
+// `compact` it is hidden on phones, where the icon stands alone so a whole
+// file bar fits on one row. `label` is always the accessible name.
+function BarButton({ icon, label, text, compact, class: extraClass, children, ...rest }) {
+  return h('button', {
+    type: 'button',
+    'aria-label': label,
+    title: label,
+    ...rest,
+    class: 'icon-btn fe__btn' + (text ? ' fe__btn--text' : '') + (compact ? ' fe__btn--compact' : '') + (extraClass ? ' ' + extraClass : '')
+  },
+    children || (icon ? h(Icon, { name: icon, size: 16 }) : null),
+    text ? h('span', { class: 'fe__btn-label' }, text) : null
+  );
+}
+
 // ---- Component ---------------------------------------------------------
 
 export function FileEditorView(props) {
@@ -238,9 +257,7 @@ export function FileEditorView(props) {
   const [draftCraftPayload, setDraftCraftPayload] = useState(null);
   const editorHostRef = useRef(null);
   const viewRef = useRef(null);     // CodeMirror EditorView
-  // editorFull hides the file list so the editor takes the whole
-  // pane. Default is false (split layout) — toggling off restores
-  // the same layout the modal opened with.
+  // Full screen for the open file: hides the file list and the modal's top bar.
   const [editorFull, setEditorFull] = useState(false);
   // saveRef always points to the latest save callback. CodeMirror's
   // keymap is configured once per open, so without this the Ctrl+S
@@ -336,17 +353,19 @@ export function FileEditorView(props) {
   const openPath = useCallback(async (relOrAbs) => {
     if (!(await confirmDiscardIfDirty('Switch file'))) return;
     const seq = ++openSeqRef.current;
-    // Opening a text file means the preview pane is no longer
-    // current. Clear it so the editor owns the right-hand pane.
-    setOpenMedia(null);
-    setMediaStatus('');
+    // A preview stays up until the text is here, so full screen doesn't drop
+    // back to the file list for the length of the request.
+    if (openMedia) setMediaStatus('loading…');
     setEditorStatus('loading…');
     const r = await apiRead(projectDir, relOrAbs, chatId);
     if (seq !== openSeqRef.current) return;
     if (r.error) {
       setEditorStatus(r.error);
+      if (openMedia) setMediaStatus(r.error);
       return;
     }
+    setOpenMedia(null);
+    setMediaStatus('');
     // Swap the editor into the new file. We mount the view once and
     // reconfigure it via setState on every open so the DOM node
     // persists (faster second open, preserves scroll position when
@@ -362,7 +381,7 @@ export function FileEditorView(props) {
     setOpenFile(file);
     setDirty(false);
     setEditorStatus(file.size + ' bytes');
-  }, [projectDir, chatId, confirmDiscardIfDirty]);
+  }, [projectDir, chatId, openMedia, confirmDiscardIfDirty]);
 
   // Open an image for preview. SVG can be edited as text, so callers
   // pass `forceText: true` when the user picks "Edit" from the
@@ -767,52 +786,29 @@ export function FileEditorView(props) {
     return h(Fragment, null, items);
   }
 
-  // One layout toggle, shared by both header variants so it keeps its
-  // place, its label and its pressed state across the switch.
-  // aria-pressed tracks "file list shown". The glyph is a panel outline:
-  // the list's pane is filled while it is shown and empty while hidden.
-  // Phones stack the list above the editor and wider screens put it on
-  // the left, so the SVG holds both shapes and CSS shows the one that
-  // matches the current layout.
-  const listShown = !editorFull;
-  const layoutToggle = h('button', {
-    class: 'icon-btn fe__iconbtn fe__layout-toggle' + (listShown ? ' is-active' : ''),
-    type: 'button',
-    onClick: () => setEditorFull((v) => !v),
-    'aria-label': 'Show file list',
-    'aria-pressed': listShown ? 'true' : 'false',
-    title: listShown ? 'Hide file list (full editor)' : 'Show file list (split view)'
-  },
-    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round' },
-      h('rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }),
-      h('g', { class: 'fe__layout-icon fe__layout-icon--stack' },
-        h('path', { d: 'M3 10h18' }),
-        listShown ? h('path', { d: 'M5 6h14v3H5z', fill: 'currentColor', stroke: 'none' }) : null
-      ),
-      h('g', { class: 'fe__layout-icon fe__layout-icon--side' },
-        h('path', { d: 'M9 4v16' }),
-        listShown ? h('path', { d: 'M5 6h3v12H5z', fill: 'currentColor', stroke: 'none' }) : null
-      )
-    )
-  );
+  // Full screen applies to the open file, so its button lives in that file's bar
+  // and keeps that place in both states. The arrows point the way a tap goes,
+  // and the button is lit only while full screen is on. With no file open there
+  // is nothing to enlarge: the button is gone and the list always shows.
+  const hasPane = !!(openFile || openMedia);
+  const full = editorFull && hasPane;
+  const fullBtn = h(BarButton, {
+    class: 'fe__full-btn' + (full ? ' is-active' : ''),
+    icon: full ? 'shrink' : 'expand',
+    label: full ? 'Exit full screen' : 'Full screen',
+    title: full ? 'Exit full screen (show the file list)' : 'Full screen (hide the file list)',
+    onClick: () => setEditorFull(!full)
+  });
   // files.action views (docs/features/extensions.md) sit just before Close.
   const closeBtn = h(Fragment, null,
     h(ExtensionMenu, { projectDir, slot: 'files.action', class: 'fe__ext' }),
-    h('button', { class: 'icon-btn icon-btn--close fe__iconbtn', type: 'button', onClick: handleClose, 'aria-label': 'Close', title: 'Close' },
-      h('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
-        h('path', { d: 'M18.3 5.71 12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.3 19.71 2.88 18.3 9.17 12 2.88 5.71 4.3 4.3l6.29 6.29 6.3-6.29 1.41 1.41Z', fill: 'currentColor' })
-      )
-    ));
-  const hasPane = !!(openFile || openMedia);
-  // Full editor on mobile when a file is open: hide the file list so the
-  // editor gets the full sheet height instead of sharing with the stacked list.
-  // Tapping the layout toggle (or closing the file) brings the list back.
-  const navInPane = editorFull && hasPane;
+    h(BarButton, { class: 'icon-btn--close', icon: 'close', label: 'Close', onClick: handleClose }));
   // Renaming, deleting and the rest of an artifact's actions stay in its sheet.
   const manageBtn = (relPath) => (isArtifact(relPath) && onManageArtifact
-    ? h('button', { class: 'btn tap-target', type: 'button', onClick: () => manageArtifact(relPath), title: 'Rename, delete, download or use it in a message' }, 'Manage')
+    ? h(BarButton, { icon: 'more', label: 'Manage artifact', text: 'Manage', compact: true, onClick: () => manageArtifact(relPath), title: 'Rename, delete, download or use it in a message' })
     : null);
   const canGoUp = !!parentRel();
+  const upBtn = h(BarButton, { icon: 'arrow-up', label: 'Up one folder', disabled: !canGoUp, onClick: goUp, title: 'Up' });
   const visibleCount = filterText.trim()
     ? (filteredEntries.length + '/' + entries.length)
     : (listStatus || (entries.length + ' items'));
@@ -830,20 +826,11 @@ export function FileEditorView(props) {
     'aria-label': 'File editor',
     onClick: (ev) => { if (ev.target === ev.currentTarget) handleClose(); }
   },
-    h('div', { class: 'fe__sheet' + (editorFull ? ' fe__sheet--full' : ''), ref: sheetRef },
-!navInPane && h('div', { class: 'fe__head' },
-  editorFull
+    h('div', { class: 'fe__sheet' + (full ? ' fe__sheet--full' : ''), ref: sheetRef },
+!full && h('div', { class: 'fe__head' },
+  pathEditOpen
   ? h('div', { class: 'fe__path-row' },
-  h('span', { class: 'fe__head-title' }, 'Files'),
-  h('div', { class: 'fe__head-actions' }, layoutToggle, closeBtn)
-  )
-  : pathEditOpen
-  ? h('div', { class: 'fe__path-row' },
-    h('button', { class: 'icon-btn fe__iconbtn', type: 'button', disabled: !canGoUp, onClick: goUp, 'aria-label': 'Up one folder', title: 'Up' },
-    h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
-    h('path', { d: 'M12 4 4 12l8 8 1.4-1.4L8.8 14H20v-2H8.8l4.6-4.6L12 4Z', fill: 'currentColor', transform: 'rotate(90 12 12)' })
-    )
-    ),
+    upBtn,
     h('div', { class: 'fe__path-input-wrap' },
     h('input', {
     ref: pathInputRef,
@@ -858,67 +845,36 @@ export function FileEditorView(props) {
     autocomplete: 'off'
     })
     ),
-    h('button', { class: 'btn fe__go-btn', type: 'button', onClick: onPathGo, 'aria-label': 'Go to folder', title: 'Go' }, 'Go'),
-    h('button', {
-    class: 'icon-btn fe__iconbtn',
-    type: 'button',
-    onClick: () => { setPathEditOpen(false); setDirDisplay(currentDir.current || ''); },
-    'aria-label': 'Cancel path edit',
-    title: 'Back to breadcrumbs'
-    },
-    // An undo arrow, so it does not read as the sheet's Close (×) beside it.
-    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
-    h('path', { d: 'M9 14 4 9l5-5' }),
-    h('path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11' })
-    )
-    ),
-    h('div', { class: 'fe__head-actions' }, layoutToggle, closeBtn)
+    h(BarButton, { icon: 'check', label: 'Go to folder', onClick: onPathGo, title: 'Go' }),
+    // An undo arrow, so it does not read as the sheet's Close beside it.
+    h(BarButton, {
+      icon: 'undo',
+      label: 'Cancel path edit',
+      title: 'Back to breadcrumbs',
+      onClick: () => { setPathEditOpen(false); setDirDisplay(currentDir.current || ''); }
+    }),
+    h('div', { class: 'fe__head-actions' }, closeBtn)
   )
   : h(Fragment, null,
     h('div', { class: 'fe__path-row' },
-    h('button', { class: 'icon-btn fe__iconbtn', type: 'button', disabled: !canGoUp, onClick: goUp, 'aria-label': 'Up one folder', title: 'Up' },
-    h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
-    h('path', { d: 'M12 4 4 12l8 8 1.4-1.4L8.8 14H20v-2H8.8l4.6-4.6L12 4Z', fill: 'currentColor', transform: 'rotate(90 12 12)' })
-    )
-    ),
+    upBtn,
     h('span', { class: 'fe__head-title' }, 'Files'),
     h('div', { class: 'fe__head-actions' },
-    h('button', {
-    class: 'icon-btn fe__iconbtn',
-    type: 'button',
-    onClick: () => setPathEditOpen(true),
-    'aria-label': 'Edit folder path',
-    title: 'Type a folder path'
-    },
-    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
-      h('path', { d: 'M12 20h9' }),
-      h('path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' })
-    )
-    ),
-    h('button', {
-    class: 'icon-btn fe__iconbtn' + (filterOpen || filterText ? ' is-active' : ''),
-    type: 'button',
-    onClick: () => {
-      setFilterOpen((v) => {
-      if (v) setFilterText('');
-      return !v;
-      });
-    },
-    'aria-label': 'Filter files',
-    'aria-pressed': filterOpen ? 'true' : 'false',
-    title: 'Filter files in this folder'
-    },
-    h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' },
-      h('circle', { cx: 11, cy: 11, r: 7 }),
-      h('path', { d: 'm20 20-3.5-3.5' })
-    )
-    ),
-    h('button', { class: 'icon-btn fe__iconbtn' + (loading ? ' is-spinning' : ''), type: 'button', onClick: () => loadDir(currentDir.current), 'aria-label': 'Refresh', title: 'Refresh' },
-    h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, 'aria-hidden': 'true' },
-      h('path', { d: 'M12 4V1L7 6l5 5V7c3.31 0 6 2.69 6 6 0 1-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 13c0-4.42-3.58-8-8-8Zm-5.3 7.7A7.93 7.93 0 0 0 4 13c0 4.42 3.58 8 8 8v3l5-5-5-5v3c-3.31 0-6-2.69-6-6 0-1 .25-1.97.7-2.8L5.24 10.24Z', fill: 'currentColor' })
-    )
-    ),
-    layoutToggle,
+    h(BarButton, { icon: 'pencil', label: 'Edit folder path', title: 'Type a folder path', onClick: () => setPathEditOpen(true) }),
+    h(BarButton, {
+      icon: 'search',
+      label: 'Filter files',
+      title: 'Filter files in this folder',
+      class: filterOpen || filterText ? 'is-active' : '',
+      'aria-pressed': filterOpen ? 'true' : 'false',
+      onClick: () => {
+        setFilterOpen((v) => {
+          if (v) setFilterText('');
+          return !v;
+        });
+      }
+    }),
+    h(BarButton, { icon: 'refresh', label: 'Refresh', class: loading ? 'is-spinning' : '', onClick: () => loadDir(currentDir.current) }),
     closeBtn
     )
     ),
@@ -926,7 +882,7 @@ export function FileEditorView(props) {
     h('div', { ref: crumbsRef, class: 'fe__crumbs', 'aria-label': 'Breadcrumb' }, renderBreadcrumb())
     )
   ),
-        !editorFull && filterOpen && h('div', { class: 'fe__filter-row' },
+        filterOpen && h('div', { class: 'fe__filter-row' },
           h('input', {
             ref: filterInputRef,
             class: 'input fe__filter-input',
@@ -938,13 +894,12 @@ export function FileEditorView(props) {
             spellcheck: 'false',
             autocomplete: 'off'
           }),
-          filterText ? h('button', {
-            class: 'icon-btn fe__iconbtn',
-            type: 'button',
-            onClick: () => { setFilterText(''); if (filterInputRef.current) filterInputRef.current.focus(); },
-            'aria-label': 'Clear filter',
-            title: 'Clear'
-          }, '✕') : null,
+          filterText ? h(BarButton, {
+            icon: 'close',
+            label: 'Clear filter',
+            title: 'Clear',
+            onClick: () => { setFilterText(''); if (filterInputRef.current) filterInputRef.current.focus(); }
+          }) : null,
           h('span', { class: 'fe__filter-count' }, visibleCount)
         )
       ),
@@ -1009,24 +964,22 @@ export function FileEditorView(props) {
             // switch to the editor for it. Other
             // image types stay read-only.
             (openMedia.ext === '.svg' || (openMedia.mime === 'image/svg+xml'))
-            ? h('button', {
-            class: 'btn tap-target',
-            type: 'button',
-            onClick: () => openMediaPath(openMedia.relPath, { forceText: true }),
-            title: 'Open this file in the code editor'
-            }, 'Edit')
+            ? h(BarButton, {
+              icon: 'pencil',
+              label: 'Edit as text',
+              text: 'Edit',
+              compact: true,
+              title: 'Open this file in the code editor',
+              onClick: () => openMediaPath(openMedia.relPath, { forceText: true })
+            })
             : null,
-            manageBtn(openMedia.relPath),
-            h('button', {
-            class: 'icon-btn fe__iconbtn tap-target',
-            type: 'button',
-            onClick: () => { setOpenMedia(null); setMediaStatus(''); },
-            'aria-label': 'Close preview',
-            title: 'Close preview'
-            }, '✕')
+            manageBtn(openMedia.relPath)
           ),
-          // Sheet navigation goes last so Close stays at the far right.
-          navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
+          // One ✕ here: it closes the preview in split view, and the modal in
+          // full screen, where the top bar with the other Close is gone.
+          h('div', { class: 'fe__editor-nav' }, fullBtn, full
+            ? closeBtn
+            : h(BarButton, { icon: 'close', label: 'Close preview', onClick: () => { setOpenMedia(null); setMediaStatus(''); } }))
           ),
                 // Every previewable image — SVG included — renders through
                 // this single <img>. An SVG loaded from a data: URL as an
@@ -1059,51 +1012,38 @@ export function FileEditorView(props) {
             dirty ? h('span', { class: 'fe__dirty-dot', 'aria-label': 'unsaved changes' }, '•') : null
             )
             ),
-            h('div', { class: 'fe__editor-actions' + (isArtifact(openFile.relPath) ? ' fe__editor-actions--artifact' : '') },
+            h('div', { class: 'fe__editor-actions' },
             manageBtn(openFile.relPath),
-            h('button', {
-            class: 'icon-btn fe__iconbtn fe__find-btn tap-target',
-            type: 'button',
-            onClick: openSearchInEditor,
-            'aria-label': 'Find in file',
-            title: 'Find / replace in file (Ctrl/Cmd+F)'
-            },
-            h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' },
-              h('circle', { cx: 11, cy: 11, r: 7 }),
-              h('path', { d: 'm20 20-3.5-3.5' })
-            )
+            h(BarButton, { icon: 'search', label: 'Find in file', title: 'Find / replace in file (Ctrl/Cmd+F)', onClick: openSearchInEditor }),
+            h(BarButton, {
+              class: 'fe__draft-craft',
+              icon: 'inbox',
+              label: 'Draft Craft',
+              text: 'Draft Craft',
+              compact: true,
+              title: 'Add the selected code to any chat draft',
+              disabled: saving,
+              onClick: openDraftCraft
+            }),
+            h(BarButton, {
+              icon: 'undo',
+              label: 'Revert',
+              text: 'Revert',
+              compact: true,
+              title: 'Revert to the last saved version',
+              disabled: !dirty || saving,
+              onClick: revert
+            }),
+            h(BarButton, {
+              class: 'fe__save-btn',
+              label: 'Save file',
+              text: saving ? 'Saving…' : 'Save',
+              title: 'Save (Ctrl/Cmd+S)',
+              disabled: !dirty || saving,
+              onClick: save
+            })
             ),
-            h('button', {
-            class: 'btn fe__draft-craft tap-target',
-            type: 'button',
-            onClick: openDraftCraft,
-            disabled: saving,
-            'aria-label': 'Draft Craft',
-            title: 'Add the selected code to any chat draft'
-            },
-            h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': 'true' },
-              h('path', { d: 'M4 4h16v13a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V4Zm2 2v9h4a2 2 0 0 0 4 0h4V6H6Z', fill: 'currentColor' })
-            ),
-            h('span', null, 'Draft Craft')
-            ),
-            h('button', {
-            class: 'btn fe__revert-btn tap-target',
-            type: 'button',
-            onClick: revert,
-            disabled: !dirty || saving,
-            title: 'Revert to the last saved version'
-            }, 'Revert'),
-            h('button', {
-            class: 'btn btn--primary fe__save-btn tap-target',
-            type: 'button',
-            onClick: save,
-            disabled: !dirty || saving,
-            title: 'Save (Ctrl/Cmd+S is wired to the editor save keymap via the browser default)',
-            'aria-label': 'Save file'
-            }, saving ? 'Saving…' : 'Save')
-            ),
-            // Sheet navigation goes last so Close stays at the far right.
-            navInPane && h('div', { class: 'fe__editor-nav' }, layoutToggle, closeBtn)
+            h('div', { class: 'fe__editor-nav' }, fullBtn, full ? closeBtn : null)
             ),
                 h('div', { ref: editorHostRef, class: 'fe__editor-host' }),
                 h('div', { class: 'fe__editor-status' },
