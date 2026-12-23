@@ -48,7 +48,15 @@ function fixture(binary, version = '1.0.129') {
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('GitHub Copilot CLI ${version}'); process.exit(0); }
-let prompt = fs.readFileSync(0, 'utf8');
+// With web search on, answers share standard input with the prompt, so it stays
+// open: read only the prompt's line.
+const search = args.includes('--permission-prompt-tool');
+const readLine = () => {
+  const bytes = [], byte = Buffer.alloc(1);
+  while (fs.readSync(0, byte, 0, 1) && byte[0] !== 10) bytes.push(byte[0]);
+  return Buffer.from(bytes).toString();
+};
+let prompt = search ? readLine() : fs.readFileSync(0, 'utf8');
 // The images as this CLI would find them, in order.
 let images = args.flatMap((a, i) => a.startsWith('--image=') ? [a.slice(8)] : a === '--attachment' ? [args[i + 1]] : [])
   .concat(${binary === 'gemini'} ? (prompt.match(/@\\S+/g) || []).map(f => f.slice(1)) : []).map(f => fs.readFileSync(f, 'base64'));
@@ -74,7 +82,31 @@ const systemFile = args.includes('--system-prompt-file') ? args[args.indexOf('--
 const system = systemFile && fs.readFileSync(systemFile, 'utf8');
 fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, images, system, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold, configs: settings.modelConfigs })+'\\n');
 const rows = ${JSON.stringify(samples[binary])};
-if (args.some(a => a.startsWith('exercise'))) {
+if (search) {
+  // Two searches at once and one tool that was never offered, as Claude Code
+  // prints them. The results come back in reverse order.
+  const print = row => fs.writeSync(1, JSON.stringify(row) + '\\n');
+  const ask = (id, tool_name, input) => {
+    print({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'tool_use', id, name: tool_name } } });
+    print({ type: 'control_request', request_id: 'r-' + id, request: { subtype: 'can_use_tool', tool_name, input, tool_use_id: id } });
+  };
+  ask('one', 'WebSearch', { query: 'first', allowed_domains: ['example.com'] });
+  ask('two', 'WebSearch', { query: 'second' });
+  ask('three', 'Bash', { command: 'false' });
+  const answers = {};
+  for (let i = 0; i < 3; i++) {
+    const { request_id, response } = JSON.parse(readLine()).response;
+    answers[request_id] = response;
+  }
+  fs.writeFileSync(${JSON.stringify(path.join(root, 'answers'))}, JSON.stringify(answers));
+  for (const id of ['two', 'one']) {
+    const allowed = answers['r-' + id].behavior === 'allow';
+    print({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: !allowed, content: allowed ? 'found ' + id : 'refused' }] } });
+  }
+  for (const row of rows) print(row);
+  if (readLine()) process.exitCode = 9;
+}
+else if (args.some(a => a.startsWith('exercise'))) {
   if (args.includes('exercise-silent')) {
     // Text, then tools, then only the terminal row.
     const last = rows.pop();
@@ -151,16 +183,16 @@ async function run() {
       const withSettings = extra => plain.map(a => (a === '{"showThinkingSummaries":true}' ? JSON.stringify({ showThinkingSummaries: true, ...extra }) : a));
       assert.deepEqual(build('off'), provider === 'claude-cli' ? withSettings({ alwaysThinkingEnabled: false }) : plain);
       const sampling = { temperature: 0.5, top_p: 0.9, top_k: 20, frequency_penalty: 0.1, presence_penalty: -0.1, seed: 1, stop: ['END'] };
-      const all = buildWith({ verbosity: 'low', summary: 'auto', fastMode: true, longContext: true, maxOutputTokens: 99, ...sampling });
+      const all = buildWith({ verbosity: 'low', summary: 'auto', fastMode: true, longContext: true, nativeWebSearch: true, maxOutputTokens: 99, ...sampling });
       assert.deepEqual(all.args, {
-        'claude-cli': withSettings({ fastMode: true }),
+        'claude-cli': [...withSettings({ fastMode: true }).map(a => a || 'WebSearch'), '--permission-prompt-tool', 'stdio', '--permission-mode', 'manual'],
         'codex-cli': [...plain.slice(0, at), '-c', 'model_verbosity="low"', '-c', 'model_reasoning_summary="auto"',
           '-c', 'service_tier="priority"', '-c', 'model_context_window=872000', ...plain.slice(at)],
         'copilot-cli': [...plain, '--context', 'long_context']
       }[provider] || plain, 'each CLI only gets options it has');
-      assert.deepEqual(all.options, { 'claude-cli': { fastMode: true }, 'codex-cli': { verbosity: 'low', summary: 'auto', fastMode: true, longContext: true },
+      assert.deepEqual(all.options, { 'claude-cli': { fastMode: true, nativeWebSearch: true }, 'codex-cli': { verbosity: 'low', summary: 'auto', fastMode: true, longContext: true },
         'gemini-cli': sampling, 'copilot-cli': { longContext: true } }[provider]);
-      assert.deepEqual(buildWith({ fastMode: false, longContext: false, verbosity: 'x" y', temperature: 9 }).args,
+      assert.deepEqual(buildWith({ fastMode: false, longContext: false, nativeWebSearch: false, verbosity: 'x" y', temperature: 9 }).args,
         { 'claude-cli': withSettings({ fastMode: false }), 'copilot-cli': [...plain, '--context', 'default'] }[provider] || plain);
       for (const slice of ['transcription', 'image']) assert.deepEqual((await call(live + '&purpose=' + slice)).models, []);
       assert.equal(await offeredModel(provider, 'default'), null);
@@ -224,6 +256,78 @@ async function run() {
     const output = path.join(work, 'result.txt');
     assert.equal(fs.existsSync(output), approved);
     if (approved) fs.unlinkSync(output);
+    }
+    // Claude Code's own web search: the option allows it, so nothing asks. It
+    // has the card, history and hooks of any other tool.
+    const NAME = require('../src/cli-native-tools.js').NAME;
+    const searcher = { id: 'default', provider: 'claude-cli', nativeWebSearch: true };
+    const searchWith = async more => {
+      const events = [];
+      const result = await ai.streamChat({
+        model: searcher, projectDir: project, chatId: chat.id, enabledTools: ['read_file'], messages,
+        signal: AbortSignal.timeout(10000), ...more,
+        onEvent(name, data) { events.push({ name, data }); more?.onEvent?.(name, data); }
+      });
+      return { result, events, of: name => events.filter(e => e.name === name).map(e => e.data) };
+    };
+    const answers = () => JSON.parse(fs.readFileSync(path.join(root, 'answers'), 'utf8'));
+    for (const enabledTools of [undefined, [], ['read_file']]) {
+      const { result, events, of } = await searchWith({ enabledTools });
+      assert.ok(result.ok, JSON.stringify(result.error));
+      assert.equal(of('authorization_required').length, 0, 'the option is the permission');
+      assert.ok(of('tool_call').every(d => d.name === NAME));
+      assert.deepEqual(of('tool_call').map(d => d.args), [{ query: 'first', allowed_domains: ['example.com'] }, { query: 'second' }]);
+      const byId = Object.fromEntries(of('tool_call').map(d => [d.id, d.args.query]));
+      assert.deepEqual(Object.fromEntries(of('tool_result').map(d => [byId[d.id], d.result.content[0].text])), { first: 'found one', second: 'found two' });
+      const reply = answers();
+      assert.deepEqual([reply['r-one'].behavior, reply['r-one'].updatedInput], ['allow', { query: 'first', allowed_domains: ['example.com'] }]);
+      assert.equal(reply['r-two'].behavior, 'allow');
+      assert.equal(reply['r-three'].behavior, 'deny', 'no other built-in tool runs');
+      assert.ok(events.findLastIndex(e => e.name === 'tool_result') < events.findIndex(e => e.name === 'message'), 'cards are complete before the reply');
+      assert.equal(of('message').map(d => d.delta).join(''), 'answer:claude');
+      assert.match(readCalls().at(-1).prompt, /WebSearch is also available/);
+    }
+    { // A hook can still stop a search, by blocking it or asking for a card.
+      const hooks = require('../src/hooks.js');
+      const { runHooks } = hooks;
+      hooks.runHooks = async (event, data, ctx) => (event !== 'tool.before' ? runHooks(event, data, ctx) : data.args.query === 'first'
+        ? { decision: 'block', reason: 'no searching', by: 'h', notes: [] } : { decision: 'ask', reason: 'check', by: 'h', notes: [] });
+      try {
+        const { result, of } = await searchWith();
+        assert.ok(result.ok, JSON.stringify(result.error));
+        assert.deepEqual(of('tool_result').map(d => [d.ok, d.result.code]), [[false, 'EHOOK_BLOCKED'], [false, 'EHOOK_BLOCKED']]);
+        assert.deepEqual([answers()['r-one'].behavior, answers()['r-two'].behavior], ['deny', 'deny']);
+        assert.match(answers()['r-one'].message, /no searching/);
+      } finally { hooks.runHooks = runHooks; }
+    }
+    { // Without any mouaif tool, not even skills.
+      const run = (_call, _signal, go) => go({ query: 'first' }).then(r => ({ ok: r.ok, text: r.content }));
+      const { body } = await ai.ENDPOINTS['claude-cli'].openStream(ai.BUILDERS['claude-cli'](searcher, messages), AbortSignal.timeout(10000), { specs: [], invoke: run });
+      let printed = '';
+      for await (const chunk of body) printed += chunk;
+      assert.match(printed, /answer:claude/);
+      assert.match(readCalls().at(-1).prompt, /^WebSearch is the only tool available/);
+      assert.equal(readCalls().at(-1).args.includes('--mcp-config'), false);
+    }
+    {
+      const { result, of } = await searchWith('allow', () => 'deny', { enabledTools: ['read_file'] });
+      assert.ok(result.ok, JSON.stringify(result.error));
+      assert.equal(of('authorization_required').length, 0);
+      assert.deepEqual(of('tool_result').map(d => d.ok), [true, true]);
+      assert.match(readCalls().at(-1).prompt, /^Use only mouaif MCP tools.*WebSearch is also available/);
+    }
+    { // Without a chat, the option does nothing.
+      const result = await ai.chat(searcher, messages);
+      assert.ok(result.ok, JSON.stringify(result.error));
+      const { args } = readCalls().at(-1);
+      assert.equal(args[args.indexOf('--tools') + 1], '');
+      assert.equal(args.includes('--permission-prompt-tool'), false);
+    }
+    { // Stop during a search.
+      const stop = new AbortController();
+      const { result } = await searchWith({ signal: stop.signal, onEvent(name) { if (name === 'tool_call') setImmediate(() => stop.abort()); } });
+      assert.equal(result.error.code, 'EABORTED');
+      assert.equal(fs.existsSync(readCalls().at(-1).cwd), false);
     }
     // Ending on a tool call is a finished turn, not a failure, for every CLI.
     // The approval wait must not count as generation time.

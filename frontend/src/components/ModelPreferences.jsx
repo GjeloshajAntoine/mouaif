@@ -21,7 +21,7 @@ const groups = {
   Output: ['fastMode', 'maxOutputTokens', 'verbosity', 'stop'],
   Context: ['contextWindow', 'longContext'],
   Sampling: [],
-  Tools: ['parallelToolCalls']
+  Tools: ['parallelToolCalls', 'nativeWebSearch']
 };
 
 function display(value) {

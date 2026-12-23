@@ -26,6 +26,7 @@ const longContext = { key: 'longContext', label: 'Long context (higher usage)', 
 // Copilot not at all, so for them it stays in the conversation.
 // `attach`: adds the images, saved as `files` in the private folder, and
 // returns what to write to standard input.
+// `nativeWebSearch` keeps standard input open: see src/cli-native-permissions.js.
 const clients = {
   'claude-cli': {
     binary: 'claude', label: 'Claude Code', env: ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN'],
@@ -37,13 +38,17 @@ const clients = {
     // up to three times, then fails the turn.
     // Offered for every model: Claude Code ignores `off` and fast mode on one
     // that does not support them.
-    fields: [reasoning(['off', ...EFFORTS]), { key: 'fastMode', label: 'Fast mode (higher cost)', type: 'boolean' }],
-    optionArgs({ thinkingLevel, fastMode }) {
+    fields: [reasoning(['off', ...EFFORTS]), { key: 'fastMode', label: 'Fast mode (higher cost)', type: 'boolean' },
+      { key: 'nativeWebSearch', label: 'Native web search', type: 'boolean' }],
+    optionArgs({ thinkingLevel, fastMode, nativeWebSearch }) {
       const off = thinkingLevel === 'off';
       // Without showThinkingSummaries, current models send their thinking
       // blocks empty.
       const settings = { showThinkingSummaries: true, fastMode, alwaysThinkingEnabled: off ? false : undefined };
-      return ['--settings', JSON.stringify(settings), ...(thinkingLevel && !off ? ['--effort', thinkingLevel] : [])];
+      return ['--tools', nativeWebSearch ? 'WebSearch' : '', '--settings', JSON.stringify(settings),
+        ...(thinkingLevel && !off ? ['--effort', thinkingLevel] : []),
+        // Its only built-in tool. The requests let mouaif run hooks and show it.
+        ...(nativeWebSearch ? ['--permission-prompt-tool', 'stdio', '--permission-mode', 'manual'] : [])];
     },
     systemFile: (file, args) => args.push('--system-prompt-file', file),
     attach(input, images, _files, args) {
@@ -52,7 +57,7 @@ const clients = {
         { type: 'text', text: imageName(i) }, { type: 'image', source: { type: 'base64', media_type: mimeType, data } }]);
       return JSON.stringify({ type: 'user', message: { role: 'user', content: [...content, { type: 'text', text: input }] } }) + '\n';
     },
-    args: ['--print', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
+    args: ['--print', '--safe-mode', '--strict-mcp-config', '--no-session-persistence',
       '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
   },
   'codex-cli': {
@@ -291,9 +296,12 @@ async function* output({ provider, args, prompt, system, images, options: modelO
   const client = clients[provider];
   const file = await executable(client.binary);
   const cwd = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mouaif-ai-'));
+  // Only set in a chat (src/ai-stream.js).
+  const search = modelOptions?.nativeWebSearch === true;
   let bridge;
+  let native;
   try {
-    if (tools) bridge = await require('./cli-mcp.js').openBridge(cwd, tools, signal);
+    if (tools?.specs.length) bridge = await require('./cli-mcp.js').openBridge(cwd, tools, signal);
     const options = { cwd, env: environment(client, cwd), windowsHide: true, shell: false };
     args = args.slice();
     if (system) {
@@ -302,9 +310,10 @@ async function* output({ provider, args, prompt, system, images, options: modelO
       client.systemFile(systemFile, args, options.env);
     }
     let input = (bridge
-      ? 'Use only mouaif MCP tools for actions. Their paths are relative to the chat working folder, not this temporary directory. Respect any denial.\n'
-      : 'No tools are available.\n') + prompt;
-    if (images.length) {
+      ? 'Use only mouaif MCP tools for actions. Their paths are relative to the chat working folder, not this temporary directory. Respect any denial.'
+        + (search ? ' WebSearch is also available, for web searches.' : '')
+      : search ? 'WebSearch is the only tool available.' : 'No tools are available.') + '\n' + prompt;
+    if (images.length || search) {
       const files = images.map(({ mimeType }, i) => `image-${i + 1}.${mimeType.slice('image/'.length)}`);
       await Promise.all(files.map((name, i) => fs.promises.writeFile(path.join(cwd, name), images[i].data, { encoding: 'base64', mode: 0o600 })));
       input = client.attach(input, images, files, args);
@@ -339,14 +348,33 @@ async function* output({ provider, args, prompt, system, images, options: modelO
     try {
       child.stderr.on('data', chunk => { if (stderr.length < 2048) stderr += chunk.toString().slice(0, 2048); });
       child.stdin.on('error', () => { /* early exit: prefer the CLI error */ });
-      child.stdin.end(input);
+      if (search) {
+        // Its answers share standard input with the prompt.
+        native = require('./cli-native-permissions.js').open({
+          invoke: tools.invoke, signal, write: row => child.stdin.write(JSON.stringify(row) + '\n')
+        });
+        child.stdin.write(input);
+      } else child.stdin.end(input);
       let bytes = 0;
+      let rest = Buffer.alloc(0);
       for await (const chunk of child.stdout) {
         bytes += chunk.length;
         // Claude Code repeats each tool result here, pictures included.
         if (bytes > 64 * 1024 * 1024) throw new Error('CLI output exceeds 64 MiB.');
-        yield chunk;
+        if (!native) { yield chunk; continue; }
+        rest = Buffer.concat([rest, chunk]);
+        for (let end; (end = rest.indexOf(0x0a)) >= 0;) {
+          const line = rest.subarray(0, end + 1);
+          rest = rest.subarray(end + 1);
+          let row;
+          try { row = JSON.parse(line.toString()); } catch { /* the parser reports it */ }
+          if (await native.handle(row)) continue;
+          yield line;
+          // The run is over. The CLI exits once its input ends.
+          if (row?.type === 'result') child.stdin.end();
+        }
       }
+      if (rest.length) yield rest;
       const code = await exit;
       if (spawnError) throw spawnError;
       if (code !== 0) {
@@ -362,6 +390,7 @@ async function* output({ provider, args, prompt, system, images, options: modelO
       if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     }
   } finally {
+    await native?.close();
     await bridge?.close();
     await fs.promises.rm(cwd, { recursive: true, force: true });
   }
@@ -381,8 +410,9 @@ function createParser(provider, toolsEnabled = false) {
   function* parse(_event, line) {
     const row = JSON.parse(line);
     const { type, data, item, event } = row;
-    // Native status events are not execution requests. The MCP connection
-    // below the CLI is the sole source of tool calls and UI result cards.
+    // Native status events are not execution requests. Tool calls and UI
+    // result cards come only from the MCP connection below the CLI and from
+    // src/cli-native-permissions.js.
     if (['command_execution', 'file_change'].includes(item?.type)
     || (item?.type === 'mcp_tool_call' && item.server !== 'mouaif')
     || (!toolsEnabled && (type === 'tool_use' || type === 'tool_result' || type === 'tool.execution_start'

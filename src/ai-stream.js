@@ -216,8 +216,9 @@ async function runSingleToolCall(c, cx) {
   // subagent's inherited allowlist) is not advertised and may not execute.
   // Direct composer invocations (`opts.singleToolCall`) and `activate_skill`
   // (which is governed by the Skills switches rather than the tool allowlist)
-  // bypass the tool filter.
-  if (!opts?.singleToolCall && c.name !== 'activate_skill') {
+  // bypass the tool filter. So does a tool the CLI provider runs itself
+  // (`opts.runNative`): its model option is what turns it on.
+  if (!opts?.singleToolCall && !opts?.runNative && c.name !== 'activate_skill') {
     if (opts?.nestedSubagent && ((Array.isArray(opts.enabledTools) && !toolListed(opts.enabledTools, c.name)) || inheritedOff(opts, c.name))) {
       const result = { error: { code: 'ETOOL_DISABLED', message: 'tool is outside the inherited child surface' } };
       onEvent('tool_call', { id: c.id || null, name: c.name, args });
@@ -361,6 +362,15 @@ async function runSingleToolCall(c, cx) {
       onEvent('tool_call', { id: c.id || null, name: c.name, args });
       callEmitted = true;
       if (!exec) exec = await dispatchTool(c.name, args, Object.assign({}, opts, { callId: c.id || null }));
+    } else if (opts?.runNative) {
+      // Turning the model option on is the permission: no card. A hook that
+      // wants one cannot get it here, so the call is refused.
+      onEvent('tool_call', { id: c.id || null, name: c.name, args });
+      callEmitted = true;
+      if (hookAsk) {
+        const result = { ok: false, code: 'EHOOK_BLOCKED', reason: 'The hook asks for approval, which this tool does not support.', hook: hookAsk.hook };
+        exec = { ok: false, content: JSON.stringify(result), result };
+      } else exec = await dispatchTool(c.name, args, opts);
     } else if (c.name === 'activate_skill') {
       // Activation is a read-only lookup constrained to the enum of enabled,
       // project-contained skills, so it does not require a separate approval.
@@ -1635,8 +1645,11 @@ async function streamChatInScope(opts) {
   // truncated response look successful.
   // The headless client owns its model loop. Only expose tools in a real
   // chat, not in utility prompts (review, titles, summaries, etc.).
-  const cliTools = def.localOnly && opts.projectDir && opts.chatId && !opts.noTools && visibleToolSpecs.length
-    ? { specs: visibleToolSpecs, invoke: invokeCliTool } : null;
+  const inChat = def.localOnly && opts.projectDir && opts.chatId && !opts.noTools;
+  const nativeSearch = inChat && model.provider === 'claude-cli' && model.nativeWebSearch === true;
+  const cliTools = inChat && (visibleToolSpecs.length || nativeSearch) ? { specs: visibleToolSpecs, invoke: invokeCliTool } : null;
+  // Outside a chat the option does nothing, like every other tool.
+  const requestModel = def.localOnly && !nativeSearch ? { ...model, nativeWebSearch: undefined } : model;
   const turnParser = createParser(model.provider, !!cliTools);
   const finishParser = typeof turnParser.finish === 'function' ? turnParser.finish : null;
   // A borrowed model's request is built on the adding mouaif, with its own
@@ -1645,7 +1658,7 @@ async function streamChatInScope(opts) {
   // needs its responseFormat / expectsImage.
   let req = null;
   if (!model.borrowed) {
-    try { req = buildUpstreamRequest(model, convoMessages, specs, { promptCacheKey: promptCacheKeyFor(opts) }, build); }
+    try { req = buildUpstreamRequest(requestModel, convoMessages, specs, { promptCacheKey: promptCacheKeyFor(opts) }, build); }
     catch (e) { return { ok: false, error: { code: e.code || 'EBADINPUT', message: e.message } }; }
   }
   // Anthropic streams a tool_use block's arguments as input_json_delta
@@ -1670,7 +1683,8 @@ async function streamChatInScope(opts) {
   const UPSTREAM_IDLE_MS = def.idleMs || 180000; // 3 min of total silence = stuck
   const upstreamCtl = new AbortController();
   let idleTimer = null;
-  let waitingForTool = false;
+  let waitingForTool = 0; // CLI tool calls in progress
+  let toolWaitStartedAt = 0;
   const resetIdle = () => {
     if (waitingForTool) return;
     if (idleTimer) clearTimeout(idleTimer);
@@ -1776,30 +1790,32 @@ async function streamChatInScope(opts) {
   const images = [];
   let ranCliTool = false;
 
-  async function invokeCliTool(call, toolSignal) {
+  // `runNative(args)`: set for a tool the CLI runs itself; lets it go ahead
+  // and returns its result. Only these can overlap.
+  async function invokeCliTool(call, toolSignal, runNative) {
     // MCP calls happen while the CLI is still streaming. Pause its watchdog
     // during the approval wait and execution; the tool has its own timeout.
-    waitingForTool = true;
+    if (!waitingForTool++) toolWaitStartedAt = Date.now();
     ranCliTool = true;
-    const waitStartedAt = Date.now();
     stopIdle();
     try {
       onEvent('assistant_turn_end', { content: assistantText, hasToolCalls: true });
       assistantText = '';
       turnParser.nextSegment();
       const history = [];
-      const { exec, imageParts } = await executeCall(call, { ...opts, signal: toolSignal }, onEvent, history);
+      const { exec, imageParts } = await executeCall(call, { ...opts, signal: toolSignal, runNative }, onEvent, history);
       // The runner's model-facing message includes compaction and hook
       // redactions. Never substitute the unredacted UI result here.
       const content = history.at(-1)?.content;
       const text = typeof content === 'string' ? content : JSON.stringify(content ?? { ok: exec.ok });
       return { ok: exec.ok, text, imageParts };
     } finally {
-      waitingForTool = false;
       // The CLI reports one usage total for its whole run, so tok/s spans
       // every segment. Leave out approval waits and tool execution.
-      if (roundStreamStartedAt) roundStreamStartedAt += Date.now() - waitStartedAt;
-      if (!upstreamCtl.signal.aborted) resetIdle();
+      if (!--waitingForTool) {
+        if (roundStreamStartedAt) roundStreamStartedAt += Date.now() - toolWaitStartedAt;
+        if (!upstreamCtl.signal.aborted) resetIdle();
+      }
     }
   }
   // OpenAI tool-call accumulator. Deltas arrive split across frames;
@@ -2365,6 +2381,12 @@ async function streamChatInScope(opts) {
   //   to the model as the `tool` message, and `result` is the richer
   //   object surfaced to the chat UI in the tool_result SSE event.
   async function dispatchTool(name, args, callOpts) {
+    // Run by the CLI provider that asked for it, never by mouaif.
+    if (name === require('./cli-native-tools.js').NAME) {
+      if (typeof callOpts?.runNative === 'function') return callOpts.runNative(args);
+      const result = { ok: false, code: 'ENATIVE_ONLY', error: 'Only Claude Code can run this search, with Native web search on.' };
+      return { ok: false, content: JSON.stringify(result), result };
+    }
     // Resolve on every call: a folder change takes effect within this turn,
     // including delegated tools. Never replace projectDir for permissions,
     // settings, MCP connections, attachments inventory or chat persistence.

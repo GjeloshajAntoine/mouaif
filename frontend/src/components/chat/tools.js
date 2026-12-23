@@ -244,6 +244,7 @@ export function formatToolArgs(args, toolName) {
   if (name === 'run_status') return 'read the run';
   if (name === 'schedule_list') return 'pending wake-ups';
   if (name === 'webpreview') return args.url || '';
+  if (name === 'cli_native_web_search') return args.query || '';
   if (name === 'restart_app') return args.reason || '';
   if (name === 'cli_send') return String(args.input || '') + (args.raw ? ' (keys)' : '');
   if (name === 'cli_read') return 'terminal output';
@@ -336,6 +337,7 @@ export function formatToolArgsFull(args, toolName) {
   if (name === 'run_status') return 'Read the run';
   if (name === 'schedule_list') return 'pending wake-ups';
   if (name === 'webpreview') return String(args.url || '');
+  if (name === 'cli_native_web_search') return String(args.query || '');
   if (name === 'restart_app') return String(args.reason || '');
   if (name === 'cli_send') return '$ ' + String(args.input || '') + (args.raw ? '   [keys, no Enter]' : '');
   if (name === 'cli_read') return 'Read terminal output' + (args.since ? ' after #' + args.since : '');

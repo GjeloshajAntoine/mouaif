@@ -42,7 +42,7 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
 
   | Connection | Options |
   | --- | --- |
-  | Claude Code | Reasoning **off** and **low** to **max**, fast mode |
+  | Claude Code | Reasoning **off** and **low** to **max**, fast mode, native web search |
   | Codex CLI | Reasoning **low** to **max**, verbosity, reasoning summary, fast mode, long context |
   | Gemini CLI | Reasoning **low** to **high**, temperature, Top P, Top K, frequency and presence penalty, seed, stop sequences |
   | GitHub Copilot CLI | Reasoning **low** to **max**, long context |
@@ -50,9 +50,10 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
   The options are the same for every model of a CLI, but not every model supports each one. `gpt-5.5` in Codex, for example, has no **max**, and some Gemini models refuse the penalties.
 - **Claude Code ignores what a model cannot do.** Reasoning **off** works on Opus 5, Sonnet 5, Haiku 4.5 and other older models; newer ones keep thinking. Fast mode works on Fable 5.2, Opus 5.5 and Opus 5; others, including Opus 5.6, run at normal speed. With **CLI default**, fast mode can switch to Opus 5.5.
 - **Fast mode and long context cost more.** On a Claude subscription, fast mode is billed to usage credits, not to your plan. In Codex and Copilot, these options use more of your plan. Long context applies only to models with a larger window.
+- **Claude Code can search the web.** Turn on **Native web search** in Model options. Claude Code then searches whenever it needs to, without asking you first, and each search appears in the chat as a card with its results. The option applies in chats only, not to titles or summaries. The other CLIs do not have it.
 - **Your instructions replace the CLI's own.** For Claude Code and Gemini CLI, the chat's system prompt and project instructions are the real system prompt. A chat without any, such as one with the **Chat** prompt size, keeps the CLI's default. Codex and Copilot receive them as part of the conversation, which they may follow less strictly.
 - **No output cap.** The [Max output tokens](./max-output-tokens.md) gear is hidden while a CLI is selected. Claude Code does not stop at such a limit: it asks for the rest of the reply and can then fail the turn. Gemini CLI would cut the reply without saying so. The others have no such option.
-- **Token counts are not an invoice.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution.
+- **Token counts are not an invoice or balance.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution. The CLI handles billing itself, and mouaif has no verified remaining-credit API for these connections, so the chat shows no **Balance** chip. Per-run cost estimates, premium-request counts and spending limits are not remaining credit; check the CLI's own usage or account page.
 - **A turn can end on a tool call.** mouaif adds a note instead of asking the CLI again, because a new run could repeat its actions.
 - **Long silences are allowed.** A CLI that prints nothing for 30 minutes is stopped. Use **Stop** to end it sooner.
 - **Text and images.** Attach PNG, JPEG, WebP or GIF images as usual; the model must accept images. Pictures a tool returns, such as an image file or a screenshot, are passed on during that turn. The CLI gets up to 20 images of the chat, 15 MiB in total. Older ones over the limit are replaced by a short note.

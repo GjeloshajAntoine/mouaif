@@ -989,6 +989,7 @@ const TOOL_VERBS = {
   show_chat_app: 'Chat App',
   create_mcp_app: 'MCP App',
   webpreview: 'Preview',
+  cli_native_web_search: 'Searched web',
   task: 'Tasks',
   subagent_messages: 'Worker msgs',
   subagent_status: 'Worker status',
