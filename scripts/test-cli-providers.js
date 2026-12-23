@@ -62,7 +62,9 @@ const cwd = process.cwd();
 const secret = process.env.OPENAI_API_KEY;
 const settings = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/settings.json')) : {};
 const gemini = settings.tools || {};
-fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold, configs: settings.modelConfigs })+'\\n');
+const systemFile = args.includes('--system-prompt-file') ? args[args.indexOf('--system-prompt-file') + 1] : process.env.GEMINI_SYSTEM_MD;
+const system = systemFile && fs.readFileSync(systemFile, 'utf8');
+fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, system, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold, configs: settings.modelConfigs })+'\\n');
 const rows = ${JSON.stringify(samples[binary])};
 if (args.some(a => a.startsWith('exercise'))) {
   if (args.includes('exercise-silent')) {
@@ -170,6 +172,10 @@ async function run() {
       assert.equal(result.text, 'answer:' + binary);
       if (binary !== 'copilot') assert.equal(result.usage.promptTokens, 5);
       const custom = readCalls().at(-1);
+      const own = ['claude', 'gemini'].includes(binary);
+      assert.equal(custom.system, own ? 'be brief' : undefined);
+      assert.equal(custom.prompt.includes('be brief'), !own, 'the instructions are sent once');
+      assert.equal(custom.args.some(a => a.includes('be brief')), false);
       assert.equal(custom.args[custom.args.indexOf('--model') + 1], 'custom');
       assert.ok(!custom.prompt.includes('@file'));
     }
@@ -265,6 +271,13 @@ async function run() {
     const whole = { type: 'assistant.reasoning', data: { content: 'hmm' } };
     assert.deepEqual(thinkingOf('copilot-cli', [{ type: 'assistant.reasoning_delta', data: { deltaContent: 'hmm' } }, whole]), ['hmm']);
     assert.deepEqual(thinkingOf('copilot-cli', [whole]), ['hmm']);
+    // Only the opening instructions move; without any, the CLI keeps its own.
+    const claude = { id: 'default', provider: 'claude-cli' };
+    await ai.chat(claude, [...messages, { role: 'system', content: 'wrap up' }, { role: 'user', content: 'go' }]);
+    assert.equal(readCalls().at(-1).system, 'be brief');
+    assert.match(readCalls().at(-1).prompt, /wrap up/);
+    await ai.chat(claude, messages.slice(1));
+    assert.equal(readCalls().at(-1).system, undefined);
     // Gemini takes its options from the private workspace settings.
     const gemini = options => ai.chat({ id: 'default', provider: 'gemini-cli', ...options }, messages).then(() => readCalls().at(-1).configs);
     assert.equal(await gemini({}), undefined);

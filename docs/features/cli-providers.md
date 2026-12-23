@@ -48,6 +48,7 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
   | GitHub Copilot CLI | Reasoning **low** to **max** |
 
   Not every model has every level; `gpt-5.5` in Codex, for example, has no **max**. Fast mode uses more of your plan.
+- **Your instructions replace the CLI's own.** For Claude Code and Gemini CLI, the chat's system prompt and project instructions are the real system prompt. A chat without any, such as one with the **Chat** prompt size, keeps the CLI's default. Codex and Copilot receive them as part of the conversation, which they may follow less strictly.
 - **No output cap.** The [Max output tokens](./max-output-tokens.md) gear is hidden while a CLI is selected. Claude Code does not stop at such a limit: it asks for the rest of the reply and can then fail the turn. Gemini CLI would cut the reply without saying so. The others have no such option.
 - **Token counts are not an invoice.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution.
 - **A turn can end on a tool call.** mouaif adds a note instead of asking the CLI again, because a new run could repeat its actions.
