@@ -16,7 +16,8 @@ const clients = {
     // family. Used when the CLI cannot say which version that is.
     models: [['fable', 'Claude Fable (latest)'], ['opus', 'Claude Opus (latest)'], ['sonnet', 'Claude Sonnet (latest)'], ['haiku', 'Claude Haiku (latest)']],
     currentModels: claudeModels,
-    efforts: ['low', 'medium', 'high', 'xhigh', 'max'], // --effort
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    effortArgs: level => ['--effort', level],
     args: ['--print', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
       '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
       // Without this, current models send their thinking blocks empty.
@@ -24,6 +25,9 @@ const clients = {
   },
   'codex-cli': {
     binary: 'codex', label: 'Codex CLI', env: ['CODEX_HOME'],
+    // `ultra` is left out: it is for multi-agent work, which is off below.
+    efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+    effortArgs: level => ['-c', `model_reasoning_effort="${level}"`],
     args: ['exec', '--json', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
       '--sandbox', 'read-only', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"',
       // mouaif caps tool results itself; do not cut them a second time.
@@ -67,7 +71,7 @@ function buildRequest(model, messages) {
   const args = [...clients[provider].args];
   if (id !== 'default') args.push('--model', id);
   // A level left over from another provider's model is not passed on.
-  if (clients[provider].efforts?.includes(model.thinkingLevel)) args.push('--effort', model.thinkingLevel);
+  if (effortsFor(provider).includes(model.thinkingLevel)) args.push(...clients[provider].effortArgs(model.thinkingLevel));
   if (provider === 'codex-cli') args.push('-');
   // An attachment on the prompt being answered is refused. An older one, from
   // before the chat moved to this CLI, only leaves a note in its place.
@@ -367,7 +371,8 @@ for (const [provider, client] of Object.entries(clients)) {
       try { models = await client.currentModels?.(client, file, signal) || []; }
       catch (error) { if (signal?.aborted) throw error; }
       return [['default', `${client.label} · CLI default`], ...(models.length ? models : client.models || [])]
-        .map(([id, label]) => ({ id, label, inputModalities: ['text'], outputModalities: ['text'] }));
+        .map(([id, label]) => ({ id, label, inputModalities: ['text'], outputModalities: ['text'],
+          ...(client.efforts ? { thinking: { kind: 'levels', levels: [...client.efforts] } } : {}) }));
     },
     listTranscriptionModels: async () => [], listImageModels: async () => [], listLiveModels: async () => []
   };

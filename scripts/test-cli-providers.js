@@ -125,11 +125,15 @@ async function run() {
         assert.deepEqual((await call(live + '&_bust=1')).models.slice(1).map(m => [m.id, m.label]), [['opus', 'Claude Opus 5.6']],
           'the CLI names the version behind each alias');
       }
-      const levels = provider === 'claude-cli' ? ['low', 'medium', 'high', 'xhigh', 'max'] : undefined;
+      const levels = ['claude-cli', 'codex-cli'].includes(provider) ? ['low', 'medium', 'high', 'xhigh', 'max'] : undefined;
+      assert.deepEqual((await call(live)).models[0].thinking?.levels, levels, 'the chat header offers the same levels');
       assert.deepEqual(require('../src/model-fields.js').describe(provider, { id: 'default' })[0]?.values, levels);
       const build = (thinkingLevel) => ai.BUILDERS[provider]({ id: 'default', provider, thinkingLevel }, messages).args;
-      assert.equal(build('high').includes('--effort'), !!levels);
-      assert.equal(build('8192').includes('--effort'), false, 'a token budget is not an effort');
+      const effort = { 'claude-cli': ['--effort', 'high'], 'codex-cli': ['-c', 'model_reasoning_effort="high"'] }[provider] || [];
+      const plain = build();
+      const at = plain.length - (provider === 'codex-cli' ? 1 : 0); // codex reads stdin through a final `-`
+      assert.deepEqual(build('high'), [...plain.slice(0, at), ...effort, ...plain.slice(at)]);
+      for (const other of ['8192', 'off', 'ultra', 'x" y']) assert.deepEqual(build(other), plain, other + ' is not one of its efforts');
       for (const slice of ['transcription', 'image']) assert.deepEqual((await call(live + '&purpose=' + slice)).models, []);
       assert.equal(await offeredModel(provider, 'default'), null);
       assert.equal(fs.existsSync(requests), false, 'catalog must not run a CLI');
