@@ -1788,12 +1788,12 @@ async function streamChatInScope(opts) {
       assistantText = '';
       turnParser.nextSegment();
       const history = [];
-      const { exec } = await executeCall(call, { ...opts, signal: toolSignal }, onEvent, history);
+      const { exec, imageParts } = await executeCall(call, { ...opts, signal: toolSignal }, onEvent, history);
       // The runner's model-facing message includes compaction and hook
       // redactions. Never substitute the unredacted UI result here.
       const content = history.at(-1)?.content;
       const text = typeof content === 'string' ? content : JSON.stringify(content ?? { ok: exec.ok });
-      return { ok: exec.ok, text };
+      return { ok: exec.ok, text, imageParts };
     } finally {
       waitingForTool = false;
       // The CLI reports one usage total for its whole run, so tok/s spans

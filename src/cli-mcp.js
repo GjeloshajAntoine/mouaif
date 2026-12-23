@@ -8,6 +8,7 @@ const { randomUUID } = require('node:crypto');
 const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { ListToolsRequestSchema, CallToolRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
+const { dataImage } = require('./replayWire.js');
 
 // mouaif already caps what a tool sends the model (toolFeedbackMaxBytes).
 // Claude Code would cut again: a long result goes to a file the model cannot
@@ -49,8 +50,12 @@ async function openBridge(cwd, { specs, invoke }, signal) {
         const abort = AbortSignal.any([signal, lifetime.signal, session.signal, extra.signal]);
         abort.throwIfAborted();
         const call = { id: 'cli_' + randomUUID(), name: params.name, arguments: JSON.stringify(params.arguments || {}) };
-        const { ok, text } = await invoke(call, abort);
-        return { isError: !ok && text.length <= MAX_ERROR_CHARS, content: [{ type: 'text', text }] };
+        const { ok, text, imageParts = [] } = await invoke(call, abort);
+        const pictures = imageParts.map(part => {
+          const image = dataImage(part);
+          return image ? { type: 'image', ...image } : { type: 'text', text: '[This image format cannot be shown to you.]' };
+        });
+        return { isError: !ok && text.length <= MAX_ERROR_CHARS, content: [{ type: 'text', text }, ...pictures] };
       });
       pending = task.catch(() => {});
       return task;

@@ -41,6 +41,13 @@ exports.exercise = async (binary, args, rows) => {
     const names = tools.map(t => t.name);
     // Claude Code writes a long result to a file unless its tool allows it.
     for (const tool of tools) assert.equal(tool._meta['anthropic/maxResultSizeChars'], 500000);
+    if (args.includes('exercise-image')) {
+    const { content } = await client.callTool({ name: 'read_file', arguments: { path: 'pic.png' } });
+    assert.deepEqual(content.map(c => [c.type, c.mimeType]), [['text', undefined], ['image', 'image/png']]);
+    assert.ok(content[1].data.startsWith('iVBOR') && !content[0].text.includes('iVBOR'));
+    for (const row of rows) console.log(JSON.stringify(row));
+    return;
+    }
     if (args.includes('exercise-large')) {
       const large = await client.callTool({ name: 'shell', arguments: { cmd: "printf '%020000d' 0; exit 3" } });
       // Claude Code drops the middle of a long error result.

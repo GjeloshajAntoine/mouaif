@@ -53,7 +53,8 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
 - **Token counts are not an invoice.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution.
 - **A turn can end on a tool call.** mouaif adds a note instead of asking the CLI again, because a new run could repeat its actions.
 - **Long silences are allowed.** A CLI that prints nothing for 30 minutes is stopped. Use **Stop** to end it sooner.
-- **Text only.** Images from earlier in the chat are replaced by a short note, so you can switch a chat to a CLI. New image attachments, dictation, voice and borrowed providers are not supported. Input is limited to 8 MiB and output to 16 MiB.
+- **Text and images.** Attach PNG, JPEG, WebP or GIF images as usual; the model must accept images. Pictures a tool returns, such as an image file or a screenshot, are passed on during that turn. The CLI gets up to 20 images of the chat, 15 MiB in total. Older ones over the limit are replaced by a short note.
+- **Not supported.** Dictation, voice and borrowed providers. Text input is limited to 8 MiB and output to 64 MiB.
 - **Not a sandbox.** The CLI starts in a private temporary directory with restrictive options, but this is not OS isolation. Its global policies and configuration can still affect which tools are available.
 
 If tools are missing, check the chat's tool selection, the project's authorization settings and your provider's MCP policy, then update the CLI.

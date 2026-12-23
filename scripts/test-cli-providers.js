@@ -48,8 +48,16 @@ function fixture(binary, version = '1.0.129') {
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('GitHub Copilot CLI ${version}'); process.exit(0); }
-const prompt = fs.readFileSync(0, 'utf8');
-if (args.includes('--input-format')) {
+let prompt = fs.readFileSync(0, 'utf8');
+// The images as this CLI would find them, in order.
+let images = args.flatMap((a, i) => a.startsWith('--image=') ? [a.slice(8)] : a === '--attachment' ? [args[i + 1]] : [])
+  .concat(${binary === 'gemini'} ? (prompt.match(/@\\S+/g) || []).map(f => f.slice(1)) : []).map(f => fs.readFileSync(f, 'base64'));
+if (args.includes('--input-format') && JSON.parse(prompt).type === 'user') {
+  const { content } = JSON.parse(prompt).message;
+  images = content.filter(p => p.type === 'image').map(p => p.source.data);
+  prompt = content.at(-1).text;
+}
+else if (args.includes('--input-format')) {
   // Claude Code's model list: answered before any prompt, so not a request.
   if (JSON.parse(prompt).request.subtype !== 'initialize') process.exit(1);
   if (!fs.existsSync(${JSON.stringify(path.join(root, 'names'))})) process.exit(1);
@@ -64,7 +72,7 @@ const settings = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/se
 const gemini = settings.tools || {};
 const systemFile = args.includes('--system-prompt-file') ? args[args.indexOf('--system-prompt-file') + 1] : process.env.GEMINI_SYSTEM_MD;
 const system = systemFile && fs.readFileSync(systemFile, 'utf8');
-fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, system, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold, configs: settings.modelConfigs })+'\\n');
+fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, images, system, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold, configs: settings.modelConfigs })+'\\n');
 const rows = ${JSON.stringify(samples[binary])};
 if (args.some(a => a.startsWith('exercise'))) {
   if (args.includes('exercise-silent')) {
@@ -329,13 +337,31 @@ async function run() {
     assert.equal((await send('--unsafe')).error.code, 'EBADMODEL');
     assert.equal((await ai.chat({ id: 'default', provider: type, borrowed: {} }, messages)).error.code, 'ECLILOCAL');
     assert.equal((await ai.chat({ id: 'default', provider: type }, [{ role: 'user', content: [{ type: 'image_url' }] }])).error.code, 'EBADINPUT');
-    // An image from before the chat moved to this CLI must not block it.
-    const picture = { type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } };
-    const older = [{ role: 'user', content: [{ type: 'text', text: 'see this' }, picture] }, { role: 'assistant', content: 'seen' }];
-    assert.equal((await ai.chat({ id: 'default', provider: type }, [...older, { role: 'user', content: 'plain text' }])).text, 'answer:codex');
-    const sent = readCalls().at(-1).prompt;
-    assert.ok(sent.includes('see this') && sent.includes('[image not available') && !sent.includes('QUJD'));
-    assert.equal((await ai.chat({ id: 'default', provider: type }, [...older, { role: 'user', content: [picture] }])).error.code, 'EBADINPUT');
+    // Every CLI gets the images of the chat, in order and never as text.
+    const picture = (data, mime = 'image/png') => ({ type: 'image_url', image_url: { url: `data:${mime};base64,${data}` } });
+    const older = [{ role: 'user', content: [{ type: 'text', text: 'see this' }, picture('QUJD')] }, { role: 'assistant', content: 'seen' }];
+    for (const binary of Object.keys(samples)) {
+      const look = content => ai.chat({ id: 'default', provider: binary + '-cli' }, [...older, { role: 'user', content }]);
+      assert.equal((await look([{ type: 'text', text: 'and @this' }, picture('REVG', 'image/jpg')])).text, 'answer:' + binary);
+      const sent = readCalls().at(-1);
+      assert.deepEqual(sent.images, ['QUJD', 'REVG'], binary);
+      assert.match(sent.prompt, /see this\\n\[attached image 1\].*and .*this\\n\[attached image 2\]/);
+      assert.ok(!/QUJD|REVG/.test(sent.prompt) && !fs.existsSync(sent.cwd));
+      if (binary === 'codex') assert.equal(sent.args.at(-1), '-');
+    }
+    const show = (...parts) => ai.chat({ id: 'default', provider: type }, [...older, { role: 'user', content: parts }]);
+    assert.equal((await show(picture('QUJD', 'image/bmp'))).error.code, 'EBADINPUT');
+    assert.equal((await show(...Array(21).fill(0).map(() => picture('REVG')))).error.code, 'ETOOLARGE');
+    // An old image over the limit must not block the chat.
+    assert.equal((await show(...Array(20).fill(0).map(() => picture('REVG')))).text, 'answer:codex');
+    assert.match(readCalls().at(-1).prompt, /\[image no longer available\]/);
+    // A picture a tool returns reaches the CLI as a picture.
+    fs.writeFileSync(path.join(work, 'pic.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+    for (const binary of Object.keys(samples)) {
+      const seen = await ai.streamChat({ model: { id: 'exercise-image', provider: binary + '-cli' }, projectDir: project, chatId: chat.id,
+        enabledTools: ['read_file', 'shell'], messages, onEvent() {} });
+      assert.ok(seen.ok, binary + ' ' + JSON.stringify(seen.error));
+    }
     // Codex reports a reconnect it recovers from as an error row.
     samples.codex.splice(1, 0, { type: 'error', message: 'Reconnecting... 1/5' });
     // Two whole messages in a row stay apart.

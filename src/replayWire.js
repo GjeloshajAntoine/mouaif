@@ -63,6 +63,15 @@ function toolResultImageParts(result) {
   });
 }
 
+// dataImage(part) -> { mimeType, data } of an inline image_url part in a format
+// every provider reads, or null.
+function dataImage(part) {
+  const url = part && part.type === 'image_url' && part.image_url && part.image_url.url;
+  const match = typeof url === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/i.exec(url.slice(0, 64));
+  if (!match || url.length === match[0].length) return null;
+  return { mimeType: 'image/' + match[1].toLowerCase().replace('jpg', 'jpeg'), data: url.slice(match[0].length) };
+}
+
 // The user message that carries a tool's pictures to the model.
 function toolImageMessage(name, parts) {
   return { role: 'user', content: [{ type: 'text', text: 'Image result from tool `' + name + '`:' }, ...parts] };
@@ -125,4 +134,4 @@ function slimBlocks(blocks) {
   return blocks.map((b) => (b && b.type === 'tool_use' ? { type: 'tool_use' } : b));
 }
 
-module.exports = { modelKey, rawImageBlocks, toolResultImageParts, toolImageMessage, roundWire, slimBlocks };
+module.exports = { modelKey, dataImage, rawImageBlocks, toolResultImageParts, toolImageMessage, roundWire, slimBlocks };
