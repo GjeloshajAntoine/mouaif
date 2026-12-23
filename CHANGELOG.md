@@ -7,6 +7,34 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.19.0] — 2026-12-23
+
+### Added
+
+- **Native CLI providers** — Claude Code, Codex CLI, Gemini CLI and GitHub Copilot CLI serve text chat with the account already signed in on the server: images, the chat's system prompt, per-CLI model options (reasoning effort, reasoning summary, native web search) and every tool call routed through mouaif's approvals, hooks and tool cards. See [CLI providers](docs/features/cli-providers.md).
+- **Byte-identical prompt replay** — chat history is replayed byte-identically so provider prompt caches stay warm across turns, and rewritten history keeps replay metadata for unchanged rows. See [prompt caching](docs/features/prompt-caching.md).
+- **Catalog-backed Codex options** — Codex model options come from the model catalog, and the chat shows a context meter. See [Codex](docs/features/codex.md).
+- **Readable tool cards** — a tool without a view of its own shows labelled fields, lists and states instead of JSON, with a **Raw result** toggle; the request is shown once, in the card header. See [tool cards](docs/features/tool-card-expanded-view.md).
+- **Scheduled wakes in words** — `schedule_wake` accepts local clock times and named timezones and reports the due time in UTC and in the timezone used; a wake parked on an approval reports `waiting`, and wakes on a shared project run as that share. See [scheduled wakes](docs/features/scheduled-wakes.md) and [share a project](docs/features/share-project.md).
+- **Local project invitations** — shared-project invitations are discovered on the local network without a signaling service. See [share a project](docs/features/share-project.md).
+- **One-bar file editor** — the file editor has a single bar and a real full screen. See [files and text](docs/features/files-modal-text-and-images.md).
+- **Shared Icon component and unified switches** — one Icon component across the app, an icon choice in Settings and unified switches. See [design tokens](docs/features/design-tokens.md) and [settings](docs/features/settings-ui.md).
+- **Inspector navigation** — panel toggles and element picking are streamlined, the address and navigation controls stay in the title bar, and the Inspector session survives drops, reloads and page changes. See [Inspector](docs/features/inspector.md).
+
+### Changed
+
+- **Model picker** — each model is listed once, CLI defaults are shown by provider and model, and models are identified by provider and model. See [model picker](docs/features/model-picker.md).
+- **Chat header** — controls are separated and the header geometry stays stable while editing. See [editable chat header](docs/features/editable-chat-header.md).
+
+### Fixed
+
+- **Cache pricing** — prompt-cache reads and long-prompt tiers are priced per model. See [usage metrics](docs/features/usage-metrics.md).
+- **Shared-project models** — model options resolve on the provider machine, and borrowed ChatGPT responses parse on shared projects. See [share a project](docs/features/share-project.md).
+- **Chat search** — unindexed message ranges are seeked instead of scanned. See [project card search](docs/features/project-card-search.md).
+- **Recursive file listings** — filename boundaries are respected. See [file tools](docs/features/file-tools.md).
+- **Max output tokens** — the cap control is hidden where no cap is sent. See [max output tokens](docs/features/max-output-tokens.md).
+- **Subagent usage** — cumulative subagent input is reported alongside cache reads. See [usage metrics](docs/features/usage-metrics.md).
+
 ## [0.18.0] — 2026-12-19
 
 ### Added
