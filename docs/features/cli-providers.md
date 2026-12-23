@@ -38,6 +38,7 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
 - **Streaming depends on the CLI.** Some clients, including Codex, deliver whole messages instead of individual tokens.
 - **Claude Code shows its thinking and a cost.** The cost is Claude Code's own estimate at API prices. On a subscription it is not what you pay. The other CLIs report no cost.
 - **Reasoning effort can be set for Claude Code and Codex.** Choose **low** to **max** in the chat header or the model's settings. Without a choice, the CLI uses its own default. Not every Codex model has every level; `gpt-5.5`, for example, has no **max**. Gemini and Copilot have no such setting in mouaif.
+- **No output cap.** mouaif passes no limit on output tokens to a CLI, so the [Max output tokens](./max-output-tokens.md) gear is hidden while a CLI is selected. Temperature and other sampling options are not passed on either.
 - **Token counts are not an invoice.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution.
 - **A turn can end on a tool call.** mouaif adds a note instead of asking the CLI again, because a new run could repeat its actions.
 - **Long silences are allowed.** A CLI that prints nothing for 30 minutes is stopped. Use **Stop** to end it sooner.

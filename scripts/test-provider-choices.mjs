@@ -205,6 +205,16 @@ try {
   assert.equal(api.modelIdentity('opus', provider), 'My Claude / opus');
   assert.equal(api.modelIdentity('default', 'local', ' · '), 'local · default');
   assert.equal(api.modelIdentity('opus'), 'opus');
+  assert.equal(api.ignoresOutputCap(provider), true, 'a CLI takes no output cap');
+  assert.equal(api.ignoresOutputCap('local'), false);
+  assert.equal(api.ignoresOutputCap('gone'), false);
+  assert.equal(api.ignoresOutputCap(undefined), false);
+  for (const slot of [null, h('p', null, 'cap')]) {
+    const draw = await mount('ModelPickerField', 'ModelPickerField', {
+      open: true, variant: 'chat', models: [], value: { providerId: provider, modelId: 'default' }, children: slot
+    });
+    assert.equal(draw().some(n => n.props.title === 'Chat fallbacks'), !!slot, 'no gear without anything behind it');
+  }
   const nativeId = 'Vendor/Model_v1.2:Plus+[1m]';
   for (const allowNativeIds of [undefined, true]) {
     let selected;

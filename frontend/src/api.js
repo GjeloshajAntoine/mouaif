@@ -259,6 +259,12 @@ export function isCliConnection(id) {
   return !!cliProvider(connectionType(appProviders().find(p => p && p.id === id)));
 }
 
+// ignoresOutputCap(id) — true when a chat's max output tokens never reach this
+// connection: mouaif passes none to a CLI, and ChatGPT takes none.
+export function ignoresOutputCap(id) {
+  return isCliConnection(id) || connectionType(appProviders().find(p => p && p.id === id)) === 'codex';
+}
+
 // modelLabel(modelId, providerId) — a CLI's own default is stored as the bare
 // ID 'default', which says nothing once its provider is out of sight.
 // Saved replies carry no provider, so they get the neutral form.

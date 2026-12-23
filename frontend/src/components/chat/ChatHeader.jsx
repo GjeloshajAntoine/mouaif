@@ -2,7 +2,7 @@
 import { h } from 'preact';
 import { Icon } from '../Icon.jsx';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { modelLabel } from '../../api.js';
+import { ignoresOutputCap, modelLabel } from '../../api.js';
 import { ModelPickerField } from '../ModelPickerField.jsx';
 import { ToolPopup } from './ToolPopup.jsx';
 import { HeaderEditPanel, useHeaderLongPress, useHeaderWysiwygDrag } from './HeaderEditPanel.jsx';
@@ -188,7 +188,8 @@ export function ChatHeader({
         onOpen: onPickerOpen,
         onChange: onPickerPick,
       },
-        h('div', { class: 'chat-view__picker-maxout' },
+        // Without this slot the picker leaves out its gear button as well.
+        ignoresOutputCap(picker.value?.providerId) ? null : h('div', { class: 'chat-view__picker-maxout' },
           h('label', null, 'Max output tokens · chat fallback',
             h('input', {
               ref: refs.maxOutputTokens,
