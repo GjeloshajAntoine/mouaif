@@ -18,8 +18,8 @@ const priority = ['chat', 'manual', 'project', 'app'];
 const sourceNames = { ...scopes, manual: 'Chat control' };
 const groups = {
   Reasoning: ['thinkingLevel', 'summary'],
-  Output: ['maxOutputTokens', 'verbosity', 'stop'],
-  Context: ['contextWindow'],
+  Output: ['fastMode', 'maxOutputTokens', 'verbosity', 'stop'],
+  Context: ['contextWindow', 'longContext'],
   Sampling: [],
   Tools: ['parallelToolCalls']
 };

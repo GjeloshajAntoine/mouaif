@@ -36,7 +36,7 @@ Where the descriptor comes from, per provider:
 - **OpenRouter** — parsed from the per-model `supported_parameters` on `GET /api/v1/models`. Models with `reasoning` support get `levels`; Anthropic-family slugs get `budget`.
 - **OpenAI-compatible** — inferred statically from the model id (reasoning families: `o*`, `gpt-5*`, plus common third-party reasoning markers). The upstream `/models` endpoint does not report reasoning support, so this is a best-effort signal; unknown ids get no descriptor and the UI falls back to presets.
 - **Mistral** — the `reasoning_efforts` each model reports on `GET /v1/models`.
-- **CLI providers** — `low` to `max` for every model of Claude Code and Copilot (`--effort`) and Codex (`-c model_reasoning_effort`). Gemini CLI has `low` to `high`, sent as a thinking level, or as a budget of 2048, 8192 or 16384 tokens for Gemini 2.5. A level outside the list is not sent.
+- **CLI providers** — `low` to `max` for every model of Claude Code and Copilot (`--effort`) and Codex (`-c model_reasoning_effort`). Gemini CLI has `low` to `high`, sent as a thinking level, or as a budget of 2048, 8192 or 16384 tokens for Gemini 2.5. Claude Code also has `off` (`alwaysThinkingEnabled: false`), which it ignores on models that always think. A level outside the list is not sent.
 - **Anthropic** — the curated catalog marks adaptive-thinking models with `levels` (`low`, `medium`, `high`, `xhigh`, `max`; Opus 4.6 has no `xhigh`), older Claude models with `budget`, and Claude 3.5 and older with nothing.
 - **Gemini** — models that Google's list marks as thinking, and `gemini-2.5` and newer ids, are marked `budget`.
 - **GitHub Copilot** — the curated catalog infers per family: OpenAI reasoning models → `levels`, Claude / Gemini 2.5+ → `budget`.

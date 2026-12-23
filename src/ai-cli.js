@@ -17,6 +17,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // base64, all images together
 const choice = (key, label, values) => ({ key, label, type: 'enum', values });
 const reasoning = values => choice('thinkingLevel', 'Reasoning', values);
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const longContext = { key: 'longContext', label: 'Long context (higher usage)', type: 'boolean' };
 
 // `fields`: the model options a client takes, as in src/model-fields.js.
 // `optionArgs`: their flags. Gemini reads them from its settings instead.
@@ -34,8 +35,16 @@ const clients = {
     currentModels: claudeModels,
     // No output cap: Claude Code answers a cut-off reply by asking for the rest
     // up to three times, then fails the turn.
-    fields: [reasoning(EFFORTS)],
-    optionArgs: o => (o.thinkingLevel ? ['--effort', o.thinkingLevel] : []),
+    // Offered for every model: Claude Code ignores `off` and fast mode on one
+    // that does not support them.
+    fields: [reasoning(['off', ...EFFORTS]), { key: 'fastMode', label: 'Fast mode (higher cost)', type: 'boolean' }],
+    optionArgs({ thinkingLevel, fastMode }) {
+      const off = thinkingLevel === 'off';
+      // Without showThinkingSummaries, current models send their thinking
+      // blocks empty.
+      const settings = { showThinkingSummaries: true, fastMode, alwaysThinkingEnabled: off ? false : undefined };
+      return ['--settings', JSON.stringify(settings), ...(thinkingLevel && !off ? ['--effort', thinkingLevel] : [])];
+    },
     systemFile: (file, args) => args.push('--system-prompt-file', file),
     attach(input, images, _files, args) {
       args.push('--input-format', 'stream-json');
@@ -44,18 +53,17 @@ const clients = {
       return JSON.stringify({ type: 'user', message: { role: 'user', content: [...content, { type: 'text', text: input }] } }) + '\n';
     },
     args: ['--print', '--safe-mode', '--tools', '', '--strict-mcp-config', '--no-session-persistence',
-      '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      // Without this, current models send their thinking blocks empty.
-      '--settings', '{"showThinkingSummaries":true}']
+      '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
   },
   'codex-cli': {
     binary: 'codex', label: 'Codex CLI', env: ['CODEX_HOME'],
     // `ultra` is left out: it is for multi-agent work, which is off below.
     fields: [reasoning(EFFORTS), choice('verbosity', 'Verbosity', verbosity), choice('summary', 'Reasoning summary', summaries),
-      { key: 'fastMode', label: 'Fast mode (higher usage)', type: 'boolean' }],
+      { key: 'fastMode', label: 'Fast mode (higher usage)', type: 'boolean' }, longContext],
+    // Codex lowers the window to the model's own maximum; 872000 is its largest.
     optionArgs: o => Object.entries({ model_reasoning_effort: o.thinkingLevel, model_verbosity: o.verbosity,
-      model_reasoning_summary: o.summary, service_tier: o.fastMode && 'priority' })
-      .flatMap(([key, value]) => (value ? ['-c', `${key}="${value}"`] : [])),
+      model_reasoning_summary: o.summary, service_tier: o.fastMode && 'priority', model_context_window: o.longContext && 872000 })
+      .flatMap(([key, value]) => (value ? ['-c', `${key}=${JSON.stringify(value)}`] : [])),
     // Before the other flags: --image takes every plain argument after it.
     attach(input, _images, files, args) { args.splice(1, 0, ...files.map(f => '--image=' + f)); return input; },
     args: ['exec', '--json', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check',
@@ -69,7 +77,11 @@ const clients = {
     fields: [reasoning(['low', 'medium', 'high']),
       { key: 'temperature', label: 'Temperature', type: 'number', min: 0, max: 2, step: 0.01 },
       { key: 'top_p', label: 'Top P', type: 'number', min: 0, max: 1, step: 0.01 },
-      { key: 'top_k', label: 'Top K', type: 'integer', min: 1, max: 2147483647, step: 1 }],
+      { key: 'top_k', label: 'Top K', type: 'integer', min: 1, max: 2147483647, step: 1 },
+      { key: 'frequency_penalty', label: 'Frequency penalty', type: 'number', min: -2, max: 2, step: 0.01 },
+      { key: 'presence_penalty', label: 'Presence penalty', type: 'number', min: -2, max: 2, step: 0.01 },
+      { key: 'seed', label: 'Seed', type: 'integer', min: 0, max: 2147483647, step: 1 },
+      { key: 'stop', label: 'Stop sequences', type: 'list', maxItems: 4, maxLength: 128 }],
     systemFile: (file, _args, env) => { env.GEMINI_SYSTEM_MD = file; },
     // The only live @ references in the prompt; buildRequest escapes the rest.
     attach: (input, _images, files) => files.map(f => '@' + f).join(' ') + '\n' + input,
@@ -77,8 +89,10 @@ const clients = {
   },
   'copilot-cli': {
     binary: 'copilot', label: 'GitHub Copilot CLI', env: ['COPILOT_HOME', 'COPILOT_CACHE_HOME', 'COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'],
-    fields: [reasoning(EFFORTS)],
-    optionArgs: o => (o.thinkingLevel ? ['--effort=' + o.thinkingLevel] : []),
+    fields: [reasoning(EFFORTS), longContext],
+    optionArgs: o => [...(o.thinkingLevel ? ['--effort=' + o.thinkingLevel] : []),
+      // Off is sent too: it overrides the choice saved in Copilot itself.
+      ...(o.longContext === undefined ? [] : ['--context', o.longContext ? 'long_context' : 'default'])],
     attach(input, _images, files, args) { args.push(...files.flatMap(f => ['--attachment', f])); return input; },
     args: ['--available-tools=', '--disable-builtin-mcps', '--disable-mcp-server=computer-use', '--no-custom-instructions',
       '--no-ask-user', '--no-auto-update', '--sync-session=off', '--output-format=json', '--stream=on']
@@ -174,10 +188,12 @@ function buildRequest(model, messages) {
 // Gemini CLI builds each request from named presets. `chat-base` is the parent
 // of every chat model but not of its small helper requests, which keep their
 // own values. Gemini 2.5 takes a thinking budget, later models a level.
-function geminiModelConfigs({ thinkingLevel, temperature, top_p: topP, top_k: topK }) {
+function geminiModelConfigs({ thinkingLevel, temperature, top_p: topP, top_k: topK, seed, stop: stopSequences,
+  frequency_penalty: frequencyPenalty, presence_penalty: presencePenalty }) {
   const override = (model, generateContentConfig) => ({ match: { model }, modelConfig: { generateContentConfig } });
   const customOverrides = [];
-  if ([temperature, topP, topK].some(v => v !== undefined)) customOverrides.push(override('chat-base', { temperature, topP, topK }));
+  const sampling = { temperature, topP, topK, frequencyPenalty, presencePenalty, seed, stopSequences };
+  if (Object.values(sampling).some(v => v !== undefined)) customOverrides.push(override('chat-base', sampling));
   if (thinkingLevel) {
     const thinkingBudget = { low: 2048, medium: 8192, high: 16384 }[thinkingLevel];
     customOverrides.push(override('chat-base-2.5', { thinkingConfig: { thinkingBudget } }),

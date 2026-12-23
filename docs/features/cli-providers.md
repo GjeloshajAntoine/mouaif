@@ -42,12 +42,14 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
 
   | Connection | Options |
   | --- | --- |
-  | Claude Code | Reasoning **low** to **max** |
-  | Codex CLI | Reasoning **low** to **max**, verbosity, reasoning summary, fast mode |
-  | Gemini CLI | Reasoning **low** to **high**, temperature, Top P, Top K |
-  | GitHub Copilot CLI | Reasoning **low** to **max** |
+  | Claude Code | Reasoning **off** and **low** to **max**, fast mode |
+  | Codex CLI | Reasoning **low** to **max**, verbosity, reasoning summary, fast mode, long context |
+  | Gemini CLI | Reasoning **low** to **high**, temperature, Top P, Top K, frequency and presence penalty, seed, stop sequences |
+  | GitHub Copilot CLI | Reasoning **low** to **max**, long context |
 
-  Not every model has every level; `gpt-5.5` in Codex, for example, has no **max**. Fast mode uses more of your plan.
+  The options are the same for every model of a CLI, but not every model supports each one. `gpt-5.5` in Codex, for example, has no **max**, and some Gemini models refuse the penalties.
+- **Claude Code ignores what a model cannot do.** Reasoning **off** works on Opus 5, Sonnet 5, Haiku 4.5 and other older models; newer ones keep thinking. Fast mode works on Fable 5.2, Opus 5.5 and Opus 5; others, including Opus 5.6, run at normal speed. With **CLI default**, fast mode can switch to Opus 5.5.
+- **Fast mode and long context cost more.** On a Claude subscription, fast mode is billed to usage credits, not to your plan. In Codex and Copilot, these options use more of your plan. Long context applies only to models with a larger window.
 - **Your instructions replace the CLI's own.** For Claude Code and Gemini CLI, the chat's system prompt and project instructions are the real system prompt. A chat without any, such as one with the **Chat** prompt size, keeps the CLI's default. Codex and Copilot receive them as part of the conversation, which they may follow less strictly.
 - **No output cap.** The [Max output tokens](./max-output-tokens.md) gear is hidden while a CLI is selected. Claude Code does not stop at such a limit: it asks for the rest of the reply and can then fail the turn. Gemini CLI would cut the reply without saying so. The others have no such option.
 - **Token counts are not an invoice.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution.
