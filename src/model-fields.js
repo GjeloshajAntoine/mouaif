@@ -14,11 +14,7 @@ function describe(type, row = {}) {
   const gemini = type === 'gemini';
   const ollama = type === 'ollama';
   const codex = type === 'codex';
-  if (!(openai || router || claude || gemini || ollama || codex)) {
-    // A CLI takes its reasoning effort and nothing else.
-    const efforts = require('./ai-cli').effortsFor(type);
-    return efforts.length ? [{ key: 'thinkingLevel', label: 'Reasoning', type: 'enum', values: [...efforts] }] : [];
-  }
+  if (!(openai || router || claude || gemini || ollama || codex)) return require('./ai-cli').fieldsFor(type);
   const params = row.supportedParameters;
   const supports = key => Array.isArray(params) ? params.includes(key)
     : Object.hasOwn(params || {}, key) && params[key] !== false;

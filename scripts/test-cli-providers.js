@@ -60,8 +60,9 @@ if (args.includes('--input-format')) {
 }
 const cwd = process.cwd();
 const secret = process.env.OPENAI_API_KEY;
-const gemini = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/settings.json')).tools : {};
-fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold })+'\\n');
+const settings = ${binary === 'gemini'} ? JSON.parse(fs.readFileSync('.gemini/settings.json')) : {};
+const gemini = settings.tools || {};
+fs.appendFileSync(${JSON.stringify(requests)}, JSON.stringify({ args, prompt, cwd, secret, core: gemini.core, cut: gemini.truncateToolOutputThreshold, configs: settings.modelConfigs })+'\\n');
 const rows = ${JSON.stringify(samples[binary])};
 if (args.some(a => a.startsWith('exercise'))) {
   if (args.includes('exercise-silent')) {
@@ -125,15 +126,21 @@ async function run() {
         assert.deepEqual((await call(live + '&_bust=1')).models.slice(1).map(m => [m.id, m.label]), [['opus', 'Claude Opus 5.6']],
           'the CLI names the version behind each alias');
       }
-      const levels = ['claude-cli', 'codex-cli'].includes(provider) ? ['low', 'medium', 'high', 'xhigh', 'max'] : undefined;
+      const levels = provider === 'gemini-cli' ? ['low', 'medium', 'high'] : ['low', 'medium', 'high', 'xhigh', 'max'];
       assert.deepEqual((await call(live)).models[0].thinking?.levels, levels, 'the chat header offers the same levels');
       assert.deepEqual(require('../src/model-fields.js').describe(provider, { id: 'default' })[0]?.values, levels);
-      const build = (thinkingLevel) => ai.BUILDERS[provider]({ id: 'default', provider, thinkingLevel }, messages).args;
-      const effort = { 'claude-cli': ['--effort', 'high'], 'codex-cli': ['-c', 'model_reasoning_effort="high"'] }[provider] || [];
+      const buildWith = options => ai.BUILDERS[provider]({ id: 'default', provider, ...options }, messages);
+      const build = thinkingLevel => buildWith({ thinkingLevel }).args;
+      const effort = { 'claude-cli': ['--effort', 'high'], 'codex-cli': ['-c', 'model_reasoning_effort="high"'], 'copilot-cli': ['--effort=high'] }[provider] || [];
       const plain = build();
       const at = plain.length - (provider === 'codex-cli' ? 1 : 0); // codex reads stdin through a final `-`
       assert.deepEqual(build('high'), [...plain.slice(0, at), ...effort, ...plain.slice(at)]);
       for (const other of ['8192', 'off', 'ultra', 'x" y']) assert.deepEqual(build(other), plain, other + ' is not one of its efforts');
+      const all = buildWith({ verbosity: 'low', summary: 'auto', fastMode: true, temperature: 0.5, top_p: 0.9, top_k: 20, maxOutputTokens: 99, seed: 1 });
+      assert.deepEqual(all.args, provider === 'codex-cli' ? [...plain.slice(0, at), '-c', 'model_verbosity="low"', '-c', 'model_reasoning_summary="auto"',
+        '-c', 'service_tier="priority"', ...plain.slice(at)] : plain, 'each CLI only gets options it has');
+      assert.deepEqual(all.options, { 'codex-cli': { verbosity: 'low', summary: 'auto', fastMode: true }, 'gemini-cli': { temperature: 0.5, top_p: 0.9, top_k: 20 } }[provider] || {});
+      assert.deepEqual(buildWith({ fastMode: false, verbosity: 'x" y', temperature: 9 }).args, plain);
       for (const slice of ['transcription', 'image']) assert.deepEqual((await call(live + '&purpose=' + slice)).models, []);
       assert.equal(await offeredModel(provider, 'default'), null);
       assert.equal(fs.existsSync(requests), false, 'catalog must not run a CLI');
@@ -248,6 +255,23 @@ async function run() {
     assert.deepEqual(thoughts, ['let me think']);
     assert.equal(priced.providerCost, 0.0125);
     assert.match(readCalls().at(-1).args.join(' '), /--settings \{"showThinkingSummaries":true\}/);
+    // So does the thinking of the CLIs that report it, once each.
+    const thinkingOf = (provider, rows) => {
+      const parse = require('../src/ai-cli.js').createParser(provider);
+    return rows.flatMap(row => [...parse('', JSON.stringify(row))]).filter(e => e.name === 'reasoning').map(e => e.data.delta);
+    };
+    const thinks = text => ({ type: 'item.completed', item: { type: 'reasoning', text } });
+    assert.deepEqual(thinkingOf('codex-cli', [thinks('one'), thinks('two')]), ['one', '\n\ntwo']);
+    const whole = { type: 'assistant.reasoning', data: { content: 'hmm' } };
+    assert.deepEqual(thinkingOf('copilot-cli', [{ type: 'assistant.reasoning_delta', data: { deltaContent: 'hmm' } }, whole]), ['hmm']);
+    assert.deepEqual(thinkingOf('copilot-cli', [whole]), ['hmm']);
+    // Gemini takes its options from the private workspace settings.
+    const gemini = options => ai.chat({ id: 'default', provider: 'gemini-cli', ...options }, messages).then(() => readCalls().at(-1).configs);
+    assert.equal(await gemini({}), undefined);
+    const given = await gemini({ thinkingLevel: 'low', temperature: 0 });
+    assert.deepEqual(given.customOverrides.map(o => [o.match.model, o.modelConfig.generateContentConfig]), [
+    ['chat-base', { temperature: 0 }], ['chat-base-2.5', { thinkingConfig: { thinkingBudget: 2048 } }], ['chat-base-3', { thinkingConfig: { thinkingLevel: 'LOW' } }]
+    ]);
 
     auth.setAuthorization(project, { tools: { file: { mode: 'allow' }, shell: { mode: 'allow' } } });
     await context('claude-cli', 'exercise-large');

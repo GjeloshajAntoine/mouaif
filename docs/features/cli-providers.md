@@ -36,9 +36,19 @@ Checked on 21 December 2026. This is a summary, not legal advice; read the curre
 - **mouaif stays in charge of tools.** The CLI runs its own model loop, but each tool call goes through mouaif's permission checks, hooks and tool cards. Calls run one at a time.
 - **No CLI session is resumed.** The conversation is sent to the CLI again on each turn.
 - **Streaming depends on the CLI.** Some clients, including Codex, deliver whole messages instead of individual tokens.
-- **Claude Code shows its thinking and a cost.** The cost is Claude Code's own estimate at API prices. On a subscription it is not what you pay. The other CLIs report no cost.
-- **Reasoning effort can be set for Claude Code and Codex.** Choose **low** to **max** in the chat header or the model's settings. Without a choice, the CLI uses its own default. Not every Codex model has every level; `gpt-5.5`, for example, has no **max**. Gemini and Copilot have no such setting in mouaif.
-- **No output cap.** mouaif passes no limit on output tokens to a CLI, so the [Max output tokens](./max-output-tokens.md) gear is hidden while a CLI is selected. Temperature and other sampling options are not passed on either.
+- **Thinking is shown when the CLI reports it.** Claude Code and Copilot do. Codex does once you choose a **Reasoning summary** in Model options. Gemini CLI does not report it.
+- **Claude Code shows a cost.** It is Claude Code's own estimate at API prices. On a subscription it is not what you pay. The other CLIs report no cost.
+- **Each CLI has its own options.** Set them in [Model options](./model-preferences.md); reasoning is also in the chat header. Without a choice, the CLI uses its own default. A value the CLI does not know is not sent.
+
+  | Connection | Options |
+  | --- | --- |
+  | Claude Code | Reasoning **low** to **max** |
+  | Codex CLI | Reasoning **low** to **max**, verbosity, reasoning summary, fast mode |
+  | Gemini CLI | Reasoning **low** to **high**, temperature, Top P, Top K |
+  | GitHub Copilot CLI | Reasoning **low** to **max** |
+
+  Not every model has every level; `gpt-5.5` in Codex, for example, has no **max**. Fast mode uses more of your plan.
+- **No output cap.** The [Max output tokens](./max-output-tokens.md) gear is hidden while a CLI is selected. Claude Code does not stop at such a limit: it asks for the rest of the reply and can then fail the turn. Gemini CLI would cut the reply without saying so. The others have no such option.
 - **Token counts are not an invoice.** They are recorded when the CLI reports them. After a turn with tool calls, the context size is shown for Claude Code only; the other CLIs report just the total of all their requests. Tokens per second leaves out approval waits and tool execution.
 - **A turn can end on a tool call.** mouaif adds a note instead of asking the CLI again, because a new run could repeat its actions.
 - **Long silences are allowed.** A CLI that prints nothing for 30 minutes is stopped. Use **Stop** to end it sooner.
