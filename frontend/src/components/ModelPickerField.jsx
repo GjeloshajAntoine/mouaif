@@ -84,21 +84,14 @@ function rowFromKey(key, list) {
   return (list || []).find((m) => keyOf(m) === key) || { id, provider, label: '' };
 }
 
-// readableName(m) — the provider's name for a model, '' when it only has an ID.
-function readableName(m) {
-  return m && m.label && m.label !== m.id ? m.label : '';
-}
-
-// RowName — the readable name with the exact ID under it. The ID is left out
-// when the name already contains it (`mistral-large-latest (mistral-large-4)`).
-// A row without a name shows its ID, then the caller's `note` if there is one.
+// RowName — the full model ID, then the caller's `note` if there is one. The
+// provider's own name is not shown beside it: two names per row read as a model
+// listed twice. `default` is no real ID, so a CLI's default row uses its label.
 function RowName({ m }) {
-  const name = readableName(m);
-  const badge = m.live ? h('span', { class: 'mp__badge mp__badge--live' }, 'LIVE') : null;
   return h('span', { class: 'mp__row-name' },
-    name ? h('span', { class: 'mp__row-label' }, name, badge) : null,
-    name && name.includes(m.id) ? null : h('span', { class: 'mp__row-id' }, m.id, name ? null : badge),
-    !name && m.note ? h('span', { class: 'mp__row-note' }, m.note) : null
+    h('span', { class: 'mp__row-id' }, (m.id === 'default' && m.label) || m.id,
+      m.live ? h('span', { class: 'mp__badge mp__badge--live' }, 'LIVE') : null),
+    m.note ? h('span', { class: 'mp__row-note' }, m.note) : null
   );
 }
 
@@ -421,15 +414,21 @@ export function ModelPickerField(props) {
     return rows;
   }, [list, providerFilter, q, native]);
 
-  const groups = useMemo(() => groupByProvider(filtered), [filtered]);
   const selectedKey = sel ? (sel.providerId + '\u0000' + sel.modelId) : null;
   const hasQuery = !!q.trim();
   const showingFullList = providerFilter === 'all' && !hasQuery;
+  // The bookmark sections and the provider sections split the list between them:
+  // a model shown at the top is not repeated under its provider. Filtering by
+  // provider or searching hides the bookmarks, so every match is listed there.
+  const recommendedItems = showingFullList && recommended ? recommendedRows(list, recommended, pinned, recent) : [];
+  const pinnedItems = showingFullList && pinned ? pinnedRows(pinned, list) : [];
+  const recentItems = showingFullList && recent ? recentRows(recent, list, pinned) : [];
+  const shown = new Set([...recommendedItems, ...pinnedItems, ...recentItems].map(keyOf));
+  const groups = groupByProvider(shown.size ? filtered.filter((m) => !shown.has(keyOf(m))) : filtered);
   // A bookmarked row is rendered even when the catalog is empty or still
   // loading, so the empty-state card must not be drawn underneath one — that
   // read as "no models" over a list that had rows in it.
-  const hasRows = groups.length > 0
-    || (showingFullList && (!!(recommended && recommended.length) || !!(pinned && pinned.size) || !!(recent && recent.length)));
+  const hasRows = groups.length > 0 || shown.size > 0;
 
   function pick(m) {
     closeAndRestoreFocus();
@@ -465,11 +464,7 @@ export function ModelPickerField(props) {
     if (searchRef.current) searchRef.current.focus({ preventScroll: true });
   }
 
-  // The trigger is narrow: drop the vendor from names like "Anthropic: Claude
-  // Opus 5.6". A CLI default keeps its own wording, which names the CLI.
-  const selName = sel ? modelLabel(sel.modelId, sel.providerId) : '';
-  const selRow = sel && selName === sel.modelId ? list.find((m) => keyOf(m) === selectedKey) : null;
-  const trigId = sel ? (readableName(selRow).replace(/^[^:]+: /, '') || selName) : (allowClear ? clearLabel : placeholder);
+  const trigId = sel ? modelLabel(sel.modelId, sel.providerId) : (allowClear ? clearLabel : placeholder);
   const trigProvider = sel ? providerLabel(sel.providerId) : (noProviders ? 'add a provider in Settings → Providers' : '');
   const isEmpty = !sel && !allowClear;
   const rootClass = 'mp'
@@ -597,13 +592,11 @@ export function ModelPickerField(props) {
         },
 h('span', { class: 'mp__clear-id' }, clearLabel)
 ) : null,
-        showingFullList && recommended
-        ? renderBookmarkSection('Recommended', recommendedRows(list, recommended, pinned, recent))
-        : null,
-        showingFullList && pinned ? renderBookmarkSection('Pinned', pinnedRows(pinned, list)) : null,
-        showingFullList && recent ? renderRecentSection(recent, list, pinned) : null,
-        !groups.length && !hasRows ? h('div', { class: 'mp__empty' },
-          h('p', { class: 'mp__empty-title' }, hasQuery ? 'No matches' : (list.length ? 'No models for this provider' : (hasRows ? 'No other models' : 'No models yet'))),
+        renderBookmarkSection('Recommended', recommendedItems),
+        renderBookmarkSection('Pinned', pinnedItems),
+        renderBookmarkSection('Recent', recentItems),
+        !hasRows ? h('div', { class: 'mp__empty' },
+          h('p', { class: 'mp__empty-title' }, hasQuery ? 'No matches' : (list.length ? 'No models for this provider' : 'No models yet')),
           h('p', { class: 'mp__empty-text' }, hasQuery
             ? 'No model matches "' + q + '". Try a shorter query or clear the search.'
             : (refresh ? refreshEmpty : (list.length ? '' : 'Connect a provider in Settings to list its models.'))),
@@ -670,7 +663,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
         const key = keyOf(m);
         return h('div', {
         key,
-        class: 'mp__row' + (key === selectedKey ? ' is-active' : '')
+        class: 'mp__row' + (key === selectedKey ? ' is-active' : '') + (m.ghost ? ' is-ghost' : '')
         },
         h('button', {
         type: 'button',
@@ -679,7 +672,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
         onClick: () => pick(m)
         },
         h(RowName, { m }),
-        h('span', { class: 'mp__row-meta' }, providerLabel(m.provider || ''))
+        h('span', { class: 'mp__row-meta' }, m.ghost ? 'unavailable' : providerLabel(m.provider || ''))
         ),
         preferencesButton(m),
         onTogglePin ? h('button', {
@@ -725,8 +718,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
   // The Recent section is the server-backed record of what the user actually
   // used, newest first, so it renders whether or not the loaded catalog still
   // carries each entry (the picker opens before the live catalogs resolve).
-  function renderRecentSection(recentItems, fullList, pinnedSet) {
-    if (!recentItems.length) return null;
+  function recentRows(recentItems, fullList, pinnedSet) {
     const seen = new Set();
     const rows = [];
     for (const r of recentItems) {
@@ -738,8 +730,7 @@ h('span', { class: 'mp__clear-id' }, clearLabel)
       rows.push(m || { id: r.id, provider: r.provider || '', label: r.id === 'default' && takesNativeIds(r.provider) ? 'CLI default' : '' });
       if (rows.length >= 5) break;
     }
-    if (!rows.length) return null;
-    return renderBookmarkSection('Recent', rows);
+    return rows;
   }
 }
 

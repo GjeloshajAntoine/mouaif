@@ -248,6 +248,38 @@ async function main() {
     const pinnedSection = sections.find(s => s.querySelector('.mp__section-title').textContent === 'Pinned');
     return ids(recommended).join(',') === 'beta' && ids(pinnedSection).join(',') === 'alpha';
     })()`);
+    // Pinned, Recent and Recommended rows used to be listed a second time under
+    // their provider. The whole list shows each model once; choosing a provider
+    // hides the bookmark sections, so its full list must come back.
+    await evaluate(`{
+    document.body.innerHTML = '<div id="fixture"></div>';
+    window.rowIds = () => Array.from(document.querySelectorAll('.mp__row-id'), el => el.textContent).join(',');
+    draw({ models: ['alpha', 'beta', 'delta', 'gamma'].map(id => ({ id, provider: 'one' })),
+      recommended: [{ id: 'beta', provider: 'one' }], pinned: new Set(['one\u0000alpha']),
+      recent: [{ id: 'gamma', provider: 'one' }] });
+    }`);
+    await wait();
+    await tap('.mp__trigger');
+    await check('a bookmarked model is not repeated under its provider', `rowIds() === 'beta,alpha,gamma,delta'`);
+    await evaluate(`Array.from(document.querySelectorAll('.mp__chip')).find(c => c.querySelector('.mp__chip-label').textContent === 'one').click()`);
+    await wait();
+    await check('a provider filter still lists its bookmarked models', `rowIds() === 'alpha,beta,delta,gamma'`);
+    // An unavailable current model keeps its marker when its only row is a pin.
+    await evaluate(`{
+    document.body.innerHTML = '<div id="fixture"></div>';
+    draw({ models: [], value: { providerId: 'one', modelId: 'gone' }, pinned: new Set(['one\u0000gone']) });
+    }`);
+    await wait();
+    await tap('.mp__trigger');
+    await check('an unavailable pinned model is listed once and marked', `rowIds() === 'gone' &&
+      document.querySelector('.mp__row.is-ghost .mp__row-meta').textContent === 'unavailable'`);
+    await evaluate(`{
+    document.body.innerHTML = '<div id="fixture"></div>';
+    draw({ models: [{ id: 'alpha', provider: 'one' }, { id: 'beta', provider: 'two' }],
+      recommended: [{ id: 'beta', provider: 'two' }], pinned: new Set(['one\u0000alpha']) });
+    }`);
+    await wait();
+    await tap('.mp__trigger');
     // A query narrows the list to matches, and a "worth reaching first" section
     // over a deliberately narrowed list would be noise rather than help.
     await evaluate(`query('bet');`);
@@ -297,18 +329,21 @@ async function main() {
     await wait();
     await tap('.mp__trigger');
     await check('an actually empty sheet still reports no models', `document.querySelector('.mp__empty-title').textContent === 'No models yet'`);
-    // A pinned row the catalog does carry keeps its label.
+    // A pinned row the catalog does carry.
     await evaluate(`{
     document.body.innerHTML = '<div id="fixture"></div>';
     draw({ models: [{ id: 'alpha', provider: 'one', label: 'Alpha label' }], pinned: new Set(['one\u0000alpha']) });
     }`);
     await wait();
     await tap('.mp__trigger');
-    await check('a pinned row resolved against the catalog keeps its label', `(() => {
+    // Name and ID used to share a row, so each model read as listed twice.
+    await check('a row shows the full ID and not the name as well', `(() => {
     const row = document.querySelector('.mp__row');
-    return row.querySelector('.mp__row-id').textContent === 'alpha' &&
-    row.querySelector('.mp__row-label').textContent === 'Alpha label';
+    return row.querySelector('.mp__row-name').textContent === 'alpha' && !row.textContent.includes('Alpha label');
     })()`);
+    await evaluate(`query('label');`);
+    await wait();
+    await check('search still matches the name', `document.querySelector('.mp__row-id').textContent === 'alpha'`);
 
     // ---- The list is app-wide, not per project --------------------------
     // Both sections used to be namespaced by the chat's project dir (pins by a

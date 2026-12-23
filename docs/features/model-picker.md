@@ -12,7 +12,7 @@ The same model picker is also used in subagent authorization cards, the agent ed
 2. The model picker opens:
    - On phones, it expands to a full-width sheet anchored to the viewport.
    - On wider screens, it floats comfortably below the header.
-3. Type in the search input to filter models by name or slug. Each row shows the provider's name for the model, with its exact ID underneath.
+3. Type in the search input to filter models by name or slug. Each row shows the full model ID.
 4. Tap a provider chip (`All`, `Anthropic`, `OpenRouter`, `OpenAI`, etc.) to scope the list to a specific provider.
 5. Tap the model's **Select model** button to choose it for the current conversation. Each model row has a native button, and the optional pin control is a separate button, so keyboard and screen-reader users can activate either action without nested interactive elements.
 6. Tap the ↻ refresh button to fetch live model catalogs directly from connected providers. This bypasses the server's 1-hour cache (via a `_bust` cache-buster) so it re-hits the upstream rather than returning the previously fetched list.
@@ -25,7 +25,7 @@ Pressing `Escape` or tapping outside closes the popover.
 
 - **Bookmarks & Recents** — pinned and recently used models stay easily accessible at the top of the picker. Both lists are app-wide (shared across every project) and survive an empty or still-loading catalog, so the sheet stays useful from its first paint.
 - **Unavailable / Custom models** — if a model is currently offline or custom-configured, it renders as a distinct selection so you can see what is currently set and switch when ready.
-- **Clear names** — rows and the header use the name the provider reports, for example **Claude Opus 5.6** for `anthropic/claude-opus-5.6`. An alias that follows the latest version says which model it is now: Claude Code's `opus` reads **Claude Opus 5.6**, and Mistral's `mistral-large-latest` reads **mistral-large-latest (mistral-large-4)**. These names refresh with the model list. A model whose provider reports no name shows its ID only.
+- **Full model IDs** — rows and the header show the exact model ID, for example `anthropic/claude-opus-5.6`. A long ID wraps in the list instead of being cut off. The provider's own name for the model is not repeated beside it, but search matches it, and [Model options](./model-preferences.md) shows both. A CLI connection's default model reads **CLI default** in the list and `<provider> default` in the header.
 - **Fast search** — filters instantly across all connected provider catalogs.
 - **Instantly opens** — tapping the trigger shows the sheet immediately with whatever models are already loaded (project slugs + any live catalog already fetched). The server-backed Recent section refreshes in the background and lands in one re-render once the request resolves, so opening never waits on a network or DB round-trip.
 - **Empty-state actions** — **Refresh models** remains the primary action when no models match a search or a provider has no models (where catalog refresh is supported). A non-empty search also offers a separate **Clear search** action: it clears only the text, keeps the selected provider, returns focus to search, and makes no network request. Whitespace-only text is not treated as a search.
