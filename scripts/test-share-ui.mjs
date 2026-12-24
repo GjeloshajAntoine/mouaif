@@ -93,6 +93,7 @@ async function exercise() {
   const level = value => q(`input[name="share-access-new"][value="${value}"]`);
   level('full').click();
   await wait(() => q('.share-invite__number')?.textContent === '444 555 666');
+  check(q('.share-sheet__fallback #share-address'), 'Address form hidden while a code is shown');
   mock.rejectCancel = true;
   level('files').click();
   await wait(() => q('.share-sheet__warn'));

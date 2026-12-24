@@ -196,7 +196,8 @@ function renderSheets() {
   await testAsync('the Share sheet asks for a code on open, and never scans', () => {
     const { share } = renderSheets();
     assert.match(share, /Making a code/, 'it asks for the invite as soon as it opens');
-    assert.doesNotMatch(share, /Share by address instead/, 'the address form is not offered first');
+    assert.match(share, /<details class="share-sheet__fallback"><summary>Share by address instead/, 'the address form is offered, collapsed, without waiting for a failed invite');
+    assert.ok(share.indexOf('Making a code') < share.indexOf('Share by address instead'), 'and it comes after the code');
     assert.doesNotMatch(share, /type="url"/, 'no address field on the first screen');
     assert.doesNotMatch(share, /join__video/, 'sharing never shows a scanner');
   });

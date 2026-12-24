@@ -11,8 +11,9 @@
 // it the same way (a used code is already gone server-side).
 //
 // Below that: the project's existing shares (state, access, Stop sharing).
-// Sharing by address is the fallback, and only appears once asking for an
-// invite has actually failed.
+// Sharing by address is always offered, collapsed under the code: an invite
+// can be made even when the other mouaif is a server it will never reach (local
+// discovery stays on the LAN), so a failed invite is not the signal to show it.
 import { h } from 'preact';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { shareState, loadShareState, shareApi, shareInvite, shareCancelInvite } from '../api.js';
@@ -114,8 +115,8 @@ function ShareRow({ share, pairing, onPairing, onChanged, onError }) {
     }, 'Stop sharing'));
 }
 
-// AddressShare — the fallback form, shown only after asking for an invite
-// failed (an older mouaif on the other end, or a server that refused).
+// AddressShare — share with a mouaif that is reachable at an address, such as a
+// public server outside this network. Collapsed, so the code stays first.
 function AddressShare({ projectDir, access, disabled, onError, onShared }) {
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
@@ -276,7 +277,7 @@ export function ShareSheet({ project, onClose }) {
       cancelError ? h('div', { class: 'share-sheet__warn', role: 'alert' }, cancelError,
         h('button', { type: 'button', class: 'btn share-sheet__btn', disabled: busy, onClick: onClose }, 'Close without confirmation')) : null,
       disabled ? null : inviteCard,
-      !disabled && failed ? h(AddressShare, {
+      !disabled ? h(AddressShare, {
         projectDir: project.path, access, disabled: busy,
         onError: setStatus, onShared: (share, code) => { rememberPairing(share, code); return loadShareState(); }
       }) : null,

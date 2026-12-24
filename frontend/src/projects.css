@@ -808,7 +808,7 @@ border-left: 1px solid var(--border);
 .share-invite--empty { gap: 0.55rem; }
 .share-invite--empty .share-invite__lead { color: var(--fg); }
 
-/* The old address form: a disclosure under the code, never above it. */
+/* The address form: a disclosure under the code, never above it. */
 .share-sheet__fallback {
   margin: 0 0 0.9rem;
   border: 1px solid var(--border);

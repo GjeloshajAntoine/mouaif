@@ -6,7 +6,7 @@ Share a project from the mouaif that has its folder, and add it on another mouai
 
 - **The project runs on the machine that has the folder.** Chats, the agent loop, tools, files, git, hooks, MCP servers and skills all stay there.
 - **The mouaif you use supplies the models.** Through the mouaif it was added on, a shared project uses that mouaif's providers and subscriptions, so the sharing machine needs no provider at all. Opened directly on the sharing machine, the project uses that machine's own providers.
-- On the same machine or IPv4 LAN, scan the QR code or enter the invitation number. No environment variables or signaling service are needed. Manual WebSocket sharing still requires a reachable recipient.
+- On the same machine or IPv4 LAN, scan the QR code or enter the invitation number. No environment variables or signaling service are needed. To share with a mouaif on another network, such as a public server, share by address: the recipient must be reachable at that address.
 
 [App access](authentication.md) (`--auth`) is optional on either machine. Without it, anyone who can reach the app can manage shares. Enable it before exposing the app to a network.
 
@@ -31,7 +31,9 @@ The same sheet lists the project's shares with their state (**Waiting to be adde
 2. Scan the QR (camera permission and HTTPS or localhost required) or enter the invitation number. The scanner also offers number entry after 15 seconds.
 3. Review the project and access level before accepting. If details are missing, tap **Refresh details** without reusing the invitation. **Not now** closes the review. Added projects appear with a **Shared from &lt;machine&gt;** label.
 
-If an invitation cannot be created, choose **Share by address instead** on the owner side. Enter a reachable recipient address, such as `mouaif.example.com` or `192.168.1.20:5732`. Send the first-time pairing code privately. The recipient enters it on the pending offer under **Join shared project**, not in the nine-digit field. If the code expires or the sheet is reopened, use **New pairing code** on the pending share. This replaces the previous code for that machine.
+### Share by address
+
+Use this when the other mouaif is a server outside your network, or when an invitation cannot be created. In the **Share project** sheet, open **Share by address instead** under the code. Enter a reachable recipient address, such as `mouaif.example.com` or `192.168.1.20:5732`. Send the first-time pairing code privately. The recipient enters it on the pending offer under **Join shared project**, not in the nine-digit field. If the code expires or the sheet is reopened, use **New pairing code** on the pending share. This replaces the previous code for that machine.
 
 ### After that
 
