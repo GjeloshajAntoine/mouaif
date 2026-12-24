@@ -7,6 +7,12 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.20.0] — 2026-12-24
+
+### Changed
+
+- **Share by address** — the collapsed address form now sits under the invitation code in the **Share project** sheet, instead of only appearing after an invitation fails, so a mouaif outside the network can be paired directly. See [share a project](docs/features/share-project.md).
+
 ## [0.19.0] — 2026-12-23
 
 ### Added
