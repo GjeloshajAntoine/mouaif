@@ -8,9 +8,10 @@ import codex from '../src/ai-codex.js';
 
 const [model] = codex.parseCatalog({ models: [{ slug: 'fixture', visibility: 'list',
   input_modalities: ['text', 'image', 'audio'], supports_image_detail_original: true,
+  supported_reasoning_levels: [{ effort: 'max' }, { effort: 'persistent' }],
   service_tiers: [{ id: 'priority' }, { id: 'ultrafast' }], support_verbosity: true }] });
 const preferences = { fields: fields.describe('codex', model), scopes: ['chat', 'project', 'app'],
-  meta: { catalogLoaded: true, catalogHints: { inputs: model.inputModalities } } };
+  meta: { catalogLoaded: true, catalogHints: { ...model.catalogHints, inputs: model.inputModalities } } };
 function fixture(row, prefs) {
   const previous = window.fetch;
   window.fetch = async (input, init) => {
@@ -55,6 +56,7 @@ try {
     await click('[aria-label^="Model options for fixture"]');
     await click('.mo__catalog summary');
     assert.ok(await run(`document.querySelector('.mo__catalog').innerText.includes('Ultrafast')`));
+    assert.ok(await run(`document.querySelector('.mo__catalog').innerText.includes('Persistent') && !document.querySelector('.mo option[value="persistent"]') && !!document.querySelector('.mo option[value="max"]')`));
     assert.ok(await run(`document.querySelector('.mo__body').scrollWidth <= document.querySelector('.mo__body').clientWidth`));
     assert.ok(await run(`[...document.querySelectorAll('.mo select')].every(e => e.offsetHeight >= 44)`));
     await run(`for (const value of ['ultrafast', 'original']) { const e = document.querySelector('.mo option[value="'+value+'"]').parentElement; e.value = value; e.dispatchEvent(new Event('change', {bubbles:true})); }`);

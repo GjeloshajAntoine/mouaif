@@ -109,6 +109,12 @@ Offline suites cover dynamic registration parameters, real loopback callbacks, g
 
 These tests do **not** prove real ChatGPT authorization, plan eligibility, hosted remote-transfer acceptance, or inference. Validate those with an eligible ChatGPT account before release. Docker/mobile runtime verification was not run because the host lacked disk space and the Buildx endpoint was not accessible; no production server was restarted for this change.
 
+## Tool discovery
+
+With 12 or more visible functions, mouaif keeps core actions such as file editing, shell and approvals immediately available. It groups specialized tools by family or MCP server and lets OpenAI search their definitions as needed. All eligible definitions still go to the provider. This reduces initial model context, not upload size. Actual savings depend on the tools used. The Very small prompt profile keeps its own discovery mechanism.
+
+Search cannot grant permissions or execute a tool. Calls still go through normal approval. If the endpoint rejects the search declarations before streaming, mouaif retries with ordinary functions. It does not retry a partially streamed reply this way.
+
 ## Model options
 
 Open a model’s options in the chat picker and expand **Catalog capabilities** to see its advertised inputs, supported options and available plan or upgrade information. Catalog hints are not a guarantee of account access. Refresh the picker to check for changes.
@@ -117,6 +123,8 @@ Open a model’s options in the chat picker and expand **Catalog capabilities** 
 - **Image detail** offers Auto or Original on compatible models. Original asks the provider to inspect finer detail; it cannot restore pixels already removed during upload.
 
 Set options for the app, project or chat. More specific settings override broader ones.
+
+The reasoning picker excludes catalog levels outside the subscription API’s supported set, including Ultra and Persistent. **Catalog capabilities** still lists those exclusions. Unsupported custom or previously saved levels are not sent, leaving the provider default unless another supported setting applies.
 
 ## Audio attachments
 

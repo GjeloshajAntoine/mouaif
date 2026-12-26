@@ -971,9 +971,12 @@ async function serveBorrow(conn, stream, head) {
     const post = (body) => ai.fetchWithAuth(model, req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(body), signal: ctl.signal });
     upstream = await post(req.body);
     // Same fallback as an unshared chat (src/ai-stream.js).
-    if (model.provider === 'codex' && upstream.status === 400) {
-      const body = await require('./ai-codex.js').withoutDiagnostics(req.body, upstream);
-      if (body) upstream = await post(body);
+    for (let retry = 0; retry < 2 && model.provider === 'codex' && upstream.status === 400; retry++) {
+    const body = await require('./codex-discovery').flattenRejected(req.body, upstream)
+      || await require('./ai-codex.js').withoutDiagnostics(req.body, upstream);
+    if (!body) break;
+    req.body = body;
+    upstream = await post(body);
     }
   } catch (e) {
     clearTimeout(idle);

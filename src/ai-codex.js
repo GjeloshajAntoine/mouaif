@@ -159,6 +159,9 @@ const endpoint = {
   preserveOrder: true
 };
 
+// The public subscription endpoint validates a narrower set than the client catalog.
+const efforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
+
 function parseCatalog(json) {
   const rows = (Array.isArray(json?.models) ? json.models : [])
     .filter((m) => m && typeof m.slug === 'string' && m.slug && m.visibility === 'list');
@@ -166,7 +169,7 @@ function parseCatalog(json) {
     id: m.slug,
     label: typeof m.display_name === 'string' && m.display_name ? m.display_name : m.slug,
     ...(typeof m.description === 'string' && m.description ? { description: m.description.slice(0, 4096) } : {}),
-    ...(typeof m.default_reasoning_level === 'string' ? { defaultReasoningLevel: m.default_reasoning_level } : {}),
+    ...(efforts.has(m.default_reasoning_level) ? { defaultReasoningLevel: m.default_reasoning_level } : {}),
     ...(typeof m.supports_search_tool === 'boolean' ? { supportsSearchTool: m.supports_search_tool } : {}),
     ...(Number.isSafeInteger(Number(m.max_context_window)) && Number(m.max_context_window) > 0
       ? { maxContextWindow: Number(m.max_context_window) } : {}),
@@ -176,6 +179,8 @@ function parseCatalog(json) {
     supportsOriginal: m.supports_image_detail_original === true,
     // Display-only catalog hints. Never forward provider instructions or arbitrary flags.
     catalogHints: {
+    excludedEfforts: Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels.map(r => r?.effort)
+      .filter(v => typeof v === 'string' && /^[a-z_-]{1,32}$/i.test(v) && !efforts.has(v)) : [],
       ...(typeof m.supports_reasoning_effort_updates === 'boolean' ? { effortUpdates: m.supports_reasoning_effort_updates } : {}),
       ...(typeof m.supports_parallel_tool_calls === 'boolean' ? { parallelTools: m.supports_parallel_tool_calls } : {}),
       ...(typeof m.upgrade?.model === 'string' ? { upgrade: m.upgrade.model.slice(0, 128) } : {}),
@@ -192,7 +197,7 @@ function parseCatalog(json) {
     inputModalities: Array.isArray(m.input_modalities) ? m.input_modalities : ['text'],
     outputModalities: ['text'],
     thinking: Array.isArray(m.supported_reasoning_levels) && m.supported_reasoning_levels.length
-      ? { kind: 'levels', levels: m.supported_reasoning_levels.map((r) => r?.effort).filter((v) => typeof v === 'string' && v) } : null
+      ? { kind: 'levels', levels: m.supported_reasoning_levels.map((r) => r?.effort).filter(v => efforts.has(v)) } : null
   }));
 }
 
@@ -257,6 +262,7 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
     }));
     if (tools.length) {
       body.tools = tools;
+      if (!requestOpts?.flatTools) require('./codex-discovery').arrange(body);
       body.tool_choice = 'auto';
       body.parallel_tool_calls = model.parallelToolCalls !== false;
     }
@@ -271,7 +277,8 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
   }
   const effort = String(model.thinkingLevel || '').trim();
   const reasoning = {};
-  if (/^[a-z_-]{1,32}$/i.test(effort)) reasoning.effort = effort === 'off' ? 'none' : effort;
+  if (effort === 'off') reasoning.effort = 'none';
+  else if (efforts.has(effort)) reasoning.effort = effort;
   // Responses disables summaries by omission, not a literal "none".
   if (model.supportsSummary === true && model.summary !== 'none') {
     if (['auto', 'concise', 'detailed'].includes(model.summary)) reasoning.summary = model.summary;

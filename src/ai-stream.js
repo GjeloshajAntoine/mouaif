@@ -1362,6 +1362,7 @@ async function streamChatInScope(opts) {
 
   // ---- Tool specs advertised to the model (see collectToolSpecs) ----
   const { toolSpecs, visibleToolSpecs, toolOverrides } = collectToolSpecs(opts);
+  let flatTools = false;
 
   // Shrink the tool declaration according to the active prompt-size
   // profile (decisions §4). For very-small, the list is compact (name +
@@ -1665,7 +1666,7 @@ async function streamChatInScope(opts) {
   // needs its responseFormat / expectsImage.
   let req = null;
   if (!model.borrowed) {
-    try { req = buildUpstreamRequest(requestModel, convoMessages, specs, { promptCacheKey: promptCacheKeyFor(opts) }, build); }
+    try { req = buildUpstreamRequest(requestModel, convoMessages, specs, { promptCacheKey: promptCacheKeyFor(opts), flatTools }, build); }
     catch (e) { return { ok: false, error: { code: e.code || 'EBADINPUT', message: e.message } }; }
   }
   // Anthropic streams a tool_use block's arguments as input_json_delta
@@ -1723,14 +1724,15 @@ async function streamChatInScope(opts) {
     })).catch((e) => {
     return { __networkError: e };
   });
-  if (model.provider === 'codex' && req && upstream && upstream.status === 400) {
-    const body = await require('./ai-codex.js').withoutDiagnostics(req.body, upstream);
-    if (body) {
-      req.body = body;
-      upstream = await fetchWithAuth(model, req.url, {
-        method: 'POST', headers: req.headers, body: JSON.stringify(body), signal: upstreamCtl.signal
-      }).catch((e) => ({ __networkError: e }));
-    }
+  for (let retry = 0; retry < 2 && model.provider === 'codex' && req && upstream?.status === 400; retry++) {
+    const flat = await require('./codex-discovery').flattenRejected(req.body, upstream);
+    if (flat) flatTools = true;
+    const body = flat || await require('./ai-codex.js').withoutDiagnostics(req.body, upstream);
+    if (!body) break;
+    req.body = body;
+    upstream = await fetchWithAuth(model, req.url, {
+    method: 'POST', headers: req.headers, body: JSON.stringify(body), signal: upstreamCtl.signal
+    }).catch((e) => ({ __networkError: e }));
   }
   if (model.borrowed && upstream && !upstream.__networkError) {
     const meta = upstream.meta || {};

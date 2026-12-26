@@ -515,6 +515,44 @@ async function main() {
     assert.equal(completed.ok, true, JSON.stringify(completed.error));
     }
 
+    // Discovery only reshapes authorized functions and never changes their names.
+    {
+    const { streamChat } = require('../src/ai-stream');
+    const names = ['read_file', 'list_files', 'search_files', 'shell', 'list_features', 'get_chat',
+    'list_chats', 'get_settings', 'list_projects', 'task', 'group_read', 'ask_user'];
+    const specs = [...names, 'mcp__calendar__events'].map(name => ({ type: 'function', function: { name } }));
+    const history = [{ role: 'assistant', tool_calls: [{ id: 'a', function: { name: 'mcp__calendar__events', arguments: '{}' } }] }];
+    const body = codex.buildRequest(model({ thinkingLevel: 'persistent' }), history, true, specs).body;
+    assert.equal(body.input[0].namespace, 'mcp_calendar');
+    assert.equal(body.reasoning?.effort, undefined);
+    assert.equal(body.tools.find(t => t.name === 'mcp_calendar').tools[0].defer_loading, true);
+    assert.ok(body.tools.some(t => t.name === 'read_file' && !t.defer_loading));
+    const flat = await require('../src/codex-discovery').flattenRejected(body, new Response('unsupported namespace', { status: 400 }));
+    assert.equal(flat.input[0].namespace, undefined);
+    assert.deepEqual(flat.tools.map(t => t.name).sort(), specs.map(s => s.function.name).sort());
+    assert.equal(await require('../src/codex-discovery').flattenRejected(body, new Response('bad effort', { status: 400 })), null);
+    const tiny = codex.buildRequest(model(), [], true, [...specs, { type: 'function', function: { name: 'discover_tool' } }]);
+    assert.ok(tiny.body.tools.every(t => t.type === 'function'));
+    const [row] = codex.parseCatalog({ models: [{ slug: 'fixture', visibility: 'list',
+    supported_reasoning_levels: ['max', 'ultra', 'persistent'].map(effort => ({ effort })) }] });
+    assert.deepEqual(row.thinking.levels, ['max']);
+    assert.deepEqual(row.catalogHints.excludedEfforts, ['ultra', 'persistent']);
+    const sent = [];
+    global.fetch = async (_, init) => {
+    sent.push(JSON.parse(init.body));
+    if (sent.length === 1) return jsonResponse({ detail: 'Unsupported tool type: tool_search' }, 400);
+    return new Response(sse('response.completed', { response: { usage: {} } }));
+    };
+    const result = await streamChat({ model: { id: 'gpt-test', provider: 'codex', auth: 'oauth', oauthAccount: credential().account },
+    messages: [{ role: 'user', content: 'Hello' }], enabledTools: names, onEvent: () => {} });
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.equal(sent.length, 2);
+    assert.ok(sent[0].tools.some(t => t.type === 'tool_search'));
+    // Root chats always retain activate_skill in addition to the allowlist.
+    assert.ok(sent[1].tools.every(t => t.type === 'function' && !t.defer_loading &&
+    (names.includes(t.name) || t.name === 'activate_skill')));
+    }
+
     // A completed tool round must not leak terminal state into the next one.
     {
     const { streamChat } = require('../src/ai-stream.js');

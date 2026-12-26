@@ -238,6 +238,8 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss, onSaved
       h('div', null, `Inputs: ${meta.catalogHints.inputs.map(display).join(', ')}`),
       fields.map(field => h('div', { key: field.key }, field.label,
       field.values ? `: ${field.values.map(display).join(', ')}` : ': Supported')),
+      meta.catalogHints.excludedEfforts?.length > 0 && h('div', null,
+      `Listed but unavailable through subscription sharing: ${meta.catalogHints.excludedEfforts.map(display).join(', ')}`),
       meta.catalogHints.effortUpdates && h('div', null, 'Provider advertises mid-turn reasoning updates'),
       meta.catalogHints.upgrade && h('div', null, `Upgrade: ${meta.catalogHints.upgrade}`),
       meta.catalogHints.plans?.length > 0 && h('div', null, `Plans: ${meta.catalogHints.plans.join(', ')}`)),
