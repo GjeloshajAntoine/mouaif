@@ -7,6 +7,18 @@ All notable changes to `mouaif` are documented here. The format follows
 Releases are cut from `package.json` with `npm version <patch|minor|major>`,
 which is the version shown by `mouaif info` and printed by `mouaif --help`.
 
+## [0.21.0] — 2026-12-26
+
+### Added
+
+- **Terminal view decodes line editing and full-screen programs** — the terminal sheet keeps line edits, wrapping, scroll regions, tabs, the line-drawing charset and wide characters, and a full-screen program draws on its own screen so the ordinary one returns when it ends. See [CLI modal](docs/features/cli-modal.md).
+- **Agent terminal commands stay out of shell history** — a command `cli_send` types at a shell prompt starts with a space, which bash, zsh and fish leave out of the history file; a program's input is never touched. See [background terminal](docs/features/background-terminal.md).
+- **Model and usage only on the latest reply** — earlier replies keep their text and stay in the chat total, and the header's Context, Total and Balance chips hide while scrolled up. See [usage metrics](docs/features/usage-metrics.md).
+
+### Fixed
+
+- **Compact mobile rows, controls and touch targets** — chat, files, settings, Inspector, empty states, app header actions and populated views align with compact spacing and reachable touch controls. See [responsive layout](docs/features/responsive-layout.md).
+
 ## [0.20.0] — 2026-12-24
 
 ### Changed
