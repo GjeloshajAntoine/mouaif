@@ -13,14 +13,13 @@
   min-width: 0;
   position: relative;
   /* One size and one gap for every button in the modal's bars. */
-  --fe-btn: 28px;
+  --fe-btn: var(--tap-xs);
   --fe-gap: 4px;
 }
 
 /* ---- Top navigation bar (compact size, generous button spacing) ----- */
 
 .fe__head {
-  --fe-btn: var(--tap-xs);
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -398,14 +397,15 @@
 .fe__editor-actions:empty + .fe__editor-nav::before { display: none; }
 
 @media (any-pointer: coarse), (max-width: 719px) {
-  /* Reserve a separate hit box for every folder action, without painting
-     a larger active button or enlarging the non-interactive root path. */
-  .fe__head { padding-block: 2px; gap: 0; }
-  .fe__head :is(.fe__btn, .fe__ext .ext-menu__btn) { margin: var(--compact-pad); }
-  .fe__head :is(.fe__btn, .fe__ext .ext-menu__btn)::after { inset: calc(-1 * var(--compact-pad)); }
-  .fe__head .fe__path-input { height: var(--tap); }
-  .fe__head button.fe__crumb { min-width: var(--tap); min-height: var(--tap); }
-  .fe__filter-input { min-height: var(--tap); font-size: 1rem; }
+  /* Use the gaps between bars for hits rather than adding a second
+     layer of margins. Keep the editing font large enough for iOS. */
+  .fe__head { gap: 0; padding-block: 0; }
+  .fe__head > :is(.fe__path-row, .fe__crumbs-row, .fe__filter-row) { min-height: var(--tap-sm); }
+  .fe__head :is(.fe__btn, .fe__ext .ext-menu__btn)::after {
+    inset-block: calc((var(--fe-btn) - var(--tap-sm)) / 2);
+  }
+  .fe__head button.fe__crumb { min-height: var(--tap-sm); }
+  .fe__filter-input:focus { font-size: 1rem; }
   .fe__row { min-height: var(--tap); }
 }
 

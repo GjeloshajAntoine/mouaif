@@ -38,23 +38,33 @@ try {
     await until(`location.hash === ${JSON.stringify('#/' + path)}`);
     assert.ok(await run(`document.querySelector('.app__main > section:not([hidden])').scrollWidth <= innerWidth`), path);
   };
-  const targets = async selector => {
+  const targets = async (selector, minimum = 44) => {
     const sizes = await run(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e => e.offsetWidth).map(e => [e.offsetWidth, e.offsetHeight])`);
-    assert.ok(sizes.length && sizes.every(([w, h]) => w >= 44 && h >= 44), `${selector}: ${JSON.stringify(sizes)}`);
+    assert.ok(sizes.length && sizes.every(([w, h]) => w >= minimum && h >= minimum), `${selector}: ${JSON.stringify(sizes)}`);
+  };
+  // Measure the occupied row, not just its painted content. A 26px face
+  // inside 9px margins still doubles the height of a one-line transcript row.
+  const rowLimit = async (selector, max) => {
+    const heights = await run(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e => e.offsetWidth).map(e => {
+      const s = getComputedStyle(e);
+      return e.offsetHeight + parseFloat(s.marginTop) + parseFloat(s.marginBottom);
+    })`);
+    assert.ok(heights.length && heights.every(h => h > 0 && h <= max), `${selector}: ${heights} (max ${max})`);
   };
   // A minimum alone lets a 44px painted button replace a 26px one. Measure
   // the face, then hit-test the extra space above and below it on screen.
-  const compact = async (selector, touch = true) => {
+  const compact = async (selector, target = 44) => {
     await visible(selector);
     await run(`${one(selector)}.scrollIntoView({block:'center', inline:'nearest'})`);
     await wait(100);
     const result = await run(`(() => {
       const e = ${one(selector)}, r = e.getBoundingClientRect();
       const x = r.x + r.width / 2, y = r.y + r.height / 2;
-      return { height: r.height, hits: [-21, 21].every(dy => [-21, 21].every(dx =>
+      const edge = ${target} / 2 - 1;
+      return { height: r.height, hits: [-edge, edge].every(dy => [-edge, edge].every(dx =>
         e.contains(document.elementFromPoint(x + dx, y + dy)))) };
     })()`);
-    assert.ok(result.height === 26 && (!touch || result.hits), `${selector}: ${JSON.stringify(result)}`);
+    assert.ok(result.height === 26 && result.hits, `${selector}: ${JSON.stringify(result)}`);
   };
   const fits = async selector => {
     const overflow = await run(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map(e => [e.className,e.scrollWidth,e.clientWidth])`);
@@ -98,7 +108,13 @@ try {
     await visible('.mcp__row--errored .mcp__row-err');
     await fits('.mcp__row-name, .mcp__card-controls, .mcp__row-actions, .mcp__row-err');
     await compact('.mcp-hub__batch [aria-label="Refresh servers"]');
-    await compact('.mcp__row--ready [aria-label="Refresh tools"]');
+    await compact('.mcp__row--ready [aria-label="Refresh tools"]', 34);
+    // Limits from the original populated phone layout, including wrapped actions.
+    if (font === 16) await rowLimit('.mcp-hub__list-bar', 126);
+    if (font === 16) await rowLimit('.mcp__row--ready', 144);
+    await press('.mcp-hub__app-summary');
+    await compact('.instant-mcp-app button[type=submit]');
+    await press('.mcp-hub__app-summary');
     await filter('.mcp-hub__search', 'no-such-tool');
     await visible('.mcp__empty');
     await press('.mcp-hub__search-clear');
@@ -109,7 +125,8 @@ try {
       await targets(scope + ' input[type=radio]');
       await fits(`${scope}, ${scope} .seg, ${scope} .seg__pill`);
       await until(`Array.from(document.querySelectorAll('${scope} .seg__item--on input'), e => e.value).join(',') === '${first},off,allow,ask,inherit'`);
-      assert.ok(await run(`[...document.querySelectorAll('${scope} .seg__pill')].every(e => e.offsetHeight === 26)`));
+      assert.ok(await run(`[...document.querySelectorAll('${scope} .seg__pill')].every(e => e.offsetHeight === 22)`));
+      if (font === 16) await rowLimit(scope + ':first-child', scope === '.mcp__drawer-item' ? 59 : 96);
     };
     await permissions('.mcp__drawer-item', 'inherit');
     await press('.mcp__drawer-item input[value=off]');
@@ -125,6 +142,7 @@ try {
     await open('settings/tags' + project, '.tags__badge--missing');
     await visible('.tags__row.is-binary');
     await targets('.tags__toggle, .tags__excerpt label');
+    await rowLimit('.tags__virtual-slot', 156);
     await compact('.tags-view .page-bar .btn');
     const start = '[aria-label="Start line for src/greeting.js"]';
     assert.equal(await run(`${one(start)}.offsetHeight`), 26);
@@ -147,12 +165,13 @@ try {
     await until(`document.querySelectorAll('.chat-view__virtual-row').length < 60 && document.querySelector('.chat-view__usage-summary').textContent.includes('840')`);
     await visible('.tool-card--progress [role=progressbar][aria-valuenow="100"]');
     const rich = '.chat-view__rich-tool .tool-card__head[role=button]';
-    await compact(rich, mobile);
+    const disclosureRows = '.chat-view__virtual-row:has(.tool-card__head.tap-target)';
+    await rowLimit(disclosureRows, Math.ceil(font * .72 * 1.25) + 8);
     await press(rich);
     await visible('.chat-view__rich-tool .is-expanded .tool-card__body');
     await press(rich);
     await until(`!document.querySelector('.chat-view__rich-tool .is-expanded')`);
-    await compact('button.tool-card__head', mobile);
+    await rowLimit(disclosureRows, Math.ceil(font * .72 * 1.25) + 8);
     await press('button.tool-card__head');
     await visible('.tool-card.is-expanded');
     await until(`document.querySelector('.tool-card.is-expanded').innerText.includes('Hello, world!')`);
@@ -161,12 +180,14 @@ try {
     await press('.chat-view__chat-switcher-trigger');
     await visible('.chat-view__chat-switcher-item.is-current');
     await until(`document.querySelectorAll('.chat-view__chat-switcher-item').length > 1`);
-    await compact('.chat-view__chat-switcher-item.is-current');
-    await compact('.chat-view__chat-switcher-item:last-of-type');
+    await rowLimit('.chat-view__chat-switcher-item', 40);
+    await compact('.chat-view__chat-switcher-item.is-current', mobile ? 40 : 26);
+    await compact('.chat-view__chat-switcher-item:last-of-type', mobile ? 40 : 26);
     await press('.chat-view__chat-switcher-trigger');
     await press('.tool-popup__trigger');
     await visible('.tool-popup__close');
     await compact('.tool-popup__close');
+    await rowLimit('.tool-popup__head', 45);
     await press('.tool-popup__close');
     for (const [label, selector] of [['Files', '.fe__row'], ['Artifacts', '.artifacts__row'],
       ['Preview', '.wp__prompt-input'], ['Screen capture', '.capture__segments'], ['Git', '.gm__file-toggle'], ['Cli', '.cli__key-expand']]) {
@@ -179,10 +200,11 @@ try {
       const close = '[role="dialog"] [aria-label^="Close"]';
       if (mobile && label !== 'Files') await targets(close);
       if (label === 'Files') {
-        await compact('.fe__head [aria-label="Close"]', mobile);
-        await compact('[aria-label="Filter files"]', mobile);
+        await compact('.fe__head [aria-label="Close"]', 26);
+        await compact('[aria-label="Filter files"]', 30);
         await press('[aria-label="Edit folder path"]');
         await visible('.fe__path-input');
+        await rowLimit('.fe__path-input', 26);
 
         // The desktop icon hit areas extend half a gap into the bar padding.
         await fits('.fe__head');
@@ -196,7 +218,8 @@ try {
         await press('[aria-label="Cancel path edit"]');
         await press('[aria-label="Filter files"]');
         await visible('.fe__filter-input');
-        if (mobile) await targets('.fe__filter-input');
+        await rowLimit('.fe__filter-input', 26);
+        await rowLimit('.fe__head', 98);
         await click('.fe__row:last-child');
         await visible('.fe__editor-host .cm-editor');
         assert.ok(await run(`document.querySelector('.fe__save-btn').disabled`));
@@ -242,16 +265,24 @@ try {
     await run(`document.querySelector('.inspector__setup-actions button:last-child')?.click()`);
     await click('.inspector__row-target-main');
     await visible('.inspector__browse');
-    if (mobile) await targets('.inspector__styles-empty :is(button,input)');
+    const styleTarget = Math.min(44, font * 2.25);
+    if (mobile) await targets('.inspector__styles-empty :is(button,input)', styleTarget);
     await click('.inspector__browse');
     await visible('.inspector__styles-elem');
     await visible('.tnav__view');
-    if (mobile) await targets('.tnav__view, button.tnav__crumb');
-    await compact('.canvas-tree .tnav__row.is-sel', mobile);
-    await compact('.inspector__styles-override', mobile);
+    await rowLimit('.tnav__bar', 33);
+    await rowLimit('.canvas-tree .tnav__row', 26);
+    await compact('.canvas-tree .tnav__row.is-sel', 26);
+    await compact('.inspector__styles-override', styleTarget);
     await visible('.canvas-property__controls');
     await fits('.canvas-property, .canvas-property__controls');
-    if (mobile) await targets('.canvas-property > button:last-of-type, .canvas-property__controls button');
+    if (mobile) await targets('.canvas-property > button:last-of-type, .canvas-property__controls button', styleTarget);
+    // A long property can wrap at larger text sizes. Only the name, not
+    // empty padding around the control, may make the row taller.
+    await rowLimit('.canvas-property__controls', styleTarget);
+    await fits('.canvas-property__name code');
+    const noExtraSpace = `row.offsetHeight <= Math.max(${styleTarget}, row.querySelector('.canvas-property__name').offsetHeight) + 1`;
+    assert.ok(await run(`[...document.querySelectorAll('.canvas-property')].every(row => ${noExtraSpace})`));
     await click('.inspector__styles-override[aria-haspopup=dialog]');
     await visible('.inspector__addprop-btn');
     await targets('.inspector__addprop-btn');
@@ -271,7 +302,7 @@ try {
     await click('[data-view=computed]');
     await click('.inspector__computed-filter:last-child');
     await visible('.inspector__computed-list .inspector__decl-main');
-    if (mobile) await targets('.inspector__computed-list .inspector__decl-main');
+    if (mobile) await targets('.inspector__computed-list .inspector__decl-main', styleTarget);
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}px, ${font}px type: populated settings, tags, chat, six file tools and Inspector`);
   }

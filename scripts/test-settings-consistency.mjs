@@ -69,7 +69,8 @@ try {
       strip.style.pointerEvents = 'auto';
       const top = document.elementFromPoint(innerWidth / 2, 4);
       strip.style.removeProperty('pointer-events');
-      return banner.contains(top) && banner.offsetHeight >= 44;
+      const retry = banner.querySelector('button');
+      return banner.contains(top) && retry.offsetHeight === 26 && parseFloat(getComputedStyle(retry, '::after').height) >= 44;
       })()`), 'the status-bar strip paints behind the banner even without animation');
     } finally {
       await cdp.send('Network.emulateNetworkConditions', { ...network, offline: false });
@@ -95,7 +96,7 @@ try {
     assert.ok(await run(`(() => {
       const radios = [...document.querySelectorAll('.mcp-hub__gate-card input')];
       const actions = [...document.querySelectorAll('.mcp-hub__cta')];
-      return radios.length === 3 && radios.every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44 && e.nextElementSibling.offsetHeight === 26) &&
+      return radios.length === 3 && radios.every(e => e.offsetHeight >= 38 && e.offsetWidth >= 44 && e.nextElementSibling.offsetHeight === 22) &&
         actions.length === 2 && actions.every(e => e.offsetHeight === 26 && e.offsetWidth >= 44 && parseFloat(getComputedStyle(e, '::after').height) >= 44);
     })()`), 'MCP actions and permission targets');
     for (const [path, selector] of [
@@ -107,8 +108,8 @@ try {
         const section = document.querySelector('.app__main > section:not([hidden])');
         const actions = [...section.querySelectorAll('.btn--small')];
         return section.scrollWidth <= section.clientWidth && actions.every(e => e.offsetHeight === 26 && e.offsetWidth >= 44 &&
-          parseFloat(getComputedStyle(e, '::after').height) >= 44) &&
-          [...section.querySelectorAll('.mcp__card-auth input')].every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44);
+          parseFloat(getComputedStyle(e, '::after').height) >= (e.closest('.mcp__card-controls') ? 34 : 44)) &&
+          [...section.querySelectorAll('.mcp__card-auth input')].every(e => e.offsetHeight >= 34 && e.offsetWidth >= 44);
       })()`), `${path} actions fit the viewport and meet the touch minimum`);
     }
 

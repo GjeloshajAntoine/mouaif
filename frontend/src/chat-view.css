@@ -291,7 +291,7 @@ transition: background 80ms ease;
   z-index: 10;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
   padding: 5px;
 }
 .chat-view__chat-switcher-pop[hidden] { display: none !important; }
@@ -301,7 +301,6 @@ transition: background 80ms ease;
   align-items: center;
   gap: 6px;
   min-height: var(--tap-xs);
-  margin-block: var(--compact-pad);
   padding: 0 8px;
   font: inherit;
   font-size: 0.8rem;
@@ -313,6 +312,12 @@ transition: background 80ms ease;
   text-align: left;
   min-width: 0;
   transition: background 80ms ease;
+}
+/* Use the original 40px row on touch, with no overlapping hit areas. */
+.chat-view__chat-switcher-item.tap-target::after { content: none; }
+@media (any-pointer: coarse) {
+  .chat-view__chat-switcher-item { margin-block: calc((40px - var(--tap-xs)) / 2); }
+  .chat-view__chat-switcher-item.tap-target::after { content: ''; height: max(100%, 40px); }
 }
 @media (hover: hover) {
   .chat-view__chat-switcher-item:hover { background: var(--surface-2); }

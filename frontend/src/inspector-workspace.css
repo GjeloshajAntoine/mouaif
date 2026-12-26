@@ -154,7 +154,7 @@
 .inspector__styles .inspector__styles-jump-chip.is-on { background: transparent; color: var(--fg); border-color: transparent; box-shadow: inset 0 -2px var(--accent); }
 .inspector__styles-override {
   display: block;
-  margin: var(--compact-pad) .625rem;
+  margin: calc((var(--tap) - var(--tap-xs)) / 2) .625rem;
   min-height: var(--tap-xs);
   padding: 0 .625rem;
   font: 600 .78rem var(--font-sans);
@@ -321,7 +321,7 @@
 .canvas-split .canvas-divider:is(:active, :focus-visible) .tnav__readout,
 .canvas-split .canvas-divider .tnav__readout.is-wall { visibility: visible; }
 .canvas-property { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(calc(3 * var(--tap)),1.2fr) var(--tap); align-items: center; border-bottom: 1px solid var(--border); }
-.canvas-property .canvas-property__name { min-width: 0; text-align: left; display: grid; align-content: center; color: var(--fg); padding-left: .625rem; }
+.canvas-property .canvas-property__name { min-width: 0; text-align: left; display: grid; align-content: center; color: var(--fg); padding-inline: .375rem .125rem; }
 .canvas-property__name code { font: 600 .78rem var(--font-mono); overflow-wrap: anywhere; }
 .canvas-property__name small { font-size: .7rem; color: var(--fg-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Keep the steppers and inputs fully tappable. Only the painted field
@@ -342,7 +342,7 @@
 .canvas-property__controls input { min-height: var(--tap); width: 100%; min-width: 0; background: none; color: var(--fg); text-align: center; font: 600 .8rem var(--font-mono); border: none; padding: 0; }
 .canvas-property__controls input[type=text]:focus { font-size: 1rem; }
 .canvas-property__controls input[type=color] { flex: 0 0 var(--tap); padding: calc((var(--tap) - var(--tap-xs)) / 2) .38rem; cursor: pointer; }
-.canvas-property__controls input[type=range] { flex: 0 0 55%; accent-color: var(--accent); }
+.canvas-property__controls input[type=range] { flex: 0 0 55%; margin: 0; accent-color: var(--accent); }
 .canvas-property [role=alert] { grid-column: 1/-1; color: var(--danger); padding-block: .35rem; }
 .canvas-more summary, .canvas-changes summary { cursor: pointer; min-height: var(--tap); align-content: center; color: var(--accent); font-size: .8rem; }
 .inspector__edit-sheet .inspector__edit-head { padding: .1rem .5rem; }
@@ -357,10 +357,11 @@
    the app default so more declarations fit in the same height. */
 .inspector__panel[data-panel="styles"],
 .inspector__styles { --insp-line: color-mix(in srgb, var(--fg) 24%, var(--surface)); }
-.inspector__panel-body .inspector__styles { background: var(--bg); }
-/* Keep the dense declaration list compact on desktop, not on touch screens. */
-@media (pointer: fine) {
-  .inspector__panel-body .inspector__styles { --tap: 2.25rem; }
+/* Keep Styles at its original density on both touch and pointer devices.
+   Cap the row at the app target when the reader increases the type size. */
+.inspector__panel-body .inspector__styles {
+  --tap: min(2.25rem, 44px);
+  background: var(--bg);
 }
 .inspector__panel[data-panel="styles"] { border-color: var(--insp-line); }
 .inspector__styles .inspector__styles-pin,
@@ -426,20 +427,7 @@
 /* Styles header menu. Items are full-width words, not the row's square icons. */
 .inspector__styles-menu { position: relative; }
 .inspector__panel-head-actions .inspector__styles-menu-pop { right: 0; top: 100%; z-index: 20; }
-.inspector__panel-head-actions .inspector__styles-menu-pop > button { width: 100%; min-height: var(--tap); padding: .25rem .625rem; color: var(--fg); }
-@media (pointer: coarse) {
-  .inspector__tree button.tnav__crumb, .tnav__view {
-    min-width: var(--tap);
-    min-height: var(--tap);
-  }
-  .canvas-tree .tnav__row {
-    min-width: var(--tap);
-    margin-block: var(--compact-pad);
-  }
-}
-@media (pointer: fine) {
-  .canvas-tree .tnav__row.tap-target::after { content: none; }
-}
+.inspector__panel-head-actions .inspector__styles-menu-pop > button { width: 100%; min-height: 2.25rem; padding: .25rem .625rem; color: var(--fg); }
 
 /* Shown and hidden panels differ in more than hue: five lit chips in one accent
    gave no hint of what a chip does. */

@@ -313,7 +313,19 @@ select.input {
 
 @media (pointer: coarse) {
   :where(.seg:not(.seg--fill)) .seg__pill { min-height: calc(var(--tap) - 6px); }
-  :is(.mcp-hub, .mcp-edit) .seg__pill { min-height: var(--tap-xs); }
+}
+
+/* The original MCP permission rail uses smaller labels than form choices.
+   Vary the inset with the face so the radio still fills the available row. */
+:is(.mcp-hub, .mcp-edit) .seg:not(.seg--fill) {
+  --permission-height: 22px;
+  --compact-pad: calc((var(--permission-target, var(--tap)) - var(--permission-height)) / 2);
+}
+:is(.mcp-hub, .mcp-edit) .seg:not(.seg--fill) .seg__pill {
+  min-height: var(--permission-height);
+  line-height: 1.25;
+  font-size: .7rem;
+  padding-inline: 5px;
 }
 
 /* Standalone radio groups keep the small pill. Reserve the touch space

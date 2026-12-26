@@ -26,8 +26,8 @@ Imported by style.css. */
 .mcp__empty {
   text-align: center;
   color: var(--muted);
-  padding: 14px 12px;
-  font-size: 0.8rem;
+  padding: 12px 10px;
+  font-size: 0.74rem;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }

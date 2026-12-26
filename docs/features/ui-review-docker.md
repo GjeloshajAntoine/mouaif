@@ -35,6 +35,7 @@ docker compose -f compose.ui-review.yaml stop
 
 - Identify the existing screen with the closest interaction. Open it and the changed view in the rebuilt test app, using the same theme and viewport.
 - Start at 360 px and repeat at 430 px. When equivalent controls differ, use the smaller existing style. Check the visible size and the touch area separately: the Chats add button has a 26 px face and a 44 px target. Test the edges as well as the center. Check option order, spacing, typography, colors, alignment, overflow and clipping.
+- Compare complete rows with the earlier layout, including margins, gaps and wrapping. At default text size, a collapsed one-line chat tool row occupies about 20–22 px, a file-tag slot 156 px and an MCP permission pill 22 px. Keep tightly stacked rows at their original density. Extend tap areas into available space without covering neighboring actions. Let text wrap at larger sizes.
 - Populate the view before judging it. Include long names, multiple entries, disabled and failed items, saved overrides and a no-results filter. Open drawers, details, confirmations and editors; the list alone cannot reveal their layout.
 - Exercise selection, keyboard focus and applicable disabled or mixed states. Confirm a single action makes one change and survives reload.
 - Record the reference screen, widths, intentional differences and any unverified states. A successful build or an overflow check alone does not establish visual consistency.

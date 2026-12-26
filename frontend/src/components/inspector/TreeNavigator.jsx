@@ -248,7 +248,7 @@ export function TreeNavigator(props) {
     const isSel = !!opts.sel, onPath = !!opts.path, isTarget = !!opts.target && can;
     const style = {};
     if (isTarget) style.backgroundImage = 'linear-gradient(' + fillTo[dir] + ', var(--tnav-fill) ' + pct + '%, transparent ' + pct + '%)';
-    const cls = 'tnav__row tap-target tnav__row--' + col
+    const cls = 'tnav__row tnav__row--' + col
       + (isSel ? ' is-sel' : '') + (onPath ? ' is-path' : '') + (isTarget ? ' is-target' : '')
       + (isSel && dir && !can ? ' is-wall-' + dir : '');
     const badge = item.kids ? (col === 'mid' ? item.kids + ' ›' : '›') : '';

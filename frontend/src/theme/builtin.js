@@ -75,7 +75,7 @@ ${FLAT_BACKGROUND}
 .inspector__panel-head :is(.inspector__styles-title, .inspector__panel-title),
 .inspector__styles .inspector__styles-empty-title { font-size: 0.875rem; }
 .group__row-detail, .sprojects__meta, .provider-row__meta, .prompt-row__meta,
-.projects__empty-text, .chat-view__empty-text, .providers__empty, .sprojects__empty, .prompts__empty, .mcp__empty,
+.projects__empty-text, .chat-view__empty-text,
 .picker__empty, .shared-in__empty,
 .chat-view__tools-card-title, .chat-view__skills-title, .chat-view__agent-files-title,
 .inspector__styles .inspector__styles-empty .inspector__styles-intro { font-size: 0.75rem; }

@@ -265,9 +265,9 @@ export function SettingsTagsView(props) {
     if (!listEl) return;
     const vl = createVirtualList({
       scroller: listEl,
-      // Chips and controls (44 each), two gaps (12), padding + borders
-      // (18) and the slot gap (4). Allow the header to grow with type.
-      itemHeight: 122 + Math.max(44, Math.ceil(2 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 2),
+      // Chips and controls (44 each), two gaps (8), padding + borders
+      // (12) and the slot gap (4). Allow the header to grow with type.
+      itemHeight: 112 + Math.max(44, Math.ceil(2 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 2),
       overscan: 3,
       data: [],
       render: (file, node) => {

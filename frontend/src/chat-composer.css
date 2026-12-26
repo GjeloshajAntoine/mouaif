@@ -1219,7 +1219,7 @@ pointer-events: none;
 .tool-popup__close {
   width: var(--tap-xs); height: var(--tap-xs);
   /* Clear the popup's rounded clipping corner with the whole hit box. */
-  margin: 6px 3px 3px 0;
+  margin: 3px 7px 3px 0;
   color: var(--muted);
   font-size: 1rem;
   line-height: 1;

@@ -849,7 +849,7 @@ section + .group { margin-top: 10px; }
   margin: 0 var(--page-inset) 8px;
 }
 .hint--compact {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   line-height: 1.35;
   margin: 0 var(--page-inset) 4px;
   color: var(--muted);
@@ -858,7 +858,7 @@ section + .group { margin-top: 10px; }
    card's border otherwise touches the text. */
 .group + .hint,
 .group__list + .hint { margin-top: 8px; }
-.hint--compact + :is(.projects__list, .sprojects__list, .providers__list, .prompts__list) { margin-top: 8px; }
+.hint--compact + :is(.projects__list, .sprojects__list, .providers__list, .prompts__list) { margin-top: 4px; }
 .hint code {
   font-family: var(--font-mono);
   font-size: 0.85em;
