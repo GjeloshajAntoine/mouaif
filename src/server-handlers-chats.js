@@ -895,11 +895,15 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   const providerId = body && typeof body.providerId === 'string' ? body.providerId : '';
   const content = body && typeof body.content === 'string' ? body.content : '';
   const attachments = messages.normalizeAttachments(body && body.attachments);
+  const audioCount = Array.isArray(body?.attachments) ? body.attachments.filter(a => a?.type === 'audio').length : 0;
+  if (audioCount !== attachments.filter(a => a.type === 'audio').length) {
+    return sendJSON(res, 400, { error: 'Invalid or oversized WAV/MP3 attachment.', code: 'EBADINPUT' });
+  }
   const thinkingLevel = body && typeof body.thinkingLevel === 'string' ? body.thinkingLevel : undefined;
   const maxOutputTokens = body && typeof body.maxOutputTokens === 'string' ? body.maxOutputTokens : '';
   if (!projectDir) return sendJSON(res, 400, { error: 'projectDir is required' });
   if (!modelId) return sendJSON(res, 400, { error: 'modelId is required' });
-  if (!content && !attachments.length) return sendJSON(res, 400, { error: 'content or image is required' });
+  if (!content && !attachments.length) return sendJSON(res, 400, { error: 'content or attachment is required' });
 
   let chat;
   try { chat = chats.getChat(projectDir, chatId); }
@@ -927,6 +931,10 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   let model;
   try { model = resolveModel(modelId, projectDir, providerId); }
   catch (e) { return sendJSON(res, 400, { error: e.message, code: e.code, modelId, providerId: providerId || undefined }); }
+
+  if (audioCount && !model.borrowed && !await require('./chatAudio').supportsAudio(model)) {
+    return sendJSON(res, 400, { error: require('./chatAudio').unsupported, code: 'EUNSUPPORTED_AUDIO' });
+  }
 
   // `prompt.submit` hooks (src/hooks.js, docs/features/hooks.md) run before
   // the prompt is saved: a block returns 409 EHOOK_BLOCKED and nothing is
@@ -1325,16 +1333,6 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
       upstreamMessages.push({ role: resolved.role, content: resolved.content });
     }
   } catch { /* non-fatal; stream proceeds without the prompt */ }
-  function upstreamContentForMessage(m) {
-    if (!m || m.role !== 'user' || !Array.isArray(m.attachments) || !m.attachments.length) {
-      return m && m.role === 'user' ? messages.withHookContext(m.content, m.hooks) : m && m.content;
-    }
-    const parts = [];
-    if (m.content) parts.push({ type: 'text', text: m.content });
-    for (const a of m.attachments) parts.push({ type: 'image_url', image_url: { url: a.dataUrl } });
-    return messages.withHookContext(parts, m.hooks);
-  }
-
   // Reconstruct only complete historical tool call/result pairs. An aborted
   // run can leave a persisted call with no result; strict OpenAI-compatible
   // providers reject that orphan on the next send with HTTP 400. The helper
@@ -1375,7 +1373,7 @@ async function runChatStream(body, res, chatId, sessionToken, lifecycle = {}, in
   }
   // A retried prompt replaces what it brought along the first time.
   wire.set(userMsg.seq, promptWire);
-  upstreamMessages.push(...messages.reconstructUpstreamHistory(context, upstreamContentForMessage, Object.assign({ wire }, replayOptions)));
+  upstreamMessages.push(...messages.reconstructUpstreamHistory(context, messages.upstreamContentForMessage, Object.assign({ wire }, replayOptions)));
 
   // `context.build` hooks run right before model dispatch so extensions and
   // hooks can inject ephemeral context for this turn without mutating the saved

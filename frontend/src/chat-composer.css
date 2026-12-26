@@ -1354,3 +1354,11 @@ line-height: 1;
   border-radius: var(--r-sm);
   font-size: 0.6rem;
 }
+.chat-view__audio-format {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 11px;
+  font-weight: 600;
+}
+.chat-msg__attachments audio { max-width: 100%; }

@@ -130,7 +130,7 @@ function resolveChatImages(projectDir, chatId, refs) {
     const parsed = parseRef(ref);
     if (!parsed) throw err('EBADINPUT', 'Invalid imageRef: ' + ref);
     const attachment = lookupRef(projectDir, chatId, chat, ref, parsed);
-    const normalized = messages.normalizeAttachments(attachment ? [attachment] : []);
+    const normalized = messages.normalizeAttachments(attachment?.type === 'image' ? [attachment] : []);
     if (!normalized.length) throw err('ENOTFOUND', 'Image reference is missing or stale; list_chat_attachments again: ' + ref);
     const image = normalized[0];
     chars += image.dataUrl.length;
@@ -155,7 +155,7 @@ function describeChatImages(projectDir, chatId, refs) {
     if (parsed && chat) {
       try { attachment = lookupRef(projectDir, chatId, chat, ref, parsed); } catch { attachment = null; }
     }
-    const normalized = messages.normalizeAttachments(attachment ? [attachment] : []);
+    const normalized = messages.normalizeAttachments(attachment?.type === 'image' ? [attachment] : []);
     if (!normalized.length) return { imageRef: ref, missing: true };
     return { imageRef: ref, name: normalized[0].name || '', mimeType: normalized[0].mimeType };
   });

@@ -537,6 +537,7 @@ setCustomActions(next);
   const [meter, setMeter] = useState(null);
   const { providerId, modelId } = picker.value || {};
   const codex = providerId === 'codex' || state.providers.some(p => p?.id === providerId && p?.type === 'codex');
+  const allowAudio = codex && state.liveByProvider[providerId]?.some(row => row.id === modelId && row.inputModalities?.includes('audio')) === true;
   useEffect(() => {
     setMeter(null);
     state.contextMeter = null;
@@ -1814,7 +1815,7 @@ state.syncAfterHistory = false;
 setImageAttachments, setFileEditorOpen,
   setComposerText,
   // Reactive model-picker props (rendered by ModelPickerField)
-  picker, meter,
+  picker, meter, allowAudio,
   // Actions bound for direct use in the JSX
 send,
 runCustomAction: (action) => runCustomAction(action, state, refs),
@@ -1852,13 +1853,13 @@ customActions: state.customActions
     },
     onComposerPaste: (e) => {
       const files = e.clipboardData && e.clipboardData.files;
-      if (files && Array.from(files).some((f) => /^image\//i.test(f.type || ''))) {
+      if (files && Array.from(files).some((f) => /^(image|audio)\//i.test(f.type || ''))) {
         e.preventDefault();
-        addImagesFromFiles(files, { setImageAttachments, setChatStatus: (txt, st) => setChatStatus(refs, txt, st), updateChat: updateChatBound });
+        addImagesFromFiles(files, { allowAudio, setImageAttachments, setChatStatus: (txt, st) => setChatStatus(refs, txt, st), updateChat: updateChatBound });
       }
     },
     onImagePickerChange: (e) => {
-      addImagesFromFiles(e.currentTarget.files, { setImageAttachments, setChatStatus: (txt, st) => setChatStatus(refs, txt, st), updateChat: updateChatBound });
+      addImagesFromFiles(e.currentTarget.files, { allowAudio, setImageAttachments, setChatStatus: (txt, st) => setChatStatus(refs, txt, st), updateChat: updateChatBound });
     },
     onRemoveImage: (idx) => removeImageAttachment(idx, setImageAttachments, updateChatBound),
     // Scroll to a persisted message by seq, loading older pages first when it is

@@ -693,10 +693,11 @@ onRefreshCustomActions: refreshCustomActions
         // the caption is typed under it, and the tab order follows suit.
 imageAttachments.length ? h('div', { class: 'chat-view__image-preview' },
 imageAttachments.map((a, idx) => h('div', { key: idx, class: 'chat-view__image-chip' },
+a.type === 'audio' ? h('span', { class: 'chat-view__audio-format', title: a.name, 'aria-label': a.name || 'Audio' }, /wav/.test(a.mimeType) ? 'WAV' : 'MP3') :
 h('button', { class: 'chat-view__image-chipimg', type: 'button', onClick: () => { annotator.load(); setAnnotateTarget({ index: idx, attachment: a }); }, 'aria-label': 'Annotate image ' + (a.name || (idx + 1)), title: 'Annotate image' },
 h('img', { src: a.dataUrl, alt: a.name || 'attached image' })
 ),
-h('button', { class: 'chat-view__image-chipremove', type: 'button', onClick: () => onRemoveImage(idx), title: 'Remove image', 'aria-label': 'Remove image ' + (a.name || (idx + 1)) },
+h('button', { class: 'chat-view__image-chipremove', type: 'button', onClick: () => onRemoveImage(idx), title: 'Remove ' + a.type, 'aria-label': 'Remove ' + a.type + ' ' + (a.name || (idx + 1)) },
 h('span', null, '×')
 )
 ))
@@ -749,7 +750,7 @@ return h('div', {
 })
 ) : null,
         composerTools.image
-        ? h('button', { class: 'glyph-btn chat-view__iconbtn--round chat-view__image-btn', type: 'button', onClick: () => refs.imageInput.current && refs.imageInput.current.click(), 'aria-label': 'Add image', title: 'Add image' },
+        ? h('button', { class: 'glyph-btn chat-view__iconbtn--round chat-view__image-btn', type: 'button', onClick: () => refs.imageInput.current && refs.imageInput.current.click(), 'aria-label': s.allowAudio ? 'Add image or audio' : 'Add image', title: s.allowAudio ? 'Add image or WAV/MP3 audio' : 'Add image' },
         h('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
           h('path', { d: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm0 13.5L9.5 13l3 3 2-2.5 4.5 4.5V6H5v11.5ZM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z', fill: 'currentColor' })
         )
@@ -758,7 +759,7 @@ return h('div', {
         // The file input is mounted either way. It is the path a pasted image
         // (and the annotation editor's own capture) travels, so hiding the
         // button removes a control, never a capability.
-        h('input', { ref: refs.imageInput, class: 'chat-view__image-input', type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, onChange: onImagePickerChange }),
+        h('input', { ref: refs.imageInput, class: 'chat-view__image-input', type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' + (s.allowAudio ? ',audio/wav,audio/x-wav,audio/mpeg,audio/mp3,.wav,.mp3' : ''), multiple: true, onChange: onImagePickerChange }),
         // The leading group is the "attach things" side of the composer: the
         // image button just above, extension actions here. The trailing group
         // (after the textarea) is "finish the message" — the microphone there,

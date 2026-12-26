@@ -59,13 +59,15 @@ if (!Array.isArray(list)) return [];
 const out = [];
 for (const a of list) {
 if (!a || typeof a !== 'object') continue;
-if (a.type !== 'image') continue;
+if (a.type !== 'image' && a.type !== 'audio') continue;
 const mimeType = typeof a.mimeType === 'string' ? a.mimeType : '';
 const dataUrl = typeof a.dataUrl === 'string' ? a.dataUrl : '';
-if (!/^image\/(png|jpe?g|webp|gif)$/i.test(mimeType)) continue;
+if (a.type === 'audio') {
+if (!require('./chatAudio').audioPart(a)) continue;
+} else if (!/^image\/(png|jpe?g|webp|gif)$/i.test(mimeType)) continue;
 if (!dataUrl.startsWith('data:' + mimeType + ';base64,')) continue;
 if (dataUrl.length > MAX_IMAGE_DATA_URL_CHARS) continue;
-const item = { type: 'image', mimeType, dataUrl };
+const item = { type: a.type, mimeType, dataUrl };
 if (typeof a.name === 'string' && a.name) item.name = a.name.slice(0, 160);
 out.push(item);
 if (out.length >= MAX_IMAGE_ATTACHMENTS) break;
@@ -296,6 +298,19 @@ if (m && m.role === 'user' && m.origin && (m.origin.kind === 'schedule' || m.ori
 }
 return source;
 }
+function upstreamContentForMessage(m) {
+  if (!m || m.role !== 'user' || !Array.isArray(m.attachments) || !m.attachments.length) {
+    return m && m.role === 'user' ? withHookContext(m.content, m.hooks) : m && m.content;
+  }
+  const parts = [];
+  if (m.content) parts.push({ type: 'text', text: m.content });
+  for (const a of m.attachments) {
+    if (a.type === 'audio') parts.push(require('./chatAudio').audioPart(a));
+    else parts.push({ type: 'image_url', image_url: { url: a.dataUrl } });
+  }
+  return withHookContext(parts, m.hooks);
+}
+
 // withHookContext(content, hooks) -> content with the hooks' labelled context
 // block appended (src/hooks.js contextBlock). A string stays a string.
 function withHookContext(content, hooks) {
@@ -532,6 +547,7 @@ module.exports = {
 VALID_ROLES,
 isTurnErrorRow,
 retryableUserRow,
+upstreamContentForMessage,
 withHookContext,
 normalizeHooksMeta,
 CHAT_ID_RE,

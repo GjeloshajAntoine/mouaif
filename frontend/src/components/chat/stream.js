@@ -944,9 +944,16 @@ const { projectDir, chatId } = state.props;
   const text = (content != null ? content : composerAtSend).trim();
 const localAtts = attachments || state.imageAttachments;
 const atts = toPublicImageAttachments(localAtts);
+if (atts.some(a => a.type === 'audio')) {
+  const codex = providerId === 'codex' || state.providers?.some(p => p?.id === providerId && p?.type === 'codex');
+  if (!codex || !state.liveByProvider?.[providerId]?.some(row => row.id === modelId && row.inputModalities?.includes('audio'))) {
+    setChatStatus(refs, 'Choose a ChatGPT model with audio input or remove the audio attachment', 'error');
+    return;
+  }
+}
 const composerAttachmentsAtSend = Array.isArray(state.imageAttachments) ? state.imageAttachments.slice() : [];
 if (!text && !atts.length) {
-if (refs.status.current) refs.status.current.textContent = 'type something or add an image';
+if (refs.status.current) refs.status.current.textContent = 'type something or add an attachment';
 return;
 }
   // A turn is already streaming from THIS client or being followed

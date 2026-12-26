@@ -941,6 +941,10 @@ async function serveBorrow(conn, stream, head) {
     // provider-specific switches such as fast mode must be set locally.
     const { temperature, verbosity, summary } = opts.agent || {};
     const aiStream = require('./ai-stream.js');
+    const audio = require('./chatAudio');
+    if (audio.hasAudio(input.messages) && !await audio.supportsAudio(model)) {
+      return fail('EUNSUPPORTED_AUDIO', audio.unsupported, 400);
+    }
     const preferences = await aiStream.requestPreferences(preferenceKey(share), chatId, model,
     { temperature, verbosity, summary }, manual);
     aiStream.applyPreferences(model, preferences,

@@ -168,6 +168,7 @@ export function UserMessageRow({ row }) {
           row.attachments.map((att, idx) => {
             const src = att && (att.dataUrl || att.url);
             if (!src) return null;
+            if (att.type === 'audio') return h('audio', { key: idx, controls: true, preload: 'none', src, 'aria-label': att.name || 'Attached audio' });
             return h('img', {
               key: idx,
               class: 'chat-msg__attachment-img',

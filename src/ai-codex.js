@@ -224,6 +224,13 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
       : (Array.isArray(message.content) ? message.content.flatMap((p) => {
         if (p?.type === 'text') return [{ type: assistant ? 'output_text' : 'input_text', text: p.text || '' }];
         if (!assistant && p?.type === 'input_text') return [{ type: 'input_text', text: p.text || '' }];
+        if (p?.type === 'input_audio') {
+          const audio = require('./chatAudio');
+          if (assistant || model.supportsAudio !== true) throw Object.assign(new Error(audio.unsupported), { code: 'EUNSUPPORTED_AUDIO' });
+          const { data, format } = p.input_audio || {};
+          if (!audio.validAudio(data, format)) throw Object.assign(new Error('Invalid WAV or MP3 audio.'), { code: 'EBADINPUT' });
+          return [{ type: 'input_audio', input_audio: { data, format } }];
+        }
         if (!assistant && p?.type === 'image_url' && p.image_url?.url) return [{ type: 'input_image', image_url: p.image_url.url,
           ...(p.image_url.detail ? { detail: p.image_url.detail } : model.supportsOriginal && model.imageDetail === 'original' ? { detail: 'original' } : {}) }];
         return [];

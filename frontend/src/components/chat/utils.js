@@ -58,9 +58,9 @@ export function messageCopyText(m) {
   const content = typeof m.content === 'string' ? m.content : String(m.content == null ? '' : m.content);
   if (m.role !== 'assistant') {
     if (m.role !== 'user' || !Array.isArray(m.attachments) || !m.attachments.length) return content;
-    const names = m.attachments.map((a) => (a && a.name) || 'image').filter(Boolean);
+    const names = m.attachments.map(a => a?.type === 'audio' ? '[audio: ' + (a.name || 'audio') + ']' : '[image: ' + (a?.name || 'image') + ']');
     if (!names.length) return content;
-    return (content ? content + '\n\n' : '') + names.map((n) => '[image: ' + n + ']').join('\n');
+    return (content ? content + '\n\n' : '') + names.join('\n');
   }
   const reasoning = typeof m.reasoning === 'string' ? m.reasoning : '';
   if (content.trim()) return content;

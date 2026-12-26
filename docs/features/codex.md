@@ -118,6 +118,12 @@ Open a model’s options in the chat picker and expand **Catalog capabilities** 
 
 Set options for the app, project or chat. More specific settings override broader ones.
 
+## Audio attachments
+
+When the selected ChatGPT model lists audio input, use the composer’s attachment button to choose WAV or MP3 files. Refresh the model list if the option is missing. Keep each file under 9 MiB and attach up to eight files total. The overall request size limit still applies.
+
+Unlike dictation, this sends the recording itself and keeps it in the chat. A model without audio support cannot replay a conversation containing audio. Start a separate chat to use a text-only model.
+
 ## Context window
 
 When Codex lists a larger maximum than its default window, open the model’s options in the chat picker and choose **Context window**. Select either token count for App, Project or Chat, or inherit the broader setting. The chat header and matching assistant footers show prompt usage against that window. This only changes the local meter; it sends no API parameter and does not increase the model’s limit.

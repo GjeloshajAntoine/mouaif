@@ -872,6 +872,9 @@ function addReasoningDetails(list, chunks) {
 // and by the adding mouaif serving a borrowed call (src/share.js), so both
 // build exactly the same request.
 function buildUpstreamRequest(model, messages, specs, requestOpts, build) {
+  if (model.provider !== 'codex' && require('./chatAudio').hasAudio(messages)) {
+    throw Object.assign(new Error(require('./chatAudio').unsupported), { code: 'EUNSUPPORTED_AUDIO' });
+  }
   const builder = build || providerFor(model).buildRequest;
   if (!builder) throw Object.assign(new Error('No builder for ' + model.provider), { code: 'EUNKNOWN_PROVIDER' });
   // Capability checks also apply after one-run overrides and on borrowed calls.
@@ -1329,6 +1332,10 @@ async function streamChatInScope(opts) {
   // Pass thinking level and max output tokens down to the request builders
   // so they can inject provider-specific fields (reasoning_effort, thinking
   // budget, max_completion_tokens, max_tokens, etc.).
+  const audio = require('./chatAudio');
+  if (!model.borrowed && audio.hasAudio(messages) && !await audio.supportsAudio(model)) {
+    return { ok: false, error: { code: 'EUNSUPPORTED_AUDIO', message: audio.unsupported } };
+  }
   const manualThinking = thinkingLevel ?? model.thinkingLevel;
   const preferences = opts.requestPreferences || await requestPreferences(
     opts.projectDir, opts.chatId, model, opts.preferenceAgent, { thinkingLevel: manualThinking, maxOutputTokens });

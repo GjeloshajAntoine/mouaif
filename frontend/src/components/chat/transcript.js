@@ -228,6 +228,15 @@ function renderImageAttachments(host, attachments) {
   wrap.className = 'chat-msg__attachments';
   for (const a of attachments) {
     if (!a || !a.dataUrl) continue;
+    if (a.type === 'audio') {
+      const audio = document.createElement('audio');
+      audio.controls = true;
+      audio.preload = 'none';
+      audio.src = a.dataUrl;
+      audio.setAttribute('aria-label', a.name || 'Attached audio');
+      wrap.appendChild(audio);
+      continue;
+    }
     const img = document.createElement('img');
     img.className = 'chat-msg__attachment-img';
     img.src = a.dataUrl;

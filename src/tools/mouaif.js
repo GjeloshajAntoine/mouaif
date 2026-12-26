@@ -708,6 +708,7 @@ async function runAttachments(args, opts) {
     for (const g of listGeneratedImages(m)) generated.push({ messageTs: m.ts, messageSeq: m.seq, ...g });
     if (!m || !Array.isArray(m.attachments) || !m.attachments.length) continue;
       for (const [index, a] of m.attachments.entries()) {
+      if (a?.type === 'audio') continue;
       attached.push({ messageTs: m.ts, messageSeq: m.seq,
       ...imageMetadata(a, 'message:' + m.seq + ':' + index) });
       }
@@ -716,7 +717,7 @@ async function runAttachments(args, opts) {
       ok: true,
       chatId,
       drafts: (Array.isArray(chat.draftAttachments) ? chat.draftAttachments : [])
-        .map((a) => imageMetadata(a, draftImageRef(a))),
+        .filter(a => a?.type !== 'audio').map((a) => imageMetadata(a, draftImageRef(a))),
       messages: attached,
       generated,
       nextBeforeSeq

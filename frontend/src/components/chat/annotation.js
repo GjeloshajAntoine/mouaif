@@ -6,13 +6,15 @@
 export const MAX_IMAGE_DATA_URL_CHARS = 12 * 1024 * 1024;
 
 export function toPublicImageAttachment(value) {
-if (!value || typeof value !== 'object' || value.type !== 'image') return null;
+if (!value || typeof value !== 'object' || !['image', 'audio'].includes(value.type)) return null;
 const mimeType = typeof value.mimeType === 'string' ? value.mimeType : '';
 const dataUrl = typeof value.dataUrl === 'string' ? value.dataUrl : '';
-if (!/^image\/(png|jpe?g|webp|gif)$/i.test(mimeType)) return null;
+if (value.type === 'audio') {
+if (!/^audio\/(mpeg|mp3|wav|x-wav|wave)$/.test(mimeType)) return null;
+} else if (!/^image\/(png|jpe?g|webp|gif)$/i.test(mimeType)) return null;
 if (!dataUrl.startsWith('data:' + mimeType + ';base64,')) return null;
 if (dataUrl.length > MAX_IMAGE_DATA_URL_CHARS) return null;
-const out = { type: 'image', mimeType, dataUrl };
+const out = { type: value.type, mimeType, dataUrl };
 if (typeof value.name === 'string' && value.name) out.name = value.name;
 return out;
 }
