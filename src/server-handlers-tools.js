@@ -92,6 +92,13 @@ function cliShellMeta() {
   };
 }
 
+// A command that starts with a space stays out of the history, which is how an
+// agent's commands do (keepOutOfHistory in src/tools/cliSession.js). fish always
+// works that way, bash does with HISTCONTROL, and zsh needs this option.
+function shellHistoryArgs(exe) {
+  return /^zsh/.test(require('node:path').basename(exe)) ? ['-o', 'HIST_IGNORE_SPACE'] : [];
+}
+
 // Start the persistent session (idempotent) and return the session handle.
 //
 // The session runs on a pseudo-terminal when one can be allocated. That
@@ -125,7 +132,7 @@ function ensureCliSession(projectDir) {
       // here rather than in cliShellMeta (the piped fallback must not: bash
       // warns about job control with no TTY).
       const ptyArgs = (!meta.windows && meta.args.indexOf('-i') === -1)
-        ? meta.args.concat('-i')
+        ? meta.args.concat(shellHistoryArgs(meta.exe), '-i')
         : meta.args;
       child = pty.spawnPty(meta.exe, ptyArgs, {
         cwd: projectDir,
@@ -134,7 +141,10 @@ function ensureCliSession(projectDir) {
         // A "dumb" or empty TERM (the server was started from a service
         // manager or a pipe) would tell programs there is no real terminal.
         env: Object.assign({}, process.env, {
-          TERM: (process.env.TERM && process.env.TERM !== 'dumb') ? process.env.TERM : 'xterm-256color'
+          TERM: (process.env.TERM && process.env.TERM !== 'dumb') ? process.env.TERM : 'xterm-256color',
+          // The bash half of shellHistoryArgs. The user's own .bashrc still
+          // has the last word.
+          HISTCONTROL: process.env.HISTCONTROL || 'ignorespace'
         })
       });
       isPty = !!child;
@@ -167,7 +177,10 @@ function ensureCliSession(projectDir) {
     lastUserInputAt: 0,
     // True once the shell marked its prompt (bracketed paste), so an agent
     // send can wait for the prompt instead of guessing from quiet output.
-    promptMarker: false
+    promptMarker: false,
+    // What the shell last said about its line editor: true when it is waiting
+    // for a command, false once it took one, null when it never said.
+    lineEditor: null
   };
   hookCliExit();
   cliSessions.set(key, session);
@@ -314,7 +327,12 @@ function attachCliStream(session, broadcast) {
   session.emitMeta = (meta) => broadcast('cli_output', { id: session.id, stream: 'meta', data: '', meta });
   const send = (stream, data) => {
     const entry = bufferCliChunk(session, stream, data);
-    if (!session.promptMarker && stream === 'stdout' && entry.data.includes('\x1b[?2004h')) session.promptMarker = true;
+    if (stream === 'stdout') {
+      const on = entry.data.lastIndexOf('\x1b[?2004h');
+      const off = entry.data.lastIndexOf('\x1b[?2004l');
+      if (on !== -1) session.promptMarker = true;
+      if (on !== off) session.lineEditor = on > off;
+    }
     broadcast('cli_output', { id: session.id, stream, data: entry.data, seq: entry.seq });
   };
   // Output arrives in arbitrary byte chunks, so a multi-byte UTF-8 character

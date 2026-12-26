@@ -18,6 +18,8 @@
 
 'use strict';
 
+require('./lib/no-shell-history.js');
+
 require('./lib/test-home.js').isolate('mouaif-cli-otp-');
 
 const http = require('node:http');

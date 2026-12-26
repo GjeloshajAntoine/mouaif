@@ -227,15 +227,15 @@ function _resetForTests(onlyNames) {
     : ALL_BACKENDS;
 }
 
-// Read `/proc/<pid>/stat` → { ppid, sid }, or null once the process is gone.
+// Read `/proc/<pid>/stat` → { ppid, pgrp, sid, tpgid }, or null once the process is gone.
 // The command name (field 2) is parenthesised and may itself contain spaces
 // or `)`, so the numeric fields are parsed after the LAST `)`.
 function procStat(pid) {
   let text;
   try { text = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); } catch { return null; }
   const fields = text.slice(text.lastIndexOf(')') + 2).split(' ');
-  // After the name: state ppid pgrp session ...
-  return { ppid: Number(fields[1]), sid: Number(fields[3]) };
+  // After the name: state ppid pgrp session tty_nr tpgid ...
+  return { ppid: Number(fields[1]), pgrp: Number(fields[2]), sid: Number(fields[3]), tpgid: Number(fields[5]) };
 }
 
 function listPids() {
@@ -268,6 +268,34 @@ function sessionMembers(scriptPid) {
     if (st && sids.has(st.sid)) members.push({ pid, sid: st.sid });
   }
   return members;
+}
+
+// Every process as { pid, ppid, pgrp, tpgid }: from /proc where there is one,
+// else from `ps`, whose keywords are the same on macOS and the BSDs.
+const processTables = {
+  proc: () => listPids().map((pid) => Object.assign({ pid }, procStat(pid))).filter((p) => p.sid !== undefined),
+  ps: () => {
+    const out = spawnSync('ps', ['-axo', 'pid=,ppid=,pgid=,tpgid='], { encoding: 'utf8', timeout: 2000 });
+    return String(out.stdout || '').split('\n').map((line) => line.trim().split(/\s+/).map(Number))
+      .filter((n) => n.length === 4)
+      .map(([pid, ppid, pgrp, tpgid]) => ({ pid, ppid, pgrp, tpgid }));
+  }
+};
+
+// True when the shell itself is in the foreground of its terminal, false while
+// a program it started is (a Python prompt, vim, a running build) or when the
+// host cannot tell. The shell is the first process below the helper that has a
+// terminal: its child, or its grandchild under the OpenBSD and NetBSD `script`.
+function shellInForeground(helperPid, source) {
+  const table = processTables[source || (fs.existsSync('/proc/self/stat') ? 'proc' : 'ps')]();
+  let level = [helperPid];
+  while (level.length) {
+    const children = table.filter((p) => level.includes(p.ppid));
+    const shell = children.find((p) => p.tpgid > 0);
+    if (shell) return shell.pgrp === shell.tpgid;
+    level = children.map((p) => p.pid);
+  }
+  return false;
 }
 
 const KILL_GRACE_MS = 1000;
@@ -386,6 +414,7 @@ function spawnPty(exe, args, opts) {
       if (!child.stdin || !child.stdin.writable) return false;
       try { return child.stdin.write(String(data)); } catch { return false; }
     },
+    shellInForeground(source) { return !killed && shellInForeground(child.pid, source); },
     kill() {
       killed = true;
       terminate(child);

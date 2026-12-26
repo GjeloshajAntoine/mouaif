@@ -16,6 +16,8 @@
 
 'use strict';
 
+require('./lib/no-shell-history.js');
+
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -242,17 +244,37 @@ async function suite(backend) {
     session.write('(exec -a ' + marker + ' sleep 300) &\n');
     session.write('echo BG-STARTED\n');
     await waitFor(stream, (t) => /BG-STARTED/.test(t), 4000);
-    await sleep(300);
     const find = () => {
       try { return execFileSync('pgrep', ['-f', marker], { encoding: 'utf8' }).trim(); } catch { return ''; }
     };
-    check('the background job is running before kill()', !!find());
+    let running = find();
+    for (let i = 0; i < 40 && !running; i++) { await sleep(100); running = find(); }
+    check('the background job is running before kill()', !!running);
     session.kill();
     // SIGHUP/SIGTERM land at once; the SIGKILL sweep follows after ~1 s.
     let leaked = find();
     for (let i = 0; i < 30 && leaked; i++) { await sleep(100); leaked = find(); }
     check('kill() also stops a backgrounded job (`cmd &`)', !leaked, 'still running: ' + leaked);
     if (leaked) { try { execFileSync('pkill', ['-KILL', '-f', marker]); } catch { /* best effort */ } }
+  }
+
+  // 6b. Whether the shell or a program it started has the terminal, read from
+  //     /proc and from `ps` (macOS and the BSDs have no /proc).
+  {
+    const session = pty.spawnPty('/bin/bash', ['-i'], { cwd: process.cwd() });
+    session.onData(() => {});
+    const becomes = async (source, want) => {
+      for (let i = 0; i < 40 && session.shellInForeground(source) !== want; i++) await sleep(100);
+      return session.shellInForeground(source) === want;
+    };
+    const sources = fs.existsSync('/proc/self/stat') ? ['proc', 'ps'] : ['ps'];
+    await sleep(500);
+    for (const source of sources) check('the shell has the terminal at its prompt (' + source + ')', await becomes(source, true));
+    session.write('sleep 300\n');
+    for (const source of sources) check('a program has it while it runs (' + source + ')', await becomes(source, false));
+    session.write('\x03');
+    for (const source of sources) check('and the shell has it back after (' + source + ')', await becomes(source, true));
+    session.kill();
   }
 
   // 7. Stdout is a terminal too, with a real grid. util-linux `script` sizes

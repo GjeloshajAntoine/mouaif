@@ -52,6 +52,8 @@ Then tap **Allow** or **Deny**. Allowing also runs the call that asked. Commands
 
 **Typing at the same time.** If you typed in the last 2 seconds, the agent's input waits; the strip shows *waiting for you to stop typing*. After 15 seconds of continuous typing the send gives up and the agent is told to try again.
 
+**Your shell history stays yours.** A command the agent types at the shell prompt starts with a space, so bash leaves it out of `~/.bash_history` and ↑ does not bring it back. What you type is saved as usual. This works on Linux, macOS and the BSDs with bash, zsh and fish, unless your own shell config turns it off (bash: a `HISTCONTROL` without `ignorespace` or `ignoreboth`; zsh: `unsetopt HIST_IGNORE_SPACE`). On Windows the terminal is `cmd.exe`, which saves no history. When one send holds several lines, only the first is covered.
+
 **When a send returns.** By default `cli_send` adds Enter and waits until the shell's prompt is back. That is detected from the bracketed-paste marker bash and zsh print with their prompt; a shell without it (`dash`, `sh`) counts 2 seconds of quiet output as done. It also returns when output has been quiet for 5 seconds (often a program waiting for input), when the shell exits, or at its timeout (30 s by default, at most 120 s). In that last case the command keeps running and the agent reads it later with `cli_read`. Raw keys (`raw: true`, such as Ctrl+C) return right away. Output reaches the model with escape codes removed and capped at 16 KB.
 
 ## API

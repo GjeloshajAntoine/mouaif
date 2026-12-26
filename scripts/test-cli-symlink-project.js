@@ -9,6 +9,8 @@
 // command, close and the post-close state.
 
 'use strict';
+
+require('./lib/no-shell-history.js');
 require('./lib/test-home.js').isolate('mouaif-cli-link-home-');
 const http = require('http');
 const path = require('path');

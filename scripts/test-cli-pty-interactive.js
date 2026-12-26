@@ -21,6 +21,8 @@
 // install is the documented degraded mode, not a failure.
 
 'use strict';
+
+require('./lib/no-shell-history.js');
 require('./lib/test-home.js').isolate('mouaif-cli-pty-');
 const http = require('http');
 const path = require('path');

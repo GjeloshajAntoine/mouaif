@@ -3,6 +3,8 @@
 // marker and prompt wait, the typing guard, revoke, idle expiry, and the
 // POST /api/tools/cli/share route.
 'use strict';
+
+require('./lib/no-shell-history.js');
 require('./lib/test-home.js').isolate('mouaif-cli-agent-');
 const http = require('http');
 const path = require('path');

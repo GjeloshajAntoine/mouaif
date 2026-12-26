@@ -374,6 +374,17 @@ async function waitForUserQuiet(session, chatId, signal) {
   }
 }
 
+// The user's shell history is theirs: a command the agent types starts with a
+// space, which the shell takes as "do not record" (shellHistoryArgs in
+// src/server-handlers-tools.js). Only at the shell's own prompt: to a program
+// the space would be input, and an error at a Python prompt. A shell that never
+// marks its prompt (the bash 3.2 of macOS) is told by the foreground alone.
+function keepOutOfHistory(session, input) {
+  const child = session.child;
+  const atShell = session.lineEditor !== false && child && typeof child.shellInForeground === 'function' && child.shellInForeground();
+  return atShell && /^\S/.test(input) ? ' ' + input : input;
+}
+
 async function runCliSend(args, callOpts) {
   const a = args && typeof args === 'object' ? args : {};
   if (typeof a.input !== 'string') return errResult('EINVAL', 'input must be a string');
@@ -396,7 +407,7 @@ async function runCliSend(args, callOpts) {
   // The marker goes into the output stream before the keys, so the sheet
   // marks the row the shell echoes them on (src/server-handlers-tools.js).
   const marker = h.bufferAgentInput(session, { chatId, chatTitle: grant.chatTitle, input: previewInput(a.input, raw), raw });
-  if (!h.writeCliCommand(session, a.input, raw)) return errResult('ENOWRITE', 'The terminal is not accepting input.');
+  if (!h.writeCliCommand(session, raw ? a.input : keepOutOfHistory(session, a.input), raw)) return errResult('ENOWRITE', 'The terminal is not accepting input.');
   grant.lastUsedAt = Date.now();
   const startSeq = marker ? marker.seq : h.readCliBuffer(session, Number.MAX_SAFE_INTEGER).seq;
 
