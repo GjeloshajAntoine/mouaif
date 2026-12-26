@@ -37,9 +37,9 @@ The responsive regression asserts the geometry directly: for `settingsPrompts` i
 
 Settings pages use the same inset and text size for introductory notes, including Dictation and Live voice. Empty lists use the same muted text and spacing, whether the card belongs to the list or to the empty message.
 
-Action type, hook handler, prompt scope and MCP transport spread their choices across the row. Tap anywhere on an option or use the arrow keys to switch. On a touch screen, standalone segments, including MCP permissions, are 44 px tall. With a mouse they keep their compact size. The Off/Ask/Allow segment inside a tool-tree row stays compact on every device, because the tree's rows are deliberately dense (see [Tool tree](tool-tree.md)).
+Action type, hook handler, prompt scope, artifact scope and MCP transport spread their choices across the row. Tap anywhere on an option or use the arrow keys to switch. These choices and standalone MCP permissions use a 26 px visible pill inside a 44 px target. The [tool tree](tool-tree.md) keeps its denser inline controls.
 
-The chat switcher, expandable tool results, Files navigation and Inspector style controls use larger touch targets on phones. File tags keep **Remove** next to the file name so it doesn't compete with line ranges for space. Dictation and Live voice wrap long chat titles in the transcript destination note.
+The chat switcher, expandable tool results, Files navigation and Inspector tree keep their compact appearance on phones. File tags keep **Remove** next to the file name so it doesn't compete with line ranges for space. Dictation and Live voice wrap long chat titles in the transcript destination note.
 
 ## Desktop behaviour
 

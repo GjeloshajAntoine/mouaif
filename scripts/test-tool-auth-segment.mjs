@@ -123,6 +123,20 @@ const radioFor = (tree, label) => radios(tree).find((n) => n.props.value === lab
     withList.length === 1 && withList[0].servers.git.mode === 'allowlist', JSON.stringify(withList));
 }
 
+// A project-level tool override is distinct from a server override.
+for (const namePrefix of ['mcp-drawer', 'mcp-edit-tool']) {
+  const saved = [];
+  const composedName = 'mcp__catalog__lookup';
+  const tool = (entry) => McpAuthSeg({ composedName, namePrefix,
+    shared: { tools: { [composedName]: entry } }, onSave: patch => saved.push(patch) });
+  assert.deepEqual(radios(tool()).map(r => r.props.value), ['inherit', 'off', 'ask', 'allow']);
+  assert.ok(radioFor(tool(), 'inherit').props.checked);
+  assert.ok(radioFor(tool({ mode: 'allowlist' }), 'ask').props.checked);
+  radioFor(tool({ mode: 'off', allowlist: ['^x$'] }), 'ask').props.onChange();
+  radioFor(tool({ mode: 'allow' }), 'inherit').props.onChange();
+  assert.deepEqual(saved, [{ tools: { [composedName]: { mode: 'allowlist' } } }, { tools: { [composedName]: null } }]);
+}
+
 // Agent-specific choices must use the same radio and single-write behavior.
 {
   const picks = [];

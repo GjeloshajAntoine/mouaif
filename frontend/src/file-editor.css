@@ -20,6 +20,7 @@
 /* ---- Top navigation bar (compact size, generous button spacing) ----- */
 
 .fe__head {
+  --fe-btn: var(--tap-xs);
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -397,12 +398,13 @@
 .fe__editor-actions:empty + .fe__editor-nav::before { display: none; }
 
 @media (any-pointer: coarse), (max-width: 719px) {
-  /* The folder bar has room for five real targets. Keep the separate,
-     denser file action bar on one line even with an artifact open. */
-  .fe__head { --fe-btn: var(--tap); padding-block: 4px; }
-  .fe__head-title { font-size: 0.8rem; }
-  .fe__head .fe__btn::after { content: none; }
-  .fe__crumb { min-width: var(--tap); min-height: var(--tap); }
+  /* Reserve a separate hit box for every folder action, without painting
+     a larger active button or enlarging the non-interactive root path. */
+  .fe__head { padding-block: 2px; gap: 0; }
+  .fe__head :is(.fe__btn, .fe__ext .ext-menu__btn) { margin: var(--compact-pad); }
+  .fe__head :is(.fe__btn, .fe__ext .ext-menu__btn)::after { inset: calc(-1 * var(--compact-pad)); }
+  .fe__head .fe__path-input { height: var(--tap); }
+  .fe__head button.fe__crumb { min-width: var(--tap); min-height: var(--tap); }
   .fe__filter-input { min-height: var(--tap); font-size: 1rem; }
   .fe__row { min-height: var(--tap); }
 }

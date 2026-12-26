@@ -148,33 +148,6 @@ export function SettingsMcpEditView(props) {
     }
   }
 
-  async function saveToolAuth(composedName, value) {
-    if (!projectDir) return;
-    setToolAuthMsg('saving…');
-    const mode = value === 'ask' && mcpAuth.tools?.[composedName]?.allowlist?.length ? 'allowlist' : value;
-    const patch = { [composedName]: value === 'inherit' ? null : { mode } };
-    try {
-      const r = await fetchJson('/api/tools/authorization', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectDir, mcp: { tools: patch } })
-      });
-      if (r.status === 200) {
-        setToolAuthMsg('saved');
-        setMcpAuth((prev) => {
-          const tools = Object.assign({}, prev.tools);
-          if (value === 'inherit') delete tools[composedName];
-          else tools[composedName] = { ...tools[composedName], mode };
-          return Object.assign({}, prev, { tools });
-        });
-      } else {
-        setToolAuthMsg('HTTP ' + r.status);
-      }
-    } catch {
-      setToolAuthMsg('network error');
-    }
-  }
-
   async function callLifecycle(action) {
     if (!id || lifecycleBusy) return;
     setLifecycleBusy(action);
@@ -307,9 +280,7 @@ export function SettingsMcpEditView(props) {
       return h('li', { class: 'mcp__tools-empty' }, 'No discovered tools match "' + toolFilter.trim() + '".');
     }
     return filteredTools.map((t) => {
-      const composed = t.composedName || ('mcp__' + ((currentServer && currentServer.slug) || '') + '__' + t.name);
-      const entry = mcpAuth.tools && mcpAuth.tools[composed];
-      const value = segMode(entry && entry.mode) || 'inherit';
+      const composed = t.composedName || ('mcp__' + slug + '__' + t.name);
       return h('li', { key: composed, class: 'mcp__tools-row' },
         h('div', { class: 'mcp__tools-head' },
           h('div', { class: 'mcp__tools-titles' },
@@ -317,17 +288,7 @@ export function SettingsMcpEditView(props) {
             t.name && composed !== t.name ? h('div', { class: 'mcp__tools-composed' }, composed) : null
           ),
           projectDir
-            ? h('select', {
-                class: 'input mcp__tools-select' + (value !== 'inherit' ? ' mcp__drawer-select--ov' : ''),
-                'aria-label': 'Authorization for ' + composed,
-                value,
-                onChange: (e) => saveToolAuth(composed, e.target.value)
-              },
-                h('option', { value: 'inherit' }, 'Inherit'),
-                h('option', { value: 'off' }, 'Off'),
-                h('option', { value: 'ask' }, 'Ask'),
-                h('option', { value: 'allow' }, 'Allow')
-              )
+            ? h(McpAuthSeg, { composedName: composed, shared: mcpAuth, namePrefix: 'mcp-edit-tool', onSave: saveServerAuth })
             : null
         ),
         t.description ? h('div', { class: 'mcp__tools-desc' }, t.description) : null

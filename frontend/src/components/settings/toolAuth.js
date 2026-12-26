@@ -163,7 +163,8 @@ export function mcpEffective(servers, slug, shared) {
 
 // One Off/Ask/Allow segmented control for MCP authorization, shared by
 // the chat tools card and the settings tool tree so the two surfaces
-// never drift. Two flavours, driven by `slug`:
+// never drift. Project tool rows pass `composedName` for an inheritable
+// override. Otherwise `slug` selects one of two server-level controls:
 //   - slug set   → per-server override row. The segment shows the
 //     effective mode (override or shared gate); picking a mode writes
 //     `servers.<slug>`.
@@ -178,7 +179,17 @@ export function mcpEffective(servers, slug, shared) {
 // The endpoint replaces the entry, so the single save is sufficient.
 // `shownMode` (optional) replaces the displayed mode only: the chat trees
 // pass 'off' for a server whose every tool is left out of the chat.
-export function McpAuthSeg({ name, slug, servers, shared, namePrefix = 'mcp', onSave, shownMode = null }) {
+export function McpAuthSeg({ name, slug, servers, shared, namePrefix = 'mcp', onSave, shownMode = null, composedName }) {
+  // Project tool overrides use the same four choices as an agent leaf.
+  // Keep the exact tool name in the group prefix: tool names can differ by case.
+  if (composedName) {
+    const entry = shared?.tools?.[composedName];
+    return h(ToolAuthSeg, {
+      name: composedName, namePrefix: namePrefix + '-' + composedName, tool: 'mode',
+      mode: entry?.mode || 'inherit', modes: AGENT_TOOL_MODES, allowlist: entry?.allowlist,
+      onPick: mode => onSave({ tools: { [composedName]: mode === 'inherit' ? null : { mode } } })
+    });
+  }
   const eff = slug ? mcpEffective(servers, slug, shared) : { overridden: false, mode: (shared && shared.mode) || 'ask', allowlist: (shared && shared.allowlist) || [] };
   return h(ToolAuthSeg, {
     name, namePrefix, mode: shownMode || eff.mode, allowlist: eff.allowlist,

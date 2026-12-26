@@ -297,10 +297,12 @@ transition: background 80ms ease;
 .chat-view__chat-switcher-pop[hidden] { display: none !important; }
 .chat-view__chat-switcher-item {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  min-height: var(--tap);
-  padding: 6px 8px;
+  min-height: var(--tap-xs);
+  margin-block: var(--compact-pad);
+  padding: 0 8px;
   font: inherit;
   font-size: 0.8rem;
   color: var(--fg);

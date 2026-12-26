@@ -142,7 +142,7 @@ export function ChatHeader({
         chatSwitcherList.map((c) =>
           h('button', {
             key: c.id,
-            class: 'chat-view__chat-switcher-item' + (c.id === chatId ? ' is-current' : ''),
+            class: 'chat-view__chat-switcher-item tap-target' + (c.id === chatId ? ' is-current' : ''),
             type: 'button',
             role: 'option',
             'aria-selected': String(c.id === chatId),

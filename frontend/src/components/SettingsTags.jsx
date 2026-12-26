@@ -154,7 +154,7 @@ export function SettingsTagsView(props) {
     // Bound as onChangeCapture: preact/compat turns onChange on a text field
     // into `input`, which would save on every keystroke.
     const saveExcerpt = async (e) => {
-      const [from, to] = [...e.target.parentNode.querySelectorAll('input')].map(el => el.value.trim());
+      const [from, to] = [...e.target.closest('.tags__excerpt').querySelectorAll('input')].map(el => el.value.trim());
       const start = parseInt(from, 10);
       const end = parseInt(to, 10);
       const cleared = !from && !to;
@@ -182,10 +182,9 @@ export function SettingsTagsView(props) {
       (f.binary && !entry) ? null : h(Fragment, null,
         h('div', { class: 'tags__chips' },
           ((entry && entry.tags) || []).map(t => h('span', { key: t, class: 'tags__chip' },
-            t,
+            h('span', { class: 'rowline', title: t }, t),
             h('button', {
-              type: 'button',
-              class: 'tags__chip-x',
+              type: 'button', class: 'tags__chip-x tap-target',
               'aria-label': 'Remove tag ' + t,
               onClick: async () => {
                 const newMap = { ...tagMap };
@@ -238,23 +237,17 @@ export function SettingsTagsView(props) {
           ),
           h('div', { class: 'tags__excerpt' },
             'Lines ',
-            h('input', {
-              type: 'number',
-              min: '1',
-              class: 'tags__excerpt-num',
-              placeholder: 'start',
-              value: entry && entry.excerpt ? entry.excerpt.start : '',
-              onChangeCapture: saveExcerpt
-            }),
+            h('label', null, h('input', {
+              type: 'number', min: '1', class: 'tags__excerpt-num', placeholder: 'start',
+              'aria-label': 'Start line for ' + f.path,
+              value: entry?.excerpt?.start ?? '', onChangeCapture: saveExcerpt
+            })),
             '–',
-            h('input', {
-              type: 'number',
-              min: '1',
-              class: 'tags__excerpt-num',
-              placeholder: 'end',
-              value: entry && entry.excerpt ? entry.excerpt.end : '',
-              onChangeCapture: saveExcerpt
-            })
+            h('label', null, h('input', {
+              type: 'number', min: '1', class: 'tags__excerpt-num', placeholder: 'end',
+              'aria-label': 'End line for ' + f.path,
+              value: entry?.excerpt?.end ?? '', onChangeCapture: saveExcerpt
+            }))
           )
         )
       )
@@ -272,9 +265,9 @@ export function SettingsTagsView(props) {
     if (!listEl) return;
     const vl = createVirtualList({
       scroller: listEl,
-      // Header and controls (44 each), chips (48), two gaps (12),
-      // padding + borders (18) and the slot gap (4). Allow larger type.
-      itemHeight: 126 + Math.max(44, Math.ceil(2 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 2),
+      // Chips and controls (44 each), two gaps (12), padding + borders
+      // (18) and the slot gap (4). Allow the header to grow with type.
+      itemHeight: 122 + Math.max(44, Math.ceil(2 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 2),
       overscan: 3,
       data: [],
       render: (file, node) => {
@@ -359,7 +352,7 @@ export function SettingsTagsView(props) {
     h('div', { id: 'tags-list-container', class: 'tags__list', role: 'list', 'aria-label': 'Project files' }),
     h('div', { class: 'page-bar' },
       h('span', { class: 'status page-bar__status' + (statusMsg.kind ? ' status--' + statusMsg.kind : ''), 'aria-live': 'polite' }, statusMsg.text),
-      h('button', { class: 'btn', type: 'button', onClick: scan, disabled: isScanning }, 'Scan')
+      h('button', { class: 'btn btn--small', type: 'button', onClick: scan, disabled: isScanning }, 'Scan')
     )
     )
   );

@@ -141,13 +141,6 @@ export function SettingsMcpView(props = {}) {
     }
   }
 
-  function saveToolAuth(composedName, value) {
-    if (!projectDir) return;
-    const mode = value === 'ask' && mcpAuth.tools?.[composedName]?.allowlist?.length ? 'allowlist' : value;
-    const nextPatch = { tools: { [composedName]: value === 'inherit' ? null : { mode } } };
-    saveAuthPatch(nextPatch, 'saved');
-  }
-
   async function copyExportJson() {
     if (!serversList.length) return;
     const json = serializeMcpServersJson(serversList);
@@ -328,25 +321,13 @@ export function SettingsMcpView(props = {}) {
       h('ul', { class: 'mcp__drawer-list' },
         tools.map((t) => {
           const composed = t.composedName || ('mcp__' + slug + '__' + t.name);
-          const ov = mcpAuth.tools && mcpAuth.tools[composed];
-          const toolMode = segMode(ov && ov.mode) || 'inherit';
           return h('li', { key: composed, class: 'mcp__drawer-item' },
             h('div', { class: 'mcp__drawer-info' },
               h('code', { class: 'mcp__drawer-name' }, t.name || composed),
               t.description ? h('span', { class: 'mcp__drawer-desc' }, t.description) : null
             ),
             projectDir
-              ? h('select', {
-                  class: 'input mcp__drawer-select' + (toolMode !== 'inherit' ? ' mcp__drawer-select--ov' : ''),
-                  'aria-label': 'Authorization for ' + composed,
-                  value: toolMode,
-                  onChange: (e) => saveToolAuth(composed, e.target.value)
-                },
-                  h('option', { value: 'inherit' }, 'Inherit'),
-                  h('option', { value: 'off' }, 'Off'),
-                  h('option', { value: 'ask' }, 'Ask'),
-                  h('option', { value: 'allow' }, 'Allow')
-                )
+              ? h(McpAuthSeg, { composedName: composed, shared: mcpAuth, namePrefix: 'mcp-drawer', onSave: saveAuthPatch })
               : null
           );
         })
@@ -603,7 +584,7 @@ export function SettingsMcpView(props = {}) {
                     }),
                     search
                       ? h('button', {
-                          class: 'icon-btn mcp-hub__search-clear',
+                          class: 'icon-btn mcp-hub__search-clear tap-target',
                           type: 'button',
                           'aria-label': 'Clear filter',
                           onClick: () => setSearch('')

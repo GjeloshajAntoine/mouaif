@@ -1549,7 +1549,7 @@ h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-l
 rulesTab === 'applied' && h('div', { class: 'canvas-styles', ref: el => { sectionRefs.current.controls = el; } },
   compactRows.map(row => h(CanvasProperty, { ...row, key: model.objectId + ':' + row.prop,
     onApply: applyEdit, onEdit: info => openEditor({ ...info, mode: inlineMap.has(info.prop) ? 'edit' : 'override' }) })),
-h('button', { type: 'button', class: 'inspector__styles-override', 'aria-haspopup': 'dialog', onClick: () => openEditor({ mode: 'add' }) }, '+ Override'),
+h('button', { type: 'button', class: 'inspector__styles-override tap-target', 'aria-haspopup': 'dialog', onClick: () => openEditor({ mode: 'add' }) }, '+ Override'),
 h('details', { class: 'canvas-more' }, h('summary', null, 'More style controls'),
 h(StyleControls, {
 // Keyed by element: a new selection remounts the surface, which is what resets its

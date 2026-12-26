@@ -363,7 +363,7 @@ export function ToolPopup(props) {
         h('div', { class: 'tool-popup__head' },
         h('span', { class: 'tool-popup__title' }, 'Tools'),
         h('button', {
-        class: 'glyph-btn tool-popup__close',
+        class: 'glyph-btn tool-popup__close tap-target',
         type: 'button',
         onClick: () => setOpen(false),
         'aria-label': 'Close'

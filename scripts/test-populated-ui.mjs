@@ -19,7 +19,7 @@ try {
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${populateReviewTab})()` });
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const run = async expression => {
-    const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', { expression, returnByValue: true });
+    const { result, exceptionDetails } = await cdp.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (exceptionDetails) throw Error(exceptionDetails.exception?.description || exceptionDetails.text);
     return result.value;
   };
@@ -42,6 +42,25 @@ try {
     const sizes = await run(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e => e.offsetWidth).map(e => [e.offsetWidth, e.offsetHeight])`);
     assert.ok(sizes.length && sizes.every(([w, h]) => w >= 44 && h >= 44), `${selector}: ${JSON.stringify(sizes)}`);
   };
+  // A minimum alone lets a 44px painted button replace a 26px one. Measure
+  // the face, then hit-test the extra space above and below it on screen.
+  const compact = async (selector, touch = true) => {
+    await visible(selector);
+    await run(`${one(selector)}.scrollIntoView({block:'center', inline:'nearest'})`);
+    await wait(100);
+    const result = await run(`(() => {
+      const e = ${one(selector)}, r = e.getBoundingClientRect();
+      const x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return { height: r.height, hits: [-21, 21].every(dy => [-21, 21].every(dx =>
+        e.contains(document.elementFromPoint(x + dx, y + dy)))) };
+    })()`);
+    assert.ok(result.height === 26 && (!touch || result.hits), `${selector}: ${JSON.stringify(result)}`);
+  };
+  const fits = async selector => {
+    const overflow = await run(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter(e => e.offsetWidth && e.scrollWidth > e.clientWidth + 1).map(e => [e.className,e.scrollWidth,e.clientWidth])`);
+    assert.deepEqual(overflow, [], selector);
+  };
+  const filter = (selector, text) => run(`(() => { const e = ${one(selector)}; e.value = ${JSON.stringify(text)}; e.dispatchEvent(new Event('input',{bubbles:true})); })()`);
   const click = async selector => {
     await visible(selector);
     await run(`${one(selector)}.click()`);
@@ -68,6 +87,7 @@ try {
     await visible('.project-card__chat-title--draft');
     await run(`document.documentElement.style.fontSize = '${font}px'`);
     await visible('.project-card__chats-empty');
+    await compact('.page-bar__add');
     await open('settings/projects', '.sprojects__row');
     await open('settings/providers', '.provider-row__health');
     await until(`document.querySelectorAll('.provider-row').length === 2`);
@@ -75,21 +95,64 @@ try {
       ['actions', '.prompt-row:nth-child(2)'], ['prompts', '.prompts__textarea'], ['mcp', '.mcp__row--off']]) {
       await open('settings/' + page + project, selector);
     }
-    if (mobile) await targets('.mcp-hub__batch button');
+    await visible('.mcp__row--errored .mcp__row-err');
+    await fits('.mcp__row-name, .mcp__card-controls, .mcp__row-actions, .mcp__row-err');
+    await compact('.mcp-hub__batch [aria-label="Refresh servers"]');
+    await compact('.mcp__row--ready [aria-label="Refresh tools"]');
+    await filter('.mcp-hub__search', 'no-such-tool');
+    await visible('.mcp__empty');
+    await press('.mcp-hub__search-clear');
+    await press('.mcp__row--ready .mcp__tools-toggle');
+    await visible('.mcp__drawer-item');
+    const permissions = async (scope, first) => {
+      await until(`document.querySelectorAll('${scope} .seg').length === 5`);
+      await targets(scope + ' input[type=radio]');
+      await fits(`${scope}, ${scope} .seg, ${scope} .seg__pill`);
+      await until(`Array.from(document.querySelectorAll('${scope} .seg__item--on input'), e => e.value).join(',') === '${first},off,allow,ask,inherit'`);
+      assert.ok(await run(`[...document.querySelectorAll('${scope} .seg__pill')].every(e => e.offsetHeight === 26)`));
+    };
+    await permissions('.mcp__drawer-item', 'inherit');
+    await press('.mcp__drawer-item input[value=off]');
+    await permissions('.mcp__drawer-item', 'off');
+    await press('.mcp__row--ready .mcp__row-main');
+    await visible('.mcp__tools-filter');
+    await permissions('.mcp__tools-row', 'off');
+    await press('.mcp__tools-row input[value=inherit]');
+    await permissions('.mcp__tools-row', 'inherit');
+    await filter('.mcp__tools-filter', 'lookup_');
+    await until(`document.querySelectorAll('.mcp__tools-row').length === 1`);
+    await fits('.mcp-edit, .mcp__tools-row, .mcp__tools-head');
     await open('settings/tags' + project, '.tags__badge--missing');
     await visible('.tags__row.is-binary');
-    await targets('.tags__row-head button, .tags__toggle, .tags__excerpt-num');
+    await targets('.tags__toggle, .tags__excerpt label');
+    await compact('.tags-view .page-bar .btn');
+    const start = '[aria-label="Start line for src/greeting.js"]';
+    assert.equal(await run(`${one(start)}.offsetHeight`), 26);
+    await press(start);
+    await run(`${one(start)}.value = '2'; ${one(start)}.dispatchEvent(new Event('change', { bubbles: true }))`);
+    await until(`fetch('/api/projects/review/tags').then(r => r.json()).then(b => b.tags['src/greeting.js'].excerpt.start === 2)`);
+    await compact('[aria-label="Remove tagging for missing.js"]');
+    await compact('.tags__chip-x[aria-label^="Remove tag Mobile"]');
+    await press('.tags__chip-x[aria-label^="Remove tag Mobile"]');
+    await until(`document.querySelectorAll('.tags__chip').length === 6`);
     assert.ok(await run(`[...document.querySelectorAll('.tags__row')].every(e => e.scrollHeight <= e.clientHeight) &&
       [...document.querySelectorAll('.tags__controls')].every(e => e.scrollWidth <= e.clientWidth)`), 'tag controls are not clipped');
     await press('[aria-label="Remove tagging for missing.js"]');
-    await until(`!document.querySelector('.tags__badge--missing') && document.querySelectorAll('.tags__chip').length === 2`);
+    await until(`!document.querySelector('.tags__badge--missing') && document.querySelectorAll('.tags__chip').length === 5`);
     await run(`document.querySelector('.tags__list').scrollTop = 100000`);
     await until(`document.querySelector('.tags__list').innerText.includes('example-9.js') && document.querySelectorAll('.tags__row').length < 16`);
 
     await open('chat/review0' + project, 'button.tool-card__head');
     await visible('.chat-msg table');
     await until(`document.querySelectorAll('.chat-view__virtual-row').length < 60 && document.querySelector('.chat-view__usage-summary').textContent.includes('840')`);
-    if (mobile) await targets('button.tool-card__head');
+    await visible('.tool-card--progress [role=progressbar][aria-valuenow="100"]');
+    const rich = '.chat-view__rich-tool .tool-card__head[role=button]';
+    await compact(rich, mobile);
+    await press(rich);
+    await visible('.chat-view__rich-tool .is-expanded .tool-card__body');
+    await press(rich);
+    await until(`!document.querySelector('.chat-view__rich-tool .is-expanded')`);
+    await compact('button.tool-card__head', mobile);
     await press('button.tool-card__head');
     await visible('.tool-card.is-expanded');
     await until(`document.querySelector('.tool-card.is-expanded').innerText.includes('Hello, world!')`);
@@ -97,11 +160,13 @@ try {
     await until(`!document.querySelector('.tool-card.is-expanded')`);
     await press('.chat-view__chat-switcher-trigger');
     await visible('.chat-view__chat-switcher-item.is-current');
-    await targets('.chat-view__chat-switcher-item');
+    await until(`document.querySelectorAll('.chat-view__chat-switcher-item').length > 1`);
+    await compact('.chat-view__chat-switcher-item.is-current');
+    await compact('.chat-view__chat-switcher-item:last-of-type');
     await press('.chat-view__chat-switcher-trigger');
     await press('.tool-popup__trigger');
     await visible('.tool-popup__close');
-    await targets('.tool-popup__close');
+    await compact('.tool-popup__close');
     await press('.tool-popup__close');
     for (const [label, selector] of [['Files', '.fe__row'], ['Artifacts', '.artifacts__row'],
       ['Preview', '.wp__prompt-input'], ['Screen capture', '.capture__segments'], ['Git', '.gm__file-toggle'], ['Cli', '.cli__key-expand']]) {
@@ -112,9 +177,23 @@ try {
       await press(`.file-toolbar__menu > :nth-child(${index + 1})`);
       await visible(selector);
       const close = '[role="dialog"] [aria-label^="Close"]';
-      if (mobile) await targets(close);
+      if (mobile && label !== 'Files') await targets(close);
       if (label === 'Files') {
-        if (mobile) await targets('.fe__head button');
+        await compact('.fe__head [aria-label="Close"]', mobile);
+        await compact('[aria-label="Filter files"]', mobile);
+        await press('[aria-label="Edit folder path"]');
+        await visible('.fe__path-input');
+
+        // The desktop icon hit areas extend half a gap into the bar padding.
+        await fits('.fe__head');
+        assert.ok(await run(`(() => {
+          const row = document.querySelector('.fe__path-row'), r = row.getBoundingClientRect();
+          return [...row.querySelectorAll('button, input')].every(e => {
+            const b = e.getBoundingClientRect();
+            return b.width > 0 && b.left >= r.left && b.right <= r.right;
+          });
+        })()`), 'folder path and all actions fit the row');
+        await press('[aria-label="Cancel path edit"]');
         await press('[aria-label="Filter files"]');
         await visible('.fe__filter-input');
         if (mobile) await targets('.fe__filter-input');
@@ -122,8 +201,25 @@ try {
         await visible('.fe__editor-host .cm-editor');
         assert.ok(await run(`document.querySelector('.fe__save-btn').disabled`));
       } else if (label === 'Artifacts') {
-        await press('.artifacts__scope label:last-child input');
+        await targets('.artifacts__scope input');
+        await compact('.artifacts__actions .btn');
+        await press('.artifacts__list li:first-child button');
+        await visible('.artifacts__link');
+        await fits('.artifacts__body, .artifacts__actions, .artifacts__actions .btn');
+        await press('.artifacts__actions .btn--danger');
+        await visible('.artifacts__confirm');
+        await press('.artifacts__confirm button:first-child');
+        await press('[aria-label="Back to all artifacts"]');
+        await press('.artifacts__list li:nth-child(2) button');
         await visible('.artifacts__empty');
+        await press('[aria-label="Back to all artifacts"]');
+        await press('.artifacts__list li:last-child button');
+        await until(`document.querySelector('.artifacts__body').innerText.includes('Open as app')`);
+        await press('[aria-label="Back to all artifacts"]');
+        await press('.artifacts__scope label:last-child input');
+        await visible('.artifacts__empty:not([role=status])');
+        await press('.artifacts__actions button:last-child');
+        await visible('.artifacts__body button[type=submit]:disabled');
       } else if (label === 'Git') {
         await press(selector);
         await visible('.gm__diff');
@@ -150,7 +246,12 @@ try {
     await click('.inspector__browse');
     await visible('.inspector__styles-elem');
     await visible('.tnav__view');
-    if (mobile) await targets('.tnav__view, .tnav__row, button.tnav__crumb, .inspector__styles-override');
+    if (mobile) await targets('.tnav__view, button.tnav__crumb');
+    await compact('.canvas-tree .tnav__row.is-sel', mobile);
+    await compact('.inspector__styles-override', mobile);
+    await visible('.canvas-property__controls');
+    await fits('.canvas-property, .canvas-property__controls');
+    if (mobile) await targets('.canvas-property > button:last-of-type, .canvas-property__controls button');
     await click('.inspector__styles-override[aria-haspopup=dialog]');
     await visible('.inspector__addprop-btn');
     await targets('.inspector__addprop-btn');

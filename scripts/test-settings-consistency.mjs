@@ -55,7 +55,7 @@ try {
     assert.ok(await run(`(() => {
       const add = document.querySelector('.page-bar__add');
       const r = add.getBoundingClientRect(), style = getComputedStyle(add);
-      return r.width - 2 * parseFloat(style.borderWidth) >= 26 && [-21, 21].every(x => [-21, 21].every(y =>
+      return r.height === 26 && r.width - 2 * parseFloat(style.borderWidth) >= 26 && [-21, 21].every(x => [-21, 21].every(y =>
         add.contains(document.elementFromPoint(r.x + r.width / 2 + x, r.y + r.height / 2 + y))));
     })()`), 'compact plus has a 26px face and a 44px target');
 
@@ -93,8 +93,10 @@ try {
       assert.deepEqual(intro, reference, `${page} intro matches Providers`);
     }
     assert.ok(await run(`(() => {
-      const controls = [...document.querySelectorAll('.mcp-hub__gate-card input, .mcp-hub__cta')];
-      return controls.length === 5 && controls.every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44);
+      const radios = [...document.querySelectorAll('.mcp-hub__gate-card input')];
+      const actions = [...document.querySelectorAll('.mcp-hub__cta')];
+      return radios.length === 3 && radios.every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44 && e.nextElementSibling.offsetHeight === 26) &&
+        actions.length === 2 && actions.every(e => e.offsetHeight === 26 && e.offsetWidth >= 44 && parseFloat(getComputedStyle(e, '::after').height) >= 44);
     })()`), 'MCP actions and permission targets');
     for (const [path, selector] of [
       ['mcp', '.mcp__row'], ['mcp/preview', '.mcp-edit .mcp-hub__gate-card'],
@@ -102,9 +104,11 @@ try {
     ]) {
       await open('settings/' + path + (path.startsWith('mcp') ? project : ''), selector);
       assert.ok(await run(`(() => {
-      const section = document.querySelector('.app__main > section:not([hidden])');
-      const controls = section.querySelectorAll('.btn--small, .mcp__card-auth input');
-      return section.scrollWidth <= section.clientWidth && [...controls].every(e => e.offsetHeight >= 44);
+        const section = document.querySelector('.app__main > section:not([hidden])');
+        const actions = [...section.querySelectorAll('.btn--small')];
+        return section.scrollWidth <= section.clientWidth && actions.every(e => e.offsetHeight === 26 && e.offsetWidth >= 44 &&
+          parseFloat(getComputedStyle(e, '::after').height) >= 44) &&
+          [...section.querySelectorAll('.mcp__card-auth input')].every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44);
       })()`), `${path} actions fit the viewport and meet the touch minimum`);
     }
 
@@ -125,7 +129,7 @@ try {
         const rail = document.querySelector('${group}'), inputs = [...rail.querySelectorAll('input')];
         const rect = rail.getBoundingClientRect(), last = inputs.at(-1).getBoundingClientRect();
         return [last.right - 12, last.top + 22, rect.right <= innerWidth && rect.right - last.right <= 4 &&
-          inputs.every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44 && e.nextElementSibling.scrollWidth <= e.nextElementSibling.clientWidth)];
+          inputs.every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44 && e.nextElementSibling.offsetHeight === 26 && e.nextElementSibling.scrollWidth <= e.nextElementSibling.clientWidth)];
       })()`);
       assert.ok(valid, `${width}: ${label} fills its row with readable touch targets`);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });

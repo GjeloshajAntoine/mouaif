@@ -1270,7 +1270,7 @@ function restoreNestedRowState(root, state) {
 // string for every existing caller.
 function buildToolCardHead(toolName, args, pillClass, pillText, resultSummary, toolArgs) {
   const head = document.createElement('div');
-  head.className = 'tool-card__head';
+  head.className = 'tool-card__head tap-target';
   head.setAttribute('role', 'button');
   head.setAttribute('tabindex', '0');
   head.setAttribute('aria-expanded', 'false');

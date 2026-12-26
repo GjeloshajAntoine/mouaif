@@ -11,35 +11,69 @@ export function populateReviewTab() {
   ];
   const model = { providerId: 'review', modelId: 'local/' + long };
   const models = [{ id: model.modelId, providerId: model.providerId }];
-  const chats = Array.from({ length: 12 }, (_, i) => ({
-    ...model, id: 'review' + i, title: i ? `Review ${i}` : long, createdAt: new Date().toISOString(),
-    draftSnippet: i === 1 ? 'An unfinished message' : '', messageCount: i ? 0 : 84
-  }));
   const messages = Array.from({ length: 80 }, (_, i) => ({
     role: i % 2 ? 'assistant' : 'user', content: `Example ${i}: verify the checkout summary on a phone.`
   }));
   const tool = { role: 'tool', name: 'read_file', toolCallId: 'review-call' };
+  const progress = { title: long, current: 3, total: 3, status: 'completed', message: 'Checked all three screens.' };
+  const report = { role: 'tool', name: 'report_progress', toolCallId: 'review-progress' };
+  const rich = { role: 'tool', name: 'mcp__catalog__lookup', toolCallId: 'review-mcp' };
   messages.push(
     { role: 'user', content: 'Check the greeting and compare the results.' },
+    { ...report, phase: 'call', args: progress, content: JSON.stringify(progress) },
+    { ...report, phase: 'result', ok: true, content: JSON.stringify(progress) },
+    { ...rich, phase: 'call', args: { query: long }, content: '{}' },
+    { ...rich, phase: 'result', ok: true, content: JSON.stringify({ content: [{ type: 'text', text: 'Checkout catalogue' }] }) },
     { ...tool, phase: 'call', args: { path: 'src/greeting.js' }, content: '{}' },
     { ...tool, phase: 'result', ok: true, content: JSON.stringify({ relPath: 'src/greeting.js', body: 'Hello, world!' }) },
     { ...model, role: 'assistant', usage: { promptTokens: 840, completionTokens: 56 },
       content: `**Review complete**\n\n| Check | Result |\n| --- | --- |\n| Greeting | Passed |\n\n\`\`\`js\nconst name = '${long}';\n\`\`\`` }
   );
+  const chats = Array.from({ length: 12 }, (_, i) => ({
+    ...model, id: 'review' + i, title: i ? `Review ${i}` : long, createdAt: new Date().toISOString(),
+    draftSnippet: i === 1 ? 'An unfinished message' : '', messageCount: i ? 0 : messages.length
+  }));
   const agents = [{ ...model, name: long, content: 'Check the release notes.', tools: ['read_file'] }];
   const actions = [
     { id: 'review', label: long, kind: 'cli', command: 'node --test' },
     { id: 'report', label: 'Report', kind: 'mcp', serverId: 'review', toolName: 'report' }
   ];
   const prompts = [{ id: 'review', title: long, content: 'Review the mobile layout.', scope: 'project' }];
-  const servers = [{ id: 'review', name: long, enabled: false, scope: 'project', transport: 'stdio', command: 'example' }];
-  const artifacts = [{ name: long + '.md', kind: 'text', size: 800, createdBy: 'agent', description: 'Mobile test results' }];
+  const servers = [
+    { id: 'review', name: long, enabled: false, scope: 'project', transport: 'stdio', command: 'example' },
+    { id: 'catalog', slug: 'catalog', name: 'Catalog', status: 'ready', scope: 'project', transport: 'stdio', command: 'example',
+      stderr: { text: 'Loaded sample catalog' }, tools: ['lookup', 'report', 'export', 'search', 'lookup_' + long].map(name => ({
+        name, composedName: 'mcp__catalog__' + name, description: 'Check the checkout summary for ' + long
+      })) },
+    { id: 'outage', name: 'Inventory', status: 'errored', scope: 'project', transport: 'http', url: 'https://example.invalid/mcp',
+      error: { code: 'EMCP_START', message: 'No response for ' + long } }
+  ];
+  const mcp = { mode: 'ask', servers: { catalog: { mode: 'ask' } }, tools: {
+    mcp__catalog__report: { mode: 'off' }, mcp__catalog__export: { mode: 'allow' },
+    mcp__catalog__search: { mode: 'allowlist', allowlist: ['^example$'] }
+  } };
+  const artifacts = [
+    { name: long + '.md', kind: 'text', mimeType: 'text/markdown', size: 800, createdBy: 'agent', description: 'Mobile test results' },
+    { name: 'results.zip', kind: 'binary', mimeType: 'application/zip', size: 2200000, createdBy: 'user', description: 'Run logs' },
+    { name: 'review.html', app: true, kind: 'text', mimeType: 'text/html', size: 2500, createdBy: 'agent', description: long }
+  ].map(item => ({ ...item, link: 'artifact:' + item.name, updatedAt: '2026-02-20T13:45:00Z' }));
   let tags = { 'src/greeting.js': { tags: ['greeting', 'public'], includeInChat: true, excerpt: { start: 1, end: 3 } },
+    ['src/' + long + '.js']: { tags: [long, 'checkout', 'mobile', 'review'], includeInChat: false },
     'missing.js': { tags: ['legacy'], includeInChat: false } };
   window.fetch = async (input, init) => {
     const url = new URL(input.url || input, location.href);
     const path = url.pathname;
     if (!path.startsWith('/api/')) return original(input, init);
+    if (path === '/api/tools/authorization' && init?.method === 'PUT') {
+      const patch = JSON.parse(init.body);
+      if (patch.projectDir === project.path && patch.mcp?.tools) {
+        for (const [name, value] of Object.entries(patch.mcp.tools)) {
+          if (value === null) delete mcp.tools[name];
+          else mcp.tools[name] = { ...mcp.tools[name], ...value };
+        }
+        return Response.json({ mcp });
+      }
+    }
     if (path === '/api/projects/review/tags' && init?.method === 'PUT') {
       tags = JSON.parse(init.body).tags;
       return Response.json({ tags });
@@ -60,6 +94,10 @@ export function populateReviewTab() {
     if (path === '/api/tools/cli/output') return Response.json({ chunks: [{ seq: 1, data: '2 tests passed\r\n$ ', stream: 'stdout' }] });
     if (path === '/api/tools/cli/jobs') return Response.json({ jobs: [] });
     if ((init?.method || input.method || 'GET') !== 'GET') return Response.json({ error: 'Read-only review' }, { status: 403 });
+
+    if (path === '/api/tools/authorization' && !url.searchParams.has('chatId') && url.searchParams.get('projectDir') === project.path) {
+      return Response.json({ mcp });
+    }
     if (path === '/api/settings' || path === '/api/settings/resolved') {
       const body = await (await original(input, init)).json();
       Object.assign(body.app || body.resolved, { projects, providers, models });

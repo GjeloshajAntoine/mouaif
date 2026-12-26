@@ -33,7 +33,7 @@ Both services reuse one image because the runtime stage of `Dockerfile` already 
 
 `./examples/docker-test-project` is mounted read-only at `/workspace/example`, matching `compose.test.yaml`. The data volume is separate (`ui-review-data` vs `test-data`), so a review session and a smoke-test run cannot corrupt each other's store.
 
-`scripts/fixtures/populated-ui.mjs` supplies tab-local responses before the app loads. The populated regression uses the existing host debug Chrome at 360, 430 and 1024 px, plus 20 px root text at 360 px. It checks bounded lists, tag removal, chat card expansion, the six File tools sheets, and the Styles panel against a discovered Docker Chrome target. It does not send prompts, run commands, write files, or test real provider credentials.
+`scripts/fixtures/populated-ui.mjs` supplies tab-local responses before the app loads. The populated regression uses the existing host debug Chrome at 360, 430 and 1024 px, plus 20 px root text at 360 px. It measures compact faces and hit-tests the corners of a 44 px target. It covers bounded lists, tag removal and line edits, standard and rich chat cards, progress, MCP drawer/editor permission round trips, the six File tools sheets, artifact details and the Styles panel against a discovered Docker Chrome target. It does not send prompts, run commands, write files, or test real provider credentials.
 
 ### Verification
 

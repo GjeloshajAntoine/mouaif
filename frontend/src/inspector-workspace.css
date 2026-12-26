@@ -154,8 +154,8 @@
 .inspector__styles .inspector__styles-jump-chip.is-on { background: transparent; color: var(--fg); border-color: transparent; box-shadow: inset 0 -2px var(--accent); }
 .inspector__styles-override {
   display: block;
-  margin: .375rem .625rem;
-  min-height: var(--tap);
+  margin: var(--compact-pad) .625rem;
+  min-height: var(--tap-xs);
   padding: 0 .625rem;
   font: 600 .78rem var(--font-sans);
   color: var(--accent);
@@ -299,7 +299,7 @@
 .canvas-divider .tnav__readout { border: 0; overflow-wrap: anywhere; }
 .canvas-divider:active span { background: var(--accent); }
 .canvas-tree .tnav__head { position: sticky; top: 0; background: var(--surface); padding: .25rem; font-size: .68rem; font-weight: 600; color: var(--fg-soft); white-space: nowrap; }
-.canvas-tree .tnav__row { min-height: 1.75rem; border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg-soft); padding-inline: .5rem; font-size: .72rem; text-align: left; }
+.canvas-tree .tnav__row { min-height: var(--tap-xs); border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg-soft); padding-inline: .5rem; font-size: .72rem; text-align: left; }
 .canvas-tree .tnav__row.is-path { color: var(--fg); background: var(--surface-3); }
 .canvas-tree .tnav__row.is-sel { color: var(--on-accent); background: var(--accent); box-shadow: none; }
 .inspector__tree .tnav__readout { text-align: center; padding: .12rem; font-size: .65rem; }
@@ -320,16 +320,28 @@
 }
 .canvas-split .canvas-divider:is(:active, :focus-visible) .tnav__readout,
 .canvas-split .canvas-divider .tnav__readout.is-wall { visibility: visible; }
-.canvas-property { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(calc(3 * var(--tap)),1.2fr) 2rem; align-items: center; padding-block: .1875rem; border-bottom: 1px solid var(--border); }
+.canvas-property { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(calc(3 * var(--tap)),1.2fr) var(--tap); align-items: center; border-bottom: 1px solid var(--border); }
 .canvas-property .canvas-property__name { min-width: 0; text-align: left; display: grid; align-content: center; color: var(--fg); padding-left: .625rem; }
 .canvas-property__name code { font: 600 .78rem var(--font-mono); overflow-wrap: anywhere; }
 .canvas-property__name small { font-size: .7rem; color: var(--fg-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.canvas-property__controls { background: var(--bg); border: 1px solid var(--insp-line); border-radius: var(--r-sm); }
-.canvas-property__controls:focus-within { border-color: var(--accent); }
+/* Keep the steppers and inputs fully tappable. Only the painted field
+   shrinks, and focus widens it to accommodate the larger editing font. */
+.canvas-property__controls { position: relative; isolation: isolate; }
+.canvas-property__controls::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: calc((100% - var(--tap-xs)) / 2) 0;
+  background: var(--bg);
+  border: 1px solid var(--insp-line);
+  border-radius: var(--r-sm);
+  pointer-events: none;
+}
+.canvas-property__controls:focus-within::before { inset-block: 0; border-color: var(--accent); }
 .canvas-property__controls button { font-size: 1rem; }
 .canvas-property__controls input { min-height: var(--tap); width: 100%; min-width: 0; background: none; color: var(--fg); text-align: center; font: 600 .8rem var(--font-mono); border: none; padding: 0; }
 .canvas-property__controls input[type=text]:focus { font-size: 1rem; }
-.canvas-property__controls input[type=color] { flex: 0 0 var(--tap); padding: .38rem; cursor: pointer; }
+.canvas-property__controls input[type=color] { flex: 0 0 var(--tap); padding: calc((var(--tap) - var(--tap-xs)) / 2) .38rem; cursor: pointer; }
 .canvas-property__controls input[type=range] { flex: 0 0 55%; accent-color: var(--accent); }
 .canvas-property [role=alert] { grid-column: 1/-1; color: var(--danger); padding-block: .35rem; }
 .canvas-more summary, .canvas-changes summary { cursor: pointer; min-height: var(--tap); align-content: center; color: var(--accent); font-size: .8rem; }
@@ -416,10 +428,17 @@
 .inspector__panel-head-actions .inspector__styles-menu-pop { right: 0; top: 100%; z-index: 20; }
 .inspector__panel-head-actions .inspector__styles-menu-pop > button { width: 100%; min-height: var(--tap); padding: .25rem .625rem; color: var(--fg); }
 @media (pointer: coarse) {
-  .inspector__tree button.tnav__crumb, .tnav__view, .canvas-tree .tnav__row {
+  .inspector__tree button.tnav__crumb, .tnav__view {
     min-width: var(--tap);
     min-height: var(--tap);
   }
+  .canvas-tree .tnav__row {
+    min-width: var(--tap);
+    margin-block: var(--compact-pad);
+  }
+}
+@media (pointer: fine) {
+  .canvas-tree .tnav__row.tap-target::after { content: none; }
 }
 
 /* Shown and hidden panels differ in more than hue: five lit chips in one accent

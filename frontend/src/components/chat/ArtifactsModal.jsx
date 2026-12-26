@@ -162,7 +162,7 @@ export function ArtifactsModal({ projectDir, chatId, initialName, onClose, onOpe
 
 function ArtifactList({ artifacts, busy, prefix, onScope, onPick, onNew, onUpload }) {
   return h('div', { class: 'artifacts__body' },
-    h('div', { class: 'seg artifacts__scope', role: 'radiogroup', 'aria-label': 'Artifact scope' },
+    h('div', { class: 'seg seg--fill artifacts__scope', role: 'radiogroup', 'aria-label': 'Artifact scope' },
       [['', 'This chat'], [PROJECT, 'Project']].map(([value, label]) =>
         h('label', { key: label, class: 'seg__item' + (prefix === value ? ' seg__item--on' : '') },
           h('input', { type: 'radio', name: 'artifact-scope', value, disabled: busy, checked: prefix === value, onChange: () => onScope(value) }),

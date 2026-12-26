@@ -286,7 +286,7 @@ select.input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 26px;
+  min-height: var(--tap-xs);
   padding: 0 10px;
   border-radius: var(--r-pill);
   color: var(--muted);
@@ -311,21 +311,36 @@ select.input {
 .seg--fill > .seg__item { flex: 1 0 0; min-width: max-content; }
 .seg--fill .seg__pill { width: 100%; padding-inline: 5px; }
 
-/* On touch screens a standalone segmented control (MCP scope/transport,
-   action type, prompt scope, MCP store) reaches the 44px tap minimum:
-   38px pill + 2px padding + 1px border on each side. The Off/Ask/Allow
-   segment inside a tool-tree row keeps its compact override. */
 @media (pointer: coarse) {
-  .seg__pill { min-height: calc(var(--tap) - 6px); }
-  /* Include the rail in each hit box. Inset the edge with a shadow so
-     it doesn't clip the first and last pixel of a scrollable row. */
-  .seg--fill {
-    padding: 3px;
-    border: 0;
-    box-shadow: inset 0 0 0 1px var(--border);
-  }
-  .seg--fill .seg__pill { min-width: var(--tap); }
-  .seg--fill .seg__item input { inset-block: -3px; }
+  :where(.seg:not(.seg--fill)) .seg__pill { min-height: calc(var(--tap) - 6px); }
+  :is(.mcp-hub, .mcp-edit) .seg__pill { min-height: var(--tap-xs); }
+}
+
+/* Standalone radio groups keep the small pill. Reserve the touch space
+   inside the scrollport, so even a first/last choice gets its full hit area. */
+.seg--fill, :is(.mcp-hub, .mcp-edit) .seg {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: var(--compact-pad) 3px;
+  scrollbar-width: none;
+}
+:is(.seg--fill, .mcp-hub .seg, .mcp-edit .seg)::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--compact-pad) - 3px) 0;
+  border-radius: inherit;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  pointer-events: none;
+}
+:is(.seg--fill, .mcp-hub .seg, .mcp-edit .seg) > .seg__item {
+  display: flex;
+  min-width: max-content;
+}
+:is(.seg--fill, .mcp-hub .seg, .mcp-edit .seg) .seg__pill { min-width: var(--tap); }
+:is(.seg--fill, .mcp-hub .seg, .mcp-edit .seg) .seg__item input {
+  inset-block: calc(-1 * var(--compact-pad));
 }
 
 /* ---- Toggle switches ---------------------------------------------- */

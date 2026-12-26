@@ -461,7 +461,7 @@ export function ToolCardRow({ row, liveShellOutput, liveReview }) {
   },
    h('button', {
     type: 'button',
-    class: 'tool-card__head',
+    class: 'tool-card__head tap-target',
     'aria-expanded': expanded ? 'true' : 'false',
     onClick: () => setUserOpen(!expanded)
    },

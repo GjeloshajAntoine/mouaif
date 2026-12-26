@@ -15,7 +15,6 @@
      menu edge, where the old note ("a bright outline on mobile") still holds —
      and scripts/test-inspector-styles-mobile.mjs measures these pairs. */
   --border-strong: #64749a;
-  --tap: 2.75rem;
   color: var(--fg);
   background: var(--surface-2);
 }
