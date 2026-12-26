@@ -31,6 +31,10 @@ const opts = (chatId, extra) => Object.assign({ projectDir: projDir, chatId }, e
 // ---- unit: plain text --------------------------------------------------------
 check('escape codes are removed', access.toPlainText('\x1b[31mred\x1b[0m \x1b]0;title\x07ok') === 'red ok');
 check('CRLF folds and a redrawn line keeps its last state', access.toPlainText('a\r\n10%\r50%\r100%\nb') === 'a\n100%\nb');
+check('a command line edited in place reads as it was sent',
+  access.toPlainText('$ ls /tmp/none' + '\b'.repeat(12) + 'echo a much longer command here' + '\b'.repeat(31) + '\x1b[19Pls /tmp/none\r\n') === '$ ls /tmp/none\n');
+check('a deleted character is gone', access.toPlainText('$ lsx\b\x1b[K -l') === '$ ls -l');
+check('two-byte escapes leave no letter behind', access.toPlainText('\x1b=\x1b>\x1b7a\x1b8\x1bMb\x1b(B') === 'ab');
 check('@terminal is found as a word', access.mentionsTerminal('look at @terminal, please') && access.mentionsTerminal('@terminal')
   && !access.mentionsTerminal('a@terminal') && !access.mentionsTerminal('@terminals') && !access.mentionsTerminal('terminal'));
 check('no @terminal, no note', access.mentionMessage(projDir, 'chatA', 'hello') === null);

@@ -106,24 +106,46 @@ function handlers() { return require('../server-handlers-tools.js'); }
 
 // ---- ANSI → plain text ------------------------------------------------------
 //
-// What the model reads: escape sequences dropped, CRLF folded, and a line that
-// was redrawn with `\r` (a progress bar) reduced to its last state.
+// What the model reads: plain text, each line in the state it was left in. A
+// shell edits its command line in place (backspace, `ESC[4P` to delete, `\r`
+// to start over), so those are applied to the line; every other escape
+// sequence is dropped. Moves between lines are not followed.
+const LINE_TOKEN = /\x1b\[([0-9;?<=>!]*)[ -/]*([@-~])|[\r\x08]|[^\x1b\r\x08]+|\x1b/g;
+
+function settleLine(line) {
+  if (!/[\x1b\r\x08]/.test(line)) return line;
+  const cells = [];
+  let col = 0;
+  for (const [token, params, final] of line.matchAll(LINE_TOKEN)) {
+    if (token === '\r') col = 0;
+    else if (token === '\x08') col = Math.max(0, col - 1);
+    else if (final) {
+      const n = Math.min(parseInt(params, 10) || 1, 1000);
+      if (final === 'C') col += n;
+      else if (final === 'D') col = Math.max(0, col - n);
+      else if (final === 'G') col = n - 1;
+      else if (final === 'P') cells.splice(col, n);
+      else if (final === '@' && col < cells.length) cells.splice(col, 0, ...Array(n).fill(' '));
+      else if (final === 'X') cells.fill(' ', col, col + n);
+      else if (final === 'K' && /^0?$/.test(params)) cells.length = Math.min(cells.length, col);
+      else if (final === 'K') cells.fill(' ', 0, params === '1' ? col + 1 : cells.length);
+    } else if (token !== '\x1b') {
+      while (cells.length < col) cells.push(' ');
+      for (const ch of token) cells[col++] = ch;
+    }
+  }
+  return cells.join('');
+}
+
 function toPlainText(text) {
-  const s = String(text || '')
+  return String(text || '')
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')       // OSC (title, links)
     .replace(/\x1b[P^_X][^\x1b]*\x1b\\/g, '')                // DCS / PM / APC / SOS
-    .replace(/\x1b\[[0-9;?<=>!]*[ -/]*[@-~]/g, '')           // CSI
     .replace(/\x1b[()*+#%][\s\S]?/g, '')                     // charset designators
-    .replace(/\x1b[@-_]/g, '')                               // other 2-byte escapes
-    .replace(/\r\n/g, '\n');
-  return s.split('\n').map((line) => {
-    const parts = line.split('\r');
-    let out = parts[parts.length - 1];
-    if (!out && parts.length > 1) out = parts[parts.length - 2];
-    // Backspace erases the character before it (shell echo of a correction).
-    while (/[^\x08]\x08/.test(out)) out = out.replace(/[^\x08]\x08/, '');
-    return out.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
-  }).join('\n');
+    .replace(/\x1b[0-Z\\^-~]/g, '')                          // other 2-byte escapes
+    .split('\n')
+    .map((line) => settleLine(line).replace(/[\x00-\x08\x0b-\x1f\x7f]/g, ''))
+    .join('\n');
 }
 
 // ---- grants ------------------------------------------------------------------

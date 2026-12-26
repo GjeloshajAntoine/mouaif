@@ -321,6 +321,13 @@ try {
   assert.equal(posts[posts.length - 1].cmd, '\x1b', 'Escape goes to the shell');
   assert.equal(await evaluate("!!document.querySelector('.cli__sheet')"), true, 'and does not close the sheet');
   assert.equal(await evaluate("!!document.querySelector('.cli__out .cli__cursor')"), true, 'the shell cursor is drawn on the screen');
+  // Recalling a shorter command: bash rewrites the line and deletes the rest
+  // with ESC[nP. The old line's tail used to stay on the screen.
+  emit('\r\nuser$ echo a much longer command here');
+  emit('\b'.repeat(31) + '\x1b[19Pls /tmp/none');
+  await sleep(200);
+  assert.equal((await outText()).trimEnd().split('\n').pop(), 'user$ ls /tmp/none', 'a recalled command leaves nothing of the old one');
+  assert.equal(await evaluate("document.querySelector('.cli__out .cli__cursor').nextSibling"), null, 'and the cursor sits at the end of it');
   // A phone keyboard opening shrinks the screen; the line being typed must stay
   // in view above it, not slide under the keyboard.
   emit(Array.from({ length: 80 }, (_, i) => 'line ' + i).join('\r\n') + '\r\nuser$ ');

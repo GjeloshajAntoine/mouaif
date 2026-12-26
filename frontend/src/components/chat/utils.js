@@ -144,293 +144,480 @@ return acc;
 
 // CliScreen — a stateful, streaming ANSI/VT screen decoder for the CLI modal.
 //
-// `stripAnsi` above is stateless: it works great on a complete blob of text,
-// but the CLI modal receives output as a *stream* of SSE `cli_output` frames,
-// and a full-screen program (htop, top, less, vim) emits its escape codes in
-// no particular chunk alignment. Two things break:
+// `stripAnsi` above is stateless: it works on a complete blob of text, but the
+// CLI modal receives output as a *stream* of SSE `cli_output` frames, so an
+// escape sequence can be split across two of them, and a full-screen program
+// (htop, less, vim) redraws in place instead of printing downward.
 //
-//   1. An escape sequence can be split across two frames (e.g. `ESC[` ends one
-//      frame, `8;1H` starts the next). A stateless strip consumes neither, so
-//      `[8;1H`, `[39;49m`, `[32m` fragments leak into the rendered `<pre>` —
-//      the `||5.372` / `||5.3` garbage in the report.
-//   2. A TUI redraws *in place*, but appending each stripped frame stacks
-//      repeated copies of the whole screen ("scroll but refreshes").
+// CliScreen keeps the state a terminal keeps: a grid of cells, the cursor, the
+// scroll region, tab stops, the line-drawing charset and the alternate screen.
+// The size has to match the pty the program was told about (src/pty.js):
+// a shell's line editor counts on the text wrapping at the last column, and
+// `ESC[H` means the top of the visible 30 rows, not of the whole scrollback.
 //
-// CliScreen models a real terminal screen: it buffers any escape sequence
-// that is still in flight across the chunk boundary, holds a grid of text
-// rows, honours cursor-positioning (CUP / up/down/left/right / erase), and
-// enters/leaves the alternate screen. `render()` returns the *current* plain
-// text screen, so a TUI's redraw replaces its previous frame instead of
-// appending, while ordinary scrollback output grows the grid as before.
-//
-// It is deliberately a best-effort plain-text view, not a terminal emulator:
-// colour and cell-width attributes are dropped and column layout is not
-// reconstructed (column 0 is the left edge). Keep it cheap — no Preact/DOM.
+// `render()` returns plain text. Colours are dropped, and a line that wrapped
+// at the last column is joined back into one, so the sheet wraps it to its own
+// width and a copied URL has no line break in it. No Preact/DOM here.
+
+// The pty's fixed grid: COLS and ROWS in src/pty.js.
+const CLI_COLS = 100;
+const CLI_ROWS = 30;
 // Longest escape sequence CliScreen will hold across chunks (in code points).
 const CLI_PENDING_LIMIT = 8192;
+// The DEC line-drawing charset (`ESC ( 0`), which ncurses draws borders with.
+const CLI_LINE_DRAWING = {
+  '`': '◆', a: '▒', f: '°', g: '±', j: '┘', k: '┐', l: '┌', m: '└', n: '┼',
+  o: '⎺', p: '⎻', q: '─', r: '⎼', s: '⎽', t: '├', u: '┤', v: '┴', w: '┬',
+  x: '│', y: '≤', z: '≥', '{': 'π', '|': '≠', '}': '£', '~': '·'
+};
+// Characters that take no cell of their own (accents, joiners, variation
+// selectors) and characters that take two (CJK, most emoji).
+const CLI_ZERO_WIDTH = /^[\p{Mn}\p{Me}\u200b-\u200d\u2060\ufeff]$/u;
+const CLI_DOUBLE_WIDTH = /^[\p{Emoji_Presentation}\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]$/u;
 
 export class CliScreen {
-constructor() {
-this.grid = [];   // grid[r] = array of chars ('' = blank cell)
-this.row = 1;     // 1-based cursor row
-this.col = 1;     // 1-based cursor column
-this.pending = ''; // escape bytes not yet terminated (split across frames)
-this.fullScreen = false; // true once a program enters the alternate screen
-// Grid rows (0-based) where the agent typed (cli_send). Painted with a ✦
-// beside the text, never inside it, so cursor maths and copied text are
-// unchanged. A cleared grid forgets them.
-this.agentRows = new Set();
-// The rendered line indexes of those rows, from the last render.
-this.lastAgentLines = [];
-}
-// markAgentRow() — the agent's keys are about to echo on the cursor's row.
-markAgentRow() { this.agentRows.add(Math.max(0, this.row - 1)); }
-// True when the current output belongs to a full-screen TUI (alt screen).
-get isFullScreen() { return this.fullScreen; }
-// leaveFullScreen() — forget the alternate screen without having seen
-// `ESC[?1049l`.
-//
-// A full-screen program normally restores the screen itself on exit, but a
-// program that is *killed* never gets to: `^C` in `less`/`top`/`htop`, or
-// quitting one that left the screen dirty, kills it mid-frame, and the
-// restore sequence is simply never written. The latch would then stay on for
-// the rest of the session, and every key row would keep writing raw bytes at a
-// shell that is back at its prompt — the CLI modal's Tab would stop completing
-// anything, which reads as "the Tab button does nothing".
-//
-// The shell's own bracketed-paste marker is the honest signal that its line
-// editor is back (see `lineEditorState` in ./cliKeys.js): no program is
-// reading stdin, so nothing is on the alternate screen either. The modal calls
-// this on that marker.
-leaveFullScreen() { this.fullScreen = false; }
-// Resize the grid so it has at least `row` rows, return the 1-based row.
-_ensureRow(row) {
-if (row < 1) row = 1;
-while (this.grid.length < row) this.grid.push([]);
-return this.grid[row - 1];
-}
-// Write one printable code point into the grid at (row, col).
-_put(ch, row, col) {
-if (row < 1) row = 1;
-if (col < 1) col = 1;
-const line = this._ensureRow(row);
-const idx = col - 1;
-while (line.length < idx) line.push(' ');
-line[idx] = ch;
-}
-// Interpret a CSI sequence. `body` is the text between ESC[ and the final
-// byte; `final` is that byte.
-_csi(body, final) {
-let priv = false;
-let params = body;
-if (params[0] === '?') { priv = true; params = params.slice(1); }
-// Drop intermediate bytes (0x20-0x2f) — rare, ignored.
-params = params.replace(/[\x20-\x2f]/g, '');
-const nums = params === '' ? [] : params.split(';').map((p) => (p === '' ? 0 : Number(p)));
-const n0 = nums.length ? nums[0] : (final === 'K' || final === 'J' ? 0 : 1);
-switch (final) {
-case 'H': case 'f': // Cursor position (CUP)
-this.row = nums[0] || 1;
-this.col = nums[1] || 1;
-if (this.row < 1) this.row = 1;
-if (this.col < 1) this.col = 1;
-this._ensureRow(this.row);
-break;
-case 'A': this.row = Math.max(1, this.row - (n0 || 1)); break; // up
-case 'B': this.row += (n0 || 1); this._ensureRow(this.row); break; // down
-case 'C': this.col += (n0 || 1); break; // right
-case 'D': this.col = Math.max(1, this.col - (n0 || 1)); break; // left
-case 'E': this.row += (n0 || 1); this.col = 1; this._ensureRow(this.row); break;
-case 'F': this.row = Math.max(1, this.row - (n0 || 1)); this.col = 1; break;
-case 'G': this.col = n0 || 1; if (this.col < 1) this.col = 1; break;
-case 'd': this.row = n0 || 1; this._ensureRow(this.row); break;
-case 'K': { // erase line
-const line = this._ensureRow(this.row);
-const mode = nums.length ? nums[0] : 0;
-if (mode === 2) { for (let k = 0; k < line.length; k++) line[k] = ' '; }
-else if (mode === 1) { for (let k = 0; k < Math.min(this.col - 1, line.length); k++) line[k] = ' '; }
-else { for (let k = this.col - 1; k < line.length; k++) line[k] = ' '; }
-break;
-}
-case 'J': { // erase display
-const mode = nums.length ? nums[0] : 0;
-if (mode === 2 || mode === 3) { this.grid = []; this.agentRows.clear(); }
-else if (mode === 1) {
-for (let r = 0; r < this.row - 1; r++) { const l = this.grid[r]; if (l) for (let k = 0; k < l.length; k++) l[k] = ' '; }
-const line = this._ensureRow(this.row);
-for (let k = 0; k < Math.min(this.col - 1, line.length); k++) line[k] = ' ';
-}
-else { // mode 0 — clear from cursor to end
-const line = this._ensureRow(this.row);
-for (let k = this.col - 1; k < line.length; k++) line[k] = ' ';
-for (let r = this.row; r < this.grid.length; r++) { const l = this.grid[r]; if (l) for (let k = 0; k < l.length; k++) l[k] = ' '; }
-}
-this._ensureRow(this.row);
-break;
-}
-case 'h': case 'l': // mode set/reset — alternate screen only
-if (priv && nums.indexOf(1049) !== -1) {
-if (final === 'h') {
-// Enter alternate screen: a full-screen TUI is about to draw. Start
-// a fresh frame and mark the output as full-screen so the modal can
-// preserve the scroll position instead of pinning to the bottom.
-this.grid = [];
-this.agentRows.clear();
-this.row = 1; this.col = 1;
-this.fullScreen = true;
-} else {
-// Leave alternate screen: back to normal scrollback.
-this.fullScreen = false;
-}
-}
-break;
-default: break; // SGR colour (m), scroll region (r), window ops (t), etc.
-}
-}
-// Scan a CSI body starting at `j` (just after `ESC [` or the 8-bit CSI).
-// Returns the index of the final byte, -1 when the chunk ends first (the
-// sequence is still in flight), or -2 when a byte that cannot belong to a CSI
-// arrives (malformed — the sequence is abandoned, as a real terminal does).
-// Parameter and intermediate bytes are 0x20-0x3f; the final is 0x40-0x7e.
-_scanCsi(a, j) {
-while (j < a.length && a[j] >= '\x20' && a[j] <= '\x3f') j++;
-if (j >= a.length) return -1;
-return (a[j] >= '\x40' && a[j] <= '\x7e') ? j : -2;
-}
-// Scan a control string (OSC, DCS, SOS, PM, APC) starting at `j`. Returns
-// the index just past its terminator, -1 when the chunk ends first, or the
-// index of an aborting CAN/SUB. Terminators: BEL, `ESC \` or the 8-bit ST.
-_scanString(a, j) {
-while (j < a.length) {
-const c = a[j];
-if (c === '\x07' || c === '\u009c') return j + 1;
-if (c === '\x18' || c === '\x1a') return j; // CAN / SUB abort; dropped by the main loop
-if (c === '\x1b') {
-if (j + 1 >= a.length) return -1;      // `ESC` of the ST may be split off
-if (a[j + 1] === '\\') return j + 2;
-}
-j++;
-}
-return -1;
-}
-// Feed one chunk of raw output. Any escape sequence left unterminated at the
-// end of the chunk — including a lone trailing `ESC` — is buffered and
-// completed on the next call, so a sequence split across SSE frames never
-// leaks as `[31m` / `]0;title` text.
-write(chunk) {
-const s = this.pending + String(chunk || '');
-this.pending = '';
-// Operate on code points so a surrogate pair (e.g. an emoji) never splits.
-const a = Array.from(s);
-let i = 0;
-const n = a.length;
-// Hold the rest of the input for the next chunk. An unterminated sequence
-// that keeps growing past the cap (a program that never sends the ST) is
-// abandoned rather than swallowing every later byte forever.
-const hold = (from) => {
-const rest = a.slice(from).join('');
-if (rest.length <= CLI_PENDING_LIMIT) this.pending = rest;
-};
-while (i < n) {
-const c = a[i];
-if (c === '\x1b' || c === '\u009b' || c === '\u009d' || c === '\u0090' ||
-c === '\u0098' || c === '\u009e' || c === '\u009f') {
-// Normalise the 8-bit C1 introducers to their `ESC x` form.
-const esc = c === '\x1b';
-if (esc && i + 1 >= n) { hold(i); break; }  // lone ESC: wait for the next byte
-const kind = esc ? a[i + 1]
-: ({ '\u009b': '[', '\u009d': ']', '\u0090': 'P', '\u0098': 'X', '\u009e': '^', '\u009f': '_' })[c];
-const body = i + (esc ? 2 : 1);
-if (kind === '[') {
-// CSI: ESC [ params? intermediates? final
-const j = this._scanCsi(a, body);
-if (j === -1) { hold(i); break; }
-if (j === -2) { i = body; while (i < n && a[i] >= '\x20' && a[i] <= '\x3f') i++; continue; }
-this._csi(a.slice(body, j).join(''), a[j]);
-i = j + 1;
-continue;
-}
-if (kind === ']' || kind === 'P' || kind === 'X' || kind === '^' || kind === '_') {
-// OSC (title, hyperlink), DCS, SOS, PM, APC — control strings, never text.
-const j = this._scanString(a, body);
-if (j === -1) { hold(i); break; }
-i = j;
-continue;
-}
-if (kind === '(' || kind === ')' || kind === '*' || kind === '+' || kind === '#' || kind === '%' || kind === ' ') {
-// Two-byte escape with one designator byte (charset, DEC line, ...).
-if (i + 2 >= n) { hold(i); break; }
-i += 3;
-continue;
-}
-// Any other escape (ESC =, ESC >, ESC 7/8, ESC c, ...) — drop it.
-i += 2;
-continue;
-}
-if (c >= '\u0080' && c <= '\u009f') { i += 1; continue; } // other C1 controls
-if (c === '\r') { this.col = 1; i += 1; continue; }
-if (c === '\n') { this.row += 1; this.col = 1; this._ensureRow(this.row); i += 1; continue; }
-if (c === '\x08') { this.col = Math.max(1, this.col - 1); i += 1; continue; } // backspace
-if (c === '\x0b') { this.row += 1; this.col = 1; this._ensureRow(this.row); i += 1; continue; } // vertical tab
-if (c < ' ' || c === '\x7f') { i += 1; continue; } // drop other C0/DEL controls
-this._put(c, this.row, this.col);
-this.col += 1;
-i += 1;
-}
-}
-// Render the current screen as plain text: join non-blank rows, trimming
-// trailing whitespace per row and dropping entirely blank trailing rows.
-render() {
-const lines = [];
-const marks = [];
-for (let r = 0; r < this.grid.length; r++) {
-const line = this.grid[r];
-let s = '';
-for (let k = 0; k < line.length; k++) s += (line[k] || ' ');
-s = s.replace(/\s+$/, '');
-if (s.length) {
-if (this.agentRows.has(r)) marks.push(lines.length);
-lines.push(s);
-}
-}
-this.lastAgentLines = marks;
-return lines.join('\n');
-}
-// renderWithCursor() → { text, cursor }
-//
-// The same text as render(), plus `cursor`: the index in `text` where the
-// terminal cursor sits, so the CLI modal's direct mode can draw a caret where
-// the shell will put the next character. The cursor's row is kept even when it
-// is blank (a fresh prompt line after `clear`), and padded out to the cursor's
-// column, so the index always lands on that row. `cursor` is -1 only when the
-// grid is empty and there is nothing to point into.
-renderWithCursor() {
-const lines = [];
-const marks = [];
-let cursor = -1;
-let offset = 0;
-const curRow = this.row - 1;
-for (let r = 0; r < this.grid.length; r++) {
-const line = this.grid[r];
-let s = '';
-for (let k = 0; k < line.length; k++) s += (line[k] || ' ');
-s = s.replace(/\s+$/, '');
-if (r === curRow) {
-// Keep the trailing spaces up to the cursor (a prompt ends in `$ `).
-while (s.length < this.col - 1) s += ' ';
-cursor = offset + this.col - 1;
-} else if (!s.length) continue;
-if (this.agentRows.has(r)) marks.push(lines.length);
-lines.push(s);
-offset += s.length + 1;
-}
-if (cursor === -1 && curRow >= this.grid.length) {
-// The cursor sits below the last written row (a trailing newline).
-const pad = ' '.repeat(Math.max(0, this.col - 1));
-lines.push(pad);
-cursor = offset + pad.length;
-}
-this.lastAgentLines = marks;
-return { text: lines.join('\n'), cursor, marks };
-}
+  constructor() {
+    this.pending = ''; // escape bytes not yet terminated (split across frames)
+    // The rendered line indexes the agent typed on, from the last render.
+    this.lastAgentLines = [];
+    this._reset();
+  }
+
+  _reset() {
+    // grid[r] is an array of cells: one character each, '' for the second half
+    // of a double-width one. Two flags ride on the array: `wrapped` (the text
+    // continues on the next row) and `agent` (cli_send typed here; painted
+    // with a ✦ beside the text, never inside it).
+    this.grid = [];
+    this.row = 1; // 1-based cursor row, counted from the top of the grid
+    this.col = 1; // 1-based; CLI_COLS + 1 means "wrap before the next character"
+    this.top = 1; // scroll region, 1-based rows of the visible screen
+    this.bottom = CLI_ROWS;
+    this.charsets = ['B', 'B'];
+    this.shift = 0; // which of the two charsets is in use
+    this.saved = null; // ESC 7 / ESC[s
+    this.lastChar = ''; // for ESC[nb (repeat)
+    this.main = null; // the ordinary screen, kept while a program is full-screen
+    this.drawn = false; // the full-screen program has put text on its screen
+  }
+
+  // markAgentRow() — the agent's keys are about to echo on the cursor's row.
+  markAgentRow() { this._ensureRow(this.row).agent = true; }
+
+  // True when the current output belongs to a full-screen TUI (alt screen).
+  get isFullScreen() { return !!this.main; }
+
+  _enterFullScreen() {
+    if (this.main) return;
+    this.main = { grid: this.grid, row: this.row, col: this.col, saved: this.saved };
+    this.row -= this._base; // the cursor stays where it is on the screen
+    this.grid = [];
+    this._ensureRow(this.row);
+    this.top = 1;
+    this.bottom = CLI_ROWS;
+    this.saved = null;
+    this.drawn = false;
+  }
+
+  // leaveFullScreen() — back to the ordinary screen, as it was before the
+  // program started.
+  leaveFullScreen() {
+    if (!this.main) return;
+    Object.assign(this, this.main);
+    this.main = null;
+    this.top = 1;
+    this.bottom = CLI_ROWS;
+    this.charsets = ['B', 'B'];
+    this.shift = 0;
+  }
+
+  // Rows of the grid that have scrolled off the top of the visible screen.
+  get _base() { return Math.max(0, this.grid.length - CLI_ROWS); }
+
+  // Make the grid at least `row` rows long, return that row.
+  _ensureRow(row) {
+    while (this.grid.length < row) this.grid.push([]);
+    return this.grid[row - 1];
+  }
+
+  // Move the cursor to a row and column of the visible screen.
+  _moveTo(row, col) {
+    this.row = this._base + Math.min(CLI_ROWS, Math.max(1, row));
+    this.col = Math.min(CLI_COLS, Math.max(1, col));
+    this._ensureRow(this.row);
+  }
+
+  // Scroll `n` rows of the region from visible row `from` down to its bottom.
+  // Up (n > 0) drops rows at the top; on the ordinary screen rows leaving the
+  // very top are kept as scrollback. Down (n < 0) inserts blank ones.
+  _scroll(n, from) {
+    this._ensureRow(this._base + CLI_ROWS);
+    for (let k = Math.min(Math.abs(n), CLI_ROWS); k > 0; k--) {
+      const base = this._base;
+      const first = base + from - 1;
+      const last = base + this.bottom - 1;
+      if (n < 0) {
+        this.grid.splice(last, 1);
+        this.grid.splice(first, 0, []);
+      } else if (from === 1 && !this.main) {
+        this.grid.splice(last + 1, 0, []);
+        this.row += 1; // the cursor stays on the same visible row
+      } else {
+        this.grid.splice(first, 1);
+        this.grid.splice(last, 0, []);
+      }
+    }
+  }
+
+  // Down one row, scrolling when the cursor is on the region's last one.
+  _lineFeed() {
+    const visible = this.row - this._base;
+    if (visible === this.bottom) this._scroll(1, this.top);
+    else if (visible < CLI_ROWS) this.row += 1;
+    this._ensureRow(this.row);
+  }
+
+  // Up one row, scrolling the region down when the cursor is on its first one.
+  _reverseLineFeed() {
+    const visible = this.row - this._base;
+    if (visible === this.top) this._scroll(-1, this.top);
+    else if (visible > 1) this.row -= 1;
+  }
+
+  _saveCursor() {
+    this.saved = { row: this.row - this._base, col: this.col, charsets: this.charsets.slice(), shift: this.shift };
+  }
+
+  _restoreCursor() {
+    const s = this.saved || { row: 1, col: 1, charsets: ['B', 'B'], shift: 0 };
+    this._moveTo(s.row, s.col);
+    this.charsets = s.charsets.slice();
+    this.shift = s.shift;
+  }
+
+  // Print one code point at the cursor.
+  _print(ch) {
+    if (this.charsets[this.shift] === '0') ch = CLI_LINE_DRAWING[ch] || ch;
+    let line = this._ensureRow(this.row);
+    if (ch > '\u02ff' && CLI_ZERO_WIDTH.test(ch)) {
+      let k = Math.min(this.col - 2, line.length - 1);
+      while (k > 0 && line[k] === '') k--;
+      if (k >= 0) line[k] += ch;
+      return;
+    }
+    const width = ch > '\u10ff' && CLI_DOUBLE_WIDTH.test(ch) ? 2 : 1;
+    if (this.col + width - 1 > CLI_COLS) {
+      line.wrapped = true;
+      this._lineFeed();
+      this.col = 1;
+      line = this._ensureRow(this.row);
+    }
+    while (line.length < this.col - 1) line.push(' ');
+    // Writing over one half of a double-width character blanks the other.
+    if (line[this.col - 1] === '') line[this.col - 2] = ' ';
+    if (line[this.col - 1 + width] === '') line[this.col - 1 + width] = ' ';
+    line[this.col - 1] = ch;
+    if (width === 2) line[this.col] = '';
+    this.col += width;
+    this.lastChar = ch;
+    this.drawn = true;
+  }
+
+  // Blank the cells from index `from` up to `to` (exclusive) of one row.
+  _blank(line, from, to) {
+    if (!line) return;
+    for (let k = from; k < Math.min(to, line.length); k++) line[k] = ' ';
+    if (to >= CLI_COLS) line.wrapped = false;
+  }
+
+  // Interpret a CSI sequence. `body` is the text between ESC[ and the final
+  // byte; `final` is that byte.
+  _csi(body, final) {
+    const priv = body[0] === '?';
+    const params = priv ? body.slice(1) : body;
+    // Other private prefixes (`ESC[>4;2m`) and intermediate bytes (`ESC[2 q`)
+    // make a different command out of the same final byte; none moves text.
+    if (!/^[0-9;:]*$/.test(params)) return;
+    const nums = params.split(';').map((p) => parseInt(p, 10) || 0);
+    if (final === 'h' || final === 'l') {
+      if (priv) for (const mode of nums) this._mode(mode, final === 'h');
+      return;
+    }
+    if (priv && final !== 'J' && final !== 'K') return;
+    if (final === 'm') return; // colour
+    const n = nums[0] || 1;
+    const visible = this.row - this._base;
+    // Any cursor or erase command cancels a wrap that is still waiting.
+    const col = Math.min(this.col, CLI_COLS);
+    const line = this._ensureRow(this.row);
+    // Relative moves stop at the scroll region's edge when they start inside it.
+    const up = Math.max(visible - n, visible >= this.top ? this.top : 1);
+    const down = Math.min(visible + n, visible <= this.bottom ? this.bottom : CLI_ROWS);
+    switch (final) {
+      case 'H': case 'f': this._moveTo(n, nums[1] || 1); break;
+      case 'A': this._moveTo(up, col); break;
+      case 'B': case 'e': this._moveTo(down, col); break;
+      case 'C': case 'a': this._moveTo(visible, col + n); break;
+      case 'D': this._moveTo(visible, col - n); break;
+      case 'E': this._moveTo(down, 1); break;
+      case 'F': this._moveTo(up, 1); break;
+      case 'G': case '`': this._moveTo(visible, n); break;
+      case 'd': this._moveTo(n, col); break;
+      case 'I': this._moveTo(visible, (Math.floor((col - 1) / 8) + n) * 8 + 1); break;
+      case 'Z': this._moveTo(visible, (Math.ceil((col - 1) / 8) - n) * 8 + 1); break;
+      case 'K': // erase in line
+        this.col = col;
+        this._blank(line, nums[0] ? 0 : col - 1, nums[0] === 1 ? col : CLI_COLS);
+        break;
+      case 'J': // erase in display
+        this.col = col;
+        if (nums[0] === 2 || nums[0] === 3) {
+          this.grid = [];
+          this.row = visible;
+          this._ensureRow(this.row);
+        } else if (nums[0] === 1) {
+          for (let r = this._base; r < this.row - 1; r++) this._blank(this.grid[r], 0, CLI_COLS);
+          this._blank(line, 0, col);
+        } else {
+          this._blank(line, col - 1, CLI_COLS);
+          for (let r = this.row; r < this.grid.length; r++) this._blank(this.grid[r], 0, CLI_COLS);
+        }
+        break;
+      case 'P': // delete characters: the rest of the line moves left
+        this.col = col;
+        line.splice(col - 1, n);
+        break;
+      case '@': // insert blanks: the rest of the line moves right
+        this.col = col;
+        if (line.length >= col) line.splice(col - 1, 0, ...Array(Math.min(n, CLI_COLS)).fill(' '));
+        if (line.length > CLI_COLS) line.length = CLI_COLS;
+        break;
+      case 'X': // erase characters in place
+        this.col = col;
+        this._blank(line, col - 1, col - 1 + n);
+        break;
+      case 'b': // repeat the last character
+        if (this.lastChar) for (let k = Math.min(n, CLI_COLS * CLI_ROWS); k > 0; k--) this._print(this.lastChar);
+        break;
+      case 'L': case 'M': // insert / delete lines
+        if (visible < this.top || visible > this.bottom) break;
+        if (final === 'M' && visible === 1 && !this.main) {
+          // Deleted lines are gone; only scrolling makes scrollback.
+          for (let k = Math.min(n, CLI_ROWS); k > 0; k--) {
+            this._ensureRow(this._base + CLI_ROWS);
+            this.grid.splice(this._base + this.bottom, 0, []);
+            this.grid.splice(this.row - 1, 1);
+          }
+        } else this._scroll(final === 'L' ? -n : n, visible);
+        this.col = 1;
+        break;
+      case 'S': this._scroll(n, this.top); break;
+      case 'T': this._scroll(-n, this.top); break;
+      case 'r': { // scroll region
+        const bottom = Math.min(nums[1] || CLI_ROWS, CLI_ROWS);
+        if (n >= bottom) break;
+        this.top = n;
+        this.bottom = bottom;
+        this._moveTo(1, 1);
+        break;
+      }
+      case 's': this._saveCursor(); break;
+      case 'u': this._restoreCursor(); break;
+      default: break; // window ops (t), reports (n, c), ...
+    }
+  }
+
+  _mode(mode, on) {
+    if (mode === 1049 || mode === 1047 || mode === 47) {
+      if (on) this._enterFullScreen();
+      else this.leaveFullScreen();
+    } else if (mode === 1048) {
+      if (on) this._saveCursor();
+      else this._restoreCursor();
+    } else if (mode === 2004 && on && this.drawn) {
+      // Bracketed paste switched on: the shell's line editor is back. A program
+      // that was killed never wrote `ESC[?1049l`, so its screen is dropped
+      // here. vim switches it on too, but before it has drawn anything.
+      this.leaveFullScreen();
+    }
+  }
+
+  // A two-byte escape (`ESC x`), or one with a designator byte (`ESC ( x`).
+  _escape(kind, designator) {
+    switch (kind) {
+      case '(': this.charsets[0] = designator; break;
+      case ')': this.charsets[1] = designator; break;
+      case '7': this._saveCursor(); break;
+      case '8': this._restoreCursor(); break;
+      case 'D': this._lineFeed(); break;
+      case 'E': this._lineFeed(); this.col = 1; break;
+      case 'M': this._reverseLineFeed(); break;
+      case 'c': this._reset(); break;
+      default: break; // keypad modes, other charsets, ...
+    }
+  }
+
+  // Scan a CSI body starting at `j` (just after `ESC [` or the 8-bit CSI).
+  // Returns the index of the final byte, -1 when the chunk ends first (the
+  // sequence is still in flight), or -2 when a byte that cannot belong to a CSI
+  // arrives (malformed — the sequence is abandoned, as a real terminal does).
+  // Parameter and intermediate bytes are 0x20-0x3f; the final is 0x40-0x7e.
+  _scanCsi(a, j) {
+    while (j < a.length && a[j] >= '\x20' && a[j] <= '\x3f') j++;
+    if (j >= a.length) return -1;
+    return (a[j] >= '\x40' && a[j] <= '\x7e') ? j : -2;
+  }
+  // Scan a control string (OSC, DCS, SOS, PM, APC) starting at `j`. Returns
+  // the index just past its terminator, -1 when the chunk ends first, or the
+  // index of an aborting CAN/SUB. Terminators: BEL, `ESC \` or the 8-bit ST.
+  _scanString(a, j) {
+    while (j < a.length) {
+      const c = a[j];
+      if (c === '\x07' || c === '\u009c') return j + 1;
+      if (c === '\x18' || c === '\x1a') return j; // CAN / SUB abort; dropped by the main loop
+      if (c === '\x1b') {
+        if (j + 1 >= a.length) return -1;      // `ESC` of the ST may be split off
+        if (a[j + 1] === '\\') return j + 2;
+      }
+      j++;
+    }
+    return -1;
+  }
+  // Feed one chunk of raw output. Any escape sequence left unterminated at the
+  // end of the chunk — including a lone trailing `ESC` — is buffered and
+  // completed on the next call, so a sequence split across SSE frames never
+  // leaks as `[31m` / `]0;title` text.
+  write(chunk) {
+    const s = this.pending + String(chunk || '');
+    this.pending = '';
+    // Operate on code points so a surrogate pair (e.g. an emoji) never splits.
+    const a = Array.from(s);
+    let i = 0;
+    const n = a.length;
+    // Hold the rest of the input for the next chunk. An unterminated sequence
+    // that keeps growing past the cap (a program that never sends the ST) is
+    // abandoned rather than swallowing every later byte forever.
+    const hold = (from) => {
+      const rest = a.slice(from).join('');
+      if (rest.length <= CLI_PENDING_LIMIT) this.pending = rest;
+    };
+    while (i < n) {
+      const c = a[i];
+      if (c === '\x1b' || c === '\u009b' || c === '\u009d' || c === '\u0090' ||
+      c === '\u0098' || c === '\u009e' || c === '\u009f') {
+        // Normalise the 8-bit C1 introducers to their `ESC x` form.
+        const esc = c === '\x1b';
+        if (esc && i + 1 >= n) { hold(i); break; }  // lone ESC: wait for the next byte
+        const kind = esc ? a[i + 1]
+        : ({ '\u009b': '[', '\u009d': ']', '\u0090': 'P', '\u0098': 'X', '\u009e': '^', '\u009f': '_' })[c];
+        const body = i + (esc ? 2 : 1);
+        if (kind === '[') {
+          // CSI: ESC [ params? intermediates? final
+          const j = this._scanCsi(a, body);
+          if (j === -1) { hold(i); break; }
+          if (j === -2) { i = body; while (i < n && a[i] >= '\x20' && a[i] <= '\x3f') i++; continue; }
+          this._csi(a.slice(body, j).join(''), a[j]);
+          i = j + 1;
+          continue;
+        }
+        if (kind === ']' || kind === 'P' || kind === 'X' || kind === '^' || kind === '_') {
+          // OSC (title, hyperlink), DCS, SOS, PM, APC — control strings, never text.
+          const j = this._scanString(a, body);
+          if (j === -1) { hold(i); break; }
+          i = j;
+          continue;
+        }
+        if (kind === '(' || kind === ')' || kind === '*' || kind === '+' || kind === '#' || kind === '%' || kind === ' ') {
+          // Two-byte escape with one designator byte (charset, DEC line, ...).
+          if (i + 2 >= n) { hold(i); break; }
+          this._escape(kind, a[i + 2]);
+          i += 3;
+          continue;
+        }
+        this._escape(kind);
+        i += 2;
+        continue;
+      }
+      if (c >= '\u0080' && c <= '\u009f') { i += 1; continue; } // other C1 controls
+      if (c === '\r') { this.col = 1; i += 1; continue; }
+      if (c === '\n' || c === '\x0b' || c === '\x0c') {
+        // A full-screen program runs the tty raw, where a line feed only goes down.
+        // Elsewhere it also returns: a piped session sends no `\r` before it.
+        this._lineFeed();
+        this.col = this.main ? Math.min(this.col, CLI_COLS) : 1;
+        i += 1;
+        continue;
+      }
+      if (c === '\x08') { this.col = Math.max(1, Math.min(this.col, CLI_COLS) - 1); i += 1; continue; } // backspace
+      if (c === '\t') { // to the next stop, one every 8 columns
+        this.col = Math.min(CLI_COLS, (Math.floor((this.col - 1) / 8) + 1) * 8 + 1);
+        i += 1;
+        continue;
+      }
+      if (c === '\x0e' || c === '\x0f') { this.shift = c === '\x0e' ? 1 : 0; i += 1; continue; } // SO / SI
+      if (c < ' ' || c === '\x7f') { i += 1; continue; } // drop other C0/DEL controls
+      this._print(c);
+      i += 1;
+    }
+  }
+
+  // Render the screen as plain text: trailing spaces and the blank rows before
+  // and after the text are dropped, blank rows inside it are kept.
+  render() { return this._render(false).text; }
+
+  // renderWithCursor() → { text, cursor, marks }
+  //
+  // The same text as render(), plus `cursor`: the index in `text` where the
+  // terminal cursor sits, so the CLI modal's direct mode can draw a caret where
+  // the shell will put the next character. The cursor's row is kept even when
+  // it is blank (a fresh prompt line after `clear`), and padded out to the
+  // cursor's column, so the index always lands on that row. `cursor` is -1 only
+  // when the grid is empty and there is nothing to point into. `marks` are the
+  // indexes of the lines the agent typed on.
+  renderWithCursor() { return this._render(true); }
+
+  _render(withCursor) {
+    const cursorRow = withCursor && this.grid.length ? this.row - 1 : -1;
+    const lines = [];
+    const marks = [];
+    let cursor = -1;
+    let offset = 0; // where the current line starts in the text
+    let blanks = 0; // blank lines held back until something follows them
+    let s = '';
+    let keep = 0; // the cursor's place in the line: trimming stops there
+    let agent = false;
+    let held = false; // this line has the cursor, so it is kept when blank
+    for (let r = 0; r < this.grid.length; r++) {
+      const line = this.grid[r];
+      if (r === cursorRow) {
+        const at = this.col - 1;
+        let before = line.slice(0, at).join('');
+        if (at > line.length) before += ' '.repeat(at - line.length);
+        keep = s.length + before.length;
+        s += before + line.slice(at).join('');
+        held = true;
+      } else {
+        s += line.join('');
+      }
+      if (line.agent) agent = true;
+      if (line.wrapped && r + 1 < this.grid.length) continue;
+      s = s.slice(0, keep) + s.slice(keep).trimEnd();
+      if (s.length || held) {
+        if (lines.length) for (; blanks > 0; blanks--) { lines.push(''); offset += 1; }
+        blanks = 0;
+        if (held) cursor = offset + keep;
+        if (agent) marks.push(lines.length);
+        lines.push(s);
+        offset += s.length + 1;
+      } else {
+        blanks += 1;
+      }
+      s = '';
+      keep = 0;
+      agent = false;
+      held = false;
+    }
+    this.lastAgentLines = marks;
+    return { text: lines.join('\n'), cursor, marks };
+  }
 }

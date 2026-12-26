@@ -103,7 +103,7 @@ A draft whose trailing word *names a listed folder* — `src`, `src/`, or a part
 
 `program` is `owner === 'program'` (bash/zsh switched bracketed paste off — `lineEditorState`) **or** `CliScreen.isFullScreen` (the alternate screen, `ESC[?1049h`). `appCursor` follows DECCKM (`ESC[?1h` / `ESC[?1l`) through `cursorKeyMode(tail, chunk)`, which carries a cut marker across chunks the same way `lineEditorState` does.
 
-The full-screen half of that latch is cleared by the shell's own `ESC[?2004h`: `appendOut` calls `CliScreen.leaveFullScreen()` whenever `lineEditorState` reports `'shell'`. A program that is **killed** — `^C` in `less`, `top`, `htop` — never writes `ESC[?1049l`, so without this the latch stayed on for the rest of the session and every key kept writing raw bytes at a shell that was back at its prompt: **Tab stopped completing anything**, which reads as "the Tab button does nothing". The bracketed-paste marker is the honest signal that no program owns stdin, so nothing can be on the alternate screen either.
+The full-screen half of that latch is cleared by the shell's own `ESC[?2004h`. A program that is **killed** — `^C` in `less`, `top`, `htop` — never writes `ESC[?1049l`, and the latch would stay on for the rest of the session: every key would keep writing raw bytes at a shell that is back at its prompt, which reads as "the Tab button does nothing". `CliScreen` handles the marker itself, in stream order, and restores the ordinary screen. vim switches bracketed paste on too, but before it draws, so the marker only counts once the full-screen program has printed something.
 
 Why the earlier row failed: Tab and ↑/↓ were hard-wired to the local field, so while `less`, `top`, `vim` or an interactive picker ran they did nothing at all — the row only dimmed them. Esc was always sent, and at a bash prompt a bare ESC is readline's Meta prefix, so the next letter typed was eaten (`Esc`, `ls` → `M-l` + `s`). At the shell Esc now clears the field instead.
 
@@ -129,7 +129,18 @@ The folder that answers a line is **derived**, never stored as a second state va
 
 ### Screen decoding
 
-`CliScreen` buffers escape sequences that arrive split across SSE chunks, honours cursor positioning and erase, and enters/leaves the alternate screen. A full-screen TUI (htop, top, less) therefore redraws **in place** instead of stacking frames, and ordinary scrollback grows downward. It is a best-effort plain-text view, not a full terminal emulator: colour and cell-width attributes are dropped and column layout is not reconstructed.
+`CliScreen` keeps the state a terminal keeps, on the same 100×30 grid as the pty (`CLI_COLS` / `CLI_ROWS` must match `COLS` / `ROWS` in `src/pty.js`). It is a plain-text view: colours are dropped.
+
+- **Line editing.** `ESC[nP`, `ESC[n@` and `ESC[nX` (delete, insert, erase characters) are what bash sends when a line is edited or a shorter command is recalled. Ignoring them left the tail of the old line on screen (`ls /tmp/nonelonger command here`).
+- **Wrapping.** Text wraps at column 100, because the shell moves up a row to redraw a wrapped line. The row is flagged `wrapped` and rendered joined to the next one, so the sheet wraps it to its own width and a copied URL has no line break.
+- **Positions** (`ESC[H`, `ESC[nd`) count from the top of the visible 30 rows, not of the scrollback. `top` redraws this way without the alternate screen.
+- **Full-screen programs** draw on their own screen. The ordinary one comes back when they end, as in any terminal. Scroll regions, insert/delete line and reverse line feed are applied, so scrolling back in `less` moves the page.
+- **Characters.** Tabs move to the next stop of 8, the line-drawing charset (`ESC ( 0`) becomes box characters, and CJK characters and emoji take two cells.
+- **Blank lines** inside the output are kept; blank rows before and after it are dropped.
+
+A bare line feed also returns to column 1 on the ordinary screen, since a piped session sends no `\r`; on the alternate screen it only goes down.
+
+The agent's `cli_read` has its own, smaller version: `toPlainText` in [src/tools/cliSession.js](../../../src/tools/cliSession.js) applies the edits within each line and does not follow moves between lines.
 
 Output reaches the modal in arbitrary chunks, so a token can be cut anywhere. Both layers hold an incomplete token until the rest arrives, so nothing half-finished is ever rendered as text:
 

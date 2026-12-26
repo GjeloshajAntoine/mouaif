@@ -171,6 +171,65 @@ async function run() {
   const malformed = new CliScreen(); malformed.write('a\x1b[1\u00e9b');
   t('a malformed CSI does not eat following text', malformed.render() === 'a\u00e9b', malformed.render());
 
+  // 19. The shell's own line editing. The bytes are what bash 5.2 sends.
+  const show = (s) => { const sc = new CliScreen(); sc.write(s); return sc.render(); };
+  const same = (name, got, want) => t(name, got === want, got);
+  same('recalling a shorter command leaves no tail',
+    show('$ ls /tmp/none' + '\b'.repeat(12) + 'echo a much longer command here' + '\b'.repeat(31) + '\x1b[19Pls /tmp/none'),
+    '$ ls /tmp/none');
+  same('deleting mid-line closes the gap', show('$ echo hello woXYrld\b\b\b\b\x1b[1Prld\b\b\b'), '$ echo hello woXrld');
+  same('inserting mid-line opens one', show('abef\b\b\x1b[2@cd'), 'abcdef');
+  same('erased characters are blanked in place', show('abcdef\x1b[4D\x1b[2Xz'), 'abz ef');
+  same('a repeated character is repeated', show('a-\x1b[3bb'), 'a----b');
+
+  // 20. Tabs move to the next stop of 8.
+  same('tabs line up', show('a\tb\tc\r\nabcdefgh\ti'), 'a       b       c\nabcdefgh        i');
+
+  // 21. The pty is 100 columns wide and the shell counts on the wrap: going
+  //     back over a wrapped line starts with one row up. The rendered text
+  //     keeps the line whole, so a long URL copies without a break.
+  const long = '$ ' + 'x'.repeat(150);
+  same('a wrapped line renders as one line', show(long + '\r\nnext'), long + '\nnext');
+  same('redrawing a wrapped line spares the output above',
+    show('above\r\n' + long + '\x1b[A\r$ true\x1b[K\r\n\r\x1b[K\x1b[A'), 'above\n$ true');
+  same('100 characters and a newline make one row', show('y'.repeat(100) + '\r\nz'), 'y'.repeat(100) + '\nz');
+
+  // 22. Blank lines inside the output stay; those around it do not.
+  same('blank lines are kept', show('one\r\n\r\ntwo\r\n\r\n'), 'one\n\ntwo');
+
+  // 23. Full-screen programs: scrolling back, scroll regions, and the
+  //     ordinary screen coming back when they end.
+  const before = 'output\r\n$ less f\r\n';
+  same('leaving a full-screen program restores the screen', show(before + '\x1b[?1049h\x1b[H\x1b[2JFRAME\x1b[?1049l$ '), 'output\n$ less f\n$');
+  same('scrolling back inserts a row on top', show('\x1b[?1049h\x1b[Hb\r\nc\x1b[H\x1bMa'), 'a\nb\nc');
+  same('a scroll region leaves the rows outside it',
+    show('\x1b[?1049h\x1b[Hhead\r\n1\r\n2\r\n3\r\nfoot\x1b[2;4r\x1b[4;1H\n4'), 'head\n2\n3\n4\nfoot');
+  same('line-drawing characters are drawn', show('\x1b(0lqk\x1b(Bq'), '┌─┐q');
+
+  // 24. A killed program never leaves its screen; the shell's prompt does it.
+  //     vim switches bracketed paste on itself, before it draws.
+  const vim = new CliScreen();
+  vim.write('$ vim\r\n\x1b[?1049h\x1b[?2004h\x1b[Htext');
+  t('vim stays full-screen', vim.isFullScreen && vim.render() === 'text', vim.render());
+  vim.write('\x1b[?2004h$ ');
+  t('a killed program gives the screen back', !vim.isFullScreen && vim.render() === '$ vim\n$', vim.render());
+
+  // 25. Positions count from the top of the visible 30 rows, not from the
+  //     start of the scrollback.
+  let many = '';
+  for (let k = 1; k <= 50; k++) many += 'row' + k + '\r\n';
+  const scrolled = show(many + '\x1b[HTOP\x1b[K').split('\n');
+  t('home is the top of the visible screen', scrolled[0] === 'row1' && scrolled[21] === 'TOP' && scrolled[22] === 'row23', scrolled.slice(20, 24));
+
+  // 26. The caret index with wrapped rows and characters wider than a cell.
+  const caret = new CliScreen();
+  caret.write('a\r\n\r\n' + long + '\x1b[1D');
+  const shot = caret.renderWithCursor();
+  t('the caret lands inside a wrapped line', shot.cursor === 3 + long.length - 1, shot.cursor);
+  const wide = new CliScreen(); wide.write('日本e\u0301x\b');
+  const ws = wide.renderWithCursor();
+  t('the caret counts wide and combined characters', ws.text === '日本e\u0301x' && ws.text[ws.cursor] === 'x', ws);
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 }
