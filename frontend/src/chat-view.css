@@ -1466,5 +1466,4 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
   opacity: 0.78;
-  transform: translateY(-0.65rem);
 }

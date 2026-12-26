@@ -149,6 +149,22 @@ assert.strictEqual(H.headerDropTarget(rail, 330, 37, 'tools').index, 2);
 assert.strictEqual(H.headerDropTarget(rail, 197, 88, 'model').index, 2);
 assert.strictEqual(H.headerDropTarget(rail, 171, 88, 'thinking').index, 0);
 
+// In the live header Usage hugs the chips, leaving space up to the icon rail.
+const phone = [{ zone: 'top', rect: rect(8, 0, 352, 68), slots: [
+  { ...rect(56, 0, 304, 44), id: 'title', stacked: true },
+  { ...rect(56, 48, 172, 68), id: 'usage', stacked: true, columnRight: 304 },
+  { ...rect(308, 0, 352, 44), id: 'settings', stacked: true },
+  { ...rect(308, 48, 352, 92), id: 'tools', stacked: true },
+] }];
+for (const x of [180, 240, 302]) {
+  const beside = H.headerDropTarget(phone, x, 55, 'model');
+  assert.strictEqual(beside.index, 2, 'empty space beside Usage inserts after the title/usage pair');
+  assert.strictEqual(beside.marker.left, '174px', 'marker sits just after the chips');
+}
+assert.strictEqual(H.headerDropTarget(phone, 240, 46, 'model').index, 1, 'seam still splits the pair');
+assert.strictEqual(H.headerDropTarget(phone, 150, 5, 'trace').marker.top, '0px', 'first marker stays on screen');
+assert.strictEqual(H.headerDropTarget(phone, 330, 6, 'tools').marker.top, '0px', 'rail marker stays on screen');
+
 // ---- variants: cycle, validate, round trip, reset -----------------------
 let v = H.normalizeHeaderLayout(H.DEFAULT_HEADER_LAYOUT);
 assert.strictEqual(H.elementVariant(v, 'trace'), 'label', 'default variant');

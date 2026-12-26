@@ -88,11 +88,10 @@ export function useHeaderWysiwygDrag({ active, layout, headerRef, trayRef, onCha
       rect: row.getBoundingClientRect(),
       slots: Array.from(row.querySelectorAll('[data-header-el], [data-tray-el]'), (slot) => {
         const { left, top, right, bottom } = slot.getBoundingClientRect();
-        return {
-          left, top, right, bottom,
-          id: slot.dataset.headerEl || slot.dataset.trayEl,
-          stacked: slot.parentElement.classList.contains('chat-view__head-col'),
-        };
+        const id = slot.dataset.headerEl || slot.dataset.trayEl;
+        const stacked = slot.parentElement.classList.contains('chat-view__head-col');
+        const columnRight = stacked && id === 'usage' ? slot.parentElement.getBoundingClientRect().right : right;
+        return { left, top, right, bottom, id, stacked, columnRight };
       }),
     }));
     return headerDropTarget(zones, e.clientX, e.clientY, id);
@@ -296,8 +295,8 @@ export function HeaderEditPanel({ open, layout, headerSlots, trayRef, drag, onSt
       ref: ghostRef,
       class: 'chat-header-editor__ghost',
           style: {
-            left: (drag.x - drag.offsetX) + 'px',
-            top: (drag.y - drag.offsetY) + 'px',
+            left: `clamp(0px, ${drag.x - drag.offsetX}px, 100% - ${drag.width}px)`,
+            top: `clamp(0px, ${drag.y - drag.offsetY}px - 0.65rem, 100% - ${drag.height}px)`,
             width: drag.width + 'px',
             height: drag.height + 'px',
           },

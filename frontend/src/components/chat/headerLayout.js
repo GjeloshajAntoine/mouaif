@@ -229,7 +229,9 @@ export function headerDropTarget(zones, x, y, dragId) {
     for (let i = first; i < end; i++) {
       const rect = slots[i];
       const vertical = Math.max(rect.top - y, y - rect.bottom, 0);
-      const horizontal = Math.max(rect.left - x, x - rect.right, 0);
+      // The short usage chips own the rest of their line, not the title
+      // above or the icon rail beside them. Keep the actual box for the marker.
+      const horizontal = Math.max(rect.left - x, x - (rect.columnRight ?? rect.right), 0);
       const d = Math.hypot(vertical, horizontal);
       if (dy < lineDistance || (dy === lineDistance && d < distance)) {
         closest = i;
@@ -257,7 +259,7 @@ export function headerDropTarget(zones, x, y, dragId) {
     marker: unchanged
       ? null
       : stacked
-        ? { left: slot.left + 'px', top: (after ? slot.bottom + 2 : slot.top - 4) + 'px', width: (slot.right - slot.left) + 'px', height: '3px' }
+        ? { left: slot.left + 'px', top: Math.max(0, after ? slot.bottom + 2 : slot.top - 4) + 'px', width: (slot.right - slot.left) + 'px', height: '3px' }
         : { left: clampLeft(after ? slot.right + 2 : slot.left - 5) + 'px', top: slot.top + 'px', height: (slot.bottom - slot.top) + 'px' },
   };
 }
