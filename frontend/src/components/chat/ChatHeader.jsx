@@ -366,9 +366,9 @@ export function ChatHeader({
     return out;
   };
 
-  const [first, second, third, fourth] = headerLayout.top;
-  const hasRail = headerLayout.top.length === 4 && first === 'title' && second === 'usage' &&
-    [third, fourth].includes('settings') && [third, fourth].includes('tools');
+  // A trailing icon pair spans both rows even after other controls move.
+  const trailing = headerLayout.top.slice(-2);
+  const hasRail = trailing.includes('settings') && trailing.includes('tools');
   const isTopDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'top';
   const isModelDrop = headerEditOpen && headerDrag.drag && headerDrag.drag.target && headerDrag.drag.target.zone === 'model';
 

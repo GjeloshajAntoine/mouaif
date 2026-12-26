@@ -1010,7 +1010,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 2px 4px;
+  gap: 4px;
   width: 100%;
   min-width: 0;
   border-radius: var(--r-md, 10px);
@@ -1050,7 +1050,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-view__head-row--model {
   flex-wrap: wrap;
   justify-content: flex-start;
-  gap: 2px 6px;
+  gap: 4px 6px;
 }
 
 .chat-view__head-slot {
@@ -1094,6 +1094,13 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   flex: 0 1 auto;
   min-width: var(--tap);
   max-width: min(100%, 12.5rem);
+}
+
+/* A long model name must not force a new line before flex can shrink it.
+   Share the available width with the title or with extra second-row pills. */
+.chat-view__head-row--top > .chat-view__head-slot--model,
+.chat-view__head-row--model:has(> :nth-child(3)) > .chat-view__head-slot--model {
+  flex: 1 1 6rem;
 }
 
 .chat-view__model-slot {
@@ -1162,7 +1169,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-view__head.has-rail {
   --rail: calc(var(--tap) + 4px);
   align-content: flex-start;
-  min-height: calc(2 * var(--tap));
+  min-height: calc(2 * var(--tap) + 4px + 1px); /* two icons, gap and border */
 }
 .chat-view__head-row--top { padding-right: var(--rail, 0px); }
 .chat-view__head-row--model { padding-inline: var(--rail, 0px); }
@@ -1171,7 +1178,6 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   top: 0;
   right: 8px;
 }
-.chat-view__head-row--model:has(> :only-child),
 .chat-view__head-row--model:has(> :nth-child(3)),
 .chat-view__head-row--model:has(.chat-view__thinking-custom:not([hidden])) {
   padding-left: 0;
@@ -1426,6 +1432,11 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   cursor: grab;
+}
+
+/* Keep the tray preview the same size as the header picker. */
+.chat-header-tray__item.chat-view__head-slot--model {
+  max-width: min(100%, 12.5rem);
 }
 
 .chat-header-tray__item:active {

@@ -38,6 +38,16 @@ try {
   const center = r => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
   const ready = `document.querySelector('.chat-view__usage-summary')?.textContent.includes('840') && document.querySelector('.mp__id')?.textContent.includes('local/')`;
   const ghost = '.chat-header-editor__ghost';
+  const checkSpacing = async (head, title) => {
+    const model = await slot('model');
+    const gear = await slot('settings');
+    assert.equal(model.top, title.top, 'long model label shrinks before wrapping');
+    assert.equal(gear.top, title.top, 'settings stays at the upper right');
+    assert.equal(gear.right, head.right - 8);
+    assert.equal((await slot('tools')).top - gear.bottom, 4);
+    assert.equal((await slot('thinking')).left, title.left, 'single control still lines up with title');
+    assert.equal((await box('.chat-view__head')).height, head.height, 'moving model adds no empty rows');
+  };
   for (const width of [360, 430, 1024]) {
     const mobile = width < 720;
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile });
@@ -59,10 +69,13 @@ try {
     };
     const usage = await slot('usage');
     const title = await slot('title');
+    const head = await box('.chat-view__head');
     await drag('model', { x: title.right - 12, y: usage.y + 6 });
     assert.deepEqual(await top(), ['title', 'usage', 'model', 'settings', 'tools']);
+    await checkSpacing(head, title);
     await drag('model', center(await box('[data-header-tray]')));
     assert.ok(await run(`!!document.querySelector('[data-tray-el="model"]')`));
+    assert.equal((await slot('model')).top, (await slot('trace')).top, 'tray picker fits beside Trace');
     const gear = await slot('settings');
     await drag('model', { x: gear.right - 2, y: gear.y + 2 });
     const saved = ['title', 'usage', 'model', 'settings', 'tools'];
@@ -72,6 +85,7 @@ try {
     await wait(300);
     await until(ready);
     assert.deepEqual(await top(), saved);
+    await checkSpacing(head, title);
     await drag('title', { x: 2, y: 380 });
     assert.deepEqual(await top(), saved, 'outside drop cancels');
     await run(`document.querySelector('.chat-header-tray__btn').click()`);

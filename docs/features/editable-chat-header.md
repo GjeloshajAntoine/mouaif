@@ -32,7 +32,7 @@ One element exists but is not in the header until it is added:
 
 - An element is added or removed at any time; nothing here edits the chat itself, except the trace switch, which turns the chat's trace file on or off.
 - A saved layout is upgraded, not replaced: an element introduced after it was saved appears in the tray, and everything already placed stays where it is.
-- The header wraps when it holds several added elements, so no control is pushed off the edge on a phone.
+- When Settings and Tools are the last two controls in the top row, they stay stacked on the right. Moving the model picker beside the title shortens long model names before wrapping, and a single control left in the second row stays aligned with the title.
 - Opening edit mode never reflows the saved header: every control keeps its exact saved position and size, so a drop lands where the finger points. Each control's dashed edit outline hugs its own box; neighbouring targets never overlap.
 - The title, usage, and model rows keep an even vertical rhythm, and the stacked Settings and Tools buttons have a real gap between them.
 
