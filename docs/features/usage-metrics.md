@@ -4,7 +4,7 @@
 
 Long-prompt pricing applies separately to each request, not to the combined token count across tool rounds.
 
-Every chat turn reports a `usage` block (`{ promptTokens, completionTokens }`) when the upstream finishes streaming. The chat UI turns that block into a per-message **cost** (in USD) and a **live tokens/s** counter that ticks under each user turn as the assistant's tokens stream in. Pricing comes from a per-model `pricing` map so the user can override defaults for any model they configure; sensible defaults are bundled for the providers the AI client ships with.
+The latest assistant reply shows its model, token counts, cost in USD and speed when available. Earlier replies still count toward the chat total. You can override the default pricing for each model.
 
 ## Usage
 
@@ -22,7 +22,9 @@ Only `context_window` used to be read, which silently dropped the window for Ope
 
 ### What the user sees
 
-For every assistant message in the chat, the UI renders a small status line directly below the reply:
+Scroll up to hide **Context**, **Total** and **Balance** in the header. Scroll to the bottom or tap **Latest** to see them again.
+
+Only the latest assistant reply shows its model and a usage line. When a new reply starts streaming, the previous reply loses those details. For example:
 
 ```text
 gpt-4o-mini  •  context 243  •  output 118  •  cost $0.00012  •  37 tok/s
@@ -32,9 +34,9 @@ gpt-4o-mini  •  context 243  •  output 118  •  cost $0.00012  •  37 tok/
 - `context` / `output` — the prompt and completion token counts (the same numbers the upstream reported).
 - `cache 1.2K read · 800 written` — *Anthropic only, shown only when present:* the prompt-cache tokens served from cache and written into cache for the turn.
 - `cost $0.00012` — the cost for this turn, formatted with 2–5 fractional digits and the user's locale decimal separator.
-- `37 tok/s` — completion tokens per second for that reply, averaged over its own streaming window. On a tool turn, every reply segment (the text before each tool call, and the final answer) shows its own speed.
+- `37 tok/s` — completion tokens per second for that reply, averaged over its own streaming window. On a tool turn, the speed is for the latest reply segment, not the time spent running tools.
 
-The `tok/s` line updates **live** as the assistant's deltas arrive: it appears once the reply has streamed for a quarter of a second, follows the throughput as tokens flow, and freezes on the final value when `done` is received. The speed is saved with each message, so a reopened chat shows the same value. If the stream ends in `error` (e.g. `EUPSTREAM`, `EABORTED`, `EENETWORK`), the counter freezes at the last value and the cost line shows `--`.
+The usage line appears when the reply finishes and has metrics to show. Reopening the chat shows the saved values for the latest reply.
 
 ### Per-model pricing
 

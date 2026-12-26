@@ -520,6 +520,13 @@
 
 /* ---- Chat usage summary (head) ------------------------------------ */
 
+/* Follow the Latest button. Reserve the space so hiding wrapped chips
+   cannot resize the transcript and immediately pin it again. */
+.chat-view:has(> .chat-view__transcript-box > .chat-view__scroll-nav[data-mode="free"])
+  .chat-view__head:not(.is-editing) .chat-view__usage-summary {
+  visibility: hidden;
+}
+
 .chat-view__usage-summary {
   min-width: 0;
   display: flex;

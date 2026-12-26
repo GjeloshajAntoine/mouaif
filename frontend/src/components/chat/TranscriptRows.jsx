@@ -188,7 +188,7 @@ export function UserMessageRow({ row }) {
 /**
  * Assistant message row (settled or live).
  */
-export function AssistantMessageRow({ row, isLive = false }) {
+export function AssistantMessageRow({ row, isLive = false, latestReply = false }) {
   const time = formatTime(row.ts);
   const html = useMemo(() => isLive ? null : renderMarkdown(row.content || ''), [isLive, row.content]);
   const reasoningHtml = useMemo(
@@ -205,7 +205,7 @@ export function AssistantMessageRow({ row, isLive = false }) {
     'aria-live': isLive ? 'polite' : undefined
   },
     h('div', { class: 'chat-msg__head' },
-      h('div', { class: 'chat-msg__role' }, modelLabel(row.modelId) || 'assistant'),
+      h('div', { class: 'chat-msg__role' }, isLive || latestReply ? modelLabel(row.modelId) || 'assistant' : 'assistant'),
       h('span', { class: 'chat-msg__ts', hidden: !time }, time)
     ),
     h('div', { class: 'chat-msg__body' },
@@ -251,8 +251,8 @@ export function AssistantMessageRow({ row, isLive = false }) {
         h(CopyButton, { message: row.message || row })
       )
       : null,
-    !isLive
-      ? h(UsageFooter, {
+    latestReply
+     ? h(UsageFooter, {
         modelId: row.modelId,
         usage: row.usage,
         cost: row.cost,
@@ -525,12 +525,12 @@ function RichToolCard({ row, chatRefs }) {
   return h('div', { ref: host, class: 'chat-view__rich-tool' });
 }
 
-export function TranscriptRowView({ row, liveLevel, liveShellOutput, liveReview, onRetry, chatRefs }) {
+export function TranscriptRowView({ row, latestReply, liveLevel, liveShellOutput, liveReview, onRetry, chatRefs }) {
   switch (row.kind) {
     case 'user':
       return h(UserMessageRow, { row });
     case 'assistant':
-      return h(AssistantMessageRow, { row });
+      return h(AssistantMessageRow, { row, latestReply });
     case 'tool':
       // A progress call owns its bar on its own row, at its own place in the
       // conversation — never a detached card appended at the transcript end.

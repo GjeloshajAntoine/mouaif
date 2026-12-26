@@ -20,6 +20,7 @@ const bundle = await build({
     const project = { id: 'p1', name: 'Responsive fixture', path: '/tmp/responsive' };
     const messages = Array.from({ length: 40 }, (_, seq) => ({ seq,
       role: seq % 2 ? 'assistant' : 'user', ts: Date.now(),
+      ...(seq % 2 ? { modelId: 'fixture', usage: { promptTokens: 42, completionTokens: 12 } } : {}),
       content: 'Message ' + seq + ' ' + 'A readable message on every screen. '.repeat(20) }));
     window.fetch = async url => {
       const pathname = new URL(String(url), location.href).pathname;
@@ -434,6 +435,8 @@ try {
         'repeat tap at the same position goes to an earlier message');
         assert.equal(await evaluate(`document.querySelector('.chat-view__scroll-nav').dataset.mode`), 'free',
         'repeat Previous never accidentally returns to Latest');
+        assert.equal(await evaluate(`getComputedStyle(document.querySelector('.chat-view__usage-summary')).visibility`),
+        'hidden', 'reading history hides the header chips');
         // A tap on the folded dots unfolds the rail without running a button,
         // and a tap outside it folds it again.
         await evaluate(`document.querySelector('.chat-view__scroll-nav').dataset.expanded = 'false'`);
@@ -464,6 +467,13 @@ try {
         await settle();
         assert.equal(await evaluate(`document.querySelector('.chat-view__scroll-nav').dataset.mode`), 'pinned', 'Latest resumes following replies');
         assert.equal(await evaluate(`document.activeElement.className`), 'chat-view__transcript', 'Latest returns focus to the transcript');
+        assert.equal(await evaluate(`getComputedStyle(document.querySelector('.chat-view__usage-summary')).visibility`),
+        'visible', 'Latest restores the header chips');
+        const details = await evaluate(`Array.from(document.querySelectorAll('.chat-msg--assistant'), row => [
+        row.dataset.seq, row.querySelector('.chat-msg__role').textContent, !!row.querySelector('.chat-msg__meta')
+        ])`);
+        assert.deepEqual(details.filter(([, role, meta]) => role !== 'assistant' || meta),
+        [['39', 'fixture', true]], 'only the latest reply shows model and usage');
         // Top goes to the start of the transcript, and stays there.
         await evaluate(`document.querySelector('.chat-view__nav-btn--top').click()`);
         await settle();

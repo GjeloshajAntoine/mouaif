@@ -17,12 +17,12 @@ import { TranscriptRowView, LiveTailView } from './TranscriptRows.jsx';
 // survive prepends and tail appends. Offset changes only affect the outer div.
 const RowContent = memo(TranscriptRowView, (a, b) =>
   a.row.message === b.row.message && a.row.call === b.row.call && a.row.result === b.row.result &&
-  a.row.modelId === b.row.modelId && a.row.retryUser === b.row.retryUser &&
+  a.latestReply === b.latestReply && a.row.modelId === b.row.modelId && a.row.retryUser === b.row.retryUser &&
   a.row.appReceipt === b.row.appReceipt && a.row.appInline === b.row.appInline && a.row.appTitle === b.row.appTitle &&
   a.liveLevel === b.liveLevel && a.liveShellOutput === b.liveShellOutput &&
   a.liveReview === b.liveReview && a.onRetry === b.onRetry && a.chatRefs === b.chatRefs);
 
-const VirtualRow = memo(function VirtualRow({ item, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry }) {
+const VirtualRow = memo(function VirtualRow({ item, latestReply, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry }) {
   const measure = useCallback(el => measureRow(item.key, el), [measureRow, item.key]);
   const id = item.toolCallId;
   return h('div', {
@@ -34,7 +34,7 @@ const VirtualRow = memo(function VirtualRow({ item, offsetTop, measureRow, liveS
     style: { position: 'absolute', top: 0, left: 0, right: 0,
       transform: 'translate3d(0, ' + offsetTop + 'px, 0)' }
   }, item.kind === 'live' ? h(LiveTailView, { liveTailStore }) : h(RowContent, {
-    row: item, chatRefs, onRetry,
+    row: item, latestReply, chatRefs, onRetry,
     liveLevel: id && liveSnap?.progress[id],
     liveShellOutput: id && liveSnap?.shellOutput[id],
     liveReview: id && liveSnap?.shellReviews[id]
@@ -54,16 +54,18 @@ export const TranscriptView = memo(function TranscriptView({
   overscanPx = 800,
   keepTail = 4
 }) {
-  const { listRows, runningSubagents, bottomApp } = useMemo(() => {
+  const { listRows, latestAssistant, runningSubagents, bottomApp } = useMemo(() => {
     const { list: all, bottomApp } = layoutChatApps(normalizeTranscriptRows(messages, { defaultModelId }));
     const list = [];
     const running = [];
+    // Use the entire history, not the last row in the mounted scroll window.
+    const latestAssistant = all.findLast(row => row.kind === 'assistant');
     for (let i = 0; i < all.length; i++) {
       const r = all[i];
       if (isRunningSubagentRow(r)) running.push(r);
       else list.push(r);
     }
-    return { listRows: list, runningSubagents: running, bottomApp };
+    return { listRows: list, latestAssistant, runningSubagents: running, bottomApp };
   }, [messages, defaultModelId]);
 
   // Only subscribe to live tail tool fields when needed by mounted tool cards.
@@ -119,7 +121,8 @@ export const TranscriptView = memo(function TranscriptView({
       }
     },
       virtualRows.map(({ item, offsetTop }) => h(VirtualRow, {
-        key: item.key, item, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry
+        key: item.key, item, offsetTop, measureRow, liveSnap, liveTailStore, chatRefs, onRetry,
+        latestReply: item === latestAssistant && !liveSnap?.active
       }))
     )
   );
