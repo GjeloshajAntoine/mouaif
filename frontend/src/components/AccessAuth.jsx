@@ -278,7 +278,7 @@ export function AccessSettingsView() {
   return h('section', { class: 'view settings-page' },
     h('header', { class: 'view-head' }, h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back' }, h(Icon, { name: 'back', size: 20 })), h('h2', { class: 'view-title' }, 'Access & passkeys')),
     h('div', { class: 'settings-section' },
-      h('p', { class: 'hint' }, accessSummary(status)),
+      h('p', { class: 'hint hint--compact' }, accessSummary(status)),
       canManage && h(Fragment, null,
       h('form', { class: 'settings-section__form', onSubmit: changePassword },
         h('div', { class: 'row' },

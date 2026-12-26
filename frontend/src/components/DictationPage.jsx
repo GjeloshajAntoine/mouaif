@@ -705,7 +705,7 @@ export function DictationView() {
       h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Dictation')
     ),
-    h('p', { class: 'dictation__intro' },
+    h('p', { class: 'hint hint--compact' },
       'Choose a speech-to-text model, then try a recording. Model and chat settings save automatically for the app.'),
 
     // ---- 1. Model ---------------------------------------------------------

@@ -140,6 +140,7 @@ let cursor = 0;
     activeProject: { value: { dir: opt.projectDir || '', name: '' } },
     // A component is a vnode tag, never called by this `h`, so the picker's
     // props are read back off the recorded node by pickerNodes().
+    Icon: 'icon',
     ModelPickerField: 'model-picker',
     fetchJson,
     // Recorded rather than applied: the assertion that matters is *what* the
@@ -282,8 +283,8 @@ function useCase(caseOptions) {
   const tabs = /const tabs = \[([\s\S]*?)\];/.exec(app);
   assert.ok(tabs, 'the tab array is still declared in App.jsx');
   assert.ok(!/to: 'dictation'/.test(tabs[1]), 'dictation is no longer a bottom tab');
-  assert.ok(/settingsDictation: \[DictationView\]/.test(app), 'the route renders the dictation page');
-  assert.ok(/\n'inspector', 'settingsDictation',/.test(app), 'the lazy route is wrapped in <Suspense>');
+  assert.match(app, /settingsDictation: routeEntry\(DictationView, \{ fullPage: true, lazy: true \}\)/, 'the route renders the lazy dictation page');
+  assert.match(app, /if \(!\(entry && entry.lazy\)\) return node;\s*return h\(Suspense,/, 'lazy routes are wrapped in <Suspense>');
   assert.ok(/settings\/dictation/.test(read('components/SettingsHome.jsx')), 'Settings → App defaults links to the page');
   // The composer's mic points at the page through its hint (the mic has no
   // separate link), which is what a first-run tap reads.
@@ -297,6 +298,8 @@ function useCase(caseOptions) {
   const view = useCase({ projectDir: '/fixture/project' });
   const nodes = view.render();
   assert.equal(find(nodes, (n) => n.tag === 'h2').children.join(''), 'Dictation', 'the page is titled');
+  assert.equal(find(nodes, (n) => n.tag === 'p' && String(n.children[0]).startsWith('Choose a speech-to-text')).attrs.class,
+    'hint hint--compact', 'the intro uses the standard settings note');
   assert.equal(find(nodes, (n) => buttonClass(n) === 'view-back').attrs.href, '#/settings', 'the back link returns to Settings');
   const record = find(nodes, (n) => n.tag === 'button' && buttonClass(n).startsWith('dictation__record'));
   assert.equal(record.attrs['aria-label'], 'Record', 'the primary control is labelled');

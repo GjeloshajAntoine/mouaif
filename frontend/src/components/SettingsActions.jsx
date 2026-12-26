@@ -148,7 +148,7 @@ h('div', { class: 'row' }, h('label', { class: 'label', for: 'action-label' }, '
 h('div', { class: 'row' }, h('label', { class: 'label', for: 'action-description' }, 'Description'), h('input', { class: 'input', id: 'action-description', value: form.description, placeholder: 'What this action does', onInput: (e) => patch('description', e.currentTarget.value) })),
 h('div', { class: 'row' },
 h('span', { class: 'label' }, 'Runs with'),
-h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Action type' },
+h('div', { class: 'seg seg--fill', role: 'radiogroup', 'aria-label': 'Action type' },
 [['cli', 'CLI'], ['mcp', 'MCP']].map(([value, label]) => h('label', { key: value, class: 'seg__item' + (form.kind === value ? ' seg__item--on' : '') },
 h('input', { type: 'radio', name: 'action-kind', value, checked: form.kind === value, onChange: () => patch('kind', value) }),
 h('span', { class: 'seg__pill' }, label)

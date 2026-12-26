@@ -173,7 +173,7 @@ export function SettingsExtensionsView() {
       h('button', { type: 'button', class: 'page-bar__add page-bar__add--label tap-target', onClick: () => fileRef.current && fileRef.current.click() }, '+ Import'),
       h('input', { ref: fileRef, type: 'file', accept: '.json,application/json', hidden: true, onChange: onFile })),
     h('section', { class: 'settings-hooks' },
-      h('p', { class: 'hint settings-hooks__intro' },
+      h('p', { class: 'hint hint--compact' },
         'An extension is one .mouaif-extension.json file. It can add hooks, a small UI in the chat or in Settings, and the MCP server behind them. Its UI runs sandboxed and can only do what you allow here. Its hooks and server run on this computer with your permissions.'),
 
       h('div', { class: 'group' },
@@ -231,7 +231,7 @@ export function SettingsExtensionPageView({ extensionId, surfaceId }) {
         : !projectDir ? h('p', { class: 'hint hint--compact' }, 'Open a project first: an extension page runs in a project.')
           : !surface ? h('p', { class: 'hint hint--compact' }, 'This page is not available: the extension is off, not trusted here, or has no such page.')
             : h(Fragment, null,
-              h('p', { class: 'hint settings-hooks__intro' }, surface.extensionName + ' · runs sandboxed; it can only do what you allowed when you turned it on.'),
+              h('p', { class: 'hint hint--compact' }, surface.extensionName + ' · runs sandboxed; it can only do what you allowed when you turned it on.'),
               h(McpAppFrame, { projectDir, callId: 'page:' + extensionId + '/' + surfaceId,
                 surface: { extensionId, surfaceId, slot: 'settings.page', projectName: (activeProject.value && activeProject.value.name) || '' } }))));
 }

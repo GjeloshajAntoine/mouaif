@@ -306,14 +306,26 @@ select.input {
   outline-offset: 1px;
 }
 
+/* Share a form row equally, but never squeeze a long label out of its pill. */
+.seg--fill { max-width: 100%; overflow-x: auto; }
+.seg--fill > .seg__item { flex: 1 0 0; min-width: max-content; }
+.seg--fill .seg__pill { width: 100%; padding-inline: 5px; }
+
 /* On touch screens a standalone segmented control (MCP scope/transport,
    action type, prompt scope, MCP store) reaches the 44px tap minimum:
    38px pill + 2px padding + 1px border on each side. The Off/Ask/Allow
-   segment inside a tool-tree row keeps its compact override; the prompt
-   scope and MCP store segments repeat this in settings.css, which loads
-   after this file. */
+   segment inside a tool-tree row keeps its compact override. */
 @media (pointer: coarse) {
   .seg__pill { min-height: calc(var(--tap) - 6px); }
+  /* Include the rail in each hit box. Inset the edge with a shadow so
+     it doesn't clip the first and last pixel of a scrollable row. */
+  .seg--fill {
+    padding: 3px;
+    border: 0;
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .seg--fill .seg__pill { min-width: var(--tap); }
+  .seg--fill .seg__item input { inset-block: -3px; }
 }
 
 /* ---- Toggle switches ---------------------------------------------- */

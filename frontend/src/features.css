@@ -43,21 +43,15 @@
 }
 .mcp-hub__gate-note { font-weight: 400; color: var(--muted); }
 
-/* Keep compact density across the MCP page, including on touch screens. */
-.mcp-hub .hint { font-size: 0.72rem; margin: 2px var(--page-inset) 4px; color: var(--fg-soft); }
-.mcp-hub .group__title { font-size: 0.66rem; }
-.mcp-hub .btn,
-.mcp-hub .btn--small {
-  min-height: 26px;
-  padding: 2px 9px;
-  font-size: 0.72rem;
-}
-.mcp-hub .seg__pill { min-height: 22px; padding: 0 8px; font-size: 0.7rem; }
+/* The hub and editor share the same buttons and permission segments.
+   Adjacent actions need real touch targets, not overlapping hit areas. */
 @media (pointer: coarse) {
-  .mcp-hub .btn,
   .mcp-hub .btn--small,
-  .mcp-hub__batch .btn { min-height: 26px; }
-  .mcp-hub .seg__pill { min-height: 22px; }
+  .mcp-edit .btn--small,
+  .pricing__copy,
+  .settings-notifications .btn--small { min-height: var(--tap); }
+  :is(.mcp-hub__gate-card, .mcp__card-auth) .seg__pill { min-width: var(--tap); }
+  :is(.mcp-hub__gate-card, .mcp__card-auth) .seg__item input { inset-block: -3px; }
 }
 
 .mcp-hub__list-bar {
@@ -114,16 +108,6 @@
 }
 .mcp__list.group__list > li + li {
   border-top: 0;
-}
-.mcp__empty {
-  text-align: center;
-  color: var(--fg-soft);
-  padding: 12px 10px;
-  font-size: 0.74rem;
-  line-height: 1.45;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
 }
 .mcp__empty a,
 .mcp__inline-link {
@@ -754,11 +738,13 @@
 /* ---- PWA banners ------------------------------------------------- */
 
 .pwa-banner {
+  /* Paint this flex item after the fixed iOS strip, even without animation. */
+  z-index: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: var(--tap);
+  padding: 6px var(--page-inset);
   font-size: 0.8rem;
   line-height: 1.35;
   border: 1px solid var(--border);

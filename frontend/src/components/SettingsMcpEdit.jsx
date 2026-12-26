@@ -593,7 +593,7 @@ export function SettingsMcpEditView(props) {
       ),
       h('div', { class: 'row' },
         h('label', { class: 'label' }, 'Transport'),
-        h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'MCP transport' },
+        h('div', { class: 'seg seg--fill', role: 'radiogroup', 'aria-label': 'MCP transport' },
           [{ value: 'stdio', label: 'Stdio' }, { value: 'http', label: 'HTTP' }, { value: 'sse', label: 'SSE (legacy)' }].map((m) =>
             h('label', { key: m.value, class: 'seg__item' + (transport === m.value ? ' seg__item--on' : '') },
               h('input', { type: 'radio', name: 'mcp-transport', value: m.value, checked: transport === m.value, onChange: () => setTransport(m.value) }),

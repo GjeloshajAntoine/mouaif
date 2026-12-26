@@ -241,7 +241,7 @@ export function HookEditor({ initial, isNew, onSave, onCancel, onDelete, project
     ),
     h('div', { class: 'row' },
       h('span', { class: 'label' }, 'Runs'),
-      h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Handler' },
+      h('div', { class: 'seg seg--fill', role: 'radiogroup', 'aria-label': 'Handler' },
         [['command', 'Command'], ['script', 'Script'], ['http', 'URL'], ['module', 'Module']].map(([key, text]) => h('label', { key, class: 'seg__item' + (f.mode === key ? ' seg__item--on' : '') },
           h('input', { type: 'radio', name: idBase + '-mode', value: key, checked: f.mode === key, onChange: () => set({ mode: key }) }),
           h('span', { class: 'seg__pill' }, text))))
@@ -391,7 +391,7 @@ export function SettingsHooksView() {
       h('h2', { class: 'view-title' }, 'Hooks')
     ),
     h('section', { class: 'settings-hooks' },
-      h('p', { class: 'hint settings-hooks__intro' },
+      h('p', { class: 'hint hint--compact' },
         'Hooks are commands mouaif runs when you send a prompt, before and after each tool call, when a turn starts, finishes or fails, and before a notification. A hook can block a call, ask you to approve it, change its arguments, add context for the model, start one more turn or silence a notification. A hook can never approve a call. They run on this computer with your permissions.'),
       config && config.disabledByEnv ? h('div', { class: 'settings-hooks__notice', role: 'status' },
         h('strong', null, 'Hooks are off'), ' — mouaif was started with MOUAIF_NO_HOOKS=1.') : null,

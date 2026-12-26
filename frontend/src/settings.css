@@ -18,12 +18,26 @@ Imported by style.css. */
   overflow: hidden;
 }
 .prompts__list > li + li { border-top: 1px solid var(--border); }
-.prompts__empty {
+/* A list may supply its own card (agents, actions, extensions) or need
+   one around its empty row (projects, providers, MCP servers). */
+.prompts__empty,
+.sprojects__empty,
+.providers__empty,
+.mcp__empty {
   text-align: center;
-  color: var(--fg-soft);
-  padding: 14px 10px;
+  color: var(--muted);
+  padding: 14px 12px;
   font-size: 0.8rem;
   line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sprojects__empty,
+.providers__empty,
+.mcp__empty {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
 }
 .prompt-row { position: relative; }
 .prompt-row__main {
@@ -113,10 +127,6 @@ color: var(--fg-soft); cursor: pointer;
   color: var(--warning); /* amber: warn, not error */
   font-size: 0.74rem;
 }
-/* Scope segment fills the row so both halves are equal tap targets. */
-.prompts__scope-seg { width: 100%; }
-.prompts__scope-seg .seg__item { flex: 1 1 0; }
-.prompts__scope-seg .seg__pill { width: 100%; min-height: 36px; }
 /* Copy button (sits in the picker row, next to the dropdown). */
 .prompts__copy {
   min-height: var(--tap); min-width: 76px;
@@ -179,15 +189,6 @@ background: var(--surface-2); color: var(--fg); cursor: pointer;
 }
 
 /* ---- Settings: projects list ------------------------------------ */
-.sprojects__empty {
-  background: var(--surface);
-  border: 1px dashed var(--border);
-  border-radius: var(--r-md);
-  padding: 14px 12px;
-  color: var(--muted);
-  font-size: 0.8rem;
-  text-align: center;
-}
 .sprojects__row {
   position: relative;
   background: var(--surface);
@@ -279,15 +280,6 @@ font-size: 0.78rem;
 
 /* ---- Settings: provider list + edit form ------------------------ */
 
-.providers__empty {
-  background: var(--surface);
-  border: 1px dashed var(--border);
-  border-radius: var(--r-md);
-  padding: 14px 12px;
-  color: var(--muted);
-  font-size: 0.8rem;
-  text-align: center;
-}
 .provider-row {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -937,7 +929,6 @@ a.mcps-card__cta,
 .mcps-seg { align-self: flex-start; margin: 0 12px; }
 .mcps-seg .seg__pill { min-height: 34px; padding: 0 14px; }
 @media (pointer: coarse) {
-  .prompts__scope-seg .seg__pill,
   .mcps-seg .seg__pill { min-height: calc(var(--tap) - 6px); }
 }
 

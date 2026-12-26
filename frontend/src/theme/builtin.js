@@ -75,13 +75,13 @@ ${FLAT_BACKGROUND}
 .inspector__panel-head :is(.inspector__styles-title, .inspector__panel-title),
 .inspector__styles .inspector__styles-empty-title { font-size: 0.875rem; }
 .group__row-detail, .sprojects__meta, .provider-row__meta, .prompt-row__meta,
-.projects__empty-text, .chat-view__empty-text, .providers__empty, .sprojects__empty,
+.projects__empty-text, .chat-view__empty-text, .providers__empty, .sprojects__empty, .prompts__empty, .mcp__empty,
 .picker__empty, .shared-in__empty,
 .chat-view__tools-card-title, .chat-view__skills-title, .chat-view__agent-files-title,
 .inspector__styles .inspector__styles-empty .inspector__styles-intro { font-size: 0.75rem; }
 .group__title, .inspector__metric .inspector__metric-key { font-size: 0.6875rem; letter-spacing: 0.05em; }
 .group__title-note { color: var(--muted); }
-.projects__empty, .providers__empty, .sprojects__empty, .shared-in__empty { border-style: solid; }
+.projects__empty, .shared-in__empty { border-style: solid; }
 .chat-view__empty-icon {
   display: grid;
   place-items: center;
@@ -98,13 +98,9 @@ ${FLAT_BACKGROUND}
 .app__tab-icon { width: 2rem; height: 1.375rem; }
 .app__tab.is-active .app__tab-label { font-weight: 600; }
 
-/* Paint the plus at the same size as Send inside its full tap target. */
+/* The page bar already reserves the hit area outside the compact face. */
 .page-bar__add, .btn--primary { background: var(--accent); box-shadow: none; }
-.page-bar__add:not(.page-bar__add--label) {
-  border: calc((var(--tap) - var(--tap-sm)) / 2) solid transparent;
-  background-clip: padding-box;
-  border-radius: var(--r-pill);
-}
+.page-bar__add:not(.page-bar__add--label) { border-radius: var(--r-pill); }
 @media (hover: hover) {
   .page-bar__add:hover, .btn--primary:hover { box-shadow: none; }
   .chat-view__mic-btn:not(.is-recording):hover { color: var(--accent); }

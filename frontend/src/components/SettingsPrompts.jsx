@@ -871,7 +871,7 @@ eff.showOnProjectCard ? h('span', { class: 'prompts__picker-preset' }, 'on card'
       // ---- Scope selector (when creating a new prompt with an active project) ----
       showScopeSeg ? h('div', { class: 'row' },
         h('label', { class: 'label' }, isBuiltin ? 'Save icon settings to' : 'Scope'),
-        h('div', { class: 'seg prompts__scope-seg', role: 'radiogroup', 'aria-label': 'Prompt scope' },
+        h('div', { class: 'seg seg--fill', role: 'radiogroup', 'aria-label': 'Prompt scope' },
           [
             { value: 'project', label: 'This project' },
             { value: 'app', label: 'App default' }

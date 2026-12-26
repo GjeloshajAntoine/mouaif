@@ -428,7 +428,7 @@ export function LiveVoiceView() {
       h('a', { href: '#/settings', class: 'view-back', 'aria-label': 'Back to settings' }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Live voice')
     ),
-    h('p', { class: 'dictation__intro' },
+    h('p', { class: 'hint hint--compact' },
       'Talk with a realtime model and hear it answer. Both sides are transcribed as you speak.'),
 
     h('div', { class: 'group' },

@@ -858,7 +858,7 @@ section + .group { margin-top: 10px; }
    card's border otherwise touches the text. */
 .group + .hint,
 .group__list + .hint { margin-top: 8px; }
-.hint--compact + :is(.projects__list, .sprojects__list, .providers__list) { margin-top: 8px; }
+.hint--compact + :is(.projects__list, .sprojects__list, .providers__list, .prompts__list) { margin-top: 8px; }
 .hint code {
   font-family: var(--font-mono);
   font-size: 0.85em;

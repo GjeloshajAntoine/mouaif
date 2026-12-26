@@ -10,7 +10,6 @@
   margin: 0 auto;
   padding-bottom: calc(24px + var(--safe-bottom));
 }
-.settings-hooks__intro { margin: 0 var(--page-inset) 12px; }
 .settings-hooks__status { margin: 8px var(--page-inset) 0; }
 .settings-hooks__status:empty { display: none; }
 
