@@ -20,9 +20,10 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
+// Transcription imports settings indirectly. Isolate before the first import.
+const testHome = require('./lib/test-home.js').isolate('mouaif-dictation-');
 const transcribe = require('../src/transcribe.js');
 
 let pass = 0;
@@ -616,11 +617,7 @@ registry.clientSettingsKeys().includes('dictation'),
 });
 
 check('the running server hands the remembered model back', () => {
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-dictation-'));
-const priorHome = process.env.MOUAIF_HOME;
-process.env.MOUAIF_HOME = home;
 try {
-// Fresh module registry so settings.js captures the temp home.
 const settings = require(path.join(__dirname, '..', 'src/settings.js'));
 const { settingsForClient, RESETTABLE_APP_KEYS } = require(path.join(__dirname, '..', 'src/server-shared.js'));
 const choice = { modelId: 'whisper-1', providerId: 'openai-compatible' };
@@ -638,9 +635,7 @@ assert.ok(RESETTABLE_APP_KEYS.has('dictation'), 'reset must be able to drop the 
 // stale model, and the page treats that as "no choice yet".
 assert.equal(settingsForClient({}).dictation, undefined);
 } finally {
-if (priorHome === undefined) delete process.env.MOUAIF_HOME;
-else process.env.MOUAIF_HOME = priorHome;
-try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* ignore */ }
+try { fs.rmSync(path.dirname(testHome), { recursive: true, force: true }); } catch { /* ignore */ }
 }
 });
 
