@@ -102,11 +102,14 @@ assert.ok(/orderChangedFirst\(groupedRows, changed, \(row\) => changedKey\(row, 
   'the declared list is ordered with the change set');
 assert.ok(/orderChangedFirst\(computedRows, changed\)/.test(panel),
   'the computed list is ordered with the change set');
-assert.ok(/declaredRows\.map/.test(panel) && /computedPage\.map/.test(panel),
-  'both lists render the ordered rows (the computed list renders the filtered+'
-  + 'paged slice of orderedComputed, so changed rows still lead the visible list)');
-assert.ok(/inspector__styles-row--changed/.test(panel),
-  'changed rows carry the highlight class');
+const rules = fs.readFileSync(path.join(__dirname, '../frontend/src/components/inspector/RulesView.jsx'), 'utf8');
+assert.ok(panel.includes('const listedRows = declaredRows.concat(offRows)') && panel.includes('inlineDecls: listedRows')
+  && rules.includes('for (const row of inlineDecls || [])') && rules.includes('declarations: filteredInline'),
+  'the inline rule renders ordered declarations followed by disabled ones');
+assert.ok(panel.includes('computedRows: orderedComputed') && rules.includes('filterComputed(computedRows')
+  && rules.includes('computedVisible.slice(0, computedPageLimit)') && rules.includes('computedPage.map'),
+  'the computed tab filters and pages the ordered list');
+assert.ok(rules.includes('changed: !row.off && groupChanged(row, changed)'), 'active inline groups carry the change marker');
 // The highlight is only honest if the hoisted rows show the value that was
 // actually applied: the panel re-reads the element after every edit, and
 // clears the set when a different element is selected. The re-read goes through
@@ -121,13 +124,14 @@ assert.ok(/function revalidate\(\)[\s\S]{0,200}await syncFromPage\(\)[\s\S]{0,20
   'the re-read covers both the inline declarations and the matched rules');
 assert.ok(/const sameElement = !!\(m && m\.objectId === prevId\)/.test(panel),
   'the panel decides "same element" by comparing object ids');
-assert.ok(/!sameElement\)[\s\S]{0,80}setChanged\(\[\]\)/.test(panel),
+const adoption = panel.slice(panel.indexOf('if (!sameElement) {'), panel.indexOf('setModelBoth(m);', panel.indexOf('if (!sameElement) {')));
+assert.ok(adoption.includes('setChanged([])'),
   'selecting a different element clears the change set');
 // …and the receipt with it: its entries name properties of the element that was
 // selected, so undoing them against a new element would be a write to the wrong
 // node.
-assert.ok(/!sameElement\)[\s\S]{0,140}props\.onSelectionReset/.test(panel),
-  'selecting a different element clears the session receipt');
+assert.ok(adoption.includes('m.objectId !== props.restoreObjectId && props.onSelectionReset) props.onSelectionReset()'),
+  'new selections clear the receipt but restoring the same element keeps it');
 // The pinned element preview is never blanked on adoption: the capture for the
 // new element is dispatched first and written into the same <img> node, so the
 // previous picture stays painted while the new bytes decode instead of the strip
@@ -168,7 +172,8 @@ assert.ok(/applyEdit[\s\S]*?await revalidate\(\);[\s\S]{0,900}?markWritten\(prop
   'an applied edit marks what the page wrote, after the re-read');
 assert.ok(!/setChanged\(\(prev\) => markChanged\(prev, prop\)\)/.test(panel),
   'the old exact-name marking is gone — it is what left a shorthand unhighlighted');
-assert.ok(/removeEdit[\s\S]{0,900}?changedNamesFor\(prop\)[\s\S]{0,900}?unmarkChanged/.test(panel),
+const removal = panel.slice(panel.indexOf('async function writeRemoval('), panel.indexOf('async function toggleDecl('));
+assert.ok(/changedNamesFor\(prop\)[\s\S]*?await props\.removeInlineStyleProperty[\s\S]*?unmarkChanged/.test(removal),
   'a removal drops the highlight for every name it took off the element');
 assert.ok(/function noteUndone\(prop\)[\s\S]{0,600}changedNamesFor\(prop\)[\s\S]{0,400}unmarkChanged/.test(panel),
   'an undo from the receipt drops the whole group too');
@@ -176,14 +181,11 @@ assert.ok(/function noteUndone\(prop\)[\s\S]{0,600}changedNamesFor\(prop\)[\s\S]
 // In the Computed list the highlight is what makes a row findable, and it is
 // highlighted and hoisted; it opens the value sheet like every computed row — on the value
 // the page reports *now*, since the hoisted row is re-read after every edit.
-assert.ok(/const changedRow = isChanged\(changed, row\.prop\)/.test(panel),
-  'the computed render asks per row whether it changed');
-assert.ok(/const changedRow = isChanged[\s\S]{0,1200}h\('button'[\s\S]{0,120}class: 'inspector__styles-row-main/.test(panel),
-  'a changed computed row is rendered as an editor button (every computed row is)');
-assert.ok(/openEditor\(\{ prop: row\.prop, value: row\.value \}\)/.test(panel),
-  'opening it carries the computed value into the inline editor');
-assert.ok(/isChanged\(changed, row\.prop\) \? ' inspector__styles-row--changed'/.test(panel)
-  || /changedRow \? ' inspector__styles-row--changed'/.test(panel),
-  'the highlight class is still applied from the same predicate as the button');
+const computed = rules.slice(rules.indexOf('computedPage.map('));
+assert.ok(computed.includes('const changedRow = isChanged(changed, row.prop)')
+  && computed.includes("changedRow ? ' is-changed'"), 'computed rows highlight the changed property');
+assert.match(computed, /h\('button', \{\s*type: 'button',\s*class: 'inspector__decl-main'/);
+assert.match(computed, /onOverrideDecl\(\{\s*prop: row\.prop,\s*value: row\.value,/);
+assert.match(panel, /onOverrideDecl: \(info\) => openEditor\(\{\s*mode: 'override',\s*prop: info\.prop,\s*value: info\.value,/);
 
 console.log('PASS inspector styles changed-first ordering (mark/unmark, hoist, stable remainder, highlighted rows)');

@@ -10,7 +10,7 @@ A user can attach **tags** to files inside a project. When a chat is sent, every
 
 From the project card's options menu or **Settings → This project → File tags**, the user opens **File tags** and sees every scanned project file. Each row shows the file name prominently and its project-relative folder underneath; root files show **Project root**. Binary files are labeled and cannot be newly tagged.
 
-- **Tags** — a free-form chip list. New tags are created by typing and pressing `,` or `Enter`. Removing a chip is a tap on the chip's `×`.
+- **Tags** — type a name and press `,` or `Enter`. Tap a chip’s `×` to remove that tag, or **Remove** beside the file name to clear its whole tagging entry. This does not delete the file.
 - **Excerpt** — the user can pin a specific line range (start/end inclusive) instead of including the whole file. Empty excerpt means "whole file."
 - **Include in chat** — a single switch, on by default. Off means the file stays tagged but is not auto-injected into new messages; it can still be referenced explicitly with `@path/to/file` in the composer.
 

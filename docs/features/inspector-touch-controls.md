@@ -57,25 +57,15 @@ works on that element.
      tax this surface exists to remove. The preset in force is highlighted; the
      value button opens the editor, where the image view lists the page's own
      gradients and images to copy.
-4. **Type instead, when you want to** — the value on the right of every row is a
-   button that opens the same editor a declared row opens: exact typing, the
-   value-type switch, the unit row, the value rail and the page's own suggestions.
-   A control never replaces it, and nothing here can express anything the editor
-   cannot.
-5. **Add a property** — **＋ Add property** opens the property browser *inside the
-panel*, directly under the button: search every property, filter by category
-(All / Layout / Spacing / Size / Type / Colour / Effects), or tap one of the
-suggested chips. Each card draws a small picture of what the property does and
-says **Choose**, or **Edit** with the value the element has now. Picking a card
-opens the value editor on that property and closes the browser. It stays in the
-panel — the pinned element preview and the controls you already set stay on
-screen, because those are what each card is being compared against — and the
-panel scrolls it, so the header (**Add a property** / **Close**) is always one
-short scroll away. Since it is a disclosure rather than a new screen, the
-**＋ Add property** button closes it again.
-Switching category, or typing in the search field, brings the browser's own
-controls — the search field and the chip row — back into view: both replace
-every card below them, and they are what you need in view to choose again.
+4. **Type a value** — tap a value to open the editor. Depending on the property,
+  it offers a number stepper, units, colours, keywords or values used on the page.
+5. **Add a property** — **＋ Override**, **More style controls → Add property**
+  and **Style → Browse properties** open the same sheet. Search for a property,
+  type a custom name such as `--spacing`, or pick a frequently used property.
+  The next step starts with the existing inline value or the computed value.
+  Picking a property alone makes no change. Edits apply live. **Back** returns
+  to the property list, then closes the sheet. For a new inline declaration
+  without the sheet, use **Style → Add property**.
 6. **Check and undo** — the receipt above the controls lists every change with the
 value it replaced. Each row's ↺ restores it; **Undo all** reverses the session.
 **Refresh** re-reads the element after an outside change, and **Clear** drops

@@ -46,6 +46,7 @@
 /* The hub and editor share the same buttons and permission segments.
    Adjacent actions need real touch targets, not overlapping hit areas. */
 @media (pointer: coarse) {
+  .mcp-hub__batch .btn--small { min-width: var(--tap); }
   .mcp-hub .btn--small,
   .mcp-edit .btn--small,
   .pricing__copy,
@@ -686,17 +687,17 @@
 .tags__badge { flex: 0 0 auto; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 1px 5px; }
 .tags__badge--missing { color: var(--warning); border-color: var(--warning); }
 .tags__chips { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; overflow-x: auto; min-height: var(--tap); }
-.tags__chip { display: inline-flex; align-items: center; gap: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 1px 3px 1px 8px; font-size: 0.72rem; color: var(--fg); }
+.tags__chip { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 1px 3px 1px 8px; font-size: 0.72rem; color: var(--fg); }
 .tags__chip-x { min-width: var(--tap); min-height: var(--tap); border: none; background: transparent; color: var(--fg-soft); font-size: 0.9rem; line-height: 1; cursor: pointer; border-radius: var(--r-pill); }
 .tags__chip-x:active { background: var(--surface-3); }
 .tags__chip-input { flex: 1 1 90px; min-width: 90px; min-height: var(--tap); background: transparent; border: none; color: var(--fg); font-size: 0.76rem; padding: 0 4px; }
 .tags__chip-input:focus { outline: none; }
 .tags__controls { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .tags__controls > * { flex: none; }
-.tags__toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--fg-soft); }
-.tags__excerpt { display: inline-flex; align-items: center; gap: 3px; font-size: 0.72rem; color: var(--fg-soft); }
+.tags__toggle { display: inline-flex; min-height: var(--tap); align-items: center; gap: 4px; font-size: 0.72rem; color: var(--fg-soft); }
+.tags__excerpt { display: inline-flex; margin-left: auto; align-items: center; gap: 3px; font-size: 0.72rem; color: var(--fg-soft); }
 .tags__excerpt-num { width: 52px; min-height: var(--tap); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); font-size: 0.72rem; padding: 0 5px; text-align: center; }
-.tags__controls .btn { margin-left: auto; min-height: var(--tap); padding: 0 8px; font-size: 0.72rem; }
+.tags__row-head .btn { flex: none; min-height: var(--tap); padding: 0 8px; font-size: 0.72rem; }
 
 /* ---- Model pricing page ------------------------------------------ */
 

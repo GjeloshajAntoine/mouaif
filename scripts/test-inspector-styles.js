@@ -612,48 +612,20 @@ async function main() {
     'every computed row is rendered as an editor button');
   assert.ok(/srcLabel = changedRow \? 'changed here' : \(src \? src\.label : 'browser default'\)/.test(rulesViewSrc),
     'a computed row shows its source, and says so when it is a browser default');
-  const rowBtnRule = /\.inspector__styles-row-main\.inspector__computed-rowbtn\s*\{([^}]*)\}/.exec(panelCss);
-  assert.ok(rowBtnRule && /min-height:\s*var\(--tap\)/.test(rowBtnRule[1]),
-  'the computed row button is a full 44 px tap target');
+  assert.match(panelCss, /\.inspector__styles \.inspector__decl-main\s*\{[^}]*min-height:\s*var\(--tap\)/);
 
-  // --- the computed filter label never leaves its chips -----------------
-  // The label ("Show") explains what the three chips under it do, so it has to
-  // travel with them. As siblings in the wrapping bar, the label — pinned right
-  // by `margin-left: auto` — stayed on the first row at 360 px while the chips
-  // dropped to the next one, so the bar read "COMPUTED 0/406 ... SHOW" with the
-  // chips below and the word attached to nothing.
-  assert.ok(/inspector__computed-showgroup/.test(rulesViewSrc),
-    'the computed Show label and its chips are rendered inside one wrapper');
-  const showGroupRule = /\.inspector__computed-showgroup\s*\{([^}]*)\}/.exec(panelCss);
-  assert.ok(showGroupRule, '.inspector__computed-showgroup has its own rule');
-  assert.match(showGroupRule[1], /margin-left:\s*auto/,
-    'the wrapper is the item that is pushed to the right edge, not the label');
-  const showLabelRule = /\.inspector__computed-show\s*\{([^}]*)\}/.exec(panelCss);
-  assert.ok(showLabelRule, '.inspector__computed-show has its own rule');
-  assert.ok(!/margin-left/.test(showLabelRule[1]),
-    '.inspector__computed-show must not push itself away from the chips it labels');
-
-  // --- the cascade section names its controls ---------------------------
-  // The section's only two controls read "Show" and "UA", and neither said what
-  // it opened or filtered: "UA" is DevTools shorthand for the browser's own
-  // stylesheet. The bar's button now names the list it opens, and the
-  // browser-defaults toggle moved under the rules it filters with its count
-  // spelled out in words — which is also why it cannot live in the 320 px bar
-  // next to the heading, the count, and "Show rules".
-  assert.ok(/'Hide rules' : 'Show rules'/.test(panelSrc),
-    'the matched-rules button says which list it opens');
-  assert.ok(/' browser default rule'/.test(panelSrc),
-    'the browser-defaults toggle spells out what it reveals');
-  assert.ok(/ORIGIN_LABEL\['user-agent'\]/.test(panelSrc),
-    'the rule chip uses the shared origin label rather than its own abbreviation');
-  const uaRule = /\.inspector__rules-ua\s*\{([^}]*)\}/.exec(panelCss);
-  assert.ok(uaRule, '.inspector__rules-ua has its own rule');
-  assert.match(uaRule[1], /width:\s*100%/,
-    'the browser-defaults toggle owns a full row under the rules it filters');
-  assert.ok(!/\.inspector__rules-toggle,\s*\n\.inspector__rules-ua\s*\{/.test(panelCss),
-    'the two controls are no longer one shared rule — the toggle is not a bar item');
-  assert.match(/\.inspector__rules-bar\s*\{([^}]*)\}/.exec(panelCss)[1], /flex-wrap:\s*wrap/,
-    'the rules bar wraps rather than squeezing its labels at 320 px');
+  // The group itself now labels its filters, so there is no separate Show
+  // caption that can wrap away from them. Both levels must allow wrapping.
+  assert.match(rulesViewSrc, /class: 'inspector__computed-filters', role: 'group', 'aria-label': 'Filter computed properties' \},\s*FILTERS\.map/);
+  assert.match(rulesViewSrc, /'aria-pressed': String\(computedFilter === f\.id\)/);
+  for (const selector of ['toolbar', 'filters']) {
+    assert.match(panelCss, new RegExp('\\.inspector__computed-' + selector + '\\s*\\{[^}]*flex-wrap:\\s*wrap'));
+  }
+  assert.ok(rulesViewSrc.includes("'aria-label': 'CSS rules'"));
+  assert.ok(rulesViewSrc.includes('ORIGIN_LABEL[rule.origin]'));
+  assert.match(rulesViewSrc, /'aria-expanded': String\(filtering \|\| uaOpen\)[\s\S]*?'Browser defaults'[\s\S]*?visibleUa\.length/);
+  assert.match(panelCss, /\.inspector__rule-group-head\s*\{[^}]*width:\s*100%/);
+  const panelSrc = panelJsx;
 
   // --- Clear stays cleared ----------------------------------------------
   // The panel re-reads the element the Inspector retained whenever it has no
@@ -667,7 +639,8 @@ async function main() {
     'the mark is set before the model is dropped, or the re-read wins the race');
   assert.ok(/const adoptedRef = useRef\(''\)[\s\S]{0,700}adoptedRef\.current === objectId/.test(panelSrc),
     'the adopt path is still guarded by that mark, so switching the panel off and on still re-adopts');
-  assert.ok(/if \(modelRef\.current\) return;[\s\S]{0,120}adoptedRef\.current = objectId/.test(panelSrc),
+  assert.ok(/if \(modelRef\.current\) return;[\s\S]*?adoptRetained\(objectId\);/.test(panelSrc)
+    && /async function adoptRetained\(objectId\) \{\s*adoptedRef\.current = objectId/.test(panelSrc),
     'a panel that has just mounted still takes the element back on');
 
   // --- The pinned preview follows the page --------------------------------
@@ -687,8 +660,8 @@ async function main() {
     'an automatic tick never shows "Updating…" or disables the tap target');
   assert.ok(/r\.data === lastShotData\.current/.test(panelSrc),
     'a capture whose bytes are unchanged is dropped before it reaches the DOM');
-  assert.ok(/'Live element preview — tap to refresh'/.test(panelSrc),
-    'the caption says the preview is live, not only tappable');
+  assert.ok(panelSrc.includes("shot ? 'Tap preview to refresh' : 'Preview unavailable · tap to retry'"),
+    'the caption distinguishes manual refresh from retrying a missing preview');
 
   console.log('PASS inspector styles CDP wiring (tap-to-select + selector + inline-style edit + pinned element preview + element tree + matched rules + live preview)');
 }

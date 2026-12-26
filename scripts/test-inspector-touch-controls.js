@@ -36,6 +36,7 @@ const kindsSource = strip(read('frontend/src/components/inspector/valueKinds.js'
 const controlsSource = strip(read('frontend/src/components/inspector/styleControls.js'));
 const surfaceSource = read('frontend/src/components/inspector/StyleControls.jsx');
 const browserSource = read('frontend/src/components/inspector/AddPropertyBrowser.jsx');
+const sheetSource = read('frontend/src/components/inspector/StyleEditSheet.jsx');
 const portalSource = read('frontend/src/components/inspector/sheetPortal.js');
 const panelSource = read('frontend/src/components/inspector/StylesPanel.jsx');
 const css = readInspectorCss();
@@ -396,20 +397,23 @@ check('a control\'s value button opens the same editor a declared row opens',
   /onEdit: \(prop, value\) => openEditor\(\{ prop, value \}\)/.test(panelSource));
 check('the value index answers the colour swatches, so they cost no page read',
   /swatchesFor: \(prop\) => valuesFor\(valueIndex, prop, 6\)/.test(panelSource));
-check('the primary button opens the property browser',
-/onAddProperty: \(\) => setAddOpen\(\(open\) => !open\)/.test(panelSource));
-check('the primary button is a disclosure: aria-expanded and a toggling title',
-  /'aria-expanded': String\(!!props\.addOpen\)/.test(surfaceSource)
-&& /'aria-controls': 'inspector-addprop'/.test(surfaceSource)
-&& /addOpen,/.test(panelSource));
-check('the browser carries the id its trigger points at',
-/id: 'inspector-addprop'/.test(browserSource));
-check('the property browser is rendered by the panel with its suggestions',
-/h\(AddPropertyBrowser, \{/.test(panelSource) && /suggestions: COMMON_CSS,/.test(panelSource));
-check('picking a card closes the browser and opens the value editor on that property',
-/onPick: \(row\) => \{[\s\S]{0,160}setAddOpen\(false\);[\s\S]{0,160}openEditor\(\{ prop: row\.prop, value: row\.isSet \? row\.value : '' \}\)/.test(panelSource));
+check('the primary button opens the shared property picker',
+  panelSource.includes("onAddProperty: () => openEditor({ mode: 'add' })"));
+check('the trigger announces the dialog, not a missing inline disclosure',
+  /class: 'inspector__touch-add',[^}]*'aria-haspopup': 'dialog'/.test(surfaceSource)
+  && !surfaceSource.includes("'aria-controls': 'inspector-addprop'"));
+check('the picker is a named dialog with modal navigation',
+  sheetSource.includes("role: 'dialog'") && sheetSource.includes("'aria-label': sheetTitle") && sheetSource.includes('useModal('));
+check('the panel passes suggestions through the sheet into the browser',
+  /h\(StyleEditSheet, \{[^}]*suggestions: COMMON_CSS/.test(panelSource)
+  && /h\(AddPropertyBrowser, \{\s*suggestions,/.test(sheetSource));
+check('a selection seeds the value step without writing a declaration', (() => {
+  const pick = sheetSource.slice(sheetSource.indexOf('function handlePickProp'), sheetSource.indexOf('function handleCommit'));
+  return sheetSource.includes('onPick: handlePickProp') && pick.includes('setDraftProp(pickedProp)')
+    && pick.includes('setDraftValue(seedVal') && pick.includes("setStep('value')") && !pick.includes('live.change');
+})());
 check('clearing the selection closes the property browser',
-/setEdit\(null\);[\s\S]{0,200}setAddOpen\(false\)/.test(panelSource));
+  /function dropSelection\(\)[\s\S]*?setSheet\(null\)/.test(panelSource) && /function clearPick\(\)[\s\S]*?dropSelection\(\)/.test(panelSource));
 check('the surface uses a native range, so a phone already knows how to drag it',
 /type: 'range'/.test(surfaceSource) && /class: 'inspector__touch-slider'/.test(surfaceSource));
 // ---- group-tab navigation must not strand the user ---------------------
@@ -507,7 +511,7 @@ check('a failed hop reports inside the sticky block, where the user is looking',
   // The error row is the last child of the identity block, so it is found
   // before the block closes — the preview follows it in the scroll flow now.
   const blockEnd = panelSource.indexOf("h('div', { class: 'inspector__styles-shotwrap' }", pin);
-  return pin >= 0 && alert > pin && (blockEnd < 0 || alert < blockEnd) && alert - pin < 1200;
+  return pin >= 0 && alert > pin && alert < blockEnd && panelSource.slice(pin, alert).includes('inspector__style-error');
 })());
 check('a drag previews locally and writes once on release',
   /onInput: \(e\) => setDraft/.test(surfaceSource) && /onChange: \(e\) => \{ setDraft\(null\); commitPct/.test(surfaceSource));
@@ -527,49 +531,43 @@ check('the image row writes a preset through the same apply path as every other 
 && /onClick: \(\) => onApply\(control\.prop, o\.value\)/.test(surfaceSource));
 check('the image row is not hover-only: its chips are real buttons',
 /aria-pressed': String\(!!o\.isOn\)/.test(surfaceSource));
-check('the property browser has a search field and category tabs',
-/type: 'search'/.test(browserSource) && /LIBRARY_GROUPS\.map/.test(browserSource));
-// The browser is a *section of the Styles card*, not a sheet: no overlay, no
-// portal, nothing fixed. It renders directly under the ＋ Add property button
-// that opens it, inside the panel's own scroller, so its cards, the element's
-// pinned preview above and the controls already set are all readable in one
-// scroll and nothing is clipped or covered by a scrim.
-check('the property browser renders inline, with no overlay or portal',
-!/inspector__overlay/.test(browserSource)
-&& !/sheetPortal/.test(browserSource)
-&& /class: 'inspector__addprop'/.test(browserSource));
-check('the browser sits inside the panel, between the controls and the declarations',
-(() => {
-const controls = panelSource.indexOf("h('h3', { class: 'inspector__styles-h' }, 'Style controls')");
-const browser = panelSource.indexOf('h(AddPropertyBrowser, {');
-const declared = panelSource.indexOf("h('h3', { class: 'inspector__styles-h' }, 'Declared styles')");
-return controls >= 0 && browser > controls && declared > browser;
+// The picker and the editor are two steps of one modal. Render the real
+// browser with a controlled query to exercise search and actual row callbacks.
+function pickProperty(query, prop) {
+  const nodes = [];
+  let picked;
+  const context = vm.createContext({
+    useState: () => [query, () => {}], useMemo: fn => fn(), ValueSwatch: 'swatch',
+    h(type, props, ...children) {
+      const node = { type, props: props || {}, children };
+      nodes.push(node);
+      return node;
+    }
+  });
+  vm.runInContext(strip(browserSource), context);
+  context.AddPropertyBrowser({ suggestions: ['width', 'display'], computedMap: new Map([['width', '30px']]),
+    inlineMap: new Map([['width', '50%']]), onPick: (...args) => { picked = args; } });
+  const buttons = nodes.filter(n => n.props.class === 'inspector__addprop-btn');
+  buttons.find(n => n.children[0].children[0] === prop)?.props.onClick();
+  return { nodes, buttons, picked };
+}
+const widthPick = pickProperty(' WID ', 'width');
+check('the search input narrows the property list', widthPick.nodes.some(n => n.props.type === 'search')
+  && widthPick.buttons.every(n => n.children[0].children[0].includes('wid')));
+check('the inline value takes precedence over the computed value',
+  widthPick.picked?.[1] === '50%' && widthPick.picked[2]);
+check('a new custom property starts empty', pickProperty('--review', '--review').picked?.[1] === '');
+check('Back returns from value to picker before closing the sheet',
+  sheetSource.includes("live.flush(); setStep('pick')") && sheetSource.includes('onClick: back'));
+check('the sheet body scrolls independently of its navigation',
+  /\.inspector__edit-body\s*\{[^}]*overflow-y: auto/.test(css)
+  && sheetSource.indexOf('inspector__edit-head') < sheetSource.indexOf('inspector__edit-body'));
+check('empty search shows frequent properties and the alphabetical list', (() => {
+  const { nodes } = pickProperty('', 'display');
+  return ['Frequently used', 'All properties'].every(label => nodes.some(n => n.children.includes(label)));
 })());
-check('the browser offers a way out from the panel itself, not only from a backdrop',
-/class: 'btn inspector__addprop-close'/.test(browserSource)
-&& /onClick: props\.onClose/.test(browserSource));
-check('the inline browser is not fixed, so the panel is its only scroller',
-!/position:\s*fixed/.test(rule(css, '.inspector__addprop') || '')
-&& !/inset:\s*0/.test(rule(css, '.inspector__addprop') || ''));
-// Switching category (or typing a search) replaces every card under the
-// controls, and the panel's scroller keeps its offset across that swap — so the
-// new list rendered *past* its own end with the chip row you had just tapped far
-// above the visible region. Measured in the sheet that came before this browser
-// at 360 x 667: All read to its end (`scrollTop 2208/2208`), tap Type, body still
-// at `183/183` with the chips at `top 63` against a body top of `156`. The chips
-// and the search field are the controls you need in view to choose again, so the
-// swap brings them back: the browser asks the *panel* — through the shared
-// revealInPanel helper, which measures the panel's sticky block first — to bring
-// its own head into view.
-check('switching category or search brings the browser\'s controls back into view',
-/const rootRef = useRef\(null\)/.test(browserSource)
-&& /function revealHead\(\)/.test(browserSource)
-&& /revealInPanel\(node\.closest\('\.inspector__styles'\), node\)/.test(browserSource)
-&& /\}, \[group, query\]\)/.test(browserSource)
-&& /import \{ revealInPanel \} from '\.\/StyleControls\.jsx';/.test(browserSource));
-check('opening the browser reveals it and starts from the whole list',
-/open: addOpen,/.test(panelSource)
-&& /if \(!props\.open\) return;[\s\S]{0,120}setQuery\(''\);[\s\S]{0,60}setGroup\('all'\);[\s\S]{0,60}revealHead\(\);/.test(browserSource));
+check('opening the picker starts a fresh search', browserSource.includes("const [query, setQuery] = useState('')")
+  && /showPick\s*\? h\(AddPropertyBrowser/.test(sheetSource));
 // The imported hooks have to match what the file uses. `.jsx` is not covered by
 // `node -c` (see the note in this file's header), so a missing import builds
 // cleanly and then throws on first render, taking the panel down.
@@ -620,10 +618,9 @@ const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
 return !/\.inspector__sheet--addprop\b/.test(bare) && !/\.inspector__addprop-body\b/.test(bare);
 })());
 }
-check('the property browser draws a picture per card',
-/inspector__propcard--' \+ \(props\.kind/.test(browserSource));
-check('the property browser says what a card will do before the tap',
-/row\.action/.test(browserSource) && /inspector__addprop-value/.test(browserSource));
+check('a known value uses the shared swatch', widthPick.nodes.some(n => n.type === 'swatch' && n.props.value === '50%'));
+check('inline properties show the badge and current value', widthPick.nodes.some(n => n.props.class === 'inspector__addprop-badge')
+  && widthPick.nodes.some(n => n.props.class === 'inspector__addprop-val' && n.children.includes('50%')));
 
 // ---- a sheet must not be mounted inside a scroller ----------------------
 // The overlays used to render where the panel that owns them renders, so the
@@ -665,9 +662,8 @@ overlays + ' overlay(s), ' + portalled + ' portalled');
 // { class: 'inspector__overlay' …` is the only one that can be portalled at the
 // root. Assert the helper is not called anywhere else in a way that would wrap
 // an unrelated node.
-check('the style value editor is inline, not an overlay or portal',
-!/sheetPortal|inspector__overlay/.test(panelSource)
-&& /class: 'inspector__value-editor'/.test(panelSource));
+check('the editor uses the shared portal outside the Styles scroller',
+  sheetSource.includes('return sheetPortal(') && sheetSource.includes("class: 'inspector__overlay'"));
 check('the add-property cards are not portalled and not a sheet',
 !/sheetPortal/.test(browserSource)
 && !/inspector__overlay/.test(browserSource)
@@ -708,9 +704,9 @@ check('.inspector__touch-edge is a full tap target',
 const swatchShared = rule(css, '.inspector__touch-stroke,\n.inspector__touch-swatch');
 check('the swatch pair is 44 px square',
   !!swatchShared && /width:\s*var\(--tap\)/.test(swatchShared) && /height:\s*var\(--tap\)/.test(swatchShared));
-const cardRule = rule(css, '.inspector__addprop-card');
-check('a property card is taller than a bare row but still a card',
-  !!cardRule && /min-height:\s*calc\(var\(--tap\) \+ 20px\)/.test(cardRule));
+const cardRule = rule(css, '.inspector__addprop-btn');
+check('a property choice is a full touch target',
+  !!cardRule && /min-height:\s*var\(--tap, 44px\)/.test(cardRule));
 const addRule = rule(css, '.inspector__touch-add');
 check('the primary button is a full-width target taller than the floor',
   !!addRule && /min-height:\s*48px/.test(addRule) && /width:\s*100%/.test(addRule));
@@ -808,7 +804,7 @@ check('the card picture does not reuse the page preview class',
 !/inspector__preview\b/.test(touchCss)
 && /\.inspector__propcard\b/.test(touchCss)
 && !/inspector__preview\b/.test(browserSource)
-&& /inspector__propcard\b/.test(browserSource));
+&& /h\(ValueSwatch,/.test(browserSource));
 
 
 // rules(css, selector) — every rule body for a selector, concatenated. The

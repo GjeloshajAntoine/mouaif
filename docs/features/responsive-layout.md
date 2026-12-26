@@ -39,6 +39,8 @@ Settings pages use the same inset and text size for introductory notes, includin
 
 Action type, hook handler, prompt scope and MCP transport spread their choices across the row. Tap anywhere on an option or use the arrow keys to switch. On a touch screen, standalone segments, including MCP permissions, are 44 px tall. With a mouse they keep their compact size. The Off/Ask/Allow segment inside a tool-tree row stays compact on every device, because the tree's rows are deliberately dense (see [Tool tree](tool-tree.md)).
 
+The chat switcher, expandable tool results, Files navigation and Inspector style controls use larger touch targets on phones. File tags keep **Remove** next to the file name so it doesn't compete with line ranges for space. Dictation and Live voice wrap long chat titles in the transcript destination note.
+
 ## Desktop behaviour
 
 - Dictation keeps a narrower, centred column than general lists, so its controls and transcript remain easy to read on a large screen.

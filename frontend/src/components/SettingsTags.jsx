@@ -128,6 +128,23 @@ export function SettingsTagsView(props) {
     if (virtualList) virtualList.setData(all);
   }, [files, tagMap, virtualList]);
 
+  async function removeEntry(path) {
+    const url = base() + '/files/' + path.split('/').map(encodeURIComponent).join('/');
+    let r;
+    try { r = await fetchJson(url, { method: 'DELETE' }); }
+    catch { setStatusMsg({text: 'network error', kind: 'error'}); return; }
+    if (r.status !== 200 && r.status !== 404) {
+      setStatusMsg({text: 'remove failed: HTTP ' + r.status, kind: 'error'});
+      return;
+    }
+    setTagMap(current => {
+      const next = { ...current };
+      delete next[path];
+      return next;
+    });
+    setStatusMsg({text: 'removed ' + path, kind: 'success'});
+  }
+
   function renderRow(f) {
     const entry = tagMap[f.path] || null;
     const isTagged = !!entry;
@@ -156,7 +173,11 @@ export function SettingsTagsView(props) {
           ? h('span', { class: 'tags__badge tags__badge--missing' }, 'missing')
           : f.binary 
             ? h('span', { class: 'tags__badge' }, 'binary')
-            : null
+            : null,
+        entry && h('button', {
+          type: 'button', class: 'btn btn--small', 'data-danger': '1',
+          'aria-label': 'Remove tagging for ' + f.path, onClick: () => removeEntry(f.path)
+        }, 'Remove')
       ),
       (f.binary && !entry) ? null : h(Fragment, null,
         h('div', { class: 'tags__chips' },
@@ -234,25 +255,7 @@ export function SettingsTagsView(props) {
               value: entry && entry.excerpt ? entry.excerpt.end : '',
               onChangeCapture: saveExcerpt
             })
-          ),
-          h('button', {
-            type: 'button',
-            class: 'btn btn--small',
-            'data-danger': '1',
-            disabled: !entry,
-            onClick: async () => {
-              if (!tagMap[f.path]) return;
-              let r;
-              try {
-                r = await fetchJson(base() + '/files/' + f.path.split('/').map(encodeURIComponent).join('/'), { method: 'DELETE' });
-              } catch { setStatusMsg({text: 'network error', kind: 'error'}); return; }
-              if (r.status !== 200 && r.status !== 404) { setStatusMsg({text: 'remove failed: HTTP ' + r.status, kind: 'error'}); return; }
-              const newMap = { ...tagMap };
-              delete newMap[f.path];
-              setTagMap(newMap);
-              setStatusMsg({text: 'removed ' + f.path, kind: 'success'});
-            }
-          }, 'Remove')
+          )
         )
       )
     );
@@ -269,8 +272,9 @@ export function SettingsTagsView(props) {
     if (!listEl) return;
     const vl = createVirtualList({
       scroller: listEl,
-      // One line each for name, folder, chips and controls (features.css).
-      itemHeight: 156,
+      // Header and controls (44 each), chips (48), two gaps (12),
+      // padding + borders (18) and the slot gap (4). Allow larger type.
+      itemHeight: 126 + Math.max(44, Math.ceil(2 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + 2),
       overscan: 3,
       data: [],
       render: (file, node) => {

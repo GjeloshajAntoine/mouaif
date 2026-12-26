@@ -366,6 +366,8 @@
 
 .dictation__target {
   margin: 8px 0 0;
+  /* The latest chat title may be a single path or identifier. */
+  overflow-wrap: anywhere;
 }
 
 /* ---- Loading -------------------------------------------------------- */

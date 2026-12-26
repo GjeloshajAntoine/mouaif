@@ -108,7 +108,9 @@ assert.ok(/matchMedia\(mq\)\.matches/.test(events), 'the scan skips @media block
 
 const panel = read('frontend/src/components/inspector/StylesPanel.jsx');
 const rulesView = read('frontend/src/components/inspector/RulesView.jsx');
-assert.ok(/import \{ styledSources \} from '\.\/styledProps\.js'/.test(panel), 'the panel imports styledSources');
+assert.match(panel, /import \{[^}]*\bstyledSources\b[^}]*\} from '\.\/styledProps\.js'/);
+assert.ok(panel.includes('styledSources({ inline: inlineRows, rules: (rules && rules.rules) || [], changed })'));
+assert.ok(rulesView.includes('sourceFor(styledSourceMap, row.prop)'), 'computed values use the page source map');
 assert.ok(/import \{ sourceFor \} from '\.\/styledProps\.js'/.test(rulesView), 'RulesView imports sourceFor');
 
 console.log('PASS inspector styled props (sources, inheritance, shorthands, add-property search, cascade scan)');

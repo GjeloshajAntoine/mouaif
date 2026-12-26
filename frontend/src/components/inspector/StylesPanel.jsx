@@ -201,11 +201,7 @@ const COMMON_CSS = [
 // StylesPanel — the whole "Styles" tab body.
 export function StylesPanel(props) {
 const [model, setModel] = useState(null);
-// addOpen — whether the "Add property" browser is open. It is the browse step
-// between the touch surface's primary button and the edit sheet: it chooses a
-// *property*, then hands it to the same editor a declared row opens.
 const [sheet, setSheet] = useState(null);
-const addOpen = sheet?.mode === 'add';
 // tabsRef — the touch surface's group chip row, published by StyleControls (it
 // owns the node; this panel owns the scrolling).
 const tabsRef = useRef(null);
@@ -1553,7 +1549,7 @@ h('div', { class: 'inspector__styles-jump', ref: railRef, role: 'group', 'aria-l
 rulesTab === 'applied' && h('div', { class: 'canvas-styles', ref: el => { sectionRefs.current.controls = el; } },
   compactRows.map(row => h(CanvasProperty, { ...row, key: model.objectId + ':' + row.prop,
     onApply: applyEdit, onEdit: info => openEditor({ ...info, mode: inlineMap.has(info.prop) ? 'edit' : 'override' }) })),
-h('button', { type: 'button', class: 'inspector__styles-override', onClick: () => openEditor({ mode: 'add' }) }, '+ Override'),
+h('button', { type: 'button', class: 'inspector__styles-override', 'aria-haspopup': 'dialog', onClick: () => openEditor({ mode: 'add' }) }, '+ Override'),
 h('details', { class: 'canvas-more' }, h('summary', null, 'More style controls'),
 h(StyleControls, {
 // Keyed by element: a new selection remounts the surface, which is what resets its
@@ -1570,10 +1566,7 @@ onApply: applyControl,
 // opens: exact typing, the value-type switch, the unit row and the page's own
 // suggestions live there, and no touch control replaces them.
 onEdit: (prop, value) => openEditor({ prop, value }),
-// A disclosure, not an action: the property browser is a block in this panel, so
-// the same tap that opens it closes it.
 onAddProperty: () => openEditor({ mode: 'add' }),
-addOpen,
 disabled: loading,
 // The panel scrolls the chip row back into view when the group changes; the
 // surface publishes the row and its own post-render reveal.

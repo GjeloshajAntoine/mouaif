@@ -553,13 +553,6 @@ cursor: pointer;
 }
 .inspector__touch-add:active { transform: scale(0.99); }
 .inspector__touch-add:disabled { opacity: 0.5; }
-/* Open state of the disclosure: the browser below is showing, so the button that
-   opened it says so instead of looking like it has not been tapped yet. */
-.inspector__touch-add.is-open {
-color: var(--fg);
-background: var(--surface-3);
-border-color: var(--border-strong);
-}
 .inspector__touch-addglyph { font-size: 1rem; line-height: 1; }
 
 /* Add-property as a popup over the card, not a block in the scroll flow. */

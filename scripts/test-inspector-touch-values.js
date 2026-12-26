@@ -84,15 +84,27 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
   walk(compound).find(n=>n.props['aria-label']==='Increase numeric part 2').props.onClick();
   assert.equal(picked, 'inset 0px 3px 8px rgba(0, 0, 0, 0.2)');
   const panel = read('frontend/src/components/inspector/StylesPanel.jsx');
-  assert.match(panel, /h\(ValueUnitPicker, \{ prop: propName/);
-  assert.match(panel, /h\(ValuePresets,/);
-  assert.match(panel, /h\(NumericValueParts,/);
-  assert.match(panel, /const onField = .*setDirty\(true\)/);
+  // Both active editors share ValueHelpers. Exercise the same unit and keyword
+  // handlers as the live sheet, not just the standalone controls above.
+  const sheet = read('frontend/src/components/inspector/StyleEditSheet.jsx');
+  const inline = read('frontend/src/components/inspector/RuleEditor.jsx');
+  assert.match(panel, /h\(StyleEditSheet,/);
+  for (const editor of [sheet, inline]) {
+    assert.match(editor, /h\(ValueHelpers, \{[^}]*onChange: change/);
+    assert.match(editor, /function change\(next\)[^}]*live\.change\(/);
+  }
+  sandbox.stepFor = (await import('../frontend/src/components/inspector/snapping.js')).stepFor;
+  vm.runInContext(strip(read('frontend/src/components/inspector/ValueHelpers.jsx')), sandbox);
+  const helpers = (prop, value) => walk(sandbox.ValueHelpers({ prop, value, onChange: v => { picked = v; } }));
+  helpers('width', '16px').find(n => n.type === 'select').props.onChange({ currentTarget: { value: 'rem' } });
+  assert.equal(picked, '16rem');
+  helpers('display', 'block').find(n => n.type === 'button' && n.children[0] === 'grid').props.onClick();
+  assert.equal(picked, 'grid');
   const views = read('frontend/src/components/inspector/ValueKindsView.jsx');
   assert.ok(!views.includes("replace(/[^\\d.+-]/g, '')"), 'no rail parses identifiers or colours as numbers');
   const css = read('frontend/src/inspector-value-editor.css');
   assert.match(css, /flex-wrap: wrap/);
-  assert.match(css, /min-width: 2\.75rem/);
-  assert.match(css, /min-height: 2\.75rem/);
+  assert.match(css, /\.inspector__helper-step\s*\{[^}]*min-width: var\(--tap, 44px\)/);
+  assert.match(css, /\.inspector__helper-step\s*\{[^}]*min-height: var\(--tap, 44px\)/);
   console.log('PASS Inspector touch values (units, conversions, presets, compound tokens, rem nudges, real component taps)');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -8,23 +8,21 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const strip = (s) => s.replace(/^import .*;$/gm, '').replace(/^export /gm, '');
 (async () => {
   const panel = read('frontend/src/components/inspector/StylesPanel.jsx');
-  assert.ok(!/sheetPortal|inspector__overlay|aria-modal/.test(panel), 'editor has no portal, backdrop or modal');
-  assert.match(panel, /class: 'inspector__value-editor'/);
-  const render = panel.indexOf("class: 'inspector__styles' +");
-  const pin = panel.indexOf("class: 'inspector__styles-pin'", render);
-  const editor = panel.indexOf('valueEditor,', pin);
-  const tree = panel.indexOf("'Element tree'", editor);
-  assert.ok(render >= 0 && pin > render && editor > pin && tree > editor, 'editor is part of Styles under its identity');
-  const field = panel.indexOf("id: 'inspector-edit-value'");
-  const units = panel.indexOf('h(ValueUnitPicker,', field);
-  const presets = panel.indexOf('h(ValuePresets,', units);
-  const advanced = panel.indexOf("class: 'inspector__value-editor-options'", presets);
-  assert.ok(field > 0 && units > field && presets > units && advanced > presets, 'field first, then units and suggestions; secondary controls later');
-  assert.match(panel, /h\('summary', null, 'More options: property, type & priority'\)/);
-  assert.match(panel, /class: 'inspector__value-discard', role: 'group'/);
-  assert.match(panel, /editorOrigin\.current = .*document\.activeElement/);
-  assert.match(panel, /panel\.scrollTop = editScroll\.current/);
-  assert.match(panel, /origin\.focus\(\{ preventScroll: true \}\)/);
+  const blockSource = read('frontend/src/components/inspector/RuleBlock.jsx');
+  const editor = read('frontend/src/components/inspector/RuleEditor.jsx');
+  assert.ok(panel.includes('h(RulesView, {') && blockSource.includes('h(RuleEditor, {'));
+  assert.ok(!/sheetPortal|inspector__overlay|aria-modal/.test(editor), 'inline editor has no portal, backdrop or modal');
+  assert.match(blockSource, /editable && editor && !draft && active === '\+' \? renderEditor\(null\)/);
+  assert.match(blockSource, /onClose: \(\) => setActive\(null\)/);
+  const field = editor.indexOf("'aria-label': 'CSS value'");
+  const tools = editor.indexOf("class: 'rule-editor-buttons'");
+  const choices = editor.indexOf("class: 'rule-editor-options'");
+  const advanced = editor.indexOf('h(ValueHelpers,');
+  assert.ok(field > 0 && tools > field && choices > tools && advanced > choices);
+  assert.match(editor, /el\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(editor, /scrollIntoView\(\{ block: 'nearest' \}\)/);
+  assert.match(editor, /if \(e\.key === 'Escape'\) \{ e\.stopPropagation\(\); onClose\(\); \}/);
+  assert.match(editor, /function back\(\) \{\s*live\.flush\(\);\s*onClose\(\)/);
   const ctx = vm.createContext({
     h: (type, props, ...children) => ({ type, props: props || {}, children }),
     useState: (value) => [value, () => {}]
@@ -40,10 +38,13 @@ const strip = (s) => s.replace(/^import .*;$/gm, '').replace(/^export /gm, '');
   assert.equal(current.props.disabled,false,'selected unit remains high contrast, not disabled-faded');
   nodes.find(n=>n.type==='button' && n.children[0]==='rem').props.onClick();
   assert.equal(picked,'16rem');
-  const css = read('frontend/src/inspector-value-editor.css');
-  const block = css.slice(css.indexOf('.inspector__value-editor {'), css.indexOf('.inspector__value-editor-head {'));
+  const css = read('frontend/src/components/inspector/ruleEditor.css');
+  const block = /\.rule-editor\s*\{([^}]+)\}/.exec(css)[1];
   assert.ok(!/position:\s*(fixed|absolute)|overflow-y|height:/.test(block), 'editor has no independent viewport/scroller');
-  const tokens = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[\da-f]+)/ig)].map(m=>[m[1],m[2]]));
+  const theme = read('frontend/src/base.css') + read('frontend/src/inspector-styles-surface.css');
+  const tokens = Object.fromEntries([...theme.matchAll(/^\s*--([\w-]+):\s*(#[\da-f]+)/igm)].map(m=>[m[1],m[2]]));
+  assert.match(theme, /--muted-2: var\(--muted\)/);
+  tokens['muted-2'] = tokens.muted;
   const { contrast } = await import('../frontend/src/components/inspector/contrast.js');
   for (const surface of ['surface','surface-2','surface-3']) {
     for (const text of ['fg','fg-soft','muted','muted-2']) assert.ok(contrast(tokens[surface],tokens[text]).ratio >= 4.5, text+' on '+surface+' meets AA');

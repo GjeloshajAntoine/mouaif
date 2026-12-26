@@ -1217,7 +1217,7 @@ pointer-events: none;
 }
 
 .tool-popup__close {
-  width: var(--tap-sm); height: var(--tap-sm);
+  width: var(--tap); height: var(--tap);
   color: var(--muted);
   font-size: 1rem;
   line-height: 1;

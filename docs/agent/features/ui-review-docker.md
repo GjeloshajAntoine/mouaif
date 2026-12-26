@@ -33,6 +33,8 @@ Both services reuse one image because the runtime stage of `Dockerfile` already 
 
 `./examples/docker-test-project` is mounted read-only at `/workspace/example`, matching `compose.test.yaml`. The data volume is separate (`ui-review-data` vs `test-data`), so a review session and a smoke-test run cannot corrupt each other's store.
 
+`scripts/fixtures/populated-ui.mjs` supplies tab-local responses before the app loads. The populated regression uses the existing host debug Chrome at 360, 430 and 1024 px, plus 20 px root text at 360 px. It checks bounded lists, tag removal, chat card expansion, the six File tools sheets, and the Styles panel against a discovered Docker Chrome target. It does not send prompts, run commands, write files, or test real provider credentials.
+
 ### Verification
 
 ```bash
@@ -40,7 +42,9 @@ docker compose -f compose.ui-review.yaml config   # validates the file and inter
 docker compose -f compose.ui-review.yaml up -d --wait
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5732/
 node scripts/test-ui-review-docker.js
-docker compose -f compose.ui-review.yaml down --volumes
+node scripts/test-settings-consistency.mjs
+node scripts/test-populated-ui.mjs
+docker compose -f compose.ui-review.yaml stop
 ```
 
 The stack is not run by `npm test`: it needs Docker, a built image, and the host port. `scripts/test-ui-review-docker.js` checks the resolved Compose networking and verifies Inspector discovery plus a page CDP WebSocket round trip from the app container.

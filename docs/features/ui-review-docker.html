@@ -47,8 +47,13 @@
 <pre><code class="language-bash">docker buildx build --builder mouaif-capped --load -t mouaif-app:latest .
 docker compose -f compose.ui-review.yaml up -d</code></pre>
 <p>The UI is then served on &lt;http://127.0.0.1:5732/&gt;, and the app reaches its container-local Chrome over <code>MOUAIF_CHROME_URL=http://127.0.0.1:9222</code>.</p>
-<p>Stop the stack and drop its isolated data volume when finished:</p>
-<pre><code class="language-bash">docker compose -f compose.ui-review.yaml down --volumes</code></pre>
+<p>With the existing debug Chrome listening on <code>127.0.0.1:9222</code>, run the checks one at a time:</p>
+<pre><code class="language-bash">node scripts/test-ui-review-docker.js
+node scripts/test-settings-consistency.mjs
+node scripts/test-populated-ui.mjs</code></pre>
+<p>The populated check opens a temporary tab with a long conversation, saved tags, providers, prompts, actions, Git changes and artifacts. It checks mobile and desktop layouts without saving these examples to your projects. It uses the mounted example for file browsing and the container’s Chrome for Inspector.</p>
+<p>Stop the stack when finished. This keeps the isolated review data for the next run:</p>
+<pre><code class="language-bash">docker compose -f compose.ui-review.yaml stop</code></pre>
 <h2 id="visual-comparison-checklist">Visual comparison checklist</h2>
 <ul><li><p>Identify the existing screen with the closest interaction. Open it and the changed view in the rebuilt test app, using the same theme and viewport.</p></li><li><p>Compare at 360 and 430 px: control type, option order, spacing, typography, colors, alignment and long labels. Check actual tap areas, not just visible button size. Look for overflow and clipping.</p></li><li><p>Exercise selection, keyboard focus and applicable disabled or mixed states. Confirm a single action makes one change and survives reload.</p></li><li><p>Record the reference screen, widths, intentional differences and any unverified states. A successful build or an overflow check alone does not establish visual consistency.</p></li></ul>
 <h2 id="what-the-stack-gives-you">What the stack gives you</h2>

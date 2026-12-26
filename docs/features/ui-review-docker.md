@@ -15,10 +15,20 @@ docker compose -f compose.ui-review.yaml up -d
 
 The UI is then served on <http://127.0.0.1:5732/>, and the app reaches its container-local Chrome over `MOUAIF_CHROME_URL=http://127.0.0.1:9222`.
 
-Stop the stack and drop its isolated data volume when finished:
+With the existing debug Chrome listening on `127.0.0.1:9222`, run the checks one at a time:
 
 ```bash
-docker compose -f compose.ui-review.yaml down --volumes
+node scripts/test-ui-review-docker.js
+node scripts/test-settings-consistency.mjs
+node scripts/test-populated-ui.mjs
+```
+
+The populated check opens a temporary tab with a long conversation, saved tags, providers, prompts, actions, Git changes and artifacts. It checks mobile and desktop layouts without saving these examples to your projects. It uses the mounted example for file browsing and the container’s Chrome for Inspector.
+
+Stop the stack when finished. This keeps the isolated review data for the next run:
+
+```bash
+docker compose -f compose.ui-review.yaml stop
 ```
 
 ## Visual comparison checklist

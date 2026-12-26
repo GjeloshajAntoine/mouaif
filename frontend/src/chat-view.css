@@ -299,7 +299,7 @@ transition: background 80ms ease;
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 6px 8px;
   font: inherit;
   font-size: 0.8rem;

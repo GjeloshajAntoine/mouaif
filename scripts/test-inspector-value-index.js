@@ -440,12 +440,13 @@ return t2 !== null && /Match a sibling/.test(text(t2)) && /0\.02em/.test(text(t2
 })());
 check('no sibling rows means no group',
 !/Match a sibling/.test(text(comp.Suggestions({ index, prop: 'padding', onPick: () => {} }))));
-check('the sheet hands the read rows to this component',
-/h\(Suggestions, \{/.test(read('frontend/src/components/inspector/StylesPanel.jsx'))
-&& /siblings: siblings/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
-check('the sheet asks for the siblings once per property, not per render',
-/const readSiblingsRef = useRef\(props\.readSiblings\);/.test(read('frontend/src/components/inspector/StylesPanel.jsx'))
-&& /\}, \[propName\]\);/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
+// Standalone Suggestions can render siblings. The current editors use the
+// selected element's rule index instead (inspector-value-suggestions.md).
+const panel = read('frontend/src/components/inspector/StylesPanel.jsx');
+for (const accessor of ['pageValues', 'pageValuesFor']) {
+  check(accessor + ' passes eight ranked values from the same index',
+    panel.includes(accessor + ': (p) => valuesFor(valueIndex, p, 8).map((r) => r.value)'));
+}
 check('the panel binds the read to the selected element',
 /readSiblingValues: handlers \? handlers\.readSiblingValues : null/.test(read('frontend/src/components/Inspector.jsx')));
 check('a sibling chip is styled so a long label cannot widen the sheet',
@@ -524,7 +525,8 @@ check('content is no longer routed to the image view',
 !/IMAGE_PROPERTIES = new Set\(\[[^\]]*'content'/.test(shapes), 'content is still in IMAGE_PROPERTIES');
 check('the image properties are still the three real ones',
 /'background-image', 'mask-image', 'list-style-image', 'border-image-source'/.test(shapes));
-check('the sheet tells the row which view it picked', /shape: shape,/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
+check('the active helper chooses its controls from the property and value',
+  read('frontend/src/components/inspector/ValueHelpers.jsx').includes('classify(prop, trimmed)'));
 check('the keyword chips are styled', /\.inspector__suggest-word \.inspector__suggest-value \{/.test(read('frontend/src/inspector.css')));
 }
 }
@@ -541,15 +543,16 @@ check('nothing is emitted without a property',
 
 // ---- the sheet wiring --------------------------------------------------
 
-check('the sheet renders the suggestions',
-/h\(Suggestions, \{/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
+const sheet = read('frontend/src/components/inspector/StyleEditSheet.jsx');
+check('the sheet renders page values for the active property',
+  sheet.includes('pageValuesFor(draftProp)') && /h\(ValueHelpers, \{[^}]*pageValues,/.test(sheet));
 check('the index is built from the rules and the computed style',
 /buildValueIndex\(\{ rules: \(rules && rules\.rules\) \|\| \[\], computed: computedRows \}\)/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
 check('the index is memoised so a CDP rerender does not rebuild it',
 /useMemo\(\s*\(\) => buildValueIndex/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
-check('picking a suggestion only rewrites the field and marks pending work',
-/onPick: onField/.test(read('frontend/src/components/inspector/StylesPanel.jsx'))
-&& /const onField = \(next\) => \{ setValue\(next\); setApplied\(false\); setDirty\(true\); setError\(''\); \}/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
+check('picking a suggestion updates the field and schedules a live change',
+  /h\(ValueHelpers, \{[^}]*onChange: change/.test(sheet)
+  && /function change\(next\) \{\s*setDraftValue\(next\);\s*setError\(''\);\s*live\.change\(draftProp, next, draftImportant\)/.test(sheet));
 check('the suggestion chips are styled', /\.inspector__suggest \{/.test(read('frontend/src/inspector.css')));
 // ---- Part V3: snapping and contrast in the same row ---------------------
 // The snap hint is rendered by this component too, so an off-scale value is
@@ -637,15 +640,23 @@ check('the snap button is a ≥44 px target',
 check('the new guidance is styled',
 /\.inspector__suggest-aa \{/.test(read('frontend/src/inspector.css'))
 && /\.inspector__suggest-sw \{/.test(read('frontend/src/inspector.css')));
+
+// Page suggestions reuse indexed values; the shared editor's +/- controls
+// move by one in the current unit (inspector-value-rail.md).
+vm.runInContext(strip(read('frontend/src/components/inspector/ValueHelpers.jsx')), comp);
+const changes = [];
+const values = VI.valuesFor(index, 'padding', 8).map(row => row.value);
+const helpers = comp.ValueHelpers({ prop: 'padding', value: '14px', pageValues: [...values, ...values],
+  onChange: next => changes.push(next) });
+const chips = byClass(helpers, 'inspector__helper-chip');
+check('the shared editor deduplicates page values and keeps ranking',
+  chips.length === values.length && chips.every((chip, i) => chip.children.at(-1) === values[i]));
+check('only the current page value is marked', chips.filter(chip => chip.props['aria-pressed'] === 'true').length === 1
+  && chips.find(chip => chip.props['aria-pressed'] === 'true').children.at(-1) === '14px');
+chips[0].props.onClick();
+check('tapping a suggestion reports the indexed value once', changes.length === 1 && changes[0] === '16px');
+for (const button of byClass(helpers, 'inspector__helper-step')) button.props.onClick();
+check('both steppers retain the unit', changes.slice(1).join(',') === '13px,15px');
 }
-// The steppers move by the page's own step when the index found one.
-check('the sheet derives the page step from the index',
-/const pageStep = stepFor\(pageScale, null\)/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
-check('the steppers use the page step',
-/const down = stepValue\(value, -1, pageStep\)/.test(read('frontend/src/components/inspector/StylesPanel.jsx'))
-&& /const up = stepValue\(value, 1, pageStep\)/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
-check('the sheet states the step it is using',
-/Stepping by ' \+ pageStep/.test(read('frontend/src/components/inspector/StylesPanel.jsx')));
-check('the step line is styled', /\.inspector__style-step-note \{/.test(read('frontend/src/inspector.css')));
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 assert.equal(failed, 0, failed + ' value-index assertion(s) failed');

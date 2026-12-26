@@ -481,7 +481,9 @@ check('the published snapshot carries label, size, rules, tree and declared',
   && /tree: tree \|\| null/.test(stylesSource)
   && /declared: \(model && model\.inlineProps\) \|\| \[\]/.test(stylesSource));
 check('the snapshot is republished when the selection, the cascade, the receipt or a read changes',
-/}, \[model, rules, tree, changed, receipt, edit, loading\]\);/.test(stylesSource));
+/}, \[model, rules, tree, changed, receipt, sheet, loading, writing, props\.covered, quiet\]\);/.test(stylesSource)
+&& /editing: sheet \? sheet\.prop : ''/.test(stylesSource)
+&& /busy: !!loading \|\| writing/.test(stylesSource));
 check('the panel exposes its own clear / refresh / pick / ancestor actions',
 /panelHandlesRef/.test(stylesSource)
 && /clear: \(\) => clearPick\(\)/.test(stylesSource)

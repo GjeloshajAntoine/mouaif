@@ -258,6 +258,7 @@ export function RulesView({
                 footer: h('button', {
                   type: 'button',
                   class: 'inspector__add-prop-btn',
+                  'aria-haspopup': 'dialog',
                   onClick: onAddProperty
                 }, 'Browse properties')
               })
