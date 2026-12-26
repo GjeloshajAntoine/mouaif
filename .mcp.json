@@ -69,7 +69,7 @@
         "mode": "allow"
       },
       "agent_pulse": {
-        "mode": "ask"
+        "mode": "allow"
       }
     }
   }
