@@ -171,13 +171,33 @@ test('Codex: only listed models, preserving order and capability metadata', () =
     thinking: { kind: 'levels', levels: ['medium', 'high'] } });
 });
 
-function responses(options) {
+function responses(options, input = messages) {
   const [model] = codex.parseCatalog({ models: [catalogModel] });
   const credential = { version: 2, clientId: 'oaiapp_official_test', hostId: 'urn:uuid:123e4567-e89b-42d3-a456-426614174000',
     account: 'fixture@example.com', accountId: 'fixture', accessToken: 'fixture', refreshToken: 'fixture-refresh',
     expiresAt: Date.now() + 3600000, scope: `openid profile email offline_access resource.invoke ${codex.PLAN_SCOPE}` };
-  return codex.buildRequest({ ...model, provider: 'codex', auth: 'oauth', __credential: credential, ...options }, messages, true, tools);
+  return codex.buildRequest({ ...model, provider: 'codex', auth: 'oauth', __credential: credential, ...options }, input, true, tools);
 }
+
+test('Codex: speed and original image detail follow explicit catalog flags', () => {
+  const fields = require('../src/model-fields');
+  const [row] = codex.parseCatalog({ models: [{ ...catalogModel, supports_image_detail_original: true,
+    service_tiers: [{ id: 'priority' }, { id: 'ultrafast' }, { id: 'other' }], base_instructions: 'private' }] });
+  assert.ok(!JSON.stringify(row).includes('private'));
+  const descriptors = fields.describe('codex', row);
+  assert.deepEqual(descriptors.find(f => f.key === 'fastMode').values, ['standard', 'fast', 'ultrafast']);
+  assert.deepEqual(fields.select(descriptors, { fastMode: false }), { fastMode: 'standard' });
+  const input = [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] }];
+  const options = { fastMode: 'ultrafast', imageDetail: 'original' };
+  const enabled = responses({ ...row, ...options }, input).body;
+  assert.equal(enabled.service_tier, 'ultrafast');
+  assert.equal(enabled.input[0].content[0].detail, 'original');
+  const disabled = responses(options, input).body;
+  assert.equal(disabled.service_tier, undefined);
+  assert.equal(disabled.input[0].content[0].detail, undefined);
+  assert.equal(responses({ ...row, fastMode: 'fast' }).body.service_tier, 'priority');
+  assert.equal(responses({ ...row, fastMode: 'standard' }).body.service_tier, undefined);
+});
 
 test('Codex: catalog gates priority and hosted search and preserves summary defaults', () => {
   const [row] = codex.parseCatalog({ models: [{ ...catalogModel, service_tiers: [{ id: 'priority' }],
@@ -185,7 +205,7 @@ test('Codex: catalog gates priority and hosted search and preserves summary defa
   assert.deepEqual(row.defaultParameters, { verbosity: 'low', summary: 'none' });
   const fields = require('../src/model-fields');
   const options = { fastMode: true, nativeWebSearch: true };
-  assert.deepEqual(fields.select(fields.describe('codex', row), options), options);
+  assert.deepEqual(fields.select(fields.describe('codex', row), options), { ...options, fastMode: 'fast' });
   assert.deepEqual(fields.select(fields.describe('codex', {}), options), {});
   const { body } = responses({ ...row, ...options, thinkingLevel: 'high' });
   assert.equal(body.service_tier, 'priority');

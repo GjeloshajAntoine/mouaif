@@ -19,6 +19,7 @@ const sourceNames = { ...scopes, manual: 'Chat control' };
 const groups = {
   Reasoning: ['thinkingLevel', 'summary'],
   Output: ['fastMode', 'maxOutputTokens', 'verbosity', 'stop'],
+  Input: ['imageDetail'],
   Context: ['contextWindow', 'longContext'],
   Sampling: [],
   Tools: ['parallelToolCalls', 'nativeWebSearch']
@@ -232,6 +233,14 @@ export function ModelPreferences({ projectDir, chatId, model, onDismiss, onSaved
     h('div', { class: 'mo__body', key: scope },
       meta.description && h('p', { class: 'mo__description' }, meta.description),
       info && h('small', null, info),
+      meta.catalogHints && h('details', { class: 'mo__catalog' },
+      h('summary', null, 'Catalog capabilities'),
+      h('div', null, `Inputs: ${meta.catalogHints.inputs.map(display).join(', ')}`),
+      fields.map(field => h('div', { key: field.key }, field.label,
+      field.values ? `: ${field.values.map(display).join(', ')}` : ': Supported')),
+      meta.catalogHints.effortUpdates && h('div', null, 'Provider advertises mid-turn reasoning updates'),
+      meta.catalogHints.upgrade && h('div', null, `Upgrade: ${meta.catalogHints.upgrade}`),
+      meta.catalogHints.plans?.length > 0 && h('div', null, `Plans: ${meta.catalogHints.plans.join(', ')}`)),
       !data && !error && h('p', { role: 'status' }, 'Loading options…'),
       data && fields.length > 0 && meta.catalogLoaded === false && h('small', null, 'Showing adapter defaults only. Refresh the model list for catalog options.'),
       data && !fields.length && h('p', null, 'No options available. This model may not support overrides, or its catalog may not have loaded yet.'),

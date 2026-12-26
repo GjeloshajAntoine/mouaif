@@ -44,7 +44,11 @@ function describe(type, row = {}) {
   }
   if ((codex && row.supportsVerbosity) || (router && supports('verbosity'))) choice('verbosity', 'Verbosity', verbosity);
   if (codex && row.supportsSummary) choice('summary', 'Reasoning summary', summaries);
-  if (codex && row.supportsPriority) fields.push({ key: 'fastMode', label: 'Fast mode (higher usage)', type: 'boolean' });
+  if (codex && (row.supportsPriority || row.supportsUltrafast)) {
+    choice('fastMode', 'Speed (faster uses more)', ['standard', ...(row.supportsPriority ? ['fast'] : []),
+      ...(row.supportsUltrafast ? ['ultrafast'] : [])]);
+  }
+  if (codex && row.supportsOriginal) choice('imageDetail', 'Image detail', ['auto', 'original']);
   if (codex && row.supportsSearchTool) fields.push({ key: 'nativeWebSearch', label: 'Native web search', type: 'boolean' });
   if (codex || ((openai || router) && allowed('parallel_tool_calls') && (type !== 'deepseek' || supports('parallel_tool_calls')))) {
     fields.push({ key: 'parallelToolCalls', label: 'Parallel tool calls', type: 'boolean' });
@@ -110,6 +114,7 @@ function capabilities(providerId, modelId) {
   const { providerTypeOf } = require('./providerConnections');
   const row = cachedModel(providerId, modelId);
   const meta = { catalogLoaded: !!row };
+  if (row?.catalogHints) meta.catalogHints = { ...row.catalogHints, inputs: row.inputModalities };
   for (const name of ['label', 'description', 'contextWindow', 'maxContextWindow', 'pricing', 'knowledgeCutoff',
     'expirationDate', 'defaultReasoningLevel', 'defaultParameters', 'supportsSearchTool']) {
     if (row?.[name] != null) meta[name] = row[name];
@@ -125,6 +130,8 @@ function select(descriptors, values) {
   const result = {};
   for (const field of descriptors) {
     let value = values?.[field.key];
+    // Codex used a boolean; CLI providers still do.
+    if (field.key === 'fastMode' && field.type === 'enum' && typeof value === 'boolean') value = value ? 'fast' : 'standard';
     // Old temperature selects stored a string. Never coerce new writes.
     if (field.key === 'temperature' && typeof value === 'string' && /^\d+(\.\d+)?$/.test(value)) value = Number(value);
     if (valid(field, value)) result[field.key] = value;
@@ -147,6 +154,8 @@ function withRequestCapabilities(model) {
     return row.reasoningMandatory ? { ...model, reasoningMandatory: true } : model;
   }
   return { ...model, supportsSummary: row.supportsSummary === true, supportsVerbosity: row.supportsVerbosity === true,
+    supportsUltrafast: row.supportsUltrafast === true, supportsOriginal: row.supportsOriginal === true,
+    supportsAudio: row.inputModalities?.includes('audio') === true,
     supportsPriority: row.supportsPriority === true, supportsSearchTool: row.supportsSearchTool === true,
     defaultParameters: row.defaultParameters };
 }

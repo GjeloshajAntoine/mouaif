@@ -109,6 +109,15 @@ Offline suites cover dynamic registration parameters, real loopback callbacks, g
 
 These tests do **not** prove real ChatGPT authorization, plan eligibility, hosted remote-transfer acceptance, or inference. Validate those with an eligible ChatGPT account before release. Docker/mobile runtime verification was not run because the host lacked disk space and the Buildx endpoint was not accessible; no production server was restarted for this change.
 
+## Model options
+
+Open a model’s options in the chat picker and expand **Catalog capabilities** to see its advertised inputs, supported options and available plan or upgrade information. Catalog hints are not a guarantee of account access. Refresh the picker to check for changes.
+
+- **Speed** offers Standard (provider default), Fast and, where advertised, Ultrafast. Faster tiers can use more of your allowance. Existing Fast settings carry over.
+- **Image detail** offers Auto or Original on compatible models. Original asks the provider to inspect finer detail; it cannot restore pixels already removed during upload.
+
+Set options for the app, project or chat. More specific settings override broader ones.
+
 ## Context window
 
 When Codex lists a larger maximum than its default window, open the model’s options in the chat picker and choose **Context window**. Select either token count for App, Project or Chat, or inherit the broader setting. The chat header and matching assistant footers show prompt usage against that window. This only changes the local meter; it sends no API parameter and does not increase the model’s limit.

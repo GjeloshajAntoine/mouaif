@@ -172,6 +172,15 @@ function parseCatalog(json) {
       ? { maxContextWindow: Number(m.max_context_window) } : {}),
     ...(m.support_verbosity === true ? { supportsVerbosity: true } : {}),
     ...(Array.isArray(m.service_tiers) && m.service_tiers.some(t => t?.id === 'priority') ? { supportsPriority: true } : {}),
+    supportsUltrafast: Array.isArray(m.service_tiers) && m.service_tiers.some(t => t?.id === 'ultrafast'),
+    supportsOriginal: m.supports_image_detail_original === true,
+    // Display-only catalog hints. Never forward provider instructions or arbitrary flags.
+    catalogHints: {
+      ...(typeof m.supports_reasoning_effort_updates === 'boolean' ? { effortUpdates: m.supports_reasoning_effort_updates } : {}),
+      ...(typeof m.supports_parallel_tool_calls === 'boolean' ? { parallelTools: m.supports_parallel_tool_calls } : {}),
+      ...(typeof m.upgrade?.model === 'string' ? { upgrade: m.upgrade.model.slice(0, 128) } : {}),
+      ...(Array.isArray(m.available_in_plans) ? { plans: m.available_in_plans.filter(v => typeof v === 'string').slice(0, 20).map(v => v.slice(0, 48)) } : {})
+    },
     defaultParameters: {
     ...(['low', 'medium', 'high'].includes(m.default_verbosity) ? { verbosity: m.default_verbosity } : {}),
     ...(['none', 'auto', 'concise', 'detailed'].includes(m.default_reasoning_summary)
@@ -216,7 +225,7 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
         if (p?.type === 'text') return [{ type: assistant ? 'output_text' : 'input_text', text: p.text || '' }];
         if (!assistant && p?.type === 'input_text') return [{ type: 'input_text', text: p.text || '' }];
         if (!assistant && p?.type === 'image_url' && p.image_url?.url) return [{ type: 'input_image', image_url: p.image_url.url,
-          ...(p.image_url.detail ? { detail: p.image_url.detail } : {}) }];
+          ...(p.image_url.detail ? { detail: p.image_url.detail } : model.supportsOriginal && model.imageDetail === 'original' ? { detail: 'original' } : {}) }];
         return [];
       }) : []);
     if (content.length) input.push({ role: message.role, content });
@@ -245,7 +254,8 @@ function buildRequest(model, messages, _stream, specs, requestOpts) {
       body.parallel_tool_calls = model.parallelToolCalls !== false;
     }
   }
-  if (model.supportsPriority === true && model.fastMode === true) body.service_tier = 'priority';
+  if (model.supportsPriority === true && (model.fastMode === true || model.fastMode === 'fast')) body.service_tier = 'priority';
+  if (model.supportsUltrafast === true && model.fastMode === 'ultrafast') body.service_tier = 'ultrafast';
   if (model.supportsSearchTool === true && model.nativeWebSearch === true) {
     (body.tools ??= []).push({ type: 'web_search' });
   }
