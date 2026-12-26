@@ -436,7 +436,7 @@ try {
         assert.equal(await evaluate(`document.querySelector('.chat-view__scroll-nav').dataset.mode`), 'free',
         'repeat Previous never accidentally returns to Latest');
         assert.equal(await evaluate(`getComputedStyle(document.querySelector('.chat-view__usage-summary')).visibility`),
-        'hidden', 'reading history hides the header chips');
+        'visible', 'header usage stays visible while reading history');
         // A tap on the folded dots unfolds the rail without running a button,
         // and a tap outside it folds it again.
         await evaluate(`document.querySelector('.chat-view__scroll-nav').dataset.expanded = 'false'`);
@@ -468,7 +468,7 @@ try {
         assert.equal(await evaluate(`document.querySelector('.chat-view__scroll-nav').dataset.mode`), 'pinned', 'Latest resumes following replies');
         assert.equal(await evaluate(`document.activeElement.className`), 'chat-view__transcript', 'Latest returns focus to the transcript');
         assert.equal(await evaluate(`getComputedStyle(document.querySelector('.chat-view__usage-summary')).visibility`),
-        'visible', 'Latest restores the header chips');
+        'visible', 'header usage stays visible after returning to Latest');
         const details = await evaluate(`Array.from(document.querySelectorAll('.chat-msg--assistant'), row => [
         row.dataset.seq, row.querySelector('.chat-msg__role').textContent, !!row.querySelector('.chat-msg__meta')
         ])`);

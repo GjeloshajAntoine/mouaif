@@ -22,7 +22,7 @@ Only `context_window` used to be read, which silently dropped the window for Ope
 
 ### What the user sees
 
-Scroll up to hide **Context**, **Total** and **Balance** in the header. Scroll to the bottom or tap **Latest** to see them again.
+**Context**, **Total** and **Balance** (when available) stay visible in the header as you scroll. **Context** always refers to the latest reported prompt, not the message in view.
 
 Only the latest assistant reply shows its model and a usage line. When a new reply starts streaming, the previous reply loses those details. For example:
 
