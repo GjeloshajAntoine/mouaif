@@ -169,7 +169,8 @@ try {
   await sleep(50);
   await cdp.evaluate("const input=document.querySelector('#instant-mcp-app-path'); input.value='counter.js';input.dispatchEvent(new Event('input',{bubbles:true}));");
   await sleep(50);
-  await cdp.evaluate("document.querySelector('.instant-mcp-app button').click()");
+  const submitApp = () => cdp.evaluate("document.querySelector('.instant-mcp-app button[type=submit]').click()");
+  await submitApp();
   for (let i = 0; !imports.length && i < 100; i++) await sleep(50);
   assert.deepEqual(imports, [{ projectDir: '/fixture', name: 'On-the-fly app', path: 'counter.js' }], 'form serializes JSON');
   // Receiving the request is earlier than parsing its response and calling
@@ -308,18 +309,22 @@ try {
   assert(indexIn(order, 'Row 1004') < indexIn(order, 'fill-a') && indexIn(order, 'fill-a') < indexIn(order, 'Row 1100') && indexIn(order, 'Row 1100') < indexIn(order, 'Row 2000'), 'backfilled rows stay in order around the pinned app: ' + JSON.stringify(order));
   await cdp.evaluate("const upload=document.querySelector('#instant-mcp-app-file');const data=new DataTransfer();data.items.add(new File(['document.body.textContent=\"Uploaded\";'],'upload.js'));upload.files=data.files;upload.dispatchEvent(new Event('change',{bubbles:true}));");
   await sleep(50);
-  await cdp.evaluate("document.querySelector('.instant-mcp-app button').click()");
+  assert.equal(await cdp.evaluate("!!document.querySelector('.instant-mcp-app__clear')"), true, 'file can be cleared before submitting');
+  await submitApp();
   for (let i = 0; imports.length < 2 && i < 100; i++) await sleep(50);
   assert.deepEqual(imports[1], { projectDir: '/fixture', name: 'On-the-fly app', filename: 'upload.js', source: 'document.body.textContent="Uploaded";' });
+  for (let i = 0; i < 100 && await cdp.evaluate("document.querySelector('#instant-mcp-app-mode').disabled"); i++) await sleep(50);
+  assert.equal(await cdp.evaluate("document.querySelector('#instant-mcp-app-mode').disabled"), false, 'upload finished before changing modes');
   await cdp.evaluate("{const mode=document.querySelector('#instant-mcp-app-mode');mode.value='request';mode.dispatchEvent(new Event('change',{bubbles:true}));}");
   await sleep(50);
   await cdp.evaluate("{const input=document.querySelector('#instant-mcp-app-request');input.value='A checklist';input.dispatchEvent(new Event('input',{bubbles:true}));}");
   await sleep(50);
-  await cdp.evaluate("document.querySelector('.instant-mcp-app button').click()");
+  await submitApp();
   for (let i = 0; !requests.length && i < 100; i++) await sleep(50);
   assert.deepEqual(requests, [{ projectDir: '/fixture', name: 'On-the-fly app', request: 'A checklist' }]);
-  for (let i = 0; await cdp.evaluate('location.hash') !== '#/chat/devchat' && i < 100; i++) await sleep(50);
-  assert.equal(await cdp.evaluate('location.hash'), '#/chat/devchat', 'request opens separate development chat');
+  const draftHash = '#/chat/devchat?projectDir=%2Ffixture';
+  for (let i = 0; await cdp.evaluate('location.hash') !== draftHash && i < 100; i++) await sleep(50);
+  assert.equal(await cdp.evaluate('location.hash'), draftHash, 'request opens the draft in its project');
   console.log('PASS single-file SDK sandbox initialization/messaging, transparent light/dark/mobile pixels, fullscreen/author backgrounds, path/upload/request forms, chat navigation and 44px targets');
 } finally {
   cdp?.close();

@@ -43,6 +43,10 @@ OpenAI's documented remote-VM procedure is to complete OAuth locally with the sa
 4. On the remote VM, choose the file, enter its passphrase, and confirm **Import protected file**. `POST /api/auth/codex/import` requires confirmation text `IMPORT CHATGPT CREDENTIALS`, enforces a 128 KiB request ceiling and 64 KiB ciphertext ceiling, and authenticates the envelope before parsing it.
 5. Import always replaces the source host ID with the destination's persistent host ID. A new account may be imported without replacing an existing one. Replacing an existing registration requires selecting its exact account label and matching both validated subject and issued client ID. Legacy rows and different registrations are never overwritten.
 
+If the saved account is unavailable, the editor leaves **Account** blank rather than switching to another ready account. Select the matching registration before replacing credentials, even if it is signed out or plan usage is disabled. Choose **No account selected (import as new)** only for a new registration. To switch an existing connection, select a ready account and tap **Save**.
+
+If the editor reports that it imported the account but could not refresh the account list, reload the page. The credentials are already saved; do not import the file again.
+
 The transfer is a credential-migration mechanism, not a general mouaif backup. It does not include projects, API keys, MCP secrets, or `credentials.key`, and it does not revoke or erase the source credential.
 
 ## Models and public Responses inference

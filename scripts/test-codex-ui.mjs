@@ -304,6 +304,8 @@ try {
   await confirmDialog();
   await waitFor(`document.body.textContent.includes('Imported imported@example.com')`);
   assert.deepEqual(await evaluate('importShape'), { confirmation: 'IMPORT CHATGPT CREDENTIALS', passphraseLength: 21, format: 'mouaif-chatgpt', version: 1, account: '' });
+  await waitFor(`Array.from(document.querySelector('#sp-account').options).some(o => o.value === 'imported@example.com')`);
+  assert.equal(await evaluate(`document.querySelector('#sp-account').value`), '', 'import as new does not switch the edited connection');
   assert.equal(await evaluate(`document.querySelector('#sp-codex-passphrase').value`), '');
   assert.equal(await evaluate(`document.body.textContent.includes('Selected: fixture.mouaif-chatgpt')`), false, 'protected file selection is cleared');
   await assertMobile('protected transfer controls');
@@ -381,6 +383,19 @@ try {
   assert.equal(await evaluate(`sessionStorage.getItem('codexRemoteFlow')`), null);
   await assertMobile('remote paste completion');
   console.log('PASS remote deployment signs in by pasting the callback URL and fails closed on a wrong state');
+
+  // The saved registration is signed out and exactly one other account is ready.
+  await evaluate(`accountNames = ['ready@example.com', 'paste@example.com'];
+    accountDetails = accountDetails.filter(entry => accountNames.includes(entry.account));
+    Object.assign(accountDetails.find(entry => entry.account === 'ready@example.com'),
+      { signedOut: true, needsReauthentication: true, planEnabled: false });
+    mountEditor('unavailable')`);
+  await waitFor(`document.body.textContent.includes('Saved account: ready@example.com')`);
+  await evaluate(`setInput('#sp-name', 'Renamed')`);
+  await settle();
+  assert.equal(await evaluate(`document.querySelector('#sp-account').value`), '', 'no implicit account switch');
+  assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).some(b => b.textContent === 'Save')`), false);
+  await assertMobile('unavailable saved account');
 
   // Provider list health never calls the model endpoint for a legacy row.
   const modelRequestCount = await evaluate(`requests.filter(r => r.url.startsWith('/api/ai/models/live?')).length`);

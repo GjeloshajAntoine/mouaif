@@ -272,15 +272,14 @@ export function SettingsProviderEditView(props) {
     const list = accs[authNsForProvider(pid)] || [];
     const saved = (record && record.oauthAccount) || '';
     if (pid === 'codex') {
-      // Legacy and consent-declined accounts stay visible below, but neither
-      // is silently selected as an inference-ready account.
-      const official = list.filter((account) => {
-        const status = codexAccountStatus(account, accs);
-        return status.detail && status.state !== 'legacy';
-      });
-      const ready = official.filter((account) => codexAccountStatus(account, accs).usable);
-      if (saved && codexAccountStatus(saved, accs).usable) setOauthAccountVal(saved);
-      else setOauthAccountVal(ready.length === 1 ? ready[0] : '');
+      // The selection also authorizes credential replacement. Never substitute
+      // another account for an existing connection, even if only one is ready.
+      if (record) {
+        setOauthAccountVal(codexAccountStatus(saved, accs).usable ? saved : '');
+        return;
+      }
+      const ready = list.filter((account) => codexAccountStatus(account, accs).usable);
+      setOauthAccountVal(ready.length === 1 ? ready[0] : '');
       return;
     }
     if (saved && list.includes(saved)) setOauthAccountVal(saved);
@@ -654,26 +653,41 @@ export function SettingsProviderEditView(props) {
     // The server requires the exact account label to authorize replacement.
     // It validates this against the decrypted file; a mismatch is refused.
     if (selectedAccount) body.account = selectedAccount;
+    let imported;
     try {
       const r = await fetchJson('/api/auth/codex/import', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       });
       if (r.status !== 200) throw new Error((r.body && r.body.error) || 'Import failed (HTTP ' + r.status + ').');
-      const next = await loadAccounts({ force: true });
-      if (alive.current) {
-        setAccountsMap(next);
-        if (r.body.planEnabled === true) setOauthAccountVal(r.body.account || '');
-      }
-      transferSay('Imported ' + (r.body.account || 'ChatGPT account') + '. ChatGPT plan usage is ' + (r.body.planEnabled ? 'enabled.' : 'disabled; enable it before inference.'), r.body.planEnabled ? 'success' : 'error');
+      imported = r.body;
     } catch (e) {
       transferSay(e.message || 'Import failed.', 'error');
+      setTransferBusy(false);
+      return;
     } finally {
       body.passphrase = '';
       body.transfer = null;
       setTransferPassphrase('');
       setTransferFile(null);
       if (transferFileRef.current) transferFileRef.current.value = '';
-      setTransferBusy(false);
+    }
+
+    // The POST committed. A failed account refresh must not suggest replaying it.
+    if (!alive.current) return;
+    const message = 'Imported ' + (imported.account || 'ChatGPT account') + '. ChatGPT plan usage is '
+      + (imported.planEnabled ? 'enabled.' : 'disabled; enable it before inference.');
+    transferSay(message, 'success');
+    if (current?.oauthAccount === imported.account) setHealth(null);
+    try {
+      const next = await loadAccounts({ force: true });
+      if (!alive.current) return;
+      setAccountsMap(next);
+      // Import as new must not retarget an existing connection on the next Save.
+      if (!id && codexAccountStatus(imported.account, next).usable) setOauthAccountVal(imported.account);
+    } catch {
+      if (alive.current) transferSay(message + ' Could not refresh the account list. Reload this page instead of importing again.', 'success');
+    } finally {
+      if (alive.current) setTransferBusy(false);
     }
   }
 
@@ -849,6 +863,8 @@ export function SettingsProviderEditView(props) {
     codexTransferEligible(account, accountsMap)) : accounts;
   const codexAccounts = currentId === 'codex' ? accounts.map((account) => codexAccountStatus(account, accountsMap)) : [];
   const selectedCodexAccount = currentId === 'codex' ? codexAccountStatus(oauthAccountVal, accountsMap) : null;
+  const savedCodexAccount = currentId === 'codex' && current?.oauthAccount
+    ? codexAccountStatus(current.oauthAccount, accountsMap) : null;
   const hasAccounts = selectableAccounts.length > 0;
   const hintText = (choice && choice.hint) || (def && def.hint) || '';
   // An empty address falls back to the default, unless this choice has you give one.
@@ -891,14 +907,19 @@ export function SettingsProviderEditView(props) {
   ) : null;
   const accountRow = hasAccounts || currentId === 'codex' ? h('div', { class: 'row row--oauth' },
     h('label', { class: 'label', for: 'sp-account' }, 'Account'),
-    h('select', { class: 'input', id: 'sp-account', value: oauthAccountVal, onChange: (e) => setOauthAccountVal(e.target.value) },
+    savedCodexAccount && !savedCodexAccount.usable && !oauthAccountVal
+      ? h('p', { class: 'hint hint--compact' }, 'Saved account: ' + savedCodexAccount.displayName + '. ',
+          selectableAccounts.includes(savedCodexAccount.account)
+            ? 'Select this account to replace its credentials, or choose another account to use.'
+            : 'This account is unavailable. Sign in or choose another account to use.') : null,
+    h('select', { class: 'input', id: 'sp-account', value: oauthAccountVal, disabled: transferBusy, onChange: (e) => setOauthAccountVal(e.target.value) },
       currentId === 'codex' || selectableAccounts.length > 1 ? h('option', { value: '', disabled: currentId !== 'codex' },
       currentId === 'codex' ? 'No account selected (import as new)' : 'Choose an account') : null,
       selectableAccounts.map((account) => {
         const status = codexAccountStatus(account, accountsMap);
         const shown = status.displayName || account;
         return h('option', { key: account, value: account },
-          currentId === 'codex' && !status.planEnabled ? shown + ' — plan usage disabled' : shown);
+          currentId === 'codex' && !status.usable ? shown + ' — ' + status.label : shown);
         })
     )
   ) : null;

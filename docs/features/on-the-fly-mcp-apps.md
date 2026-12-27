@@ -47,7 +47,7 @@ Open **Settings → This project → MCP servers → Chat apps**. This is projec
 ### From a request
 
 1. Choose **Build with AI in a new chat**, enter a **Name**, and write a **Description**.
-2. Tap **Create draft chat**. A new chat opens with a reviewable draft containing the request, a unique output filename, and single-file/mobile/sandbox constraints.
+2. Tap **Create draft chat**. A new chat opens in the selected project with a reviewable draft containing the request, a unique output filename, and single-file/mobile/sandbox constraints. Its link includes the project folder so you can reopen the draft even after switching projects.
 3. Choose a model and send the draft. Normal file/shell/tool approvals still apply. Creating the draft does not run an AI request or spend provider credits.
 4. When the HTML file is ready, the agent can call `show_chat_app` with `path` to open the interactive app view directly in the chat.
 
@@ -90,7 +90,7 @@ Both endpoints use the main app's existing access gate and reject null/cross-sit
 
 | Method | Route | Body | Result |
 | --- | --- | --- | --- |
-| POST | `/api/mcp/apps/request` | `{ projectDir, name?, request }` | `201 { chatId, path, url }`; a new chat with an unsent development draft. |
+| POST | `/api/mcp/apps/request` | `{ projectDir, name?, request }` | `201 { chatId, path, url }`; a new chat with an unsent development draft. The URL is `#/chat/<chatId>?projectDir=<encoded project folder>`. |
 | POST | `/api/mcp/apps/import` | `{ projectDir, name?, path }` or `{ projectDir, name?, filename, source }` or `{ projectDir, name?, path, source }` | `201 { name, path, updated? }`; validates and saves or updates the single-file app without registering an MCP server. |
 
 App names are 1–100 characters; requests are non-empty and at most 16,000 characters. Source files are non-empty and at most 512 KiB; rendered HTML including the SDK must fit the MCP host's 1 MiB resource limit. Provide `path`, `filename` + `source`, or `path` + `source` (to update an existing file in place). Paths must be relative and resolve inside the project, including after symlink resolution. App storage symlinks resolving outside the project are rejected.

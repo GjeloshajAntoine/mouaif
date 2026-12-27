@@ -193,9 +193,12 @@ function createApp(projectDir, request, context = {}) {
     if (typeof body.request !== 'string' || !body.request.trim() || body.request.length > 16000) throw err('EBADINPUT', 'App request must be 1–16000 characters');
     const filename = newSourcePath(root);
     const chats = require('./chats.js');
-    const chat = chats.createChat(root, { title: 'Build app: ' + title });
-    chats.updateChat(root, chat.id, { draft: developmentDraft(body.request.trim(), filename) });
-    return { chatId: chat.id, path: filename, url: '#/chat/' + encodeURIComponent(chat.id) };
+    // Chat storage and navigation use the declared project key, even when
+    // the filesystem resolves it to a different directory via a symlink.
+    const chat = chats.createChat(owner, { title: 'Build app: ' + title });
+    chats.updateChat(owner, chat.id, { draft: developmentDraft(body.request.trim(), filename) });
+    const url = '#/chat/' + encodeURIComponent(chat.id) + '?projectDir=' + encodeURIComponent(owner);
+    return { chatId: chat.id, path: filename, url };
   }
   let filename;
   let updated = false;

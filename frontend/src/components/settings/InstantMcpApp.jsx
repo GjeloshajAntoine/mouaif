@@ -36,11 +36,11 @@ export function InstantMcpApp({ projectDir, embedded = false, onImported }) {
       if (!mounted.current) return;
       if (result.status !== 201) throw new Error(result.body?.error || 'HTTP ' + result.status);
       if (mode === 'request') {
-      setActiveProject(projectDir, '');
-      nav('chat/' + encodeURIComponent(result.body.chatId));
+        setActiveProject(projectDir, '');
+        nav('chat/' + encodeURIComponent(result.body.chatId) + '?projectDir=' + encodeURIComponent(projectDir));
       } else {
-      setStatus('Saved to ' + result.body.path + '. Ask any chat to open it.');
-      if (onImported) onImported();
+        setStatus('Saved to ' + result.body.path + '. Ask any chat to open it.');
+        if (onImported) onImported();
       }
     } catch (error) {
       if (mounted.current) setStatus(error.message || 'Could not add app');

@@ -63,6 +63,7 @@ async function post(route, body, headers = {}) {
 
     const requested = await post('request', { name: 'Checklist', request: 'A project checklist' });
     assert.equal(requested.status, 201);
+    assert.equal(requested.body.url, '#/chat/' + requested.body.chatId + '?projectDir=' + encodeURIComponent(projectDir));
     const chat = chats.getChat(projectDir, requested.body.chatId);
     assert.equal(chat.title, 'Build app: Checklist');
     assert.match(chat.draft, /A project checklist/);
