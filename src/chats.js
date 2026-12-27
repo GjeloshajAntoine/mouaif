@@ -71,9 +71,31 @@ function searchChats(projectDir, query, options) {
 if (!projectDir || typeof projectDir !== 'string') return [];
 return getChatDb().searchChats(projectDir, query, options || {});
 }
+// A compact precondition for replacing the attachment list. Hash the stored
+// fields in order without building another multi-megabyte JSON string.
+function withAttachmentRevision(chat) {
+  if (chat?.draftAttachments?.length) {
+    // Legacy imports may contain nulls, invalid types or missing data URLs.
+    chat.draftAttachments = messages.normalizeAttachments(chat.draftAttachments);
+    if (!chat.draftAttachments.length) {
+      delete chat.draftAttachments;
+      return chat;
+    }
+    // Internal reads (e.g. resolving tools) need not hash the image data.
+    Object.defineProperty(chat, 'draftAttachmentsRevision', { enumerable: true, get() {
+      const hash = crypto.createHash('sha256');
+      for (const item of chat.draftAttachments) {
+        hash.update(JSON.stringify([item.type, item.mimeType, item.name, item.dataUrl.length]));
+        hash.update(item.dataUrl);
+      }
+      return hash.digest('hex');
+    } });
+  }
+  return chat;
+}
 function getChat(projectDir, chatId) {
 if (!chatId || typeof chatId !== 'string') return null;
-return getChatDb().getChat(projectDir, chatId);
+return withAttachmentRevision(getChatDb().getChat(projectDir, chatId));
 }
 // resolvePromptSnapshot(projectDir, opts) -> snapshot | undefined
 //
@@ -307,7 +329,22 @@ dbPatch.toolAuth = Object.keys(next).length ? next : undefined;
 if (patch && Object.prototype.hasOwnProperty.call(patch, 'lastOpenedAt')) {
 dbPatch.lastOpenedAt = patch.lastOpenedAt;
 }
-return getChatDb().updateChat(projectDir, chatId, dbPatch);
+const db = getChatDb();
+if (Object.hasOwn(dbPatch, 'draftAttachments') && Object.hasOwn(patch, 'draftAttachmentsRevision')) {
+  // The tool may have appended between GET and PATCH. Reject the entire
+  // patch (including a send's draft clear) before writing any fields.
+  return settings.getDb().transaction(() => {
+    const current = getChat(projectDir, chatId);
+    if (!current) return null;
+    if (patch.draftAttachmentsRevision !== (current.draftAttachmentsRevision ?? null)) {
+      throw Object.assign(new Error('Draft attachments changed. Review the draft and try again.'), {
+        code: 'EDRAFTCONFLICT', chat: current
+      });
+    }
+    return withAttachmentRevision(db.updateChat(projectDir, chatId, dbPatch));
+  }).immediate();
+}
+return withAttachmentRevision(db.updateChat(projectDir, chatId, dbPatch));
 }
 function deleteChat(projectDir, chatId) {
 if (!chatId) return false;

@@ -114,6 +114,10 @@ Image attachments are also persisted as a chat-level draft. `chat_store`
 carries a `draft_attachments` column (JSON array), written alongside the text
 `draft` field. The composer restores it on reopen and clears it after a send.
 
+`GET /api/chats/:id` and successful PATCH responses include `chat.draftAttachmentsRevision` for nonempty drafts. `src/chats.js` computes a SHA-256 token over ordered, normalized attachment fields, not private annotation state. When replacing attachments, PATCH the revision of the last adopted snapshot (explicit `null` for empty). Omission preserves legacy unconditional writes. A mismatch rejects **all** fields in the SQLite transaction and returns HTTP 409 `{code: 'EDRAFTCONFLICT', error, chat}`. The chat list never includes the token.
+
+`chat/draftAttachments.js` carries concurrent appends through the per-chat queue, retrying at most twice. It does not merge unrelated replacements, silently truncate over-capacity drafts or retry a send clear against unseen files. Only adopted snapshots advance the base; unrelated echoes cannot. `imageInput.js` checks the same queue's lifetime after file reads. `node scripts/test-chat-draft-performance.js` exercises the hook, picker, Draft Craft and real chat handlers without listening on a port.
+
 - Build: [frontend/vite.config.js](../../../frontend/vite.config.js), `frontend/index.html`, [frontend/src/main.jsx](../../../frontend/src/main.jsx), [frontend/src/style.css](../../../frontend/src/style.css), [frontend/src/virtual-list.js](../../../frontend/src/virtual-list.js). Vite emits hashed assets under `frontend/dist/assets/`.
 - Server: [src/index.js](../../../src/index.js) → `handleChats()` handles `/api/chats/:id/messages[/:action]` and delegates streaming to `handleChatStream()`. The static `/` route prefers `frontend/dist/`, falls back to `frontend/` for dev.
 - Messages: per-chat storage in SQLite database `~/.mouaif/store.sqlite`.

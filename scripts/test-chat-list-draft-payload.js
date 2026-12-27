@@ -59,7 +59,8 @@ async function main() {
   const expected = Object.assign({}, full);
   delete expected.draft;
   delete expected.draftAttachments;
-  assert.deepEqual(summary, expected, 'a list row carries every field of the full chat record');
+  delete expected.draftAttachmentsRevision;
+  assert.deepEqual(summary, expected, 'a list row carries every non-draft field of the full chat record');
 
   const server = createServer(0);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

@@ -145,7 +145,9 @@ patch.draft = before ? before + '\n\n' + payload.text.trim() : payload.text.trim
 }
 if (hasImage) {
 const attachments = Array.isArray(chat.draftAttachments) ? chat.draftAttachments.slice() : [];
-patch.draftAttachments = toPublicImageAttachments(attachments.concat([payload.image]).slice(0, 8));
+if (attachments.length >= 8) throw new Error('Up to 8 attachments per message. Remove one and try again.');
+patch.draftAttachmentsRevision = chat.draftAttachmentsRevision ?? null;
+patch.draftAttachments = toPublicImageAttachments(attachments.concat([payload.image]));
 }
 const update = await fetchDraftJson('/api/chats/' + encodeURIComponent(chatId), {
 method: 'PATCH',

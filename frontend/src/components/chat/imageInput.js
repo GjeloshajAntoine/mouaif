@@ -36,7 +36,7 @@ export function fileToImageAttachment(file, allowAudio = false) {
 // the image-attachments list (capped at 8). Surface a status pill
 // so the user knows something happened. When updateChat is provided,
 // the new list is persisted as the chat's image draft.
-export async function addImagesFromFiles(files, { setImageAttachments, setChatStatus, updateChat, allowAudio = false }) {
+export async function addImagesFromFiles(files, { setImageAttachments, setChatStatus, updateChat, allowAudio = false, isCurrent = () => true }) {
   const selected = Array.from(files || []);
   if (selected.some(f => /^audio\//i.test(f?.type || '') && (!allowAudio || !isAudio(f)))) {
     setChatStatus('Choose WAV or MP3 with a ChatGPT audio model', 'error');
@@ -46,6 +46,8 @@ export async function addImagesFromFiles(files, { setImageAttachments, setChatSt
   if (!list.length) return;
   try {
     const readItems = (await Promise.all(list.slice(0, 8).map(f => fileToImageAttachment(f, allowAudio)))).filter(Boolean);
+    // A chat switch or unmount may have flushed and reset the composer.
+    if (!isCurrent()) return;
     const items = readItems.map(toPublicImageAttachment).filter(Boolean);
     if (list.some(isAudio) && items.length !== list.length) {
       setChatStatus('Use up to 8 attachments; audio must be nonempty and under 9 MiB', 'error');
@@ -55,21 +57,23 @@ export async function addImagesFromFiles(files, { setImageAttachments, setChatSt
       setChatStatus('image is too large', 'error');
       return;
     }
-    let full = false;
+    const audio = items.some(a => a.type === 'audio');
+    let next, added = 0;
+    // The ref-backed setter runs synchronously. Count against the live
+    // composer, not the selection or the number read before capacity checks.
     setImageAttachments((prev) => {
-      if (items.some(a => a.type === 'audio') && prev.length + items.length > 8) { full = true; return prev; }
-      const next = prev.concat(items).slice(0, 8);
-      if (updateChat) updateChat({ draftAttachments: toPublicImageAttachments(next) }).catch(() => {});
+      const slots = 8 - prev.length;
+      if (slots <= 0 || (audio && items.length > slots)) return prev;
+      added = Math.min(slots, items.length);
+      next = prev.concat(items.slice(0, added));
       return next;
     });
-    if (full) return setChatStatus('Up to 8 attachments per message', 'error');
-    if (items.some(a => a.type === 'audio')) return setChatStatus('audio attached', 'success');
-    setChatStatus(
-      items.length === 1 ? 'image attached' : (items.length + ' images attached'),
-      'success'
-    );
+    if (!added) return setChatStatus('Up to 8 attachments per message', 'error');
+    if (updateChat) updateChat({ draftAttachments: toPublicImageAttachments(next) }).catch(() => {});
+    const kind = audio ? 'attachment' : 'image';
+    setChatStatus(added === 1 ? (audio ? 'audio attached' : 'image attached') : `${added} ${kind}s attached`, 'success');
   } catch {
-    setChatStatus('could not read attachment', 'error');
+    if (isCurrent()) setChatStatus('could not read attachment', 'error');
   }
 }
 

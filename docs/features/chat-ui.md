@@ -24,6 +24,7 @@ Choose a model in the header, then type your request in the composer at the bott
 - **Prompt profiles** — pick between `Very small`, `Average`, and `Extensive` prompt profiles when starting a new chat.
 - **Custom prompt presets** — attach custom system prompts from the chat options menu.
 - **Draft preservation** — unsent text and image attachments are preserved per chat so you never lose your place. The composer stays editable while a send is being prepared. If its text or images change during persistence, the send stops without posting the outdated message, keeps and saves the edited draft, and asks you to send again. Retrying a failed turn leaves any newer composer draft untouched. When you leave a chat, the latest draft is saved after any earlier autosaves finish. This includes deleting all the text, so a delayed autosave won’t bring back a deleted draft.
+- **Attachments** — each draft holds up to eight files. The picker reports how many images fit. Wait for the attachment chips before leaving the chat: unfinished reads are discarded. If a tool adds an image while you edit, the composer keeps that image too. If the combined draft is full, review the saved attachments and remove one before trying again.
 - **Trace export** — export the full event trace of a chat session directly from the chat menu.
 
 ## Keyboard & Mobile considerations

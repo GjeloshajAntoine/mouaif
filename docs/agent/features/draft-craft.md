@@ -13,11 +13,12 @@ Content-Type: application/json
 {
   "projectDir": "/path/to/project",
   "draft": "existing draft\n\nselected code",
-  "draftAttachments": []
+  "draftAttachmentsRevision": null,
+  "draftAttachments": [{"type":"image", "mimeType":"image/png", "dataUrl":"data:image/png;base64,..."}]
 }
 ```
 
-Draft Craft never sends a message and never starts a model run. Image drafts keep the existing eight-image limit.
+Image writes pass `chat.draftAttachmentsRevision` from GET (`null` for an empty list). A conflict returns 409 and leaves the sheet open for a fresh read on retry. Text-only additions omit both attachment fields. Draft Craft never sends a message and never starts a model run. Image drafts keep the existing eight-attachment limit.
 
 ## Annotator reuse
 

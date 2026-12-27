@@ -148,6 +148,10 @@ export async function applyMouaifToolResult(data, state, refs) {
   const input = refs.promptInput && refs.promptInput.current;
   const draftBefore = input ? input.value : '';
   const imagesBefore = state.imageAttachments;
+  const attachments = state._chatSaveSession?.attachments;
+  // Don't install a GET taken while optimistic writes were in flight. Its
+  // revision may cover items the composer has never displayed or removed.
+  const writingImages = attachments?.pending;
   try {
     const r = await fetchJson('/api/chats/' + encodeURIComponent(chatId) + '?projectDir=' + encodeURIComponent(projectDir));
     if (state.props.projectDir !== projectDir || state.props.chatId !== chatId || state.session !== session
@@ -171,7 +175,10 @@ export async function applyMouaifToolResult(data, state, refs) {
     autoresize(refs);
     }
     if (fields.includes('draftAttachments') && state.imageAttachments === imagesBefore
-      && typeof state._setImageAttachments === 'function') state._setImageAttachments(fresh.draftAttachments || []);
+    && !writingImages && !attachments?.pending && typeof state._setImageAttachments === 'function') {
+    attachments?.adopt(fresh);
+    state._setImageAttachments(fresh.draftAttachments || []);
+    }
     if (fields.includes('modelId') || fields.includes('providerId')) {
       state._persistedModelPair = (fresh.providerId || '') + '|' + (fresh.modelId || '');
     }

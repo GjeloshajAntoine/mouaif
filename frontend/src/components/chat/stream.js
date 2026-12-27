@@ -1080,8 +1080,8 @@ if (customAction) return runCustomAction(customAction, state, refs);
     if (typeof state._setRunningVisible === 'function') state._setRunningVisible(false);
     if (refs.sendBtn.current) refs.sendBtn.current.disabled = false;
     if (state.cancelRequested) setChatStatus(refs, 'Stopped — nothing sent.', 'success');
-    else if (preparationFailed) setChatStatus(refs, 'Could not prepare message — your draft is unchanged. Try sending again.', 'error');
-    else setChatStatus(refs, 'Draft changed while preparing — nothing sent. Send again when ready.', 'busy');
+    else if (draftChanged) setChatStatus(refs, 'Draft changed while preparing — nothing sent. Send again when ready.', 'busy');
+    else setChatStatus(refs, 'Could not prepare message — your draft is unchanged. Try sending again.', 'error');
     return;
   }
   setChatStatus(refs, 'streaming…', 'busy');

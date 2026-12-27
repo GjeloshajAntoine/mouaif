@@ -14,7 +14,7 @@
 // outer JSX (chat, providers, etc.) and use `useState` instead of
 // living on `state`.
 
-import { useState, useRef, useEffect, useCallback } from 'preact/hooks';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'preact/hooks';
 import { connectionType, fetchJson, loadModels, loadApp } from '../../api.js';
 import { cliProvider } from '../../providerChoices.js';
 import { takePrefetchedChat, chatUrl, chatMessagesUrl } from '../../chatPrefetch.js';
@@ -47,6 +47,7 @@ import { subscribeLiveEvents } from '../../liveEvents.js';
 // The chat's only poll: while the app event stream cannot be opened.
 const FALLBACK_POLL_MS = 15000;
 import { addImagesFromFiles, removeImageAttachment } from './imageInput.js';
+import { createAttachmentDraft } from './draftAttachments.js';
 import { rebaseAnnotationStarts, toPublicImageAttachments } from './annotation.js';
 import { fileOrbFromApp, FILE_ORB_DEFAULT } from './fileOrb.js';
 import { composerToolsFromApp, COMPOSER_TOOLS_DEFAULT } from './composerTools.js';
@@ -283,9 +284,11 @@ const switcherRefreshArmed = useRef(false);
   // are updated together.
   const imageAttachmentsRef = useRef([]);
   function setImageAttachments(v) {
+    const next = typeof v === 'function' ? v(imageAttachmentsRef.current) : v;
+    if (next === imageAttachmentsRef.current) return;
     refs._draftVersion++;
-    imageAttachmentsRef.current = typeof v === 'function' ? v(imageAttachmentsRef.current) : v;
-    setImageAttachmentsState(imageAttachmentsRef.current);
+    imageAttachmentsRef.current = next;
+    setImageAttachmentsState(next);
   }
   const composerTextRef = useRef('');
   function setComposerText(value) {
@@ -628,6 +631,13 @@ state._setCustomActions(response.body.actions);
     state._chatAuthOverrides = chatOverrides;
   }
   state._applyChatAuthResponse = applyChatAuthResponse;
+  // Capture the queue in this chat's callbacks, including the outgoing
+  // cleanup. Switching away and back creates a distinct session.
+  const saveSession = useMemo(() => ({
+    projectDir, chatId, tail: Promise.resolve(), seq: 0, latest: new Map(),
+    attachments: createAttachmentDraft(), closed: false
+  }), [projectDir, chatId]);
+  state._chatSaveSession = saveSession;
   const updateChatBound = useCallback(async (patch) => {
     if (!projectDir || !chatId) return;
     const safePatch = Object.assign({}, patch || {});
@@ -637,27 +647,33 @@ state._setCustomActions(response.body.actions);
     // Keep writes in invocation order on the server as well as in the UI.
     // A field's older echo cannot replace a newer optimistic choice, even
     // when the newer PATCH is still waiting in this queue.
-    let session = state._chatSaveSession;
-    if (!session || session.projectDir !== projectDir || session.chatId !== chatId) {
-    session = { projectDir, chatId, tail: Promise.resolve(), seq: 0, latest: new Map() };
-    state._chatSaveSession = session;
-    }
+    const session = saveSession;
+    const active = () => !session.closed && state._chatSaveSession === session;
     const patchKeys = Object.keys(safePatch);
     const responseKeys = patchKeys.includes('promptId') ? patchKeys.concat('promptSnapshot') : patchKeys;
     const ticket = ++session.seq;
     for (const key of responseKeys) session.latest.set(key, ticket);
-    const request = session.tail.then(() => fetchJson('/api/chats/' + encodeURIComponent(chatId), {
+    const sendPatch = body => fetchJson('/api/chats/' + encodeURIComponent(chatId), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(Object.assign({ projectDir }, safePatch))
-    }));
+    body: JSON.stringify({ projectDir, ...body })
+    });
+    function publishAdditions(additions, saved) {
+    if (!active()) return;
+    setImageAttachments(current => current.length + additions.length > 8
+      ? saved : current.concat(additions));
+    }
+    const write = patchKeys.includes('draftAttachments')
+    ? session.attachments.enqueue(safePatch, sendPatch, publishAdditions)
+    : () => sendPatch(safePatch);
+    const request = session.tail.then(write);
     session.tail = request.catch(() => {});
     const r = await request;
     // Persist to the original chat, but never apply a late acknowledgement
     // (including a queued skill save) to the chat now mounted in this hook.
-    if (state.props.projectDir !== projectDir || state.props.chatId !== chatId) return r.status === 200;
+    if (!active() || state.props.projectDir !== projectDir || state.props.chatId !== chatId) return r.status === 200;
     if (r.status !== 200) {
-    if (status.current) status.current.textContent = 'HTTP ' + r.status;
+    if (status.current) status.current.textContent = r.body?.error || 'HTTP ' + r.status;
     return false;
     }
     // The response contains the entire chat, but it acknowledges only the
@@ -684,7 +700,7 @@ state._setCustomActions(response.body.actions);
     // and closes the free-form field; a custom number keeps it open).
     if (typeof state._onChatChanged === 'function') state._onChatChanged();
     return true;
-  }, [projectDir, chatId]);
+  }, [projectDir, chatId, saveSession]);
 
   function updateModelTriggerLocal() {
     // The trigger is now rendered declaratively by ModelPickerField, so
@@ -1089,8 +1105,9 @@ loadApp({ force: true }).catch(() => null)
             setComposerText(c.draft);
             autoresize(refs);
           }
+          saveSession.attachments.adopt(c);
           if (Array.isArray(c.draftAttachments) && c.draftAttachments.length) {
-            setImageAttachments(c.draftAttachments);
+          setImageAttachments(c.draftAttachments);
           }
         }
 persistedModelPair.current = (c.providerId || '') + '|' + (c.modelId || '');
@@ -1308,7 +1325,7 @@ state.syncAfterHistory = false;
       cancelled = true;
       if (el) delete el.dataset.loadingHeader;
     };
-  }, [projectDir, chatId, loadAttempt]);
+  }, [projectDir, chatId, loadAttempt, saveSession]);
 
   // fetchLiveForProviderLocal — direct write into liveByProvider
   // without going through modelPicker.fetchLiveForProvider (which
@@ -1517,6 +1534,7 @@ state.syncAfterHistory = false;
   // updateChatBound so the final snapshot follows any queued autosaves.
   useEffect(() => {
     return () => {
+      saveSession.closed = true;
       const el = refs.promptInput.current;
       const outgoingText = el ? el.value : '';
       const outgoingAtts = imageAttachmentsRef.current;
@@ -1527,7 +1545,7 @@ state.syncAfterHistory = false;
       }
       // An empty pending draft is a deletion, not an untouched composer.
       if (projectDir && chatId && (hadPendingDraftSave || outgoingText || outgoingAtts.length)) {
-        updateChatBound({ draft: outgoingText, draftAttachments: outgoingAtts.length ? outgoingAtts : null }).catch(() => {});
+        updateChatBound({ draft: outgoingText, draftAttachments: outgoingAtts }).catch(() => {});
       }
       if (el) {
         el.value = '';
@@ -1535,8 +1553,9 @@ state.syncAfterHistory = false;
       }
       setComposerText('');
       setImageAttachments([]);
+      refs._draftVersion = 0;
     };
-  }, [chatId, projectDir, updateChatBound]);
+  }, [chatId, projectDir, updateChatBound, saveSession]);
   useEffect(() => () => {
     stopStreamRecovery(state);
 
@@ -1774,6 +1793,12 @@ state.syncAfterHistory = false;
     };
   }, [chatId, projectDir]);
 
+  const addFiles = files => addImagesFromFiles(files, {
+    allowAudio, setImageAttachments, updateChat: updateChatBound,
+    setChatStatus: (txt, st) => setChatStatus(refs, txt, st),
+    isCurrent: () => !saveSession.closed && state._chatSaveSession === saveSession
+  });
+
   return {
     state, refs,
     retryQueued: !!pendingRetry && runningVisible,
@@ -1831,12 +1856,10 @@ customActions: state.customActions
       const files = e.clipboardData && e.clipboardData.files;
       if (files && Array.from(files).some((f) => /^(image|audio)\//i.test(f.type || ''))) {
         e.preventDefault();
-        addImagesFromFiles(files, { allowAudio, setImageAttachments, setChatStatus: (txt, st) => setChatStatus(refs, txt, st), updateChat: updateChatBound });
+        addFiles(files);
       }
-    },
-    onImagePickerChange: (e) => {
-      addImagesFromFiles(e.currentTarget.files, { allowAudio, setImageAttachments, setChatStatus: (txt, st) => setChatStatus(refs, txt, st), updateChat: updateChatBound });
-    },
+      },
+      onImagePickerChange: e => addFiles(e.currentTarget.files),
     onRemoveImage: (idx) => removeImageAttachment(idx, setImageAttachments, updateChatBound),
     // Scroll to a persisted message by seq, loading older pages first when it is
     // not on screen yet. Used by the run list for a recurring task.

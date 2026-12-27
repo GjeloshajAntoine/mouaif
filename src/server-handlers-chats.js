@@ -228,11 +228,14 @@ if (typeof safeBody.promptId !== 'string' || !prompts.getPrompt(dir, safeBody.pr
 return sendJSON(res, 400, { error: 'Unknown promptId' });
 }
 }
-const chat = chats.updateChat(dir, id, safeBody);
-      if (!chat) return sendJSON(res, 404, { error: 'Chat not found', id });
-      return sendJSON(res, 200, { chat });
-    } catch (e) {
-      return sendJSON(res, chatError(e), { error: e.message, code: e.code || 'INTERNAL' });
+  // Browser attachment writes include draftAttachmentsRevision (null
+  // for an empty draft). Legacy callers can still PATCH without a token.
+  const chat = chats.updateChat(dir, id, safeBody);
+  if (!chat) return sendJSON(res, 404, { error: 'Chat not found', id });
+  return sendJSON(res, 200, { chat });
+  } catch (e) {
+  if (e.code === 'EDRAFTCONFLICT') return sendJSON(res, 409, { error: e.message, code: e.code, chat: e.chat });
+  return sendJSON(res, chatError(e), { error: e.message, code: e.code || 'INTERNAL' });
     }
   }
 

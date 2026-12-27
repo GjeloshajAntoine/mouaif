@@ -388,7 +388,10 @@ refs.promptInput.current.value = chat.draft || '';
 setComposerText(chat.draft || '');
 if (refs._autoresize) refs._autoresize();
 }
+if (!chatState._chatSaveSession.attachments.pending) {
+chatState._chatSaveSession.attachments.adopt(chat);
 setImageAttachments(Array.isArray(chat.draftAttachments) ? chat.draftAttachments : []);
+}
 }
 // Reusable image annotator for the composer: tapping an attached image
 // chip opens the Draft Craft annotator, and the annotated image replaces

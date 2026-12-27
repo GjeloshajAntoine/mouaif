@@ -42,6 +42,8 @@ Use this to send a screenshot of the page you are debugging to any chat.
 5. **Choose where it goes.** Pick a **Project**, then a chat, and tap **Add to draft**. The sheet confirms with *Added with Draft Craft.*
 6. **Review and send.** Open that chat: the image is attached and the text is in the draft, ready to send.
 
+If another image arrived while you were adding yours, the sheet asks you to retry instead of overwriting it. If the draft already holds eight attachments, remove one before trying again.
+
 ![Choosing the project and chat for an annotated image](./images/draft-craft/add-to-draft-360.png)
 
 The text added with an Inspector image starts with the page title and URL, so the model knows which page it shows.
