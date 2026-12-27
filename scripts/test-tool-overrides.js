@@ -12,6 +12,10 @@ const home = fs.mkdtempSync(path.join(os.homedir(), '.mouaif-tool-overrides-'));
 process.env.MOUAIF_HOME = home;
 const settings = require('../src/settings.js');
 const overrides = require('../src/toolOverrides.js');
+process.on('exit', () => {
+  settings.close();
+  fs.rmSync(home, { recursive: true, force: true });
+});
 
 const spec = () => ({
   type: 'function',
@@ -97,9 +101,12 @@ assert.equal(overrides.normalize({ t: { description: 'x'.repeat(5000) } }).t.des
 }
 
 // ---- stored in the project settings ---------------------------------------
+const projectDir = path.join(home, 'project');
+fs.mkdirSync(projectDir);
 {
-  const projectDir = path.join(home, 'project');
-  fs.mkdirSync(projectDir);
+  const defaults = settings.getResolved(projectDir);
+  assert.deepEqual(defaults.toolOverrides, {}, 'new projects have an empty legacy map');
+  assert.deepEqual(defaults.toolWording, { active: '', sets: {} }, 'new projects use Built-in wording');
   assert.deepEqual(overrides.overridesFor(projectDir), {}, 'no override by default');
   assert.deepEqual(overrides.overridesFor(''), {});
   settings.setProject(projectDir, { toolOverrides: { shell: { description: 'Execute', fields: { cmd: 'command', bad: 1 } }, junk: 4 } });
@@ -123,15 +130,41 @@ assert.equal(overrides.normalize({ t: { description: 'x'.repeat(5000) } }).t.des
     'empty sets still read the legacy map');
 }
 
-// ---- wiring ---------------------------------------------------------------
-{
-  const stream = fs.readFileSync(require.resolve('../src/ai-stream.js'), 'utf8');
-  assert.match(stream, /toolOverridesMod\.prune\(toolSpecs, toolOverridesMod\.overridesFor\(opts\.projectDir\)\)/);
-  assert.match(stream, /restoreArgs\(c\.name, args, cx\.toolOverrides\)/);
-  assert.match(stream, /!opts\.singleToolCall/, 'a direct composer call already speaks original names');
-  assert.match(fs.readFileSync(require.resolve('../src/settings.js'), 'utf8'), /toolOverrides: \{\}/);
-  assert.match(fs.readFileSync(require.resolve('../src/settings.js'), 'utf8'), /toolWording: \{ active: '', sets: \{\} \}/);
+// ---- project wording through advertisement and dispatch -------------------
+async function testStreamWording() {
+  const { collectToolSpecs, runSingleToolCall } = require('../src/ai-stream.js');
+  const progress = require('../src/tools/progress.js');
+  const tools = {
+    report_progress: { description: 'Track work', fields: { title: 'task', unknown: 'unused' } },
+    missing: { description: 'Not advertised' }
+  };
+  settings.setProject(projectDir, { toolWording: { active: 'custom', sets: { custom: { name: 'Custom', tools } } } });
+  const opts = { projectDir, enabledTools: ['report_progress'] };
+  const surface = collectToolSpecs(opts);
+  assert.deepEqual(surface.toolOverrides, { report_progress: { description: 'Track work', fields: { title: 'task' } } },
+    'the stream keeps only overrides supported by the real specs');
+  const advertised = surface.visibleToolSpecs.find(s => s.function.name === 'report_progress').function;
+  assert.equal(advertised.description, 'Track work');
+  assert.ok('task' in advertised.parameters.properties);
+  assert.ok(!('title' in advertised.parameters.properties));
+
+  const call = { name: 'report_progress', arguments: JSON.stringify({ task: 'Testing', current: 1, total: 2 }) };
+  const { exec } = await runSingleToolCall(call, {
+    ...surface, opts, onEvent() {},
+    dispatchTool: (name, args) => progress.buildResult(args),
+    modelContentForTool: (name, result) => result.content,
+    toolResultImageParts: () => [],
+    getLastToolCallKey: () => null, setLastToolCallKey() {},
+    getRepeatedToolCallCount: () => 0, setRepeatedToolCallCount() {}
+  });
+  assert.deepEqual(exec.result, { title: 'Testing', current: 1, total: 2 }, 'dispatch receives original field names');
+
+  const direct = collectToolSpecs({ ...opts, singleToolCall: { name: 'report_progress' } });
+  assert.deepEqual(direct.toolOverrides, {}, 'a direct composer call already speaks original names');
+  assert.deepEqual(direct.visibleToolSpecs.find(s => s.function.name === 'report_progress'), progress.SPEC);
 }
 
-fs.rmSync(home, { recursive: true, force: true });
-console.log('tool overrides: ok');
+testStreamWording().then(() => console.log('tool overrides: ok')).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

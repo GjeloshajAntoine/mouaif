@@ -145,8 +145,8 @@ assert.deepEqual(plain(m.searchTools([{ name: 'read_file', description: 'Read a 
 // ---- wiring ---------------------------------------------------------------
 assert.match(read('frontend/src/routes.js'), /exactOrQuery\('settings\/project\/tool-overrides'[\s\S]*?name: 'settingsProjectToolOverrides'/);
 const app = read('frontend/src/components/App.jsx');
-assert.match(app, /settingsProjectToolOverrides: \[ToolOverridesPageView/);
-assert.match(app, /LAZY_ROUTE_NAMES[\s\S]*'settingsProjectToolOverrides'/);
+assert.match(app, /const ToolOverridesPageView = lazyNamed\(\(\) => import\('\.\/ToolOverridesPage\.jsx'\)/);
+assert.match(app, /settingsProjectToolOverrides: routeEntry\(ToolOverridesPageView, [^\n]*fullPage: true, lazy: true/);
 const project = read('frontend/src/components/SettingsProject.jsx');
 const tree = project.indexOf('h(ToolTree');
 const link = project.indexOf("settingsLink('settings/project/tool-overrides'");
