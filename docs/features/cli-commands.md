@@ -153,7 +153,9 @@ Only needed if you used a very old mouaif that saved chats as `.mouaif.messages.
 mouaif import-chats ~/code/my-app --skip-existing
 ```
 
-The command prints how many chats and messages it imported and lists any file it could not read, without stopping. The JSON files are left in place.
+The command counts new chats, added messages and unchanged chats separately. It validates each transcript before saving that chat. A bad transcript leaves the chat unchanged, other chats still import, and the command exits with code `1` if any failed. The JSON files are left in place.
+
+After fixing a file, retry with `--skip-existing`. If the stored history is shorter and matches the start of the file, only the missing messages are appended. A conflicting prefix is reported instead of overwriting history. Chats already as long as the file are skipped.
 
 ## Environment variables
 

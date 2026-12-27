@@ -11,8 +11,8 @@
 // src/chats.js and src/messages.js, which route through this module.
 // It is the only chat/message storage backend.
 
-const path = require('path');
-const { assertChatId, CHAT_ID_RE, normalizeMessage } = require('./messages.js');
+const { isDeepStrictEqual } = require('node:util');
+const { messagesFilePath, normalizeMessage } = require('./messages.js');
 // The trigram accelerator behind searchChats(). Kept in its own module because
 // it owns extra tables and a query shape of its own; this file only delegates.
 const chatSearch = require('./chat-search.js');
@@ -1418,66 +1418,73 @@ function addChatCost(projectDir, chatId, amount) {
 
 function importFromJson(projectDir, opts) {
   ensureTables();
-  const fs = require('fs');
   const settings = require('./settings.js');
+  const d = settings.getDb();
   const chatsFile = settings.getProjectPath(projectDir);
-  const imported = { chats: 0, messages: 0, errors: [] };
-
+  const imported = { chats: 0, messages: 0, skipped: 0, errors: [] };
   let project;
   try {
     project = settings.readProjectJson(chatsFile);
+    if (!project || typeof project !== 'object' || Array.isArray(project) ||
+        (project.chats !== undefined && !Array.isArray(project.chats))) {
+      throw new Error('Expected a project object with an optional chats array');
+    }
   } catch (e) {
     imported.errors.push('Failed to read ' + chatsFile + ': ' + e.message);
     return imported;
   }
 
-  const rawChats = Array.isArray(project.chats) ? project.chats : [];
-  for (const chat of rawChats) {
-    if (!chat || !chat.id || !CHAT_ID_RE.test(chat.id)) continue;
-    try {
-      const skipExisting = opts && opts.skipExisting;
-      if (skipExisting && getChat(projectDir, chat.id)) {
-        // Chat already in DB; still import messages if missing.
-        if (getMessageCount(projectDir, chat.id) === 0) {
-          importMessagesFromJson(projectDir, chat.id, imported);
+  // Keep the prefix check and write under the same lock. Never rewrite a
+  // recovered prefix: it can carry newer wire data or child transcripts.
+  const commit = d.transaction((chat, source, list) => {
+    const exists = !!getChat(projectDir, chat.id);
+    if (exists && !opts?.skipExisting) throw new Error('Already exists; retry with --skip-existing');
+    const count = getMessageCount(projectDir, chat.id);
+    if (!exists && count) throw new Error('Existing messages have no chat metadata');
+    if (exists && count >= list.length) return { created: false, added: 0 };
+    if (!exists) createChat(projectDir, { ...chat, totalCost: null });
+    if (!count) {
+      if (list.length) replaceMessages(projectDir, chat.id, list);
+    } else {
+      const rows = d.prepare('SELECT * FROM message_store WHERE project_dir = ? AND chat_id = ? ORDER BY seq').all(projectDir, chat.id);
+      for (const [i, row] of rows.entries()) {
+        const expected = messageToRow(projectDir, chat.id, row.seq, list[i]);
+        // Legacy rows without timestamps got the import time on first read.
+        if (!source[i].ts) expected.ts = row.ts;
+        if (expected.role === 'tool' && ['subagent', 'functions.subagent'].includes(expected.name)) {
+          const child = subagentChatStore.extractSubagentChat(expected.content);
+          if (child && isDeepStrictEqual(JSON.parse(child.chatJson), subagentChatStore.getSubagentChat(d, projectDir, chat.id, row.seq))) {
+            expected.content = child.strippedContent;
+          }
         }
-        imported.chats++;
-        continue;
+        if (Object.keys(expected).some(key => expected[key] !== row[key])) {
+          throw new Error('Stored history differs at message ' + (i + 1) + '; no messages added');
+        }
       }
-      createChat(projectDir, chat);
-      imported.chats++;
-      importMessagesFromJson(projectDir, chat.id, imported);
+      for (let i = count; i < list.length; i++) appendMessage(projectDir, chat.id, list[i]);
+    }
+    return { created: !exists, added: list.length - count };
+  });
+
+  for (const [index, chat] of (project.chats || []).entries()) {
+    try {
+      const file = messagesFilePath(projectDir, chat?.id);
+      const raw = settings.readProjectJson(file, { messages: [] });
+      if (!Array.isArray(raw?.messages)) throw new Error('Expected a messages array in ' + file);
+      const list = raw.messages.map((m, i) => {
+        const message = normalizeMessage(m);
+        if (!message) throw new Error('Invalid message ' + (i + 1) + ' in ' + file);
+        return message;
+      });
+      const { created, added } = commit.immediate(chat, raw.messages, list);
+      if (created) imported.chats++;
+      else if (!added) imported.skipped++;
+      imported.messages += added;
     } catch (e) {
-      imported.errors.push('Chat ' + chat.id + ': ' + e.message);
+      imported.errors.push('Chat ' + (chat?.id || '#' + (index + 1)) + ': ' + e.message);
     }
   }
-
   return imported;
-}
-
-function importMessagesFromJson(projectDir, chatId, imported) {
-  const fs = require('fs');
-  const settings = require('./settings.js');
-  const messagesPath = path.join(projectDir, '.mouaif.messages.' + chatId + '.json');
-  if (!fs.existsSync(messagesPath)) return;
-  try {
-    const raw = settings.readProjectJson(messagesPath);
-    const list = Array.isArray(raw.messages) ? raw.messages : [];
-    const normalized = [];
-    for (const m of list) {
-      const n = normalizeMessage(m);
-      if (n) normalized.push(n);
-    }
-    if (normalized.length === 0) return;
-    if (getMessageCount(projectDir, chatId) >= normalized.length) {
-      imported.messages += normalized.length;
-      return;
-    }
-    replaceMessages(projectDir, chatId, normalized);
-    imported.messages += normalized.length;
-  } catch (e) {
-    imported.errors.push('Messages ' + chatId + ': ' + e.message);
-  }
 }
 
 // The prompts a recurring task started in a chat, oldest first:

@@ -18,3 +18,5 @@ Chat storage and the trace export are independent. To write a chat's transcript 
 The trace file is user-owned: it can be `git add`-ed with the project and is kept when the chat is deleted. See [trace.md](./trace.md).
 ### Legacy JSON import
 For users upgrading from an earlier version, a one-shot import from the old `.mouaif.messages.*.json` files is available as a code path (`src/chatdb.js` → `importFromJson`) and the `mouaif import-chats` CLI command. The automatic startup migration that ran this import has been retired; JSON files are no longer read as a storage backend.
+
+Each chat imports separately. Invalid transcripts leave that chat unchanged. Use [import-chats --skip-existing](./cli-commands.md#mouaif-import-chats) to recover a missing suffix when the stored messages match the start of a corrected file. The same rules apply to `POST /api/chats/import` with `projectDir` and `skipExisting`. Check `ok` and `imported.errors` for partial failure; `imported.chats`, `imported.messages` and `imported.skipped` count new chats, added messages and unchanged chats respectively.

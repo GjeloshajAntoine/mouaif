@@ -265,11 +265,11 @@ program
     const chatdb = require('../src/chatdb.js');
     console.log(`📦 Importing chats from ${abs}...`);
     const result = chatdb.importFromJson(abs, { skipExisting: !!options.skipExisting });
-    console.log(`   ✅ ${result.chats} chats, ${result.messages} messages imported`);
+    console.log(`   ${result.chats} chats, ${result.messages} messages imported; ${result.skipped} chats skipped`);
     if (result.errors.length) {
-      for (const e of result.errors) console.error('   ⚠️  ' + e);
-    }
-    if (result.chats === 0 && result.messages === 0) {
+    for (const e of result.errors) console.error('   ⚠️  ' + e);
+    process.exitCode = 1;
+    } else if (!result.skipped && result.chats === 0 && result.messages === 0) {
       console.log('   Nothing to import.');
     }
   });

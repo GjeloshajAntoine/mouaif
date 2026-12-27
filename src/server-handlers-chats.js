@@ -675,8 +675,7 @@ return sendJSON(res, 200, { ok: true, removed });
     try {
       const chatdb = require('./chatdb.js');
       const result = chatdb.importFromJson(dir, { skipExisting: !!body.skipExisting });
-chats.recomputeProjectTotalCost(dir);
-return sendJSON(res, 200, { ok: true, imported: result });
+      return sendJSON(res, 200, { ok: !result.errors.length, imported: result });
     } catch (e) {
       return sendJSON(res, 500, { error: e.message, code: e.code || 'INTERNAL' });
     }
