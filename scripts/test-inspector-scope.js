@@ -269,11 +269,19 @@ check('clearing the selection resets it through the owner too',
   /function clearPick\(\)[\s\S]{0,1200}props\.onSelectionReset/.test(stylesSource));
 check('the panel re-reads the element after an undo it did not perform',
   /if \(!props\.receiptNonce\) return/.test(stylesSource));
-check('the sheet is told how many declarations are kept',
-  /declared: inlineRows/.test(stylesSource));
-check('the sheet shows the scope summary', /scopeSummary\(\{/.test(stylesSource));
-check('the sheet renders the "only one thing changes" block',
-  /inspector__scope/.test(stylesSource));
+// Scope is now stated at each write surface, not in a kept-count block.
+const sheet = read('frontend/src/components/inspector/StyleEditSheet.jsx');
+const block = read('frontend/src/components/inspector/RuleBlock.jsx');
+const editor = read('frontend/src/components/inspector/RuleEditor.jsx');
+check('the styles panel labels its changes as inline-only', /'Inline edits only'/.test(stylesSource));
+check('matched rules open the inline editor in override mode',
+  /h\(RuleEditor,[^}]*override: !editable/.test(block));
+check('the inline editor states the element-only scope in both modes',
+  /override \? 'Inline override · this element only' : 'Inline style · this element only'/.test(editor));
+check('the override sheet identifies both the source and the actual write target',
+  /h\(StyleEditSheet,[^}]*originSelector: sheet \? sheet\.originSelector/.test(stylesSource)
+  && /'Override on this element'/.test(sheet) && /'From ', h\('code', null, originSelector/.test(sheet)
+  && /' · writes to ', h\('code', null, 'element\.style'\)/.test(sheet));
 check('the strip renders the receipt rows', /receiptRows\(receipt\)/.test(stylesSource));
 check('the strip offers Undo all', /Undo all/.test(stylesSource));
 
@@ -283,8 +291,10 @@ const stripRule = /\.inspector__receipt-row \{([\s\S]*?)\}/.exec(css);
 check('receipt rows are 44 px targets', !!stripRule && /min-height:\s*var\(--tap\)/.test(stripRule[1]), stripRule ? stripRule[1].slice(0, 60) : 'no rule');
 check('the strip does not scroll horizontally',
   !/\.inspector__receipt[^{]*\{[^}]*overflow-x:\s*(auto|scroll)/.test(css));
-check('the scope block is styled', /\.inspector__scope \{/.test(css));
-check('a kept declaration is marked as such', /inspector__scope-kept/.test(css) || /KEPT/.test(stylesSource));
+check('the inline scope label is styled', /class: 'rule-editor-scope'/.test(editor)
+  && /\.rule-editor-scope \{/.test(read('frontend/src/components/inspector/ruleEditor.css')));
+check('the sheet origin is styled', /class: 'inspector__edit-origin'/.test(sheet)
+  && /\.inspector__edit-origin \{/.test(css));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 assert.equal(failed, 0, failed + ' scope/receipt assertion(s) failed');

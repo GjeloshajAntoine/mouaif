@@ -24,13 +24,9 @@ Expand **Changes** below the element preview. In this example, tapping **↺** r
 - **Every row has its own ↺**, and **Undo all** reverses the whole list newest-first in one pass.
 - The strip renders nothing when there is nothing to undo, and it is cleared when the selection changes or is cleared — its entries name properties of the element that was selected, so undoing them against a new element would write to the wrong node.
 
-### Combined with the value-type switch
+### Change a value more than once
 
-Changing the unit and then adjusting the number still produces one entry for that property. Undo restores the value from before the unit change.
-
-### Combined with the fan-out and the rail
-
-A fan-out drag (`padding: 10px 14px 18px 14px` → `24px 14px 18px`) and a rail drag each rewrite one property, so each is **one** receipt entry — including the fan-out, which is one shorthand declaration even though the browser expands it into four longhands. `recordChange` merges repeat edits on the same property and keeps the original *from*, so **Undo all** after a fan-out restores an element that had no `padding` of its own to exactly that state: no inline style at all, with the origin sentence back to naming the stylesheet rule. A fan-out whose sides cannot legally be collapsed (a `var()` side) is not rewritten from the view at all, and says why, rather than writing four longhands the user did not ask for.
+Changing the unit and then adjusting the number still produces one entry for that property. Undo restores the value from before the unit change. If the original value came from a stylesheet, undo removes the inline override so the stylesheet applies again.
 
 ## Behaviour
 
@@ -39,7 +35,7 @@ A fan-out drag (`padding: 10px 14px 18px 14px` → `24px 14px 18px`) and a rail 
 - **Undo restores the value, it does not “un-apply”.** The plan is `set` with the remembered value, or `remove` when there was no previous declaration — so an element returns to the exact state it was in, including having no declaration at all.
 - **An edit that ends where it started leaves no trace.** Typing `16px`, then `20px`, then back to `16px` removes the entry, leaving nothing to undo — and applying the value a property already holds is not recorded either. The list never offers to reverse a change that is not there.
 - **The receipt is capped at 20 entries** (oldest dropped) so a long session cannot grow the strip without bound.
-- **The receipt is owned above the panels, and lives with the selection.** The Styles panel records into it and renders its own strip from it, but the Inspector stores and reverses it: an entry is written by the panel (`onRecordChange`), the list is rendered by both the panel's strip and the bar's copy, and undo runs in the Inspector against the retained `objectId` (`undoEntryFromBar` / `undoAllFromBar`) so it works while the panel is switched off. After an undo the Inspector re-reads the element and corrects its retained snapshot, then bumps a nonce which the panel watches to re-read its own copy — both the inline declarations **and** the matched-rules entry that carries the element's own `element.style` rule, because a shorthand the CSSOM expanded is only findable through the second.
+- **Switching panels keeps the undo history for the selected element.** Return to Styles and expand **Changes** to undo an edit. Selecting a different element clears the history.
 - **A failed revert reports on the panel's status pill** and leaves the entry in place, so the change is not lost from the list just because the write failed.
 
 ## Related

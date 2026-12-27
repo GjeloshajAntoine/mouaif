@@ -1,13 +1,9 @@
 'use strict';
 
-// Inspector value kinds — the type switch behind the edit sheet.
-//
-// The sheet lets the user switch how a value is written (Length <-> Number <->
-// Percent <-> Keyword), and the switch has to be honest about cost: some forms
-// are the same value, some discard information, and some cannot be derived at
-// all without a base size. All of that is computed by
-// frontend/src/components/inspector/valueKinds.js, so every rule is asserted
-// here rather than through the UI.
+// Inspector value kinds — classification, conversions and contextual helpers.
+// Keep the full conversion model covered independently of which controls the
+// UI offers. The edit sheet and inline editor share ValueHelpers; measured
+// conversions belong to the Applied styles controls, not the sheet selector.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -295,18 +291,44 @@ check('a non-number prints as empty', VK.formatNumber(NaN) === '');
 
 // ---- the sheet wiring --------------------------------------------------
 
-check('the edit sheet offers a value-type switch',
-  /alternatives\(/.test(stylesSource) && /valueKinds\.js/.test(stylesSource));
-check('the sheet renders the switch as a segmented control',
-  /inspector__kindseg/.test(stylesSource));
-check('a lossy switch warns before it is tapped',
-  /lossless|discarded/.test(stylesSource));
-check('an impossible switch is disabled with its reason',
-  /a\.reason/.test(stylesSource));
-check('switching type does not write to the page (Apply still commits)',
-  !/props\.onApply\([^)]*valueTypes|onApply\([^)]*kind/.test(stylesSource));
-check('the switch keeps the property being edited',
-  /props\.prop/.test(stylesSource));
+const sheet = read('frontend/src/components/inspector/StyleEditSheet.jsx');
+check('the edit sheet routes helper changes through the current live declaration',
+  /h\(StyleEditSheet,/.test(stylesSource)
+  && /h\(ValueHelpers, \{\s*prop: draftProp,\s*value: draftValue,[^}]*onChange: change/.test(sheet)
+  && /live\.change\(draftProp, next, draftImportant\)/.test(sheet));
+
+// Exercise the real controls and callbacks without a browser.
+ctx.h = (type, props, ...children) => ({ type, props: props || {}, children });
+for (const file of ['snapping.js', 'contrast.js', 'ValueHelpers.jsx']) {
+  vm.runInContext(strip(read('frontend/src/components/inspector/' + file)), ctx);
+}
+function nodes(tree) {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  return tree && tree.children ? [tree, ...nodes(tree.children)] : [];
+}
+{
+  const changes = [];
+  const render = (prop, value) => nodes(ctx.ValueHelpers({ prop, value, onChange: v => changes.push(v) }));
+  const length = render('padding', '16px');
+  const unit = length.find(n => n.type === 'select');
+  check('the selector offers length units with the actual unit selected', unit.props.value === 'px'
+    && nodes(unit).filter(n => n.type === 'option').map(n => n.props.value).join(',') === 'px,rem,em');
+  check('rendering does not cause a write', changes.length === 0);
+  unit.props.onChange({ currentTarget: { value: 'rem' } });
+  check('the sheet changes the suffix without rescaling the number', changes.pop() === '16rem');
+  length.find(n => n.props['aria-label'] === 'Increase value').props.onClick();
+  check('the stepper retains the current unit', changes.pop() === '17px');
+  const display = render('display', 'flex');
+  check('keywords show the current choice instead of a numeric unit picker',
+    display.some(n => n.children[0] === 'flex' && n.props['aria-pressed'] === 'true')
+    && !display.some(n => n.type === 'select'));
+  display.find(n => n.children[0] === 'grid').props.onClick();
+  check('a keyword chip submits its keyword', changes.pop() === 'grid');
+  const picker = render('color', 'rgb(28, 35, 51)').find(n => n.props.type === 'color');
+  check('the native colour input starts on the parsed colour', picker.props.value === '#1c2333');
+  picker.props.onInput({ currentTarget: { value: '#abcdef' } });
+  check('the colour picker submits the chosen colour', changes.pop() === '#abcdef');
+}
 
 // The base sizes must travel with a *pick*, not only with a post-edit read:
 // without them the Percent and rem forms are blocked on a freshly selected
@@ -319,11 +341,14 @@ check('the switch keeps the property being edited',
   check('the parent font size falls back to the element font size',
     /if \(parent ?== null\) parent = parseFloat\(cs\.fontSize\) \|\| null;/.test(eventsSource)
     || /parent == null\) parent = parseFloat\(cs\.fontSize\)/.test(eventsSource));
-  check('the panel hands measured bases to the inline editor as the unit context',
+  const controls = read('frontend/src/components/inspector/StyleControls.jsx');
+  check('the panel hands measured bases to Applied style controls',
     /const unitCtx = model\.bases\s*\? \{ rootFontSize: model\.bases\.root, parentFontSize: model\.bases\.parent/.test(stylesSource)
-    && /colourCandidates:[\s\S]{0,250}unitCtx,/.test(stylesSource));
-  check('the sheet passes the context through to the model',
-    /ctx: props\.unitCtx/.test(stylesSource));
+    && /h\(StyleControls, \{[\s\S]*?ctx: \{ declared: inlineRows, computed: computedRows \},\s*unitCtx,/.test(stylesSource));
+  check('the unit chips use the measured context for conversions',
+    /unitChoices\(prop, value, unitCtx\)/.test(controls) && /onApply\(prop, u\.value\)/.test(controls));
+  check('unavailable unit conversions are disabled and explained',
+    /disabled: !u\.ok \|\| u\.current \|\| disabled/.test(controls) && /title: u\.title/.test(controls));
   check('a post-edit read keeps the bases on the model',
     /bases: bases \|\| prev\.bases \|\| null/.test(stylesSource));
 }
@@ -348,11 +373,8 @@ check('easing is not offered for a property that does not take it',
 
 // ---- the neutral seed for a property with no value yet ------------------
 //
-// A quick-add chip opens the sheet for a property the element does not declare,
-// so there is no value to show. A blank value has no type, which hid the
-// value-type switch, the unit chips and the rail on exactly the sheet where the
-// user was about to pick a unit and type a number. The field therefore starts on
-// the family's neutral value.
+// The model can produce a neutral seed. The mounted property browser instead
+// uses real inline or computed values, leaving unknown values blank.
 check('a length seeds as a length', VK.seedValue('padding') === '0px', VK.seedValue('padding'));
 check('a font size seeds as a length too', VK.seedValue('font-size') === '0px');
 check('a number seeds as a number', VK.seedValue('opacity') === '0', VK.seedValue('opacity'));
@@ -368,14 +390,30 @@ check('the seeded value classifies as the family it was seeded for',
 VK.classify('padding', VK.seedValue('padding')).kind === 'length');
 check('the seeded length offers the unit cycle', VK.unitOptions('padding', VK.seedValue('padding'), CTX).length === 3);
 check('the seeded value offers the type switch', VK.alternatives('padding', VK.seedValue('padding'), CTX).length >= 2);
-// The sheet is where the seed has to be applied — once on mount and once on the
-// reset effect, or opening a second row keeps the first row's value.
-check('the sheet seeds its field on mount',
-/const \[value, setValue\] = useState\(props\.value \|\| seedValue\(props\.prop\)\)/.test(stylesSource));
-check('the sheet re-seeds when it opens on another property',
-/setValue\(props\.value \|\| seedValue\(props\.prop\)\)/.test(stylesSource));
-check('the sheet takes the seed from valueKinds', /seedValue/.test(stylesSource)
-&& /import \{[^}]*seedValue[^}]*\} from '\.\/valueKinds\.js'/.test(stylesSource));
+check('the sheet starts with the supplied value and resets on property changes',
+  /\[draftValue, setDraftValue\] = useState\(value \|\| ''\)/.test(sheet)
+  && /setDraftProp\(prop \|\| ''\);\s*setDraftValue\(value \|\| ''\)/.test(sheet)
+  && /\[open, mode, prop, value, priority, isInline\]/.test(sheet));
+check('picking a property replaces the draft with the browser seed',
+  /h\(AddPropertyBrowser, \{[^}]*onPick: handlePickProp/.test(sheet)
+  && /setDraftProp\(pickedProp\);\s*setDraftValue\(seedVal \|\| ''\)/.test(sheet));
+{
+  ctx.useState = initial => [initial, () => {}];
+  ctx.useMemo = fn => fn();
+  ctx.ValueSwatch = 'ValueSwatch';
+  vm.runInContext(strip(read('frontend/src/components/inspector/AddPropertyBrowser.jsx')), ctx);
+  const picks = [];
+  const rows = nodes(ctx.AddPropertyBrowser({
+    inlineMap: new Map([['padding', '1rem']]),
+    computedMap: new Map([['padding', '16px'], ['width', '80px']]),
+    onPick: (...args) => picks.push(args)
+  }));
+  for (const prop of ['padding', 'width', 'height']) {
+    rows.find(n => n.type === 'li' && n.props.key === prop).children[0].props.onClick();
+  }
+  check('the browser prefers inline values, falls back to computed and never invents a seed',
+    JSON.stringify(picks) === JSON.stringify([['padding', '1rem', true], ['width', '80px', false], ['height', '', false]]));
+}
 
 // ---- summary -----------------------------------------------------------
 

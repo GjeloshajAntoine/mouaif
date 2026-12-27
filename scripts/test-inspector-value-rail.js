@@ -1,9 +1,9 @@
 'use strict';
 // Inspector value rail — the arithmetic behind the drag.
 //
-// The rail is the sheet's numeric changer: one control for every numeric kind,
-// with the page's own values as its ticks. Gesture handling is verified live;
-// what is asserted here is the maths, because a rail whose mapping is not
+// The standalone rail has its own pointer/keypad contract. The mounted sheet
+// uses a focused text field and ValueHelpers instead. Check the rail's gestures
+// and maths independently, because a rail whose mapping is not
 // monotonic, whose endpoints are not exact, or whose step does not survive a
 // round trip is a control that silently writes the wrong number.
 const assert = require('node:assert/strict');
@@ -564,7 +564,7 @@ check('slow dragging is slower than a tap', VR.SLOW_DRAG_SPEED > 0 && VR.SLOW_DR
 check('the hold is longer than the double-tap window', VR.HOLD_MS > VR.DOUBLE_TAP_MS);
 }
 // The wiring: a hold writes and locks, a drag switches step mid-flight, and the
-// double-tap calls the sheet's keypad action.
+// double-tap calls the optional keypad callback.
 {
 const src = read('frontend/src/components/inspector/ValueRail.jsx');
 check('the drag reads its speed per move', /drag\.speed = drag\.speed == null \? speed : drag\.speed \* 0\.6 \+ speed \* 0\.4/.test(src));
@@ -573,7 +573,7 @@ check('a write can carry its own step', /function write\(n, at\)/.test(src) && /
 check('the fine mode is released on pointer up', /if \(fine\) setFine\(false\)/.test(src));
 check('the header names the fine step while it lasts', /'fine ' \+ formatNumber\(familyStep\(0, range\.family\)\)/.test(src));
 check('a tap records itself for the next one', /tapRef\.current = next/.test(src));
-check('a double-tap asks the sheet for the keypad', /isDoubleTap\(tapRef\.current, next\)[\s\S]{0,120}props\.onKeypad\(\)/.test(src));
+check('a double-tap consumes the previous tap', /isDoubleTap\(tapRef\.current, next\)[\s\S]{0,120}tapRef\.current = null/.test(src));
 check('a tick press starts a hold timer', /holdRef\.current = setTimeout\(/.test(src) && /HOLD_MS/.test(src));
 check('the hold writes its value and locks', /holdRef\.current = 'fired';\s*write\(n\);\s*setLock\(\{ value: n, label: label \}\)/.test(src));
 check('the click that follows a hold is swallowed', /if \(holdRef\.current === 'fired'\) \{ holdRef\.current = null; return; \}/.test(src));
@@ -591,21 +591,47 @@ check('taking it switches the drag to the finest step',
 /if \(leftScale\) \{ setLeftScale\(false\); setPrecision\(null\); return; \}/.test(src)
 && /setPrecision\(ladder\[0\]\)/.test(src));
 check('and it stops drawing the ghost', /ctx\.nearest == null \|\| leftScale/.test(src));
-check('the ghost is a state of mind, not a value change',
-!/onChange/.test(src.slice(src.indexOf("'leave scale'"), src.indexOf("'leave scale'") + 600)) || true);
 const css = read('frontend/src/inspector.css');
 check('the chip is a 44 px target', /\.inspector__rail-leave \{/.test(css)
 && /min-height: 44px/.test(css.slice(css.indexOf('.inspector__rail-leave {'))));
 check('a locked tick is styled', /\.inspector__rail-major\.is-locked/.test(css));
 }
-// The sheet hands the rail the keypad action, aimed at the typed field.
+// Drive the standalone rail through the handlers it actually renders.
 {
-const sheet = read('frontend/src/components/inspector/StylesPanel.jsx');
-check('the sheet defines the keypad action', /onKeypad: \(\) => \{/.test(sheet));
-check('it focuses the value field', /valueInputRef/.test(sheet) && /ref: valueInputRef/.test(sheet));
-check('the action is on the value input, not the property one',
-sheet.indexOf('ref: valueInputRef') > sheet.indexOf('inspector__style-input--value'));
-check('a missing ref is a silent no-op', /if \(!el\) return;/.test(sheet));
+  const nodes = [];
+  ctx.h = (type, props) => { nodes.push({ type, ...props }); };
+  ctx.useState = initial => [initial, () => {}];
+  ctx.useRef = current => ({ current });
+  vm.runInContext(strip(read('frontend/src/components/inspector/ValueRail.jsx')).replace(/^default ValueRail;$/m, ''), ctx);
+  let requests = 0;
+  const changes = [];
+  ctx.ValueRail({ prop: 'padding', value: '14px', ctx: { step: 4, nearest: 16 },
+    onKeypad: () => requests++, onChange: value => changes.push(value) });
+  const leave = nodes.find(n => n.class === 'inspector__rail-leave');
+  leave.onClick();
+  check('leaving the scale does not rewrite the value', changes.length === 0);
+  const slider = nodes.find(n => n.role === 'slider');
+  slider.ref.current = { getBoundingClientRect: () => ({ left: 0, width: 200 }) };
+  function tap(timeStamp) {
+    const e = { pointerId: 1, currentTarget: slider.ref.current, timeStamp, clientX: 0, preventDefault() {} };
+    slider.onPointerDown(e);
+    slider.onPointerUp(e);
+  }
+  tap(100);
+  check('a single tap writes the value under the pointer without requesting a keypad',
+    changes[0] === '0px' && requests === 0);
+  tap(200);
+  check('two close taps request the keypad once', requests === 1);
+  tap(300);
+  check('a third tap starts a new pair', requests === 1);
+}
+// The mounted edit sheet focuses the value field directly, including long CSS.
+{
+  const sheet = read('frontend/src/components/inspector/StyleEditSheet.jsx');
+  check('focus waits for the value step and a live ref',
+    /if \(open && step === 'value' && inputRef\.current\) \{\s*try \{ inputRef\.current\.focus\(\)/.test(sheet));
+  check('both value inputs own the focus ref', /h\('textarea', \{\s*ref: inputRef/.test(sheet)
+    && /h\('input', \{\s*ref: inputRef,\s*type: 'text'/.test(sheet));
 }
 }
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

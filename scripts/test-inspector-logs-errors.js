@@ -90,7 +90,7 @@ function loadComponent(rel, extra = {}) {
       host.appendChild(s);
     },
     sheetPortal: (x) => x,
-    useBackClose: () => {},
+    useModal: () => ({ current: null }),
     Object, Array, String, Number, JSON, Error, isNaN, Date,
     ...extra
   };

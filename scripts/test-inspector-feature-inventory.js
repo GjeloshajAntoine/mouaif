@@ -45,6 +45,11 @@ const events = read('frontend/src/components/inspector/events.js');
 const app = read('frontend/src/components/App.jsx');
 const preview = read('frontend/src/components/inspector/PreviewPanel.jsx');
 const styles = read('frontend/src/components/inspector/StylesPanel.jsx');
+const rulesView = read('frontend/src/components/inspector/RulesView.jsx');
+const ruleBlock = read('frontend/src/components/inspector/RuleBlock.jsx');
+const ruleEditor = read('frontend/src/components/inspector/RuleEditor.jsx');
+const editSheet = read('frontend/src/components/inspector/StyleEditSheet.jsx');
+const helpers = read('frontend/src/components/inspector/ValueHelpers.jsx');
 const consolePanel = read('frontend/src/components/inspector/ConsolePanel.jsx');
 const networkPanel = read('frontend/src/components/inspector/NetworkPanel.jsx');
 const overview = read('frontend/src/components/inspector/OverviewPanel.jsx');
@@ -97,14 +102,13 @@ if (tabsBlock) {
   check('the tab grid tracks the tab count',
     /repeat\(var\(--tab-count/.test(tablistCss) && /--tab-count/.test(app));
 }
-// The inspector is a tab route: it must stay OUT of FULL_PAGE_ROUTES, or the
-// tab bar would disappear while inspecting.
-const fullPageBlock = /FULL_PAGE_ROUTES = new Set\(\[([\s\S]*?)\]\);/.exec(app);
-check('FULL_PAGE_ROUTES declaration found', !!fullPageBlock);
-if (fullPageBlock) {
-  check('the inspector route still shows the tab bar',
-    !/\binspector\b/.test(fullPageBlock[1]), fullPageBlock[1].replace(/\s+/g, ' ').slice(0, 80));
-}
+// The route table now carries the full-page flag. Inspector must remain a tab.
+check('the lazy Inspector route uses the non-full-page default',
+  /const routeEntry = [^\n]*fullPage = false/.test(app)
+  && /inspector:\s*routeEntry\(InspectorView,\s*\{\s*lazy: true\s*\}\)/.test(app));
+check('the route flag governs the bottom tab bar',
+  /ROUTES\[name\]\.fullPage/.test(app) && /showTabBar = !isFullPageRoute\(view\.name\)/.test(app)
+  && /showTabBar \? h\(BottomNav,/.test(app));
 
 // ---- 2. Panels: id, label, icon, render branch -------------------------
 
@@ -249,12 +253,13 @@ check('no breadcrumb that walks the tree from above the panels',
 !/onSelectAncestor/.test(inspector) && !/onRuleTap/.test(inspector));
 check('the timeline of the selection is still published by the styles panel',
 /onSelectionChange/.test(styles));
-check('the edit sheet switches value types', /inspector__kindseg/.test(styles));
-check('the edit sheet offers unit selection and conversion',
-  /h\(ValueUnitPicker,/.test(styles)
-  && /inspector__unitchip/.test(read('frontend/src/components/inspector/ValueUnitPicker.jsx')));
-check('the session receipt is shown with undo', /inspector__receipt/.test(styles));
-check('the edit sheet states the edit scope', /inspector__scope/.test(styles));
+check('the edit sheet and inline editor share contextual value helpers',
+  /h\(StyleEditSheet,/.test(styles) && /h\(ValueHelpers,/.test(editSheet) && /h\(ValueHelpers,/.test(ruleEditor));
+check('value helpers offer unit selection, colour input and keyword chips',
+  /h\('select',[^}]*inspector__helper-unit/.test(helpers)
+  && /type: 'color'/.test(helpers) && /keywords\.map\(.*h\('button'/.test(helpers));
+check('the session receipt is shown with undo', /inspector__receipt/.test(styles) && /Undo all/.test(styles));
+check('the edit sheet states the edit scope', /Override on this element/.test(editSheet) && /element\.style/.test(editSheet));
 check('the value-type context comes from the page, not a guessed root size',
   /bases: \{ root: root, parent: parent, self:/.test(read('frontend/src/components/inspector/events.js')));
 check('preview: zoom fit/natural toggle', /toggleZoom/.test(preview));
@@ -263,9 +268,15 @@ check('preview: viewport capture for the PDF viewer', /viewport|clip/i.test(prev
 check('styles: tap-to-select', /pickFromPoint/.test(styles));
 check('styles: selector select', /pickBySelector/.test(styles));
 check('styles: element tree navigator', /h\(TreeNavigator,/.test(styles));
-check('styles: declared styles list', /Declared styles/.test(styles));
-check('styles: computed list + filter', /Computed/.test(styles) && /inspector__computed-filter/.test(styles));
-check('styles: matched rules section', /MatchedRulesSection/.test(styles));
+check('styles: declared styles list', /inlineDecls: listedRows/.test(styles)
+  && /h\(RuleBlock, \{\s*selector: 'element\.style',[^}]*declarations: filteredInline,[^}]*editable: true/.test(rulesView));
+check('styles: rules and computed tabs use the selected element’s data',
+  /h\(RulesView,/.test(styles) && /rulesData: rules,/.test(styles) && /computedRows: orderedComputed/.test(styles)
+  && /tab: rulesTab/.test(styles));
+check('styles: computed list + filter', /filterComputed\(computedRows/.test(rulesView)
+  && /inspector__computed-filter/.test(rulesView) && /computedPage\.map\(/.test(rulesView));
+check('styles: matched rules offer inline overrides',
+  /visibleOwnAuthor\.map\([\s\S]*?h\(RuleBlock,[^}]*editable: false,[^}]*onOverrideDecl\(/.test(rulesView));
 check('styles: pinned element preview', /inspector__styles-shot/.test(styles));
 // The element's identity is the first row *inside* the Styles card body — a
 // chip that taps to copy the selector — and the three card-wide actions
@@ -279,8 +290,10 @@ check('styles: the card header carries clear / refresh / pick', /inspector__styl
 check('styles: the identity is no longer a header chip', !/inspector__panel-elem/.test(inspector) && !/inspector__panel-elem/.test(css));
 check('styles: the body action row is gone', !/inspector__styles-head/.test(styles) && !/inspector__styles-tools/.test(styles));
 check('styles: clearing the selection drops the retained element', /onCleared/.test(styles) && /onCleared/.test(inspector));
-check('styles: in-flow value editor', /StyleValueEditor/.test(styles) && !/sheetPortal/.test(styles));
-check('styles: quick-add chips', /COMMON_CSS/.test(styles));
+check('styles: in-flow value editor', /h\(RuleEditor,/.test(ruleBlock)
+  && /h\('li', \{ key: 'editor' \}, renderEditor\(decl\)/.test(ruleBlock)
+  && /h\('fieldset',/.test(ruleEditor) && !/sheetPortal/.test(ruleEditor));
+check('styles: browse properties', /suggestions: COMMON_CSS/.test(styles) && /h\(AddPropertyBrowser,/.test(editSheet));
 check('styles: changed-first ordering', /orderChangedFirst/.test(styles));
 check('console: level styling', /inspector__row-level/.test(consolePanel));
 check('console: stack traces / detail', /onRowTap/.test(consolePanel));
