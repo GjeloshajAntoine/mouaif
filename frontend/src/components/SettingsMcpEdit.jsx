@@ -10,7 +10,19 @@ import { McpArguments } from './settings/McpArguments.jsx';
 import { McpOAuth } from './settings/McpOAuth.jsx';
 import { McpSecretKeys } from './settings/McpSecretKeys.jsx';
 import { McpAuthSeg, mcpEffective, segMode } from './settings/toolAuth.js';
-import { parseMcpJson, serializeMcpServersJson } from './settings/mcpJsonImport.js';
+import { hasMcpPlaceholders, parseMcpJson, serializeMcpServersJson } from './settings/mcpJsonImport.js';
+
+// A fresh form never reuses a typed secret or takes one from pasted JSON.
+function oauthFields(value) {
+  return {
+    enabled: !!value?.enabled,
+    clientId: value?.clientId || '',
+    scope: value?.scope || '',
+    grant: value?.grant || 'authorization_code',
+    clientSecret: '',
+    clearClientSecret: false
+  };
+}
 
 // Saving stops a running server (src/mcp.js updateServer), so the next
 // start picks up the new settings.
@@ -42,7 +54,7 @@ export function SettingsMcpEditView(props) {
   const [runtimeErr, setRuntimeErr] = useState(null);
   const [statusMsg, setStatusMsg] = useState({ text: '', kind: '' });
   const [transport, setTransport] = useState('stdio');
-  const [oauth, setOauth] = useState({ enabled: false, clientId: '', scope: '', grant: 'authorization_code', clientSecret: '', clearClientSecret: false });
+  const [oauth, setOauth] = useState(oauthFields);
 
   const [currentServer, setCurrentServer] = useState(null);
   const [mcpAuth, setMcpAuth] = useState({ mode: 'ask', allowlist: [], servers: {}, tools: {} });
@@ -76,14 +88,7 @@ export function SettingsMcpEditView(props) {
       setTransport(current.transport === 'http' || current.transport === 'sse' ? current.transport : 'stdio');
       setCommand(current.command || '');
       setUrl(current.url || '');
-      setOauth({
-        enabled: !!current.oauth?.enabled,
-        clientId: current.oauth?.clientId || '',
-        scope: current.oauth?.scope || '',
-        grant: current.oauth?.grant || 'authorization_code',
-        clientSecret: '',
-        clearClientSecret: false
-      });
+      setOauth(oauthFields(current.oauth));
       setArgs(current.args || []);
       setEnv('');
       setClearEnv(false);
@@ -206,7 +211,7 @@ export function SettingsMcpEditView(props) {
   }
 
   function applyJsonToForm() {
-    const parsed = parseMcpJson(pasteJsonText);
+    const parsed = parseMcpJson(pasteJsonText, { forEditor: true });
     if (!parsed.servers.length) {
       setPasteJsonErr(parsed.errors[0] || 'Could not parse server JSON.');
       return;
@@ -214,35 +219,25 @@ export function SettingsMcpEditView(props) {
     const first = parsed.servers[0];
     setName(first.name || '');
     setTransport(first.transport || 'stdio');
-    if ((first.transport || 'stdio') === 'stdio') {
-      setCommand(first.command || '');
-      setArgs(Array.isArray(first.args) ? first.args : []);
-      setCwd(first.cwd || '');
-      const envLines = Object.entries(first.env || {}).map(([k, v]) => k + '=' + v).join('\n');
-      setEnv(envLines);
-    } else {
-      setUrl(first.url || '');
-      const hdrLines = Object.entries(first.headers || {}).map(([k, v]) => k + ': ' + v).join('\n');
-      setHeaders(hdrLines);
-      if (first.oauth && first.oauth.enabled) {
-        setOauth({
-          enabled: true,
-          clientId: first.oauth.clientId || '',
-          scope: first.oauth.scope || '',
-          grant: first.oauth.grant || 'authorization_code',
-          clientSecret: '',
-          clearClientSecret: false
-        });
-      }
-    }
+    setCommand(first.command || '');
+    setArgs(first.args || []);
+    setCwd(first.cwd || '');
+    setEnv(Object.entries(first.env || {}).map(([k, v]) => k + '=' + v).join('\n'));
+    setClearEnv(false);
+    setUrl(first.url || '');
+    setHeaders(Object.entries(first.headers || {}).map(([k, v]) => k + ': ' + v).join('\n'));
+    setClearHeaders(false);
+    setOauth(oauthFields(first.oauth));
+    setPasteJsonText('');
     setPasteJsonErr('');
     setPasteJsonOpen(false);
-    setStatusMsg({
-      text: parsed.servers.length > 1
-        ? 'Filled form from "' + first.name + '" (use Import JSON on the MCP list to add multiple servers at once).'
-        : 'Filled form from JSON — review and tap Save.',
-      kind: 'success'
-    });
+    const filled = parsed.servers.length > 1
+      ? 'Filled only "' + first.name + '". Use Import JSON on the MCP list for multiple servers.'
+      : 'Filled form from JSON.';
+    const next = first.oauth?.grant === 'client_credentials'
+      ? ' Check the client ID and enter the client secret manually before saving. JSON client secrets are ignored.'
+      : ' Review and tap Save.';
+    setStatusMsg({ text: filled + next, kind: 'success' });
   }
 
   async function copyCurrentJson() {
@@ -324,36 +319,42 @@ export function SettingsMcpEditView(props) {
   const backHref = settingsLink('settings/mcp', listContext, { scope: listScope });
 
   async function save() {
+    if (isSaving) return;
+    const invalid = (text) => setStatusMsg({ text, kind: 'error' });
+    const body = { projectDir, scope: listScope, transport, name: name.trim() };
+    if (!body.name) return invalid('name is required');
+    if (transport === 'stdio') {
+      body.command = command.trim();
+      if (!body.command) return invalid('command is required');
+      body.args = args;
+      body.cwd = cwd.trim();
+      if (env.trim()) {
+        body.env = parseEnv(env);
+        if (!Object.keys(body.env).length) return invalid('Environment: use one KEY=value per line');
+      } else if (clearEnv) body.env = {};
+    } else {
+      body.url = url.trim();
+      if (!body.url) return invalid('URL is required');
+      if (oauth.enabled) {
+        body.oauth = { enabled: true, clientId: oauth.clientId.trim(), scope: oauth.scope.trim() };
+        if (oauth.grant === 'client_credentials') {
+          body.oauth.grant = 'client_credentials';
+          const stored = id && currentServer?.oauth?.secretConfigured && !oauth.clearClientSecret;
+          if (!body.oauth.clientId || (!stored && !oauth.clientSecret.trim())) {
+            return invalid('Enter the client ID and client secret before saving.');
+          }
+        }
+        if (oauth.clientSecret.trim()) body.oauth.clientSecret = oauth.clientSecret.trim();
+        if (oauth.clearClientSecret) body.oauth.clearClientSecret = true;
+      } else if (id) body.oauth = null; // PATCH must explicitly disable stored OAuth.
+      if (headers.trim()) {
+        body.headers = parseHeaders(headers);
+        if (!Object.keys(body.headers).length) return invalid('HTTP headers: use one Name: value per line');
+      } else if (clearHeaders) body.headers = {};
+    }
+    if (hasMcpPlaceholders(body)) return invalid('Replace or remove the <KEY> placeholders before saving.');
     setIsSaving(true);
     setStatusMsg({ text: 'saving…', kind: 'busy' });
-    const scope = id ? currentScope : addScope;
-    const body = {
-      projectDir, scope, transport,
-      name: (name || '').trim(),
-      command: transport === 'stdio' ? (command || '').trim() : '',
-      url: transport !== 'stdio' ? (url || '').trim() : '',
-      oauth: transport !== 'stdio' && oauth.enabled ? Object.assign(
-        { enabled: true, clientId: oauth.clientId.trim(), scope: oauth.scope.trim() },
-        oauth.grant === 'client_credentials' ? { grant: 'client_credentials' } : {},
-        oauth.clientSecret.trim() ? { clientSecret: oauth.clientSecret.trim() } : {},
-        oauth.clearClientSecret ? { clearClientSecret: true } : {}
-      ) : null,
-      args: transport === 'stdio' ? args : [],
-      cwd: transport === 'stdio' ? (cwd || '').trim() : ''
-    };
-    const envText = env || '';
-    const headersText = headers || '';
-    if (envText.trim()) {
-      body.env = parseEnv(envText);
-      if (!Object.keys(body.env).length) { setStatusMsg({ text: 'Environment: use one KEY=value per line', kind: 'error' }); setIsSaving(false); return; }
-    } else if (clearEnv) body.env = {};
-    if (headersText.trim()) {
-      body.headers = parseHeaders(headersText);
-      if (!Object.keys(body.headers).length) { setStatusMsg({ text: 'HTTP headers: use one Name: value per line', kind: 'error' }); setIsSaving(false); return; }
-    } else if (clearHeaders) body.headers = {};
-    if (!body.name) { setStatusMsg({ text: 'name is required', kind: 'error' }); setIsSaving(false); return; }
-    if (transport === 'stdio' && !body.command) { setStatusMsg({ text: 'command is required', kind: 'error' }); setIsSaving(false); return; }
-    if (transport !== 'stdio' && !body.url) { setStatusMsg({ text: 'URL is required', kind: 'error' }); setIsSaving(false); return; }
     let r;
     try {
       r = await fetchJson(id ? ('/api/mcp/servers/' + encodeURIComponent(id)) : '/api/mcp/servers', {
@@ -528,6 +529,7 @@ export function SettingsMcpEditView(props) {
                   h('textarea', {
                     class: 'input mcp-import__textarea',
                     rows: 5,
+                    autocomplete: 'off',
                     spellcheck: false,
                     placeholder: '{ "mcpServers": { "my-server": { "command": "npx", "args": ["-y", "pkg"] } } }',
                     value: pasteJsonText,

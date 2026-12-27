@@ -40,9 +40,18 @@ function detectTransport(raw, url) {
   return 'stdio';
 }
 
+// Copy JSON produces templates, not credentials. The editor can display these
+// for replacement, but neither add path should send them to the server.
+export function hasMcpPlaceholders(spec) {
+  if (/^<client_?secret>$/i.test(spec.oauth?.clientSecret || '')) return true;
+  return [spec.env, spec.headers].some((values) =>
+    Object.entries(values || {}).some(([k, v]) => v.trim() === '<' + k + '>'));
+}
+
 // Coerce one raw server entry into a clean POST /api/mcp/servers body
 // (without scope/projectDir, which the caller attaches) or return an error.
-export function coerceImportedServer(raw, fallbackName = '') {
+// Only the single-server editor can complete a client-credentials draft.
+export function coerceImportedServer(raw, fallbackName = '', { forEditor = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, error: (fallbackName ? fallbackName + ': ' : '') + 'entry must be a JSON object.' };
   }
@@ -66,7 +75,7 @@ export function coerceImportedServer(raw, fallbackName = '') {
     const spec = { name, transport: 'stdio', command, args };
     if (Object.keys(env).length) spec.env = env;
     if (cwd) spec.cwd = cwd;
-    return { ok: true, server: spec };
+    return validateImport(spec, forEditor);
   }
 
   if (!url) {
@@ -78,18 +87,28 @@ export function coerceImportedServer(raw, fallbackName = '') {
       return { ok: false, error: name + ': URL must start with http:// or https://.' };
     }
   } catch {
-    return { ok: false, error: name + ': invalid URL "' + url + '".' };
+    return { ok: false, error: name + ': invalid URL.' };
   }
   const headers = normalizeHeaderMap(raw.headers);
   const spec = { name, transport, url };
   if (Object.keys(headers).length) spec.headers = headers;
-  if (raw.oauth && typeof raw.oauth === 'object' && raw.oauth.enabled) {
+  if (raw.oauth?.enabled || (raw.oauth?.enabled == null && raw.oauth?.grant === 'client_credentials')) {
     spec.oauth = {
       enabled: true,
       clientId: typeof raw.oauth.clientId === 'string' ? raw.oauth.clientId.trim() : '',
       scope: typeof raw.oauth.scope === 'string' ? raw.oauth.scope.trim() : ''
     };
     if (raw.oauth.grant === 'client_credentials') spec.oauth.grant = 'client_credentials';
+  }
+  return validateImport(spec, forEditor);
+}
+
+function validateImport(spec, forEditor) {
+  if (!forEditor && spec.oauth?.grant === 'client_credentials') {
+    return { ok: false, error: spec.name + ': Use Add server → Fill from JSON for this server alone, then enter the client ID and client secret manually. JSON secrets are ignored.' };
+  }
+  if (!forEditor && hasMcpPlaceholders(spec)) {
+    return { ok: false, error: spec.name + ': Replace or remove the <KEY> placeholders before importing.' };
   }
   return { ok: true, server: spec };
 }
@@ -106,33 +125,24 @@ function looksLikeSingleServer(obj) {
 //   3. A key-value map `{ "github": { "command": "npx", ... } }`
 //   4. A single server object `{ "name": "fs", "command": "npx", ... }`
 //   5. A bare `"name": { "command": ... }` snippet copied from inside `mcpServers`
-export function parseMcpJson(text) {
+export function parseMcpJson(text, options) {
+  const coerce = (raw, name) => coerceImportedServer(raw, name, options);
   const trimmed = String(text || '').trim();
   if (!trimmed) return { ok: false, servers: [], errors: ['Paste a JSON configuration first.'] };
 
   let parsed = null;
   try {
     parsed = JSON.parse(trimmed);
-  } catch (firstErr) {
+  } catch {
     // Support snippets like `"github": { "command": "npx", "args": [...] }`
     const unwrapped = trimmed.replace(/,\s*$/, '');
     if (/^["'][^"']+["']\s*:/.test(unwrapped)) {
       try { parsed = JSON.parse('{' + unwrapped + '}'); } catch { /* fall through */ }
     }
     if (!parsed) {
-      return { ok: false, servers: [], errors: ['Invalid JSON: ' + (firstErr && firstErr.message ? firstErr.message : 'syntax error')] };
+      // JSON.parse errors can include a fragment of a pasted secret.
+      return { ok: false, servers: [], errors: ['Invalid JSON: check the configuration syntax.'] };
     }
-  }
-
-  if (Array.isArray(parsed)) {
-    const servers = [];
-    const errors = [];
-    parsed.forEach((item, index) => {
-      const res = coerceImportedServer(item, item && item.name ? item.name : 'server-' + (index + 1));
-      if (res.ok) servers.push(res.server);
-      else errors.push(res.error);
-    });
-    return { ok: servers.length > 0 && errors.length === 0, servers, errors };
   }
 
   if (!parsed || typeof parsed !== 'object') {
@@ -140,7 +150,7 @@ export function parseMcpJson(text) {
   }
 
   if (looksLikeSingleServer(parsed)) {
-    const res = coerceImportedServer(parsed, parsed.name || 'mcp-server');
+    const res = coerce(parsed, parsed.name || 'mcp-server');
     return res.ok
       ? { ok: true, servers: [res.server], errors: [] }
       : { ok: false, servers: [], errors: [res.error] };
@@ -148,12 +158,13 @@ export function parseMcpJson(text) {
 
   // Unwrap `{ mcp: { servers: ... } }`, `{ mcpServers: ... }`, or `{ servers: ... }`
   let container = parsed;
-  if (container.mcp && typeof container.mcp === 'object' && !Array.isArray(container.mcp)) {
+  if (container.mcp && typeof container.mcp === 'object' && !Array.isArray(container.mcp) && !looksLikeSingleServer(container.mcp)) {
     container = container.mcp;
   }
-  if (container.mcpServers && typeof container.mcpServers === 'object') {
+  const envelope = container;
+  if (container.mcpServers && typeof container.mcpServers === 'object' && !looksLikeSingleServer(container.mcpServers)) {
     container = container.mcpServers;
-  } else if (container.servers && typeof container.servers === 'object') {
+  } else if (container.servers && typeof container.servers === 'object' && !looksLikeSingleServer(container.servers)) {
     container = container.servers;
   }
 
@@ -161,7 +172,7 @@ export function parseMcpJson(text) {
     const servers = [];
     const errors = [];
     container.forEach((item, index) => {
-      const res = coerceImportedServer(item, item && item.name ? item.name : 'server-' + (index + 1));
+      const res = coerce(item, item && item.name ? item.name : 'server-' + (index + 1));
       if (res.ok) servers.push(res.server);
       else errors.push(res.error);
     });
@@ -169,7 +180,10 @@ export function parseMcpJson(text) {
     return { ok: servers.length > 0 && errors.length === 0, servers, errors };
   }
 
-  const entries = Object.entries(container).filter(([key]) => key !== '$schema' && key !== 'authorization' && key !== 'inputs');
+  // Metadata belongs to the envelope. Inside an explicit server map every
+  // key is a name; a bare map can also use those names for server objects.
+  const entries = Object.entries(container).filter(([key, value]) =>
+    container !== envelope || !['$schema', 'authorization', 'inputs'].includes(key) || looksLikeSingleServer(value));
   if (!entries.length) {
     return { ok: false, servers: [], errors: ['No server definitions found in JSON.'] };
   }
@@ -177,7 +191,7 @@ export function parseMcpJson(text) {
   const servers = [];
   const errors = [];
   for (const [key, val] of entries) {
-    const res = coerceImportedServer(val, key);
+    const res = coerce(val, key);
     if (res.ok) servers.push(res.server);
     else errors.push(res.error);
   }
@@ -189,7 +203,7 @@ export function parseMcpJson(text) {
 // exported snippet is immediately usable as a template without leaking secrets.
 export function serializeMcpServersJson(servers) {
   const list = Array.isArray(servers) ? servers : (servers ? [servers] : []);
-  const mcpServers = {};
+  const mcpServers = Object.create(null);
   for (const s of list) {
     if (!s || typeof s !== 'object') continue;
     const key = (s.slug || s.name || s.id || 'server').trim();
@@ -200,17 +214,16 @@ export function serializeMcpServersJson(servers) {
       const envKeys = Object.keys(s.env || {}).filter((k) => s.env[k] && (s.env[k].configured || typeof s.env[k] === 'string'));
       if (envKeys.length) {
         item.env = {};
-        for (const k of envKeys) item.env[k] = typeof s.env[k] === 'string' ? s.env[k] : '<' + k + '>';
+        for (const k of envKeys) item.env[k] = '<' + k + '>';
       }
       if (s.cwd) item.cwd = s.cwd;
       mcpServers[key] = item;
     } else {
-      const item = { url: s.url || '' };
-      if (transport === 'sse') item.transport = 'sse';
+      const item = { transport, url: s.url || '' };
       const headerKeys = Object.keys(s.headers || {}).filter((k) => s.headers[k] && (s.headers[k].configured || typeof s.headers[k] === 'string'));
       if (headerKeys.length) {
         item.headers = {};
-        for (const k of headerKeys) item.headers[k] = typeof s.headers[k] === 'string' ? s.headers[k] : '<' + k + '>';
+        for (const k of headerKeys) item.headers[k] = '<' + k + '>';
       }
       if (s.oauth && s.oauth.enabled) {
         item.oauth = { enabled: true };

@@ -293,6 +293,14 @@ function checkServersWrite(scope) {
   require('./content/service.js').checkWrite({ type: serversType(scope), scope, via: 'route' });
 }
 
+// The JSON importer can parse name-keyed maps, but the registry only edits
+// arrays. Never write the empty read fallback over someone else's server map.
+function checkStoredServers(servers) {
+  if (servers !== undefined && !Array.isArray(servers)) {
+    throw err('EBADINPUT', 'Cannot save MCP servers: the existing "servers" field must be an array. Back up the configuration and convert it before saving.');
+  }
+}
+
 // Write back the full server list for one scope. `scope` is APP_SCOPE or
 // PROJECT_SCOPE; `servers` is the entry list to persist.
 // -> { changes }
@@ -709,23 +717,6 @@ function getSession(projectDir, serverId) {
   return _sessions.get(keyOf(projectDir, serverId)) || null;
 }
 
-// findSessionBySlug stays inside the requested runtime context. In
-// particular, a project chat must not reuse an app-context process:
-// that process was initialized without the project's roots/list entry,
-// so artifact tools would reject valid project paths as out of scope.
-// App-scoped configuration is still available to every project; its
-// process is simply started once per project when first called.
-function findSessionBySlug(projectDir, serverSlug) {
-  const key = scopeKey(projectDir);
-  const set = _byProject.get(key);
-  if (!set) return null;
-  for (const id of set) {
-    const s = _sessions.get(key + '::' + id);
-    if (s && s.entry && s.entry.slug === serverSlug) return { id, session: s };
-  }
-  return null;
-}
-
 // ---- CRUD ---------------------------------------------------------------
 
 // resolveMerged(projectDir) -> [{ entry, scope, raw }]
@@ -733,24 +724,18 @@ function findSessionBySlug(projectDir, serverSlug) {
 // The single read path every public surface uses. App entries come first,
 // project entries second; a project entry with the same slug as an app
 // entry shadows it (the app entry is dropped from the merged view).
-// Normalization assigns ids + unique slugs, so the merged list is stable
-// across calls within a boot.
 function resolveMerged(projectDir) {
   const { entries } = readAllConfigs(projectDir);
-  const appRaw = entries.filter(e => e.scope === APP_SCOPE).map(e => e.raw);
-  const projectRaw = entries.filter(e => e.scope === PROJECT_SCOPE).map(e => e.raw);
-  const appNorm = normalizeAll(appRaw);
-  const projectNorm = normalizeAll(projectRaw);
-  const projectSlugs = new Set(projectNorm.map(s => s.slug));
+  const appSlugs = new Set();
+  const projectSlugs = new Set();
   const out = [];
-  for (let i = 0; i < appNorm.length; i++) {
-    if (projectSlugs.has(appNorm[i].slug)) continue; // project wins
-    out.push({ entry: appNorm[i], scope: APP_SCOPE, raw: appRaw[i] });
+  for (const { scope, raw } of entries) {
+    // Keep the cache source paired with its ID even if normalization skips
+    // a malformed entry earlier in the file.
+    const entry = normalizeServerEntry(raw, scope === APP_SCOPE ? appSlugs : projectSlugs);
+    if (entry) out.push({ entry, scope, raw });
   }
-  for (let i = 0; i < projectNorm.length; i++) {
-    out.push({ entry: projectNorm[i], scope: PROJECT_SCOPE, raw: projectRaw[i] });
-  }
-  return out;
+  return out.filter(({ scope, entry }) => scope === PROJECT_SCOPE || !projectSlugs.has(entry.slug));
 }
 
 function listServers(projectDir) {
@@ -837,14 +822,15 @@ function addServer(projectDir, opts) {
   // Uniqueness is scope-local: an app entry and a project entry may share
   // a slug (the project one shadows the app one at merge time), but two
   // entries inside the same scope never collide.
-  const scopeList = scope === APP_SCOPE ? readAppConfig().list : readProjectConfig(projectDir).list;
+  checkServersWrite(scope);
+  const { mcp, list: scopeList } = scope === APP_SCOPE ? readAppConfig() : readProjectConfig(projectDir);
+  checkStoredServers(mcp.servers); // Refuse before storing any OAuth secret.
   const usedIds = new Set(scopeList.map(s => s && s.id));
   let id = newServerId();
   while (usedIds.has(id)) id = newServerId();
   const usedSlugs = new Set(normalizeAll(scopeList).map(s => s.slug));
   const entry = normalizeServerEntry(Object.assign({}, opts, { id }), usedSlugs);
   if (!entry) throw err('EBADINPUT', 'invalid server entry');
-  checkServersWrite(scope);
   validateOAuthEntry(entry, scope, projectDir, opts.oauth);
   applyOAuthSecret(entry, scope, projectDir, opts.oauth);
   const next = scopeList.concat([entry]);
@@ -1457,6 +1443,13 @@ async function waitForStartup(startup, signal) {
   }
 }
 
+function resolveCallEntry(projectDir, serverSlug) {
+  const merged = resolveMerged(projectDir);
+  // The legacy ID fallback must not beat another server's actual slug.
+  return (merged.find(({ entry }) => entry.slug === serverSlug)
+    || merged.find(({ entry }) => slugify(entry.id) === serverSlug))?.entry;
+}
+
 async function callTool(projectDir, serverSlug, toolName, args, callOpts) {
   const signal = callOpts && callOpts.signal;
   const timeoutMs = callOpts && Number.isFinite(callOpts.timeoutMs) && callOpts.timeoutMs > 0
@@ -1464,7 +1457,12 @@ async function callTool(projectDir, serverSlug, toolName, args, callOpts) {
     : resolveCallTimeoutMs(projectDir, serverSlug, toolName);
   const abortedError = () => err('EABORTED', 'MCP tool call cancelled', { serverSlug, toolName });
   if (signal && signal.aborted) throw abortedError();
-  let found = findSessionBySlug(projectDir, serverSlug);
+  // A project may have a still-running app session with this same slug.
+  // Resolve the winning ID first, then use only this project's runtime
+  // context (an app-context process has no project roots/list entry).
+  const entry = resolveCallEntry(projectDir, serverSlug);
+  if (!entry) throw err('EMCP_NOSESSION', 'MCP server not running: ' + serverSlug, { serverSlug });
+  let session = getSession(projectDir, entry.id);
   // On-demand start: the model called a tool on a server that is
   // *enabled* (auth mode not `off`) but not currently running. Start it
   // transparently here, within the same awaited call, so the model just
@@ -1472,25 +1470,23 @@ async function callTool(projectDir, serverSlug, toolName, args, callOpts) {
   // dead-end that forces the user to go start it by hand. A disabled
   // (`off`) server is never auto-started — only a server the user has
   // checked on can come up on demand.
-  if (!found || found.session.status !== 'ready') {
-    // Resolve the server by slug so we can (a) refuse to auto-start a
-    // disabled server and (b) know the server's id for startServer.
-    const entry = resolveMerged(projectDir).find(({ entry }) =>
-      (entry.slug === serverSlug) || (slugify(entry.id || entry.name || '') === serverSlug));
-    if (!entry) throw err('EMCP_NOSESSION', 'MCP server not running: ' + serverSlug, { serverSlug });
-    if (!serverEnabled(projectDir, entry.entry)) {
+  if (!session || session.status !== 'ready') {
+    if (!serverEnabled(projectDir, entry)) {
       throw err('ETOOL_DISABLED', 'MCP server is disabled: ' + serverSlug, { serverSlug });
     }
     try {
-      await waitForStartup(startServer(projectDir, entry.entry.id), signal);
+      await waitForStartup(startServer(projectDir, entry.id), signal);
     } catch (e) {
       if (signal?.aborted) throw abortedError();
       throw err((e && e.code) || 'EMCP_START', 'Failed to start MCP server: ' + ((e && e.message) || String(e)), { serverSlug });
     }
     if (signal?.aborted) throw abortedError();
-    found = findSessionBySlug(projectDir, serverSlug);
+    // A project override may have appeared while discovery was in flight.
+    if (resolveCallEntry(projectDir, serverSlug)?.id !== entry.id) {
+      throw err('EMCP_NOSESSION', 'MCP server changed during startup: ' + serverSlug, { serverSlug });
+    }
+    session = getSession(projectDir, entry.id);
   }
-  const { session } = found || {};
   if (!session || session.status !== 'ready') {
     throw err('EMCP_NOSESSION', 'MCP server not ready after start: ' + serverSlug, { serverSlug, status: session && session.status });
   }
@@ -1676,53 +1672,31 @@ function ensureServersRunning(projectDir) {
 // The AI client merges these into the upstream tools array.
 function listComposedToolSpecs(projectDir) {
   const out = [];
-  const seen = new Set();
-  // 1) Live sessions first — the running process is the source of truth.
-  //    Both the project context and the 'app' context are scanned so an
-  //    app-scoped server started from Settings (no project) still
-  //    advertises its tools to a chat.
-  for (const ctxKey of [scopeKey(projectDir), 'app']) {
-    for (const serverId of (_byProject.get(ctxKey) || new Set())) {
-      if (seen.has(serverId)) continue;
-      const session = _sessions.get(ctxKey + '::' + serverId);
-      if (!session || session.status !== 'ready') continue;
-      seen.add(serverId);
-      const entry = session.entry;
-      for (const tool of session.tools) {
-        if (!mcpApps.toolVisibleTo(tool, 'model')) continue;
-        out.push({
-          name: composedToolName(entry.slug, tool.name),
-          description: tool.description || ('MCP tool: ' + entry.name + '/' + tool.name),
-          parameters: shrinkMcpSchema(tool.inputSchema) || { type: 'object', properties: {} },
-          serverId: entry.id,
-          serverSlug: entry.slug,
-          toolName: tool.name
-        });
-      }
+  let merged;
+  try { merged = resolveMerged(projectDir); } catch { return []; }
+  for (const { entry, scope, raw } of merged) {
+    // Advertise only the winning ID. An app server started from Settings
+    // can supply descriptors, but calls still use a project-local session.
+    let session = getSession(projectDir, entry.id);
+    if (session?.status !== 'ready' && projectDir && scope === APP_SCOPE) {
+      session = getSession(null, entry.id);
+    }
+    let tools;
+    // A cache read failure must not hide other live servers.
+    try { tools = session?.status === 'ready' ? session.tools : loadToolCache(projectDir, raw); }
+    catch { continue; }
+    for (const tool of tools) {
+      if (!mcpApps.toolVisibleTo(tool, 'model')) continue;
+      out.push({
+        name: composedToolName(entry.slug, tool.name),
+        description: tool.description || ('MCP tool: ' + entry.name + '/' + tool.name),
+        parameters: shrinkMcpSchema(tool.inputSchema) || { type: 'object', properties: {} },
+        serverId: entry.id,
+        serverSlug: entry.slug,
+        toolName: tool.name
+      });
     }
   }
-  // 2) Enabled-but-stopped servers fall back to the persisted tool
-  //    cache. The model sees the same surface it saw the last time
-  //    the server ran; a call will surface EMCP_NOSESSION until the
-  //    user starts it again, which is the honest signal.
-  try {
-    for (const { entry, raw } of resolveMerged(projectDir)) {
-      if (!entry || seen.has(entry.id)) continue;
-      const cache = loadToolCache(projectDir, raw || entry);
-      if (!cache.length) continue;
-      for (const tool of cache) {
-        if (!mcpApps.toolVisibleTo(tool, 'model')) continue;
-        out.push({
-          name: composedToolName(entry.slug, tool.name),
-          description: tool.description || ('MCP tool: ' + entry.name + '/' + tool.name),
-          parameters: tool.inputSchema || { type: 'object', properties: {} },
-          serverId: entry.id,
-          serverSlug: entry.slug,
-          toolName: tool.name
-        });
-      }
-    }
-  } catch { /* config unreadable; live sessions still advertised */ }
   return out;
 }
 
@@ -1740,7 +1714,11 @@ function installShutdown() {
 
 // Session stops follow every write of a server list (see stopChangedSessions).
 for (const type of ['mcpServers', 'projectMcpServers']) {
-  require('./content/service.js').onWrite(type, { afterWrite: stopChangedSessions });
+  require('./content/service.js').onWrite(type, {
+    // Check the actual destination again under the content write lock.
+    beforeWrite: ({ before }) => checkStoredServers(before),
+    afterWrite: stopChangedSessions
+  });
 }
 
 module.exports = {

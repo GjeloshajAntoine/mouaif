@@ -15,7 +15,7 @@ Every MCP server can be configured in one of two scopes:
 - **Global (App-wide)** — configured in **Settings → MCP**. Available across all registered projects and chats.
 - **Project-scoped** — saved in your project's `.mcp.json` file so it can be committed and shared with team members.
 
-A project sees the combination of both scopes, with project-level entries overriding global entries with the same name.
+A project sees both scopes. When two servers have the same **slug** (the part of a tool name between `mcp__` and `__`, for example `shared_fs`), the project server wins. The tool list and calls use that server even if the global one was already running. Other projects can still use the global server.
 
 Where you open MCP settings determines where new servers are saved. Adding, importing, and installing servers all use that same destination:
 
@@ -37,7 +37,13 @@ Tap **Import JSON** on the MCP page (or **Fill from JSON** when adding a single 
 - `{ "servers": { ... } }` or `{ "servers": [ ... ] }` (VS Code, mouaif `.mcp.json`)
 - A single server object or a `"name": { ... }` snippet
 
-The sheet previews every parsed server, counts environment/header keys, and can optionally start imported servers immediately to discover their tools. Imports are saved to the app or project according to where you opened the MCP page. **Copy JSON** on the list or inside the server editor copies a clean `mcpServers` template with write-only secret values replaced by `<KEY_NAME>` placeholders.
+The sheet previews the servers, counts environment and header keys, and can start imported servers immediately to discover their tools. Imports are saved to the app or project according to where you opened the MCP page. If only some servers save, retry in the same sheet to submit just the failed entries. The sheet skips entries it already confirmed as saved.
+
+- **Fill from JSON** replaces the previous fill. Switching from stdio to a remote server clears the previous command and environment; switching back clears remote headers and OAuth settings. A new fill with manual headers replaces the previous OAuth selection.
+- **Copy JSON** on the list or in the editor copies a `mcpServers` template. Replace or remove the `<KEY_NAME>` placeholders for environment and header values before importing. Explicit HTTP and SSE transports survive a copy and import, even for an HTTP URL ending in `/sse`. Inside a server map, `inputs` and `authorization` are valid server names.
+- **OAuth client credentials** require manual setup. Bulk import skips these entries, and the editor ignores client secrets in JSON. Use **+ Add server → Fill from JSON** for the individual HTTP or SSE entry, check the client ID, and enter the client secret in the editor before saving.
+
+**Import format and storage format differ.** You can paste a `servers` map keyed by name, but mouaif stores servers in an array. If the destination `.mcp.json` already has a `servers` map, mouaif refuses to overwrite it. Back up the file before converting it, or import into **App defaults** to leave the project file untouched.
 
 ### Adding a server
 

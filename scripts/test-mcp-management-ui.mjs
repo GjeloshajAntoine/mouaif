@@ -132,6 +132,51 @@ check('serializeMcpServersJson redacts configured secret values into placeholder
   assert.equal(parsed.mcpServers.remote.oauth.clientId, 'cid-1');
 });
 
+check('copy/import keeps explicit transports and server names that resemble envelope keys', () => {
+  for (const transport of ['http', 'sse']) {
+    for (const suffix of ['/mcp', '/sse']) {
+      const entries = ['normal', 'inputs', 'authorization', '$schema', 'servers', '__proto__']
+        .map((name) => ({ name, transport, url: 'https://example.test' + suffix }));
+      const result = parseMcpJson(serializeMcpServersJson(entries));
+      assert.deepEqual(result.errors, []);
+      assert.deepEqual(result.servers, entries);
+    }
+  }
+  const servers = { inputs: { command: 'node' }, authorization: { url: 'https://example.test/sse' } };
+  for (const block of [servers, { inputs: [], authorization: { mode: 'ask' }, servers }, { mcp: { servers } }]) {
+    const result = parseMcpJson(JSON.stringify(block));
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.servers.map((s) => s.name), ['inputs', 'authorization']);
+    assert.equal(result.servers[1].transport, 'sse');
+  }
+});
+
+const credentials = {
+  name: 'machine', url: 'https://example.test/sse', transport: 'http',
+  oauth: { enabled: true, clientId: 'cid', grant: 'client_credentials', clientSecret: 'ignored-paste' }
+};
+
+check('client credentials are manual-only; copied templates never expose or submit write-only values', () => {
+  for (const transport of ['http', 'sse']) {
+    const text = JSON.stringify([{ ...credentials, transport }, { name: 'ok', command: 'node' }]);
+    const bulk = parseMcpJson(text);
+    assert.deepEqual(bulk.servers.map((s) => s.name), ['ok']);
+    assert.match(bulk.errors[0], /machine.*Add server.*Fill from JSON.*client secret/);
+    const draft = parseMcpJson(text, { forEditor: true });
+    assert.equal(draft.servers[0].oauth.grant, 'client_credentials');
+    assert.doesNotMatch(JSON.stringify({ bulk, draft }), /ignored-paste/);
+  }
+  assert.equal(coerceImportedServer({ ...credentials, oauth: { grant: 'client_credentials' } }).ok, false);
+  const copy = serializeMcpServersJson([
+    credentials,
+    { name: 'env', command: 'node', env: { TOKEN: 'private-value' } },
+    { name: 'headers', transport: 'http', url: credentials.url, headers: { Authorization: 'private-value' } }
+  ]);
+  assert.doesNotMatch(copy, /ignored-paste|private-value/);
+  assert.deepEqual(parseMcpJson(copy).servers, []);
+  assert.doesNotMatch(parseMcpJson('{"clientSecret":ignored-paste}').errors.join(), /ignored-paste/);
+});
+
 // ---- 2. Summaries & filtering -------------------------------------------
 
 check('summarizeMcpServers and filterMcpServers match servers, tools, status, and off state', () => {
@@ -367,6 +412,115 @@ check('SettingsMcpEditView renders runtime card, server permission, and discover
   assert.ok(hasCopyJson, 'editor shows Copy JSON button');
   assert.ok(hasToolRow, 'editor shows discovered tools for app-scoped server');
 });
+
+// ---- 4. Drive real sheet and editor handlers across successive renders ----
+
+function importView(file, name, props, request) {
+  const harness = createScopedHarness(request);
+  const View = harness.loadFile(path.join(SRC, 'components', file))[name];
+  const render = () => harness.render(View, props).nodes;
+  return {
+    render,
+    field: (id) => render().find((n) => n.attrs.id === id).attrs,
+    button: (label) => render().find((n) => n.tag === 'button' && n.children.includes(label)).attrs
+  };
+}
+
+{
+  const posts = [], starts = [], imports = [];
+  let closed = 0;
+  const sheet = importView('settings/McpJsonImportSheet.jsx', 'McpJsonImportSheet', {
+    projectDir: '/demo', onClose: () => closed++, onImported: (rows) => imports.push(rows.map((s) => s.id))
+  }, async (url, init) => {
+    if (url.endsWith('/start')) {
+      starts.push(url);
+      return { status: 200 };
+    }
+    const spec = JSON.parse(init.body);
+    posts.push(spec);
+    if (spec.command === 'reject') return { status: 400, body: { error: 'bad command' } };
+    if (spec.command === 'lost') throw new Error('response lost');
+    return { status: 201, body: { server: { id: spec.command } } };
+  });
+  const paste = (rows) => sheet.field('mcp-import-json').onInput({ target: { value: JSON.stringify(rows) } });
+  const add = { name: 'same-name', command: 'good' };
+  const bad = { name: 'same-name', command: 'reject' };
+  paste([add, bad, credentials, { name: 'unknown', command: 'lost' }]);
+  assert.ok(sheet.render().some((n) => String(n.children).includes('Fill from JSON')));
+  sheet.render().find((n) => n.attrs.type === 'checkbox').attrs.onChange({ target: { checked: true } });
+  const submit = sheet.button('Import (3)').onClick;
+  await Promise.all([submit(), submit()]);
+  assert.deepEqual(posts.map((s) => s.command), ['good', 'reject', 'lost']);
+  assert.equal(closed, 0);
+  assert.ok(sheet.render().some((n) => n.attrs.role === 'status' && String(n.children).includes('No confirmation')));
+  await sheet.button('Import (1)').onClick();
+  assert.deepEqual(posts.map((s) => s.command), ['good', 'reject', 'lost', 'reject']);
+  paste([add, { ...bad, command: 'fixed' }]);
+  await sheet.button('Import (1)').onClick();
+  assert.deepEqual(posts.map((s) => s.command), ['good', 'reject', 'lost', 'reject', 'fixed']);
+  assert.ok(posts.every((s) => s.scope === 'project' && s.projectDir === '/demo'));
+  assert.deepEqual(imports, [['good'], ['fixed']]);
+  assert.deepEqual(starts, ['/api/mcp/servers/good/start', '/api/mcp/servers/fixed/start']);
+  assert.equal(closed, 1);
+  console.log('ok   sheet retries only failed rows, including after correction; no replay on lost response');
+}
+
+{
+  const bodies = [];
+  const editor = importView('SettingsMcpEdit.jsx', 'SettingsMcpEditView', {}, async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return { status: 400, body: { error: 'keep editor open' } };
+  });
+  const fill = (spec) => {
+    editor.button('Fill from JSON').onClick();
+    const paste = editor.render().find((n) => n.attrs.class === 'input mcp-import__textarea');
+    assert.equal(paste.attrs.value, '');
+    paste.attrs.onInput({ target: { value: JSON.stringify(spec) } });
+    editor.button('Fill form').onClick();
+  };
+  const save = () => editor.button('Save').onClick();
+  const local = { name: 'local', transport: 'stdio', command: 'node', args: ['a'], env: { TOKEN: 'local' }, cwd: 'dir' };
+  const manual = { name: 'remote', transport: 'sse', url: credentials.url, headers: { Authorization: 'Bearer manual' } };
+  fill(local);
+  fill(credentials);
+  assert.equal(editor.field('mcp-oauth-secret').value, '');
+  assert.equal(editor.field('mcp-oauth-grant').value, 'client_credentials');
+  await save();
+  assert.equal(bodies.length, 0);
+  editor.field('mcp-oauth-secret').onInput({ target: { value: '<CLIENT_SECRET>' } });
+  await save();
+  assert.equal(bodies.length, 0);
+  editor.field('mcp-oauth-secret').onInput({ target: { value: 'manually-entered' } });
+  fill(credentials);
+  assert.equal(editor.field('mcp-oauth-secret').value, '');
+  editor.field('mcp-oauth-secret').onInput({ target: { value: 'manual-secret' } });
+  await save();
+  const scope = { projectDir: '', scope: 'app' };
+  assert.deepEqual(bodies.pop(), { ...scope, ...credentials, oauth: { ...credentials.oauth, scope: '', clientSecret: 'manual-secret' } });
+  fill(manual);
+  assert.equal(editor.field('mcp-oauth').value, 'headers');
+  await save();
+  assert.deepEqual(bodies.pop(), { ...scope, ...manual });
+  fill(local);
+  await save();
+  assert.deepEqual(bodies.pop(), { ...scope, ...local });
+  const selectTransport = (value) => editor.render()
+    .find((n) => n.attrs.name === 'mcp-transport' && n.attrs.value === value).attrs.onChange();
+  selectTransport('http');
+  assert.equal(editor.field('mcp-url').value, '');
+  assert.equal(editor.field('mcp-headers').value, '');
+  editor.field('mcp-url').onInput({ target: { value: manual.url } });
+  await save();
+  assert.deepEqual(bodies.pop(), { ...scope, name: local.name, transport: 'http', url: manual.url });
+  editor.field('mcp-headers').onInput({ target: { value: 'X-Api: remote' } });
+  selectTransport('stdio');
+  await save();
+  assert.deepEqual(bodies.pop(), { ...scope, ...local });
+  fill(JSON.parse(serializeMcpServersJson(local)));
+  await save();
+  assert.equal(bodies.length, 0);
+  console.log('ok   consecutive fills reset the editor and only submit current transport and authentication fields');
+}
 
 if (failed) {
   console.error(failed + ' test(s) failed');
