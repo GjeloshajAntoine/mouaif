@@ -344,6 +344,21 @@ function writeFile(p, content) {
   const e3 = await files.runFileTool('edit_file', { projectDir: root, args: { path: 'src/utils/new.js', oldText: 'missing', newText: 'x' } });
   assert(e3.ok === false && e3.result.error.code === 'ENO_MATCH', 'edit_file rejects missing oldText');
 
+  // An ASCII match must not silently transcode unrelated Latin-1 bytes.
+  const encodingFile = path.join(root, 'encoding.txt');
+  const latin1 = Buffer.from('status=old\r\ncafé\r\n', 'latin1');
+  writeFile(encodingFile, latin1);
+  const encodingEdit = { projectDir: root, args: { path: 'encoding.txt', oldText: 'old', newText: 'new' } };
+  const invalidEncoding = await files.runFileTool('edit_file', encodingEdit);
+  assert(!invalidEncoding.ok && invalidEncoding.result.error.code === 'EENCODING', 'edit_file refuses invalid UTF-8');
+  assert(fs.readFileSync(encodingFile).equals(latin1), 'edit_file leaves non-UTF-8 bytes intact');
+
+  // A real U+FFFD in valid UTF-8 is not a decoding failure.
+  writeFile(encodingFile, '\uFEFFstatus=old\r\ncafé\uFFFD\r\n');
+  const validEncoding = await files.runFileTool('edit_file', encodingEdit);
+  assert(validEncoding.ok && fs.readFileSync(encodingFile).equals(Buffer.from('\uFEFFstatus=new\r\ncafé\uFFFD\r\n')),
+    'edit_file preserves UTF-8 BOM, accented text and a literal replacement character');
+
   // Helpful hint on ENO_MATCH.
   const hintFile = path.join(root, 'hint.js');
   writeFile(hintFile, 'function alpha() {\n  const x = 1;\n  const y = 2;\n  return x + y;\n}\n');

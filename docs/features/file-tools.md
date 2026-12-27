@@ -60,6 +60,7 @@ Every tool:
 - Attaches an image read as a picture (see [read-file-images.md](./read-file-images.md)) and refuses one over `fileReadMaxImageBytes` (default 4 MB). `startLine` / `endLine` do not apply to images.
 - `read_file`, `group_read`, `list_files` and `search_files` also reach the chat's [artifacts](./chat-artifacts.md) through `artifact:<name>`. `write_file` and `edit_file` refuse it.
 - Honors per-project [hide-file-content](./hide-file-content.md) rules: `read_file` returns `[hidden]` for each marked line, and `search_files` drops matches on marked lines and matches inside marked character spans. `write_file` / `edit_file` and `list_files` are unaffected.
+- `edit_file` and each `group_edit` entry require valid UTF-8. If the file contains invalid UTF-8 bytes, the edit returns `EENCODING` and leaves the file unchanged, even if the requested block is plain ASCII.
 - Caps `write_file` content at `fileWriteMaxBytes` (default 1 MB).
 - `list_files` defaults to 1000 entries (`fileListMaxEntries`). `search_files` defaults to 200 matching lines (`fileSearchMaxMatches`). The fallback walker and artifact search also budget matched text with `fileSearchMaxBytes`, not the amount of input scanned. See [Search engine](./search-engine.md).
 

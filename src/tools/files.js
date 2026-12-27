@@ -49,6 +49,7 @@
 
 const fs = require('fs');
 const fsp = require('fs/promises');
+const { isUtf8 } = require('node:buffer');
 const path = require('path');
 const hideFileContent = require('../hideFileContent.js');
 // The search engine owns its own skip-dirs / text-extension list and its own
@@ -1082,7 +1083,10 @@ async function runEditFile(opts) {
 
   const st = await fsp.stat(abs);
   if (!st.isFile()) throw err('ENOTFILE', 'Not a file: ' + rel);
-  const original = await fsp.readFile(abs, 'utf8');
+  // Lossy decoding would rewrite invalid bytes even outside the matched span.
+  const raw = await fsp.readFile(abs);
+  if (!isUtf8(raw)) throw err('EENCODING', rel + ' is not valid UTF-8; file left unchanged');
+  const original = raw.toString('utf8');
   const source = normalizedTextWithOffsets(original);
 
   // Try the caller's oldText verbatim. If it fails with ENO_MATCH and the
