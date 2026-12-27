@@ -172,6 +172,22 @@ async function main() {
   check('listComposedToolSpecs falls back to cache', cachedSpecs.length === 2 && cachedSpecs.every(s => s.serverSlug === 'renamed'));
   check('cached spec names use mcp__ prefix', cachedSpecs.every(s => s.name.startsWith('mcp__renamed__')));
 
+  // Editing while discovery is pending must detach the old handshake. Its
+  // eventual cleanup must not remove the replacement from the registry.
+  const oldStart = mcp.startServer(projectDir, server.id);
+  mcp.updateServer(projectDir, server.id, { name: 'Replacement' });
+  const replacement = mcp.startServer(projectDir, server.id);
+  const [, next] = await Promise.allSettled([oldStart, replacement]);
+  check('start after an edit uses the replacement server', next.value?.name === 'Replacement' && next.value.status === 'ready', next.reason?.code);
+  check('replacement remains registered', mcp.getServer(projectDir, server.id).status === 'ready');
+
+  // A new Start need not wait for the UI's previous Stop response.
+  const stopping = mcp.stopServer(projectDir, server.id);
+  const restarting = mcp.startServer(projectDir, server.id);
+  await Promise.all([stopping, restarting]);
+  check('rapid Stop followed by Start leaves a usable session', mcp.getServer(projectDir, server.id).status === 'ready');
+  await mcp.stopServer(projectDir, server.id);
+
   // 8c) Removing the server clears the cache (config + app DB row).
   const removed = mcp.removeServer(projectDir, server.id);
   check('removeServer returns true', removed === true);

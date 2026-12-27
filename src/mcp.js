@@ -324,7 +324,7 @@ function stopChangedSessions(ctx) {
     const context = key.slice(0, split);
     const id = key.slice(split + 2);
     if (!changed.includes(id) || (only && context !== only)) continue;
-    untrackSession(context === 'app' ? null : context, id);
+    untrackSession(context === 'app' ? null : context, id, session);
     Promise.resolve(session.shutdown()).catch(() => {});
   }
 }
@@ -692,8 +692,12 @@ function trackSession(projectDir, serverId, session) {
   _byProject.get(key).add(serverId);
 }
 
-function untrackSession(projectDir, serverId) {
-  _sessions.delete(keyOf(projectDir, serverId));
+function untrackSession(projectDir, serverId, session) {
+  const key = keyOf(projectDir, serverId);
+  // An old transport may finish closing after a replacement has started.
+  if (_sessions.get(key) !== session) return;
+  pendingStarts.delete(key);
+  _sessions.delete(key);
   const set = _byProject.get(scopeKey(projectDir));
   if (set) {
     set.delete(serverId);
@@ -883,7 +887,7 @@ async function stopOAuthSessions(context) {
   for (const [key, session] of [..._sessions]) {
     if (session.oauthKey !== mcpOAuth.identity(context)) continue;
     const split = key.lastIndexOf('::');
-    untrackSession(key.slice(0, split), key.slice(split + 2));
+    untrackSession(key.slice(0, split), key.slice(split + 2), session);
     await session.shutdown();
   }
 }
@@ -992,7 +996,11 @@ async function startSession(projectDir, serverId) {
   if (existing) {
     // Clean up a dead session before re-spawning.
     try { await existing.shutdown(); } catch { /* ignore */ }
-    untrackSession(projectDir, serverId);
+    if (getSession(projectDir, serverId) !== existing) {
+      throw err('EMCP_NOSESSION', 'MCP server changed during restart', { serverId });
+    }
+    // trackSession replaces this dead entry below. Keep the shared start
+    // registered while the replacement connects.
   }
 
   const { Client, StdioClientTransport, StreamableHTTPClientTransport, SSEClientTransport } = getSdk();
@@ -1150,7 +1158,7 @@ async function startSession(projectDir, serverId) {
     // it and the Settings error modal shows it.
     const startStderr = session.stderrView();
     try { await session.shutdown(); } catch { /* ignore */ }
-    untrackSession(projectDir, serverId);
+    untrackSession(projectDir, serverId, session);
     if (entry.oauth?.enabled) throw err('EMCP_AUTH', 'MCP connection failed. Check the endpoint and sign in again in Settings.', { serverId });
     throw err('EMCP_START', 'Failed to start MCP server: ' + (e && e.message || e), startStderr ? { serverId, stderr: startStderr } : { serverId });
   }
@@ -1173,10 +1181,13 @@ async function startSession(projectDir, serverId) {
     session.error = { code: 'EMCP_RPC', message: entry.oauth?.enabled ? 'MCP tool discovery failed. Check sign-in in Settings.' : 'tools/list failed: ' + (e && e.message || e) };
     const listStderr = session.stderrView();
     try { await session.shutdown(); } catch { /* ignore */ }
-    untrackSession(projectDir, serverId);
+    untrackSession(projectDir, serverId, session);
     throw err('EMCP_RPC', entry.oauth?.enabled ? session.error.message : 'MCP server failed to list tools: ' + (e && e.message || e), listStderr ? { serverId, stderr: listStderr } : { serverId });
   }
 
+  if (getSession(projectDir, serverId) !== session) {
+    throw err('EMCP_NOSESSION', 'MCP server changed during startup', { serverId });
+  }
   // Normalize tool descriptors: name (required), description, inputSchema.
   // The shape stored here is what the AI client turns into the
   // model-facing tool spec.
@@ -1259,16 +1270,17 @@ async function stopServer(projectDir, serverId) {
   if (!serverId) return false;
   const session = getSession(projectDir, serverId);
   if (!session) return false;
+  untrackSession(projectDir, serverId, session);
   try { await session.shutdown(); } catch { /* ignore */ }
-  untrackSession(projectDir, serverId);
   return true;
 }
 
 async function stopAll() {
-  const all = Array.from(_sessions.entries());
-  await Promise.allSettled(all.map(([, s]) => s.shutdown()));
+  const all = Array.from(_sessions.values());
   _sessions.clear();
   _byProject.clear();
+  pendingStarts.clear();
+  await Promise.allSettled(all.map(s => s.shutdown()));
 }
 
 // Re-discover tools without restarting the process. Used by the
