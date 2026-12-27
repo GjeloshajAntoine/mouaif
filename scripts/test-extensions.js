@@ -45,6 +45,10 @@ async function testValidation() {
   assert.throws(() => extensions.validate(manifest({ hooks: [{ id: 'm', event: 'tool.before', handler: { kind: 'mcp', tool: 'x' } }] })), /no server/);
   assert.throws(() => extensions.validate(manifest({ server: { ref: 'srv' }, hooks: [{ id: 'm', event: 'tool.before', handler: { kind: 'mcp', tool: 'x', server: 'other' } }] })), /extension's server/);
   assert.throws(() => extensions.validate(manifest({ server: { name: 'S', command: 'x' } }), { scope: 'project' }), /server\.ref/);
+  const url = 'https://example.test/mcp';
+  assert.equal(extensions.validate(manifest({ server: { name: 'S', transport: 'sse', url } })).server.transport, 'sse');
+  assert.throws(() => extensions.validate(manifest({ server: { name: 'S', transport: 'stdio', url } })), /command/);
+  assert.throws(() => extensions.validate(manifest({ server: { name: 'S', transport: 'http', command: 'x' } })), /url/);
   assert.throws(() => extensions.validate(manifest({ big: 'x'.repeat(1024 * 1024) })), /1 MiB/);
   const ext = extensions.validate(manifest({ server: { ref: 'srv' }, hooks: [{ id: 'm', event: 'tool.before', handler: { kind: 'mcp', tool: 'ci_summary' } }] }));
   assert.equal(ext.hooks[0].handler.server, undefined);
@@ -78,11 +82,14 @@ async function testListOrder() {
     imported_at INTEGER NOT NULL, server_id TEXT, position INTEGER NOT NULL)`);
   d.prepare('INSERT INTO extension VALUES (?, ?, 0, 1, NULL, 0)').run('order-a', JSON.stringify(manifest({ id: 'order-a' })));
   extensions.importApp(manifest({ id: 'order-b' }));
+  const legacyRevision = extensions.list(projectDir).app[0].revision;
+  assert.ok(legacyRevision, 'pre-existing rows receive a revision');
   extensions.importApp(manifest({ id: 'order-c' }));
   assert.equal(d.prepare('PRAGMA table_info(extension)').all().some((c) => c.name === 'position'), false);
   extensions.importApp(manifest({ id: 'order-a' }));
   const ids = extensions.list(projectDir).app.map((e) => e.id);
   assert.deepEqual(ids, ['order-a', 'order-b', 'order-c']);
+  assert.notEqual(extensions.list(projectDir).app[0].revision, legacyRevision, 'even an identical re-import needs review');
   for (const id of ids) extensions.removeApp(id);
 }
 
@@ -226,13 +233,13 @@ async function testProjectExtensions() {
 // REST: import, list, on/off, export as a download, trust, delete.
 async function testRoutes() {
   const { handleExtensions } = require('../src/server-handlers-extensions.js');
-  const call = async (method, p, body) => {
-    const req = { method, headers: { 'content-type': 'application/json' },
+  const call = async (method, p, body, handle = handleExtensions) => {
+    const req = { method, headers: { host: 'localhost', 'content-type': 'application/json' },
       on(ev, cb) { if (ev === 'data' && body) process.nextTick(() => cb(Buffer.from(JSON.stringify(body)))); if (ev === 'end') process.nextTick(cb); } };
     let status = 0; let text = ''; let headers = {};
     const res = { writeHead(c, h) { status = c; headers = h || {}; }, setHeader() {}, getHeader() {}, write(c) { text += c; }, end(c) { if (c) text += c; } };
     const u = new URL(p, 'http://localhost');
-    await handleExtensions(req, res, { pathname: u.pathname, query: Object.fromEntries(u.searchParams) });
+    await handle(req, res, { pathname: u.pathname, query: Object.fromEntries(u.searchParams) });
     let parsed = null;
     try { parsed = JSON.parse(text); } catch { parsed = text; }
     return { status, body: parsed, headers };
@@ -241,20 +248,143 @@ async function testRoutes() {
   assert.equal(r.status, 200);
   assert.equal(r.body.extension.enabled, false);
   assert.equal((await call('POST', '/api/extensions', { manifest: { nope: 1 } })).status, 400);
+  const old = r.body.extension.revision;
+  assert.ok(old);
+  const server = { name: 'CI remote', url: 'https://example.test/sse' };
+  r = await call('POST', '/api/extensions', { manifest: manifest({ server, permissions: ['storage'] }) });
+  const current = r.body.extension.revision;
+  assert.notEqual(current, old);
+  assert.equal(r.body.summary.server.transport, 'http');
+  for (const body of [{ enabled: true }, { enabled: true, revision: old }]) {
+    assert.equal((await call('PUT', '/api/extensions/ci-watch', body)).status, 409);
+  }
+  for (const query of ['', '?revision=' + old]) {
+    assert.equal((await call('DELETE', '/api/extensions/ci-watch' + query)).status, 409);
+  }
+  const remote = () => mcp.listServers(projectDir).find((s) => s.name === server.name);
+  assert.equal(remote(), undefined);
   r = await call('GET', '/api/extensions?projectDir=' + encodeURIComponent(projectDir));
+  assert.equal(r.body.app[0].revision, current);
+  assert.equal(r.body.app[0].enabled, false);
   assert.equal(r.body.app[0].id, 'ci-watch');
   assert.ok(r.body.permissions['chat.read']);
-  assert.equal((await call('PUT', '/api/extensions/ci-watch', { enabled: true })).body.extension.enabled, true);
+  const { revision } = r.body.app[0];
+  assert.equal((await call('PUT', '/api/extensions/ci-watch', { enabled: true, revision })).body.extension.enabled, true);
+  assert.equal(remote().transport, 'http');
+  assert.equal(remote().url, server.url);
+  assert.equal((await call('DELETE', '/api/extensions/ci-watch?revision=' + old)).status, 409);
+  assert.ok(remote(), 'a stale removal must not unregister the current server');
   assert.equal((await call('PUT', '/api/extensions/ci-watch', { projectDir, offInProject: true })).status, 200);
   r = await call('GET', '/api/extensions/ci-watch/export');
   assert.equal(r.status, 200);
   assert.match(r.headers['Content-Disposition'], /ci-watch\.mouaif-extension\.json/);
   assert.equal(r.body.futureKey.kept, true);
   assert.equal((await call('PUT', '/api/extensions/nope', { enabled: true })).status, 404);
-  assert.equal((await call('DELETE', '/api/extensions/ci-watch')).status, 200);
+  assert.deepEqual(r.body.server, server, 'inferred transport is not written to the export');
+  assert.equal((await call('DELETE', '/api/extensions/ci-watch?revision=' + revision)).status, 200);
+  assert.equal(remote(), undefined);
   const item = extensions.list(projectDir).project.find((x) => x.id === 'repo-policy');
   assert.equal((await call('POST', '/api/extensions/repo-policy/trust', { projectDir, hash: item.hash })).body.extension.trusted, true);
   assert.equal((await call('DELETE', '/api/extensions/repo-policy/trust?projectDir=' + encodeURIComponent(projectDir))).status, 200);
+  await testSurfaceRevisions(call);
+  await testEventTargets();
+}
+
+async function testEventTargets() {
+  const events = await import('../frontend/src/components/chat/extensionEvents.js');
+  const originalFetch = global.fetch;
+  const delivered = [];
+  const bridge = { sendHostEvent(data) { delivered.push(data.mouaif.payload); } };
+  const mount = { id: 'target', surface: { events: ['turn.end'], permissions: [] } };
+  let target = events.eventTarget(bridge, mount);
+  const entry = { projectDir, chatId: 'c', permissions: ['chat.read'], bridge: () => target };
+  events.registerSurface(entry);
+  try {
+    let status = 200;
+    global.fetch = async (url) => {
+    assert.equal(url, '/api/mcp/apps/target/status');
+    return new Response(JSON.stringify({ ok: true }), { status });
+    };
+    const send = async () => {
+      assert.equal(events.forwardHostEvent(projectDir, 'c', 'turn.end', { toolCount: 1, text: 'private' }), 1);
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    await send();
+    assert.deepEqual(delivered, [{ toolCount: 1 }], 'the mount, not an earlier list, controls chat.read');
+    target = events.eventTarget(bridge, { ...mount, surface: { ...mount.surface, permissions: ['chat.read'] } });
+    await send();
+    assert.equal(delivered[1].text, 'private');
+    status = 409;
+    await send();
+    assert.equal(delivered.length, 2, 'a stale iframe must not receive events between polls');
+  } finally {
+    events.unregisterSurface(entry);
+    global.fetch = originalFetch;
+  }
+}
+
+// Exercise real handlers and sandbox tickets directly, without opening a socket.
+async function testSurfaceRevisions(call) {
+  const host = require('../src/server-handlers-mcp-apps.js').createMcpAppsHost();
+  const post = (route, body = {}) => call('POST', '/api/mcp/apps/' + route, body, host.handle);
+  const id = 'view-revision';
+  const ui = [{ id: 'page', slot: 'settings.page', title: 'Review', html: '<p>unchanged</p>' }];
+  const file = path.join(projectDir, extensions.PROJECT_DIR, id + extensions.SUFFIX);
+  const install = (permissions) => {
+    const raw = manifest({ id, ui, hooks: [], permissions });
+    const { extension } = extensions.importApp(raw);
+    extensions.setAppEnabled(id, true, extension.revision);
+    return raw;
+  };
+  const mount = async () => {
+    const r = await post('mount', { projectDir, extensionId: id, surfaceId: 'page' });
+    assert.equal(r.status, 200, r.body.error);
+    return r.body.id;
+  };
+  const read = (view) => post(view + '/host', { name: 'mouaif/settings.get', arguments: {} });
+  try {
+    install(['storage']);
+    let view = await mount();
+    assert.equal((await read(view)).status, 200);
+    const replacement = install([]);
+    assert.equal((await read(view)).body.code, 'EMCP_APP_STALE');
+    assert.ok(!host.mounts.has(view));
+    view = await mount();
+    assert.equal((await read(view)).status, 403, 'new permissions apply');
+    install([]);
+    assert.equal((await post(view + '/status')).body.code, 'EMCP_APP_STALE', 'identical re-import');
+    view = await mount();
+    fs.writeFileSync(file, JSON.stringify(replacement));
+    const project = extensions.list(projectDir).project.find((x) => x.id === id);
+    extensions.trustProject(projectDir, id, project.hash);
+    assert.equal((await post(view + '/status')).body.code, 'EMCP_APP_STALE', 'app -> project');
+    view = await mount();
+    extensions.revokeProject(projectDir, id);
+    assert.equal((await post(view + '/status')).body.code, 'EMCP_APP_STALE', 'project -> app');
+
+    // Keep the referenced server, session and URI constant across imports.
+    const srv = mcp.addServer(null, { scope: mcp.APP_SCOPE, name: 'ref', transport: 'http', url: 'https://example.test/mcp' });
+    const key = projectDir + '::' + srv.id;
+    mcp._sessions.set(key, { status: 'ready', tools: [], appResourceEpoch: 0, appResources: new Map(),
+      client: { readResource: async ({ uri }) => ({ contents: [{ uri, text: '<p>same</p>', mimeType: 'text/html;profile=mcp-app' }] }) } });
+    try {
+      const remote = { ...replacement, server: { ref: srv.id }, permissions: ['storage'],
+        ui: [{ id: 'page', slot: 'settings.page', title: 'Review', resourceUri: 'ui://ref/page' }] };
+      extensions.importApp(remote);
+      extensions.setAppEnabled(id, true);
+      view = await mount();
+      extensions.importApp({ ...remote, permissions: [] });
+      extensions.setAppEnabled(id, true);
+      assert.equal((await read(view)).body.code, 'EMCP_APP_STALE', 'same resource URI');
+    } finally {
+      mcp._sessions.delete(key);
+      mcp.removeServer(null, srv.id);
+    }
+  } finally {
+    await host.close();
+    fs.rmSync(file, { force: true });
+    extensions.removeApp(id);
+  }
 }
 
 // Phase 6: surfaces mount through the MCP Apps host, resolved from the
@@ -728,14 +858,17 @@ async function main() {
   await testValidation();
   await testListOrder();
   await testAppRegistry();
-  await testInlineServerAndMcpHooks();
+  const offline = process.argv.includes('--no-servers');
+  if (!offline) await testInlineServerAndMcpHooks();
   await testProjectExtensions();
   await testRoutes();
-  await testSurfaces();
-  await testHostToolsAndEvents();
-  await testRenderersAndPages();
-  await testModelContext();
-  await testMoreSlotsAndLifecycle();
+  if (!offline) {
+    await testSurfaces();
+    await testHostToolsAndEvents();
+    await testRenderersAndPages();
+    await testModelContext();
+    await testMoreSlotsAndLifecycle();
+  }
   finished = true;
   console.log('test-extensions: ok');
 }

@@ -4,8 +4,9 @@
 // host events (turn.start, turn.end, tool.after) forwarded to the views of
 // the extension that declared them (docs/features/extensions.md).
 //
-// entry: { projectDir, chatId, extensionId, surfaceId, events, permissions,
-//          setBadge?, bridge() -> live bridge | null, open?() }
+// entry: { projectDir, chatId, extensionId, surfaceId, setBadge?,
+//          bridge() -> live event target | null, open?() }
+import { fetchJson } from '../../api.js';
 
 export const COMPOSER_INSERT = 'mouaif:composer-insert';
 // A chat's artifacts changed: mounted apps check their data, and the @ list refreshes.
@@ -102,20 +103,40 @@ export function performHostAction(action, where) {
   }
 }
 
+// Events travel directly to the iframe, not through /host. Check the actual
+// mount before each delivery, including between lease polls, and use only
+// its grant (the list shown when the sheet opened may already be stale).
+export function eventTarget(bridge, mount) {
+  if (!bridge || !mount?.surface) return null;
+  let pending = Promise.resolve();
+  return {
+    events: mount.surface.events,
+    permissions: mount.surface.permissions,
+    sendHostEvent(data) {
+      pending = pending.then(async () => {
+        const check = await fetchJson('/api/mcp/apps/' + mount.id + '/status', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+        });
+        if (check.status === 200 && check.body?.ok) await bridge.sendHostEvent(data);
+      }).catch(() => {});
+      return pending;
+    }
+  };
+}
+
 // forwardHostEvent(projectDir, chatId, event, payload) — a chat event to every
 // live view whose surface declared it, as a tool-result notification carrying
 // { mouaif: { type: 'event', event, payload } }. Views not mounted get nothing.
 export function forwardHostEvent(projectDir, chatId, event, payload) {
   let sent = 0;
   for (const e of surfacesOf(projectDir, chatId)) {
-    if (!Array.isArray(e.events) || !e.events.includes(event)) continue;
-    const bridge = e.bridge && e.bridge();
-    if (!bridge || typeof bridge.sendHostEvent !== 'function') continue;
+    const target = e.bridge?.();
+    if (!target?.events?.includes(event)) continue;
     // Arguments, results and answers only for views that may read the chat.
     const data = Object.assign({}, payload || {});
     delete data.event;
-    if (!(Array.isArray(e.permissions) && e.permissions.includes('chat.read'))) { delete data.result; delete data.args; delete data.text; }
-    bridge.sendHostEvent({ mouaif: { type: 'event', event, payload: data } }).catch(() => {});
+    if (!target.permissions?.includes('chat.read')) { delete data.result; delete data.args; delete data.text; }
+    target.sendHostEvent({ mouaif: { type: 'event', event, payload: data } });
     sent++;
   }
   return sent;

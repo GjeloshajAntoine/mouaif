@@ -99,9 +99,15 @@ function normalizeServer(raw, scope) {
     if (key === 'name' || raw[key] === undefined) continue;
     out[key] = raw[key];
   }
-  if (!out.command && !out.url) throw fail('server needs a command (stdio) or a url (http)');
   if (out.command !== undefined && typeof out.command !== 'string') throw fail('server.command must be a string');
   if (out.url !== undefined && typeof out.url !== 'string') throw fail('server.url must be a string');
+  if (out.transport === undefined && out.url && !out.command?.trim()) out.transport = 'http';
+  if (out.transport === 'http' || out.transport === 'sse') {
+    if (!out.url?.trim()) throw fail('server.url is required for ' + out.transport);
+  } else {
+    if (out.transport !== undefined && out.transport !== 'stdio') throw fail('server.transport must be stdio, http or sse');
+    if (!out.command?.trim()) throw fail('server needs a command (stdio) or a url (http)');
+  }
   if (out.args !== undefined && !(Array.isArray(out.args) && out.args.every((a) => typeof a === 'string'))) throw fail('server.args must be a list of strings');
   if (out.env !== undefined && !(isObject(out.env) && Object.values(out.env).every((v) => typeof v === 'string'))) throw fail('server.env must map names to strings');
   return out;
@@ -280,6 +286,7 @@ const CREATE = `
     manifest    TEXT NOT NULL,
     enabled     INTEGER NOT NULL,
     imported_at INTEGER NOT NULL,
+    revision    TEXT NOT NULL,
     server_id   TEXT
   )
 `;
@@ -287,12 +294,15 @@ let db = null;
 function store() {
   if (db) return db;
   const d = require('./settings.js').getDb();
-  d.exec(CREATE);
-  // Stores from before extensions listed in rowid order carry an unused column
-  // that is NOT NULL, so an import would fail on it.
-  if (d.prepare("PRAGMA table_info('extension')").all().some((c) => c.name === 'position')) {
-    d.exec('ALTER TABLE extension DROP COLUMN position');
-  }
+  d.transaction(() => {
+    d.exec(CREATE);
+    const columns = d.prepare("PRAGMA table_info('extension')").all().map((c) => c.name);
+    // Legacy position was NOT NULL, so an import would fail on it.
+    if (columns.includes('position')) d.exec('ALTER TABLE extension DROP COLUMN position');
+    if (!columns.includes('revision')) {
+      d.exec('ALTER TABLE extension ADD COLUMN revision TEXT; UPDATE extension SET revision = lower(hex(randomblob(16)))');
+    }
+  }).immediate();
   db = d;
   return d;
 }
@@ -352,8 +362,11 @@ function importApp(raw) {
   const ext = validate(raw, { scope: 'app' });
   const existing = appRow(ext.id);
   if (existing) unregisterServer(existing);
-  store().prepare(`INSERT INTO extension (id, manifest, enabled, imported_at, server_id) VALUES (?, ?, 0, ?, NULL)
-    ON CONFLICT(id) DO UPDATE SET manifest = excluded.manifest, enabled = 0, imported_at = excluded.imported_at, server_id = NULL`)
+  // A fresh revision even for identical files or two imports in one millisecond.
+  store().prepare(`INSERT INTO extension (id, manifest, enabled, imported_at, revision, server_id)
+    VALUES (?, ?, 0, ?, lower(hex(randomblob(16))), NULL)
+    ON CONFLICT(id) DO UPDATE SET manifest = excluded.manifest, enabled = 0, imported_at = excluded.imported_at,
+      revision = excluded.revision, server_id = NULL`)
     .run(ext.id, JSON.stringify(raw), Date.now());
   return { extension: viewApp(appRow(ext.id)), summary: summary(ext), replaced: !!existing };
 }
@@ -372,9 +385,19 @@ function unregisterServer(row) {
   try { store().prepare('UPDATE extension SET server_id = NULL WHERE id = ?').run(row.id); } catch { /* row gone */ }
 }
 
-function setAppEnabled(id, enabled) {
-  clearCache();
+// Trusted in-process callers can still manage an id directly. The REST
+// handler always supplies a revision for decisions made on the review screen.
+function reviewedRow(id, revision) {
   const row = appRow(id);
+  if (row && revision !== undefined && (!revision || revision !== row.revision)) {
+    throw fail('This extension changed since you reviewed it. Check its latest Details before deciding again.', 409);
+  }
+  return row;
+}
+
+function setAppEnabled(id, enabled, revision) {
+  clearCache();
+  const row = reviewedRow(id, revision);
   if (!row) return null;
   const { ext, error } = parseRow(row);
   if (enabled && !ext) throw fail('this extension no longer validates: ' + error, 409);
@@ -384,9 +407,9 @@ function setAppEnabled(id, enabled) {
   return viewApp(appRow(id));
 }
 
-function removeApp(id) {
+function removeApp(id, revision) {
   clearCache();
-  const row = appRow(id);
+  const row = reviewedRow(id, revision);
   if (!row) return false;
   unregisterServer(row);
   store().prepare('DELETE FROM extension WHERE id = ?').run(id);
@@ -408,7 +431,7 @@ function viewApp(row, projectDir) {
   const { raw, ext, error } = parseRow(row);
   const off = projectDir ? projectOff(projectDir) : new Set();
   const view = {
-    id: row.id, scope: 'app', enabled: row.enabled === 1, importedAt: row.imported_at,
+    id: row.id, scope: 'app', enabled: row.enabled === 1, importedAt: row.imported_at, revision: row.revision,
     name: ext ? ext.name : (raw && raw.name) || row.id
   };
   if (ext) Object.assign(view, { version: ext.version, description: ext.description, summary: summary(ext) });
@@ -529,7 +552,7 @@ function serverSlug(projectDir, ext, row) {
   } catch { return ext.server.ref || null; }
 }
 
-// active(projectDir) -> [{ ext, scope, serverSlug }] — enabled app extensions
+// active(projectDir) -> [{ ext, scope, revision, serverSlug }] — enabled app extensions
 // not switched off here, then trusted project extensions not switched off.
 // A trusted project extension takes the place of an app extension with the
 // same id. An untrusted, changed or broken file does not, so dropping a file
@@ -541,11 +564,11 @@ function active(projectDir, project = projectFiles(projectDir)) {
   for (const row of appRows()) {
     if (row.enabled !== 1 || off.has(row.id) || projectIds.has(row.id)) continue;
     const { ext } = parseRow(row);
-    if (ext) out.push({ ext, scope: 'app', serverSlug: serverSlug(projectDir, ext, row) });
+    if (ext) out.push({ ext, scope: 'app', revision: row.revision, serverSlug: serverSlug(projectDir, ext, row) });
   }
   for (const item of project) {
     if (!item.trusted || !item.ext || off.has(item.id)) continue;
-    out.push({ ext: item.ext, scope: 'project', serverSlug: serverSlug(projectDir, item.ext, null) });
+    out.push({ ext: item.ext, scope: 'project', revision: item.hash, serverSlug: serverSlug(projectDir, item.ext, null) });
   }
   return out;
 }
@@ -580,7 +603,7 @@ function runtimeHooks(projectDir) {
 
 function clearCache() { cache.clear(); }
 
-// surface(projectDir, extensionId, surfaceId) -> { ext, scope, serverSlug, ui } | null
+// surface(projectDir, extensionId, surfaceId) -> { ext, scope, revision, serverSlug, ui } | null
 // Only an ACTIVE extension's surface resolves (phase 6 mounts use this).
 function surface(projectDir, extensionId, surfaceId) {
   const found = active(projectDir).find((a) => a.ext.id === extensionId);
@@ -687,7 +710,9 @@ function runtimeCommands(projectDir) {
 // App extensions show in every project's chats: a change tells open pages.
 function notifyingApp(fn) {
   return function appWrite(...args) {
-    const out = fn(...args);
+    // Keep the revision check, server registration and row mutation together
+    // even if another worker imports a replacement in the same store.
+    const out = store().transaction(fn).immediate(...args);
     require('./app-events.js').appChanged('extensions');
     return out;
   };

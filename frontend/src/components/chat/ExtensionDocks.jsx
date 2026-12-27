@@ -15,7 +15,7 @@ import { fetchJson, activeProject } from '../../api.js';
 import { safeMode } from '../../theme/runtime.js';
 import { McpAppFrame } from './McpAppFrame.jsx';
 import { claimSurface, releaseSurface, touchSurface } from './appHostContext.js';
-import { registerSurface, unregisterSurface } from './extensionEvents.js';
+import { eventTarget, registerSurface, unregisterSurface } from './extensionEvents.js';
 import { subscribeChanges } from '../../liveEvents.js';
 import './extension-ui.css';
 
@@ -114,10 +114,10 @@ function ExtensionDock({ surface, projectDir, chatId, onAuthorize }) {
   // Host events and badges reach this dock by extension/surface id.
   useEffect(() => {
     const entry = { projectDir, chatId, extensionId: surface.extensionId, surfaceId: surface.surfaceId,
-      events: surface.events || [], permissions: surface.permissions || [], setBadge, bridge: () => bridge.current, open: () => setOpen(true) };
+      setBadge, bridge: () => bridge.current, open: () => setOpen(true) };
     registerSurface(entry);
     return () => unregisterSurface(entry);
-  }, [projectDir, chatId, surface.extensionId, surface.surfaceId, surface.events]);
+  }, [projectDir, chatId, surface.extensionId, surface.surfaceId, setOpen]);
 
   const label = surface.extensionName === surface.title ? surface.title : surface.extensionName + ' · ' + surface.title;
   return h('div', { class: 'ext-dock' + (open ? ' ext-dock--open' : ''), 'data-extension': surface.extensionId },
@@ -125,7 +125,7 @@ function ExtensionDock({ surface, projectDir, chatId, onAuthorize }) {
       h(McpAppFrame, { projectDir, chatId, callId: 'surface:' + id,
         surface: { extensionId: surface.extensionId, surfaceId: surface.surfaceId, slot: 'chat.dock',
           projectName: (activeProject.value && activeProject.value.name) || '' },
-        onBridge: (b) => { bridge.current = b; },
+        onBridge: (b, mount) => { bridge.current = eventTarget(b, mount); },
         onAuthorize,
         onClosed: () => setOpen(false) })) : null,
     h('div', { class: 'run-dock webhook-dock ext-dock__bar', role: 'group', 'aria-label': label },

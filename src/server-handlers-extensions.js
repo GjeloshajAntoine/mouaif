@@ -5,9 +5,9 @@
 //
 //   GET    /api/extensions?projectDir=                 -> { app: [...], project: [...], permissions }
 //   POST   /api/extensions { manifest }                -> { extension, summary, replaced }  (imported OFF)
-//   PUT    /api/extensions/:id { enabled? }            -> { extension }                     (app extension on/off)
+//   PUT    /api/extensions/:id { enabled, revision }   -> { extension }                     (revision required to enable)
 //   PUT    /api/extensions/:id { projectDir, offInProject } -> { ok }                       (per-project switch)
-//   DELETE /api/extensions/:id                         -> { ok }                            (app extension + its server)
+//   DELETE /api/extensions/:id?revision=               -> { ok }                            (app extension + its server)
 //   GET    /api/extensions/:id/export                  -> the stored file + exportedAt (download)
 //   POST   /api/extensions/:id/trust { projectDir, hash } -> { extension }                  (project extension)
 //   DELETE /api/extensions/:id/trust?projectDir=       -> { ok }
@@ -75,12 +75,15 @@ async function handleExtensions(req, res, parsed) {
         return sendJSON(res, 200, { ok: true });
       }
       if (typeof body.enabled !== 'boolean') return sendJSON(res, 400, { error: 'enabled (boolean) or offInProject (boolean) is required' });
-      const view = extensions.setAppEnabled(id, body.enabled);
+      // An omitted revision must not fall back to an id-only enable.
+      // Older clients can still turn an extension off by id.
+      const revision = body.revision ?? (body.enabled ? null : undefined);
+      const view = extensions.setAppEnabled(id, body.enabled, revision);
       if (!view) return sendJSON(res, 404, { error: 'no app extension "' + id + '"' });
       return sendJSON(res, 200, { extension: view });
     }
     if (!sub && method === 'DELETE') {
-      if (!extensions.removeApp(id)) return sendJSON(res, 404, { error: 'no app extension "' + id + '"' });
+      if (!extensions.removeApp(id, query.revision ?? null)) return sendJSON(res, 404, { error: 'no app extension "' + id + '"' });
       return sendJSON(res, 200, { ok: true });
     }
     if (sub === '/export' && method === 'GET') {

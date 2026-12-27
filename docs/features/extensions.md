@@ -21,7 +21,8 @@ Open **Settings → App defaults → Extensions** (`#/settings/extensions`).
   - **Off in this project**, which turns it off for the active project only,
   - **Export**, which downloads the same file back,
   - **Delete** (tap twice).
-- Importing a file whose `id` is already installed replaces it and turns it off again, so you see the new content before it runs.
+- Importing a file whose `id` is already installed replaces it and turns it off again. If another tab replaces it while you’re reviewing it, **Turn on** and **Remove** won’t apply to the replacement. Check the latest **Details** before deciding again.
+- If you use the API, use the `revision` returned by import or by the installed list. Send it with `PUT /api/extensions/:id` as `{ "enabled": true, "revision": "…" }` or use `DELETE /api/extensions/:id?revision=…`. A missing or stale revision returns HTTP 409 for an installed extension.
 
 ### Project extensions
 
@@ -60,7 +61,7 @@ A repository can ship extensions as `.mouaif/extensions/<id>.mouaif-extension.js
 | `mouaifExtension` | `1` |
 | `id` | lowercase letters, digits and `-`, up to 40; one extension per id |
 | `name`, `version`, `description` | shown in Settings (`version` is informational) |
-| `server` | `{ "ref": "<server id or slug>" }`: an MCP server set up in Settings → MCP (or the project's `.mcp.json`). Or an inline server (`name`, then `command` + `args` + `env`, or `url`), registered app-wide while the extension is on and removed when it is turned off or deleted. |
+| `server` | `{ "ref": "<server id or slug>" }`: an MCP server set up in Settings → MCP (or the project's `.mcp.json`). Or an inline server (`name`, then `command` + `args` + `env`, or `url`), registered app-wide while the extension is on and removed when it is turned off or deleted. A `url` without a command defaults to HTTP. Set `"transport": "sse"` for SSE. |
 | `permissions` | what its UI may do: `chat.read` (read the chat's recent messages as text), `composer.insert` (put text in your message box, never send), `chat.message` (send a message), `storage` (its own 64 KB of settings), `model.context` (add context the model sees on the next turns) |
 | `hooks` | hook entries as in [Hooks](hooks.md). One more kind, `{ "kind": "mcp", "tool": "<name>" }`, calls a tool on the extension's server with the event as its arguments and reads the answer from `structuredContent` (or the first text block). |
 | `ui` | surfaces: `id`, `slot` (`chat.dock`, `chat.sheet`, `settings.page`, `tool.renderer` with `match.tool`, `project.card`, `composer.action` with an optional `command`, `message.action` with an optional `match.role`, `files.action`, `git.action`, `inspector.panel`, `app.panel`, `app.route`, `chat.list.action`), `title`, and `resourceUri` (a `ui://` resource on the server) or `html` (a single-file page, up to 512 KB). Optional `collapsed` (`chip` or `open`), `events` and `shortcut` (see [Shortcuts](#shortcuts)). |
@@ -71,6 +72,8 @@ A repository can ship extensions as `.mouaif/extensions/<id>.mouaif-extension.js
 The whole file is at most 1 MiB. Keys mouaif does not know are kept, so a newer file still imports, and **Export** writes the file back unchanged plus `exportedAt`.
 
 ### Where its UI shows
+
+If you replace an extension, change its permissions or switch between the installed and project versions, its old views lose access even if they look identical. Reopen the view to use the current version.
 
 Each `ui` entry is a **view**: a small web page (an MCP App) that mouaif runs sandboxed in a slot. The page has its own origin, no access to mouaif's page, cookies or session, and only the network its resource allows (none for inline `html`).
 

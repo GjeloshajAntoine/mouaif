@@ -20,8 +20,16 @@ async function api(method, url, body) {
   const r = await fetchJson(url, body === undefined ? { method } : {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
-  if (r.status !== 200) throw new Error((r.body && r.body.error) || 'HTTP ' + r.status);
+  if (r.status !== 200) throw Object.assign(new Error((r.body && r.body.error) || 'HTTP ' + r.status), { status: r.status });
   return r.body;
+}
+
+function setEnabled(ext, enabled) {
+  return api('PUT', '/api/extensions/' + ext.id, { enabled, revision: ext.revision });
+}
+
+function removeExtension(ext) {
+  return api('DELETE', '/api/extensions/' + ext.id + '?revision=' + encodeURIComponent(ext.revision));
 }
 
 function Switch({ id, checked, onChange, label, disabled }) {
@@ -46,7 +54,10 @@ function AppExtension({ ext, projectDir, onChanged, setStatus }) {
   const run = async (fn, ok) => {
     setBusy(true);
     try { await fn(); setStatus({ text: ok, kind: 'ok' }); onChanged(); }
-    catch (e) { setStatus({ text: e.message, kind: 'error' }); }
+    catch (e) {
+      setStatus({ text: e.message, kind: 'error' });
+      if (e.status === 409 || e.status === 404) onChanged();
+    }
     setBusy(false);
   };
   return h('li', { class: 'hook-card' + (ext.enabled ? '' : ' hook-card--off') },
@@ -61,7 +72,7 @@ function AppExtension({ ext, projectDir, onChanged, setStatus }) {
         ext.description ? h('div', { class: 'hook-card__note' }, ext.description) : null,
         ext.error ? h('div', { class: 'hook-run__detail hook-run__detail--error' }, ext.error) : null),
       h(Switch, { id: 'ext-on-' + ext.id, label: (ext.enabled ? 'Turn off ' : 'Turn on ') + ext.name, checked: ext.enabled, disabled: busy || !!ext.error,
-        onChange: (on) => run(() => api('PUT', '/api/extensions/' + ext.id, { enabled: on }), on ? ext.name + ' is on' : ext.name + ' is off') })),
+        onChange: (on) => run(() => setEnabled(ext, on), on ? ext.name + ' is on' : ext.name + ' is off') })),
     open ? h(ExtensionSummary, { summary: ext.summary }) : null,
     h(PageLinks, { ext }),
     h('div', { class: 'hook-card__actions' },
@@ -71,7 +82,7 @@ function AppExtension({ ext, projectDir, onChanged, setStatus }) {
           ext.offInProject ? 'On again in this project' : 'Off in this project') }, ext.offInProject ? 'On in this project' : 'Off in this project') : null,
       h('a', { class: 'btn', href: '/api/extensions/' + encodeURIComponent(ext.id) + '/export', download: ext.id + '.mouaif-extension.json' }, 'Export'),
       h('button', { type: 'button', class: 'btn btn--danger', disabled: busy,
-        onClick: () => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 4000); return; } run(() => api('DELETE', '/api/extensions/' + ext.id), ext.name + ' deleted'); } },
+        onClick: () => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 4000); return; } run(() => removeExtension(ext), ext.name + ' deleted'); } },
       armed ? 'Tap again to delete' : 'Delete')));
 }
 
@@ -118,8 +129,12 @@ export function SettingsExtensionsView() {
   useEffect(() => { api('GET', '/api/hooks').then(setHooks, () => {}); }, []);
 
   useEffect(() => {
+    let current = true;
     api('GET', '/api/extensions' + (projectDir ? '?projectDir=' + encodeURIComponent(projectDir) : ''))
-      .then(setData, (e) => setStatus({ text: 'Could not load extensions: ' + e.message, kind: 'error' }));
+      .then((list) => { if (current) setData(list); }, (e) => {
+        if (current) setStatus({ text: 'Could not load extensions: ' + e.message, kind: 'error' });
+      });
+    return () => { current = false; };
   }, [projectDir, refresh]);
 
   // Open chats reload their extension views (ExtensionDocks.jsx).
@@ -147,14 +162,17 @@ export function SettingsExtensionsView() {
   async function decide(on) {
     const ext = pending.extension;
     try {
-      if (on) await api('PUT', '/api/extensions/' + ext.id, { enabled: true });
-      else await api('DELETE', '/api/extensions/' + ext.id);
+      if (on) await setEnabled(ext, true);
+      else await removeExtension(ext);
       setStatus({ text: on ? ext.name + ' is on' : ext.name + ' removed', kind: 'ok' });
-      setPending(null);
+      setPending((current) => current === pending ? null : current);
       reload();
     } catch (e) {
-      // Keep the reviewed manifest visible so a transient failure can be
-      // retried without importing the file again.
+      // Keep the review on transient failures, never on a stale decision.
+      if (e.status === 409 || e.status === 404) {
+        setPending((current) => current === pending ? null : current);
+        reload();
+      }
       setStatus({ text: e.message, kind: 'error' });
     }
   }
@@ -199,7 +217,7 @@ export function SettingsExtensionsView() {
       !data ? h('p', { class: 'hint hint--compact' }, 'Loading…') : null,
       data && !app.length ? h('ul', { class: 'group__list' },
       h('li', { class: 'prompts__empty' }, 'No extensions yet. Tap "+ Import" to install a .mouaif-extension.json file.')) : null,
-      app.length ? h('ul', { class: 'hook-list' }, app.map((ext) => h(AppExtension, { key: ext.id, ext, projectDir, onChanged: reload, setStatus }))) : null),
+      app.length ? h('ul', { class: 'hook-list' }, app.map((ext) => h(AppExtension, { key: ext.id + ':' + ext.revision, ext, projectDir, onChanged: reload, setStatus }))) : null),
 
       projectDir ? h('div', { class: 'group' },
       h('div', { class: 'group__title' }, 'This project', h('span', { class: 'group__title-note' }, '.mouaif/extensions/')),

@@ -12,7 +12,7 @@ import { useModal } from '../../hooks/useModal.js';
 import { activeProject } from '../../api.js';
 import { McpAppFrame } from './McpAppFrame.jsx';
 import { PuzzleIcon } from './ExtensionDocks.jsx';
-import { registerSurface, unregisterSurface } from './extensionEvents.js';
+import { eventTarget, registerSurface, unregisterSurface } from './extensionEvents.js';
 import './extension-ui.css';
 
 export function ExtensionSheet({ projectDir, chatId, surface, onClose, onAuthorize }) {
@@ -22,7 +22,7 @@ export function ExtensionSheet({ projectDir, chatId, surface, onClose, onAuthori
   // Host events reach an open sheet too.
   useEffect(() => {
     const entry = { projectDir, chatId, extensionId: surface.extensionId, surfaceId: surface.surfaceId,
-      events: surface.events || [], permissions: surface.permissions || [], bridge: () => bridge.current };
+      bridge: () => bridge.current };
     registerSurface(entry);
     return () => unregisterSurface(entry);
   }, [projectDir, chatId, surface.extensionId, surface.surfaceId]);
@@ -46,5 +46,5 @@ export function ExtensionSheet({ projectDir, chatId, surface, onClose, onAuthori
       ...(Number.isSafeInteger(surface.messageSeq) ? { messageSeq: surface.messageSeq } : {}),
       projectName: (activeProject.value && activeProject.value.name) || '' },
       onAuthorize,
-      onBridge: (b) => { bridge.current = b; } }))));
+      onBridge: (b, mount) => { bridge.current = eventTarget(b, mount); } }))));
 }

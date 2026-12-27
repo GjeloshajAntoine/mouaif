@@ -63,12 +63,17 @@ function createMcpAppsHost(lifecycle = {}) {
   function validateSurface(mount) {
     const found = require('./extensions.js').surface(mount.projectDir, mount.extensionId, mount.surfaceId);
     if (!found) throw err('EMCP_APP_GONE', 'The extension was turned off or changed');
+    // Identical markup or resource URIs can belong to a different owner or
+    // permission grant. Never carry capabilities across that boundary.
+    const permissions = found.ext.permissions;
+    const sameGrant = permissions.length === mount.permissions.length && permissions.every((p, i) => p === mount.permissions[i]);
+    if (found.scope !== mount.scope || found.revision !== mount.revision || !sameGrant) throw err('EMCP_APP_STALE', 'The extension changed; reload');
     if (mount.chatId && !chats.getChat(mount.projectDir, mount.chatId)) throw err('EMCP_APP_GONE', 'Chat was removed');
     if (!mount.uri) {
       if (found.ui.html !== mount.html) throw err('EMCP_APP_STALE', 'The extension changed; reload');
       return null;
     }
-    if (found.ui.resourceUri !== mount.uri) throw err('EMCP_APP_STALE', 'The extension changed; reload');
+    if (found.ui.resourceUri !== mount.uri || found.serverSlug !== mount.serverSlug) throw err('EMCP_APP_STALE', 'The extension changed; reload');
     const server = mcp.listServers(mount.projectDir).find(s => s.id === mount.serverId && s.slug === mount.serverSlug);
     const session = mcp._sessions.get(mount.projectDir + '::' + mount.serverId);
     if (!server || session !== mount.session || session?.status !== 'ready') throw err('EMCP_APP_GONE', 'The extension’s server disconnected');
@@ -214,7 +219,7 @@ function createMcpAppsHost(lifecycle = {}) {
     }
     const id = crypto.randomBytes(24).toString('base64url');
     const mount = { id, kind: 'surface', hostOrigin: origin, projectDir, chatId: chatId || null,
-      extensionId, surfaceId, slot: found.ui.slot, scope: found.scope,
+      extensionId, surfaceId, slot: found.ui.slot, scope: found.scope, revision: found.revision,
       permissions: found.ext.permissions.slice(), events: (found.ui.events || []).slice(),
       serverId: server ? server.id : null, serverSlug: server ? server.slug : null, session, uri: found.ui.resourceUri || null,
       html: found.ui.html || null, epoch, callId, messageSeq,
