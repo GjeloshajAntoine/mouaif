@@ -81,9 +81,11 @@ console.log('PASS range merging, splitting, validation, char-span merge/contain/
 // Browser layout/DOM coverage lives in test-hidden-content-ui.mjs.
 let hooks = [], cursor = 0, nodes = [], effects = [], first = true;
 let requests = 0, closed = 0, fail = true, release;
+let confirmAnswer = false;
 const context = vm.createContext({
   ...helpers, Icon: 'icon', URLSearchParams, AbortController,
-  window: { confirm: () => true, addEventListener() {}, removeEventListener() {} },
+  window: { addEventListener() {}, removeEventListener() {} },
+  confirmAction: async () => confirmAnswer,
   fetchJson: async () => ({ status: 200, body: { content: 'one\ntwo\nthree' } }),
   useRef: (value) => { const i = cursor++; if (first) hooks[i] = { current: value }; return hooks[i]; },
   useState: (value) => { const i = cursor++; if (first) hooks[i] = typeof value === 'function' ? value() : value; return [hooks[i], (next) => { hooks[i] = typeof next === 'function' ? next(hooks[i]) : next; }]; },
@@ -205,8 +207,14 @@ assert.equal(nodes.some(n => n.attrs['aria-label'] === 'From line for range 1'),
 button('+ Add range').attrs.onClick();
 render();
 effects[1]();
-button('Cancel').attrs.onClick();
-assert.equal(closed, 2);
+await button('Cancel').attrs.onClick();
+assert.equal(closed, 1, 'declining discard keeps the editor open');
+hooks = []; first = true;
+render();
+assert.equal(nodes.find(n => n.attrs['aria-label'] === 'From line for range 1').attrs.value, 1, 'declining discard preserves the draft');
+confirmAnswer = true;
+await button('Cancel').attrs.onClick();
+assert.equal(closed, 2, 'confirming discard closes the editor');
 hooks = []; first = true;
 render();
 assert.equal(nodes.some(n => n.attrs['aria-label'] === 'From line for range 1'), false, 'Cancel clears draft after confirmation');
