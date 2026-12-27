@@ -20,8 +20,8 @@ export function zonePixels(zone, width, height) {
   };
 }
 
-// Bounding rectangle of meaningful RGB changes. Alpha is not compared: screen
-// frames are opaque. Small colour fluctuations below tolerance are ignored.
+// Imported PNGs may be transparent. Compare all four channels, ignoring
+// small fluctuations at or below tolerance.
 export function differenceBounds(previous, current, zones = [], tolerance = 24) {
   if (!previous || previous.width !== current.width || previous.height !== current.height) return null;
   const { width, height, data } = current;
@@ -31,7 +31,10 @@ export function differenceBounds(previous, current, zones = [], tolerance = 24) 
     for (let x = 0; x < width; x += 1) {
       if (masks.some((r) => x >= r.x && x < r.right && y >= r.y && y < r.bottom)) continue;
       const at = (y * width + x) * 4;
-      if (Math.max(Math.abs(data[at] - previous.data[at]), Math.abs(data[at + 1] - previous.data[at + 1]), Math.abs(data[at + 2] - previous.data[at + 2])) <= tolerance) continue;
+      if (Math.abs(data[at] - previous.data[at]) <= tolerance
+      && Math.abs(data[at + 1] - previous.data[at + 1]) <= tolerance
+      && Math.abs(data[at + 2] - previous.data[at + 2]) <= tolerance
+      && Math.abs(data[at + 3] - previous.data[at + 3]) <= tolerance) continue;
       left = Math.min(left, x); top = Math.min(top, y);
       right = Math.max(right, x); bottom = Math.max(bottom, y);
       changed += 1;

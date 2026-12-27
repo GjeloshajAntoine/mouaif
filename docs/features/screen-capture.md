@@ -46,6 +46,6 @@ Raw frames stay in browser memory only while the sheet is open. Ignored zones bo
 
 ## Image quality and comparison
 
-Images are scaled to at most 1280 pixels on their longest edge. Small colour fluctuations are ignored to reduce noise. Changed areas use a bounding rectangle, not transparent pixel deltas: unchanged pixels inside that rectangle remain visible for context, except masked zones. Several distant changes can therefore produce a large crop.
+Images are scaled to at most 1280 pixels on their longest edge. Changed-area comparison includes transparency in imported screenshots. Small colour or opacity fluctuations are ignored to reduce noise. Changed areas use a bounding rectangle, not transparent pixel deltas: unchanged pixels inside that rectangle remain visible for context, except masked zones. Several distant changes can therefore produce a large crop.
 
 You can deselect the first capture. The first image you attach is always a full baseline, and later changed-area images are compared with the most recent earlier image you’re attaching. Cropped filenames include their origin and dimensions, for example `screen-2-changes-x20-y40-300x200.png`.
