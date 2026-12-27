@@ -52,7 +52,11 @@ function renderSheets() {
   const entry = path.join(ROOT, '.qr-render-entry.jsx');
   const bundle = path.join(ROOT, '.qr-render-bundle.mjs');
   const harness = path.join(ROOT, '.qr-render-harness.mjs');
+  // Bundle the optional renderer too. In a nested checkout it may resolve
+  // from a parent node_modules; its external Preact imports must use the
+  // same local instance as the sheets and their hooks.
   const source = `
+    export { render } from 'preact-render-to-string';
     import { h } from 'preact';
     import { ShareSheet, CurrentInvite } from '${path.join(COMPONENTS, 'ShareSheet.jsx')}';
     import { JoinShareSheet, ReviewCard } from '${path.join(COMPONENTS, 'JoinShareSheet.jsx')}';
@@ -76,8 +80,7 @@ function renderSheets() {
     }
   `;
   const runner = `
-    import { render } from 'preact-render-to-string';
-    import { renderShare, renderInvite, renderJoin, renderReview } from './.qr-render-bundle.mjs';
+    import { render, renderShare, renderInvite, renderJoin, renderReview } from './.qr-render-bundle.mjs';
     process.stdout.write(JSON.stringify({
       share: render(renderShare()),
       invite: render(renderInvite()),
