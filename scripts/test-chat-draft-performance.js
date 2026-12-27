@@ -27,13 +27,15 @@ async function checkDraftCleanup() {
   const marker = source.indexOf('  // Composer draft is per chat');
   const cleanupStart = source.indexOf('  useEffect(() => {', marker);
   const cleanupEnd = source.indexOf('  useEffect(() => () => {', cleanupStart);
-  for (const [name, text, attachments, pending, expected] of [
+  for (const [name, text, attachments, pending, expected, backlog] of [
+    ['navigation saves latest draft after queued autosaves', 'latest', [], 1, 3, true],
     ['empty pending draft is flushed on navigation', '', [], 1, 1],
     ['untouched empty composer needs no save', '', [], null, 0],
     ['nonempty text is flushed', 'latest text', [], null, 1],
     ['image draft is flushed', '', [{ type: 'image', dataUrl: 'image' }], null, 1]
   ]) {
-    let cleanup;
+    let cleanup, release;
+    const gate = new Promise(resolve => { release = resolve; });
     const saves = [];
     const cancelled = [];
     const refs = { promptInput: { current: { value: text } } };
@@ -44,13 +46,29 @@ async function checkDraftCleanup() {
       toPublicImageAttachments: (items) => items,
       useEffect: (fn) => { cleanup = fn(); },
       clearTimeout: (id) => { cancelled.push(id); },
-      patchChatDraft: async (...args) => { saves.push(args); },
+      state: { props: { projectDir: '/outgoing', chatId: 'outgoing' }, chat: {} },
+      useCallback: fn => fn,
+      async fetchJson(url, options) {
+        const chat = JSON.parse(options.body);
+        if (chat.draft === 'first') await gate;
+        saves.push([url, chat.projectDir, chat.draft, chat.draftAttachments]);
+        return { status: 200, body: { chat } };
+      },
       autoresize() {}, setComposerText() {}, setImageAttachments() {}
     });
-    vm.runInContext(source.slice(cleanupStart, cleanupEnd), context);
+    vm.runInContext(source.slice(start, end) + source.slice(cleanupStart, cleanupEnd) + '; this.save = updateChatBound;', context);
+    if (backlog) {
+      context.save({ draft: 'first' });
+      context.save({ draft: 'older' });
+      await new Promise(setImmediate);
+    }
+    context.state.props = { projectDir: '/incoming', chatId: 'incoming' };
     cleanup();
+    release();
+    await new Promise(setImmediate);
     assert.equal(saves.length, expected);
-    if (expected) assert.deepEqual(saves[0], ['/outgoing', 'outgoing', text, attachments]);
+    if (expected) assert.deepEqual(saves.at(-1), ['/api/chats/outgoing', '/outgoing', text, attachments.length ? attachments : null]);
+    assert.equal(context.state.chat.draft, undefined, 'late saves leave the incoming chat untouched');
     assert.equal(cancelled.length, pending == null ? 0 : 1);
     assert.equal(timer.current, null);
     assert.equal(refs.promptInput.current.value, '');

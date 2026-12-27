@@ -628,24 +628,6 @@ state._setCustomActions(response.body.actions);
     state._chatAuthOverrides = chatOverrides;
   }
   state._applyChatAuthResponse = applyChatAuthResponse;
-  // patchChatDraft(projectDir, chatId, draft, draftAttachments)
-//
-// PATCH a draft onto a chat identified explicitly, not through the
-// currently mounted `projectDir`/`chatId`. Needed when flushing the
-// composer on a chat switch: at that point `state.props` already points
-// at the chat the user moved to, so `updateChatBound` would write the
-// outgoing text into the wrong chat.
-function patchChatDraft(targetProjectDir, targetChatId, draft, draftAttachments) {
-return fetchJson('/api/chats/' + encodeURIComponent(targetChatId), {
-method: 'PATCH',
-headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({
-projectDir: targetProjectDir,
-draft: draft || '',
-draftAttachments: Array.isArray(draftAttachments) && draftAttachments.length ? draftAttachments : null
-})
-});
-}
   const updateChatBound = useCallback(async (patch) => {
     if (!projectDir || !chatId) return;
     const safePatch = Object.assign({}, patch || {});
@@ -1531,19 +1513,13 @@ state.syncAfterHistory = false;
   }, [chatId, projectDir]);
 
 
-  // Composer draft is per chat (docs/features/chat-ui.md "Draft
-  // preservation"), but ChatView is reused across navigation — only props
-  // change, there is no remount — so the textarea keeps the text typed in
-  // the chat we just left. The next keystroke would then be saved as the
-  // NEW chat's draft: one chat's text bleeding into another, and the new
-  // chat's own saved draft never shown because the field was non-empty.
-  // Flush the outgoing draft to its own chat, then clear the field and the
-  // attachment list so the incoming chat starts clean.
+  // Composer draft is per chat. Cleanup captures the outgoing chat's
+  // updateChatBound so the final snapshot follows any queued autosaves.
   useEffect(() => {
     return () => {
       const el = refs.promptInput.current;
       const outgoingText = el ? el.value : '';
-      const outgoingAtts = toPublicImageAttachments(imageAttachmentsRef.current);
+      const outgoingAtts = imageAttachmentsRef.current;
       const hadPendingDraftSave = draftSaveTimer.current != null;
       if (hadPendingDraftSave) {
       clearTimeout(draftSaveTimer.current);
@@ -1551,7 +1527,7 @@ state.syncAfterHistory = false;
       }
       // An empty pending draft is a deletion, not an untouched composer.
       if (projectDir && chatId && (hadPendingDraftSave || outgoingText || outgoingAtts.length)) {
-        patchChatDraft(projectDir, chatId, outgoingText, outgoingAtts).catch(() => {});
+        updateChatBound({ draft: outgoingText, draftAttachments: outgoingAtts.length ? outgoingAtts : null }).catch(() => {});
       }
       if (el) {
         el.value = '';
@@ -1560,7 +1536,7 @@ state.syncAfterHistory = false;
       setComposerText('');
       setImageAttachments([]);
     };
-  }, [chatId, projectDir]);
+  }, [chatId, projectDir, updateChatBound]);
   useEffect(() => () => {
     stopStreamRecovery(state);
 
