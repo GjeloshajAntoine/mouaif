@@ -44,8 +44,10 @@
 <h2 id="overview">Overview</h2>
 <p><code>scripts/test-test-coverage.js</code> checks that every <code>scripts/test-*</code> file is referenced in <code>package.json</code>, that no npm script claims a syntax check as a test, and that known-exempt files are tracked. It runs first in <code>npm test</code> and fails fast with an actionable message.</p>
 <h2 id="usage">Usage</h2>
-<pre><code class="language-bash">npm test                          # runs the guard first, then all tests
-node scripts/test-test-coverage.js # run the guard alone</code></pre>
+<pre><code class="language-bash">npm test                          # run the default CI suite, guard first
+node scripts/test-test-coverage.js # run the guard alone
+npm run test:regressions          # run four focused local suites
+npm run test:regressions -- drafts files  # select just these two</code></pre>
 <p>When the guard fails, it prints which test files are orphaned and what to do:</p>
 <pre><code>  FAIL - every test file on disk is referenced in package.json (or exempt) :: 3 test file(s) not wired into any npm script:
   scripts/test-new-feature.js
@@ -53,8 +55,8 @@ node scripts/test-test-coverage.js # run the guard alone</code></pre>
 Add them to the &quot;test&quot; script (or a test:* group) in package.json,
 or add them to EXEMPT in scripts/test-test-coverage.js with a reason.</code></pre>
 <h2 id="what-it-checks">What it checks</h2>
-<p>The guard checks seven things:</p>
-<div class="table-wrap"><table><thead><tr><th>Check</th><th>What it catches</th></tr></thead><tbody><tr><td>Every test file on disk is referenced in <code>package.json</code></td><td>New tests added without wiring them into CI</td></tr><tr><td>Every referenced test file exists on disk</td><td>Renamed/deleted files leaving dangling references</td></tr><tr><td>No <code>node --check</code> on a test file inside a <code>test:*</code> script</td><td>Syntax checks masquerading as behavioral tests</td></tr><tr><td><code>test</code> script exists</td><td>Accidental deletion of the main test entry</td></tr><tr><td><code>test</code> script runs ≥ 100 test files</td><td>Mass removal of tests from the suite</td></tr><tr><td>Helper fixture servers are not run directly as tests</td><td>Fixture servers (<code>test-mcp-server.js</code>, …) executed as standalone tests</td></tr><tr><td><code>BROKEN_TESTS</code> entries still exist on disk</td><td>Broken tests removed without updating the tracking list</td></tr></tbody></table></div>
+<p>The guard checks eight things:</p>
+<div class="table-wrap"><table><thead><tr><th>Check</th><th>What it catches</th></tr></thead><tbody><tr><td>Every test file on disk is referenced in <code>package.json</code></td><td>New tests added without wiring them into CI</td></tr><tr><td>Every referenced test file exists on disk</td><td>Renamed/deleted files leaving dangling references</td></tr><tr><td>No <code>node --check</code> on a test file inside a <code>test:*</code> script</td><td>Syntax checks masquerading as behavioral tests</td></tr><tr><td><code>test</code> script exists</td><td>Accidental deletion of the main test entry</td></tr><tr><td><code>test</code> script runs ≥ 100 test files</td><td>Mass removal of tests from the suite</td></tr><tr><td>Helper fixture servers are not run directly as tests</td><td>Fixture servers (<code>test-mcp-server.js</code>, …) executed as standalone tests</td></tr><tr><td>Manual fixtures stay out of automatic test scripts</td><td>Tests hanging while waiting for a browser</td></tr><tr><td>MCP lifecycle checks run in the default suite</td><td>Dropping on-demand startup or HTTP approval coverage</td></tr></tbody></table></div>
 <h3 id="exempt-files">Exempt files</h3>
 <p>Some test files legitimately cannot run in <code>npm test</code>. They are listed in the guard with a reason:</p>
 <pre><code class="language-js">// scripts/test-test-coverage.js
@@ -76,15 +78,12 @@ const CHROME_TESTS = new Set([
 
 const MANUAL_TESTS = new Set([
   &#39;test-mcp-ui.mjs&#39;,           // browser harness, prints URL for a human
-]);
-
-const BROKEN_TESTS = new Set([
-  &#39;test-mcp-http.js&#39;,          // 3 failures: known bugs, tracked for fixing
-  &#39;test-mcp-ondemand.js&#39;,      // EMCP_NOSESSION: known bug, tracked for fixing
 ]);</code></pre>
-<h3 id="npm-scripts">npm scripts</h3>
-<div class="table-wrap"><table><thead><tr><th>Script</th><th>Purpose</th></tr></thead><tbody><tr><td><code>npm test</code></td><td>Runs the guard first, then all CI-safe tests (194 files)</td></tr><tr><td><code>npm run test:browser-build</code></td><td>Tests that need the web bundle (<code>frontend/dist</code>) built first</td></tr><tr><td><code>npm run test:chrome</code></td><td>Tests that need the debug Chrome on <code>:9222</code></td></tr></tbody></table></div>
-<p>The browser-build and chrome tests are wired into separate scripts so <code>npm test</code> stays fast and dependency-free on a fresh clone.</p>
+<h2 id="behavior">Behavior</h2>
+<p><code>npm run test:regressions</code> runs the <strong>drafts</strong>, <strong>files</strong>, <strong>search</strong> and <strong>mcp</strong> groups with at most two scripts running at once. Pass one or more group names after <code>--</code> to narrow the run. The summary shows how many scripts passed. Failures include a short diagnostic and a command to retry the affected groups.</p>
+<p>This focused check does not start a browser or a listening app server. It supplements <code>npm test</code>, which also includes browser tests and server fixtures.</p>
+<h2 id="related">Related</h2>
+<ul><li><p><a href="ui-review-docker.html">UI review in Docker</a> — run <code>npm run test:review-ui</code> against the prepared review stack and existing debug Chrome.</p></li></ul>
       <div class="footer">Generated from <code>docs/</code> by <code>scripts/build-docs.js</code>. Open an issue on the repo to suggest changes.</div>
     </main>
   </div>

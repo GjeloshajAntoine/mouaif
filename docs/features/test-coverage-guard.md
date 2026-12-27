@@ -9,8 +9,10 @@ A meta-test that keeps every test file wired into an npm script, so tests cannot
 ## Usage
 
 ```bash
-npm test                          # runs the guard first, then all tests
+npm test                          # run the default CI suite, guard first
 node scripts/test-test-coverage.js # run the guard alone
+npm run test:regressions          # run four focused local suites
+npm run test:regressions -- drafts files  # select just these two
 ```
 
 When the guard fails, it prints which test files are orphaned and what to do:
@@ -25,7 +27,7 @@ or add them to EXEMPT in scripts/test-test-coverage.js with a reason.
 
 ## What it checks
 
-The guard checks seven things:
+The guard checks eight things:
 
 | Check | What it catches |
 |-------|-----------------|
@@ -35,7 +37,8 @@ The guard checks seven things:
 | `test` script exists | Accidental deletion of the main test entry |
 | `test` script runs ≥ 100 test files | Mass removal of tests from the suite |
 | Helper fixture servers are not run directly as tests | Fixture servers (`test-mcp-server.js`, …) executed as standalone tests |
-| `BROKEN_TESTS` entries still exist on disk | Broken tests removed without updating the tracking list |
+| Manual fixtures stay out of automatic test scripts | Tests hanging while waiting for a browser |
+| MCP lifecycle checks run in the default suite | Dropping on-demand startup or HTTP approval coverage |
 
 ### Exempt files
 
@@ -62,19 +65,14 @@ const CHROME_TESTS = new Set([
 const MANUAL_TESTS = new Set([
   'test-mcp-ui.mjs',           // browser harness, prints URL for a human
 ]);
-
-const BROKEN_TESTS = new Set([
-  'test-mcp-http.js',          // 3 failures: known bugs, tracked for fixing
-  'test-mcp-ondemand.js',      // EMCP_NOSESSION: known bug, tracked for fixing
-]);
 ```
 
-### npm scripts
+## Behavior
 
-| Script | Purpose |
-|--------|---------|
-| `npm test` | Runs the guard first, then all CI-safe tests (194 files) |
-| `npm run test:browser-build` | Tests that need the web bundle (`frontend/dist`) built first |
-| `npm run test:chrome` | Tests that need the debug Chrome on `:9222` |
+`npm run test:regressions` runs the **drafts**, **files**, **search** and **mcp** groups with at most two scripts running at once. Pass one or more group names after `--` to narrow the run. The summary shows how many scripts passed. Failures include a short diagnostic and a command to retry the affected groups.
 
-The browser-build and chrome tests are wired into separate scripts so `npm test` stays fast and dependency-free on a fresh clone.
+This focused check does not start a browser or a listening app server. It supplements `npm test`, which also includes browser tests and server fixtures.
+
+## Related
+
+- [UI review in Docker](./ui-review-docker.md) — run `npm run test:review-ui` against the prepared review stack and existing debug Chrome.

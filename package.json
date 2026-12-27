@@ -58,6 +58,7 @@
     "test:mouaif-tool": "node scripts/test-mouaif-tool.js && node scripts/test-chat-model-tools.js && node scripts/test-mouaif-tool-stream.js && node scripts/test-mouaif-tool-sync.mjs && node scripts/test-mouaif-tool-categories.mjs && node scripts/test-mouaif-tool-toggle.mjs",
     "test:webhooks": "node scripts/test-webhooks.js",
     "test:hooks": "node scripts/test-hooks.js",
+    "test:regressions": "node scripts/run-regressions.mjs",
     "test:ui-review-docker": "node scripts/test-ui-review-docker.js",
     "test:review-ui": "node scripts/test-populated-ui.mjs && node scripts/test-settings-consistency.mjs && node scripts/test-codex-options-ui.mjs && node scripts/test-header-drag.mjs",
     "test:share": "node scripts/test-share-unit.js && node scripts/test-share-project-count.js && node scripts/test-share-state.mjs && node scripts/test-share-links.js && node scripts/test-share-e2e.js",
