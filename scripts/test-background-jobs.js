@@ -4,16 +4,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createRegistry } = require('../src/tools/backgroundJobs.js');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-jobs-'));
+process.env.MOUAIF_HOME = path.join(root, 'home');
 const jobs = require('../src/tools/backgroundJobs.js');
 const groupCli = require('../src/tools/groupCli.js');
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-jobs-'));
 const scope = { projectDir: root, chatId: 'one' };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
   let clock = 0;
-  const registry = createRegistry({ now: () => clock, retentionMs: 100, maxJobs: 2 });
+  const registry = jobs.createRegistry({ now: () => clock, retentionMs: 100, maxJobs: 2 });
   const first = registry.create(scope, { workingDir: root });
   const second = registry.create(scope, { workingDir: root });
   assert.notEqual(first.jobId, second.jobId);
@@ -50,12 +50,21 @@ async function main() {
     onBackgroundExit() { throw new Error('observer failure'); }
   });
   assert.equal(out.runningCount, 2);
-  const ids = out.results.map((entry) => entry.result.jobId);
+  // Handles are internal. Match each public result to its scoped job in command order.
+  const scopedJobs = jobs.list(scope);
+  const feedback = groupCli.formatGroupCliResult(out);
+  const ids = out.results.map(({ result }) => {
+    assert.equal(result.jobId, undefined);
+    const job = scopedJobs.find((entry) => entry.pid === result.pid && entry.logPath === result.logPath);
+    assert.ok(job, `Missing scoped job for pid ${result.pid}`);
+    assert.ok(feedback.includes(result.logPath));
+    assert.ok(!feedback.includes(job.jobId));
+    return job.jobId;
+  });
   assert.equal(new Set(ids).size, 2);
   for (const id of ids) {
     assert.equal(jobs.get(scope, id).workingDir, cwd);
     assert.throws(() => jobs.get({ projectDir: cwd, chatId: scope.chatId }, id), { code: 'ENOTARGET' });
-    assert.ok(groupCli.formatGroupCliResult(out).includes(id));
   }
   for (let i = 0; i < 100 && ids.some((id) => jobs.get(scope, id).state === 'running'); i++) await pause(20);
   assert.equal(jobs.get(scope, ids[0]).state, 'completed');
