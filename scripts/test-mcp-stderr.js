@@ -65,13 +65,12 @@ async function main() {
     args: [fixture]
   });
 
-  let error = null;
-  try {
-    await mcp.startServer(projectDir, server.id);
-  } catch (e) {
-    error = e;
-  }
-  check('failed start rejects', !!error);
+  const attempts = await Promise.allSettled([mcp.startServer(projectDir, server.id), mcp.startServer(projectDir, server.id)]);
+  const error = attempts[0].reason;
+  check('concurrent starts report the same failure', !!error && attempts[1].reason === error);
+  let retryError;
+  try { await mcp.startServer(projectDir, server.id); } catch (e) { retryError = e; }
+  check('a later retry performs a fresh handshake', retryError?.code === 'EMCP_START' && retryError !== error);
   check('failed start is EMCP_START', !!error && error.code === 'EMCP_START', error && error.code);
   check('failed start exposes stderr', !!(error && error.stderr && typeof error.stderr.text === 'string'),
     error ? JSON.stringify(error.stderr) : 'no error');

@@ -5,10 +5,10 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-od-test-'));
-process.env.MOUAIF_HOME = TMP;
+process.env.MOUAIF_HOME = path.join(TMP, 'home');
 const mcp = require('../src/mcp.js');
 const authz = require('../src/tools/authorization.js');
-const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-od-proj-'));
+const projectDir = fs.mkdtempSync(path.join(TMP, 'project-'));
 let passed=0, failed=0;
 const check=(n,c,d)=>{ if(c){passed++;console.log('PASS '+n);} else {failed++;console.log('FAIL '+n+(d?'  '+d:''));} };
 
@@ -17,27 +17,36 @@ async function main() {
   const s0 = mcp.listServers(projectDir);
   check('server stopped before start', s0[0].status === 'stopped');
   check('enabled true by default (ask)', s0[0].enabled === true);
-  if (s0[0].status === 'ready') await mcp.stopServer(projectDir, s0[0].id);
-
-  const res = await mcp.callTool(projectDir, 'test_server', 'echo', { text: 'hello ondemand' });
-  check('callTool returns after on-demand start', !!res && res.ok === true);
-  check('callTool content echoed', (res && res.content && res.content[0] && res.content[0].text) === 'hello ondemand');
+  const { slug, id } = s0[0];
+  const pending = ['first', 'second'].map(text => mcp.callTool(projectDir, slug, 'echo', { text }));
+  const controller = new AbortController();
+  const cancelled = mcp.callTool(projectDir, slug, 'echo', { text: 'cancelled' }, { signal: controller.signal })
+    .then(() => 'unexpected success', error => error.code);
+  controller.abort();
+  const outcome = await Promise.race([cancelled, new Promise(resolve => setImmediate(() => resolve('still waiting')))]);
+  check('Stop releases only its caller before the handshake finishes', outcome === 'EABORTED', outcome);
+  const [first, second] = await Promise.all(pending);
+  check('first call returns after on-demand start', first.ok && first.content[0].text === 'first');
+  check('concurrent call waits for discovery and receives its own result', second.ok && second.content[0].text === 'second');
   const s1 = mcp.listServers(projectDir);
   check('server ready after on-demand call', s1[0].status === 'ready');
 
   // Disable via auth off; stop it first.
-  await mcp.stopServer(projectDir, s0[0].id);
-  authz.setAuthorization(projectDir, { mcp: { servers: { test_server: { mode: 'off' } } } });
-  const s2 = mcp.listServers(projectDir);
-  check('disabled server reports enabled=false (from cache? via decorate)', true); // decorate sets enabled
-  let threw=false, code='';
-  try { await mcp.callTool(projectDir, 'test_server', 'echo', { text: 'x' }); }
-  catch(e){ threw=true; code=e.code||''; }
-  check('disabled callTool throws (not ETOOL_DISABLED if EMCP path)', threw===true, 'threw='+threw+' code='+code);
+  await mcp.stopServer(projectDir, id);
+  authz.setAuthorization(projectDir, { mcp: { servers: { [slug]: { mode: 'off' } } } });
+  check('disabled server reports enabled=false', mcp.listServers(projectDir)[0].enabled === false);
+  let code = '';
+  try { await mcp.callTool(projectDir, slug, 'echo', { text: 'x' }); }
+  catch (e) { code = e.code; }
+  check('disabled callTool throws ETOOL_DISABLED', code === 'ETOOL_DISABLED', 'code=' + code);
   const st = mcp.listServers(projectDir)[0].status;
   check('disabled server stayed stopped', st === 'stopped', st);
 
   console.log(failed ? failed+' FAILED, '+passed+' passed' : passed+' passed');
-  process.exit(failed ? 1 : 0);
+  process.exitCode = failed ? 1 : 0;
 }
-main().catch(e=>{ console.error('ERR', e); process.exit(1); });
+main().finally(async () => {
+  await mcp.stopAll();
+  require('../src/settings.js').close();
+  fs.rmSync(TMP, { recursive: true, force: true });
+});

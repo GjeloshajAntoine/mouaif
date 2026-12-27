@@ -961,11 +961,23 @@ function removeServer(projectDir, serverId) {
 
 // ---- Lifecycle ----------------------------------------------------------
 
-// startServer: spawn the child, open a stdio transport, run the MCP
-// `initialize` handshake, discover the server's tool list, and store
-// the session. Returns the decorated server record. Throws on any
-// failure with a typed code so the HTTP layer can branch.
+// Concurrent callers need the same completed handshake and discovery,
+// not a snapshot of a session still marked 'starting'. Include restarts
+// after a crash, where shutting down the old transport also awaits I/O.
+const pendingStarts = new Map();
 async function startServer(projectDir, serverId) {
+  const key = keyOf(projectDir, serverId);
+  if (pendingStarts.has(key)) return pendingStarts.get(key);
+  const start = startSession(projectDir, serverId);
+  pendingStarts.set(key, start);
+  try {
+    return await start;
+  } finally {
+    if (pendingStarts.get(key) === start) pendingStarts.delete(key);
+  }
+}
+
+async function startSession(projectDir, serverId) {
   // Per-scope lookup (not the merged view) so a shadowed app entry can
   // still be started from the Settings App tab.
   const found = findServerAnyScope(projectDir, serverId);
@@ -1416,6 +1428,23 @@ function resolveCallTimeoutMs(projectDir, serverSlug, toolName) {
   return Math.max(1, Math.min(max, wanted));
 }
 
+// Stop releases this caller without cancelling discovery for other calls.
+// callTool checks the signal before dispatch, just as for a pre-aborted call.
+async function waitForStartup(startup, signal) {
+  if (!signal) return startup;
+  let onAbort;
+  const cancelled = new Promise(resolve => {
+    onAbort = resolve;
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) resolve();
+  });
+  try {
+    await Promise.race([startup, cancelled]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 async function callTool(projectDir, serverSlug, toolName, args, callOpts) {
   const signal = callOpts && callOpts.signal;
   const timeoutMs = callOpts && Number.isFinite(callOpts.timeoutMs) && callOpts.timeoutMs > 0
@@ -1441,15 +1470,13 @@ async function callTool(projectDir, serverSlug, toolName, args, callOpts) {
       throw err('ETOOL_DISABLED', 'MCP server is disabled: ' + serverSlug, { serverSlug });
     }
     try {
-      await startServer(projectDir, entry.entry.id);
+      await waitForStartup(startServer(projectDir, entry.entry.id), signal);
     } catch (e) {
-      // Surface the start failure as the tool result so the model sees a
-      // typed error instead of a generic transport error.
+      if (signal?.aborted) throw abortedError();
       throw err((e && e.code) || 'EMCP_START', 'Failed to start MCP server: ' + ((e && e.message) || String(e)), { serverSlug });
     }
+    if (signal?.aborted) throw abortedError();
     found = findSessionBySlug(projectDir, serverSlug);
-    // Starting can take seconds; honor a Stop that landed meanwhile.
-    if (signal && signal.aborted) throw abortedError();
   }
   const { session } = found || {};
   if (!session || session.status !== 'ready') {

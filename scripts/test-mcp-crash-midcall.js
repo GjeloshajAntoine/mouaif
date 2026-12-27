@@ -51,10 +51,10 @@ async function main() {
   check('session marked errored', after.status === 'errored', 'status: ' + after.status);
   check('session error is EMCP_TRANSPORT', after.error && after.error.code === 'EMCP_TRANSPORT');
 
-  let out = null;
-  try { out = await mcp.callTool(projectDir, 'crash', 'echo', { text: 'back' }); } catch (e) { out = { error: e }; }
-  check('next call restarts the server', out && out.ok === true && out.content[0].text === 'back',
-    JSON.stringify(out && (out.error ? out.error.message : out)));
+  const replies = await Promise.all(['back', 'again'].map(text =>
+    mcp.callTool(projectDir, server.slug, 'echo', { text })));
+  check('concurrent calls recover together after a crash',
+    replies.every(out => out.ok) && replies[0].content[0].text === 'back' && replies[1].content[0].text === 'again');
 
   await mcp.stopAll();
   settings.close();

@@ -16,7 +16,6 @@
 //   - HELPERS: fixture servers spawned by other tests (not standalone tests).
 //   - CHROME_TESTS: need the debug Chrome on :9222 (manual / integration).
 //   - MANUAL_TESTS: browser harnesses a human drives (print a URL, Ctrl-C).
-//   - BROKEN_TESTS: currently fail; tracked so they get fixed or removed.
 // Every other test file must be referenced in package.json.
 //
 // Run: node scripts/test-test-coverage.js
@@ -57,12 +56,6 @@ const MANUAL_TESTS = new Set([
   'test-dictation-ui.mjs',
 ]);
 
-// Tests that currently fail — tracked so they get fixed or removed.
-const BROKEN_TESTS = new Set([
-  'test-mcp-http.js',        // 3 failures: POST /api/mcp/call, tools/list, auto-start
-  'test-mcp-ondemand.js',    // EMCP_NOSESSION: server not auto-started on callTool
-]);
-
 // Browser-build tests that need `npm run build:web` first — they are wired
 // into the "test" script but require the web bundle to exist. Listed here so
 // the orphan check can skip them when the bundle is missing (fresh clone,
@@ -74,7 +67,7 @@ const BROWSER_BUILD_TESTS = new Set([
   'test-chat-reentry-ui.mjs',
 ]);
 
-const EXEMPT = new Set([...HELPERS, ...CHROME_TESTS, ...MANUAL_TESTS, ...BROKEN_TESTS]);
+const EXEMPT = new Set([...HELPERS, ...CHROME_TESTS, ...MANUAL_TESTS]);
 
 let pass = 0;
 let fail = 0;
@@ -185,12 +178,9 @@ check('manual browser fixtures are not run by automated test scripts', () => {
   }
 });
 
-check('broken tests are listed in BROKEN_TESTS with a reason', () => {
-  // If a test is in BROKEN_TESTS it must still exist on disk, so removing
-  // the file without updating this list fails loudly.
-  const onDisk = new Set(fs.readdirSync(SCRIPTS_DIR));
-  for (const broken of BROKEN_TESTS) {
-    assert.ok(onDisk.has(broken), 'BROKEN_TESTS lists ' + broken + ' but it no longer exists on disk — remove it from the list');
+check('MCP lifecycle regressions run in the default suite', () => {
+  for (const test of ['test-mcp-http.js', 'test-mcp-ondemand.js']) {
+    assert.ok(PKG.scripts.test.includes('node scripts/' + test), test + ' is missing from npm test');
   }
 });
 

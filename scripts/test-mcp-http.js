@@ -1,44 +1,30 @@
 'use strict';
 
-// HTTP end-to-end smoke test for /api/mcp/*. Spawns the mouaif server
-// in-process on a free port, drives the REST surface from the same
-// process (no PowerShell quoting hell), and tears it down at the end.
+// Drive /api/mcp/* over in-memory HTTP connections (as in src/share.js).
+// No CLI supervisor, listening port or persistent project is needed.
 
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
-const net = require('net');
+const { duplexPair } = require('node:stream');
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-mcp-http-'));
-const PROJECT_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'mouaif-mcp-http-proj-'));
-process.env.MOUAIF_HOME = TMP;
-
-function findFreePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.unref();
-    srv.on('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const p = srv.address().port;
-      srv.close(() => resolve(p));
-    });
-  });
-}
-
-const { spawn } = require('child_process');
-const serverPath = path.join(__dirname, '..', 'bin', 'mouaif.js');
-const proc = null; // set in main()
+const PROJECT_DIR = fs.mkdtempSync(path.join(TMP, 'project-'));
+process.env.MOUAIF_HOME = path.join(TMP, 'home');
+const { createServer, chats, settings } = require('../src/index.js');
+const mcp = require('../src/mcp.js');
+const authz = require('../src/tools/authorization.js');
+const server = createServer(0);
 
 function fetchJson(method, url, body) {
   return new Promise((resolve, reject) => {
     const data = body ? Buffer.from(JSON.stringify(body)) : null;
-    const u = new URL(url);
-    const req = http.request({
-      hostname: u.hostname, port: u.port, path: u.pathname + u.search,
-      method,
-      headers: data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {}
-    }, (res) => {
+    const [clientEnd, serverEnd] = duplexPair();
+    server.emit('connection', serverEnd);
+    const headers = { connection: 'close' };
+    if (data) Object.assign(headers, { 'Content-Type': 'application/json', 'Content-Length': data.length });
+    const req = http.request(url, { createConnection: () => clientEnd, method, headers }, (res) => {
       let buf = '';
       res.on('data', (c) => buf += c);
       res.on('end', () => {
@@ -53,15 +39,12 @@ function fetchJson(method, url, body) {
   });
 }
 
-async function waitForServer(port) {
-  for (let i = 0; i < 30; i++) {
-    try {
-      const r = await fetchJson('GET', `http://127.0.0.1:${port}/`);
-      if (r.status === 200) return;
-    } catch { /* not up yet */ }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error('server did not start');
+async function approvedCall(body) {
+  const endpoint = 'http://localhost/api/mcp/call';
+  const prompt = await fetchJson('POST', endpoint, body);
+  check('call requires approval: ' + body.callId, prompt.status === 409 && prompt.body.code === 'EAUTH_REQUIRED');
+  authz.recordDecision(PROJECT_DIR, body.chatId, body.callId, 'allow-once');
+  return fetchJson('POST', endpoint, body);
 }
 
 let passed = 0, failed = 0;
@@ -71,15 +54,8 @@ function check(name, cond, detail) {
 }
 
 async function main() {
-  const PORT = await findFreePort();
-  const proc = spawn(process.execPath, [serverPath, 'serve', '--port', String(PORT)], {
-    cwd: path.join(__dirname, '..'),
-    env: Object.assign({}, process.env, { MOUAIF_HOME: TMP }),
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
   try {
-    await waitForServer(PORT);
-    const base = `http://127.0.0.1:${PORT}`;
+    const base = 'http://localhost';
     const qp = 'projectDir=' + encodeURIComponent(PROJECT_DIR);
     const srv = path.join(__dirname, 'test-mcp-server.js');
 
@@ -108,10 +84,10 @@ async function main() {
     r = await fetchJson('GET', `${base}/api/mcp/servers?${qp}`);
     check('GET /api/mcp/servers ready', r.body.servers[0].status === 'ready');
 
-    // 6) Call tool via /api/mcp/call
-    r = await fetchJson('POST', `${base}/api/mcp/call`, {
-      projectDir: PROJECT_DIR, serverId: id, toolName: 'add', args: { a: 7, b: 35 }
-    });
+    // 6) Exercise the direct-call approval and retry flow.
+    const chat = chats.createChat(PROJECT_DIR, { title: 'MCP smoke test' });
+    const call = { projectDir: PROJECT_DIR, serverId: id, toolName: 'add', args: { a: 7, b: 35 }, chatId: chat.id };
+    r = await approvedCall({ ...call, callId: 'initial' });
     check('POST /api/mcp/call ok', r.status === 200 && r.body.ok === true && r.body.content[0].text === '42', JSON.stringify(r.body));
 
     // 7) Force refresh tools
@@ -126,18 +102,16 @@ async function main() {
     r = await fetchJson('GET', `${base}/api/mcp/servers?${qp}`);
     check('GET /api/mcp/servers stopped', r.body.servers[0].status === 'stopped');
 
-    // 9b) /api/tools/list returns no MCP tools for a stopped server
+    // 9b) Listing uses cached tools, without restarting the server.
     r = await fetchJson('GET', `${base}/api/tools/list?${qp}`);
-    const mcpToolsStopped = (r.body.tools || []).filter(t => t && t.kind === 'mcp');
-    check('tools/list has no MCP tools when stopped', r.status === 200 && mcpToolsStopped.length === 0, 'got: ' + mcpToolsStopped.length);
+    const cached = (r.body.tools || []).filter(t => t.kind === 'mcp' && t.serverId === id);
+    check('tools/list keeps both cached tools', r.status === 200 && cached.length === 2);
+    r = await fetchJson('GET', `${base}/api/mcp/servers?${qp}`);
+    check('tools/list leaves the server stopped', r.body.servers[0].status === 'stopped');
 
-    // 9c) /api/tools/list auto-starts the server and returns its tools
-    //     (this is what a new chat calls on load).
-    r = await fetchJson('GET', `${base}/api/tools/list?${qp}`);
-    const mcpToolsLive = (r.body.tools || []).filter(t => t && t.kind === 'mcp');
-    check('tools/list auto-starts server', r.status === 200 && mcpToolsLive.length === 2, 'got: ' + mcpToolsLive.length + ' ' + JSON.stringify(r.body.tools || []));
-
-    // 9d) The server now shows as ready again
+    // 9c) Only the next authorized call starts the server again.
+    r = await approvedCall({ ...call, callId: 'after-stop' });
+    check('on-demand call succeeds', r.status === 200 && r.body.ok && r.body.content[0].text === '42');
     r = await fetchJson('GET', `${base}/api/mcp/servers?${qp}`);
     check('GET /api/mcp/servers ready after auto-start', r.body.servers[0].status === 'ready');
 
@@ -160,13 +134,12 @@ async function main() {
     check('GET /api/mcp/servers empty after delete', r.status === 200 && r.body.servers.length === 0);
 
     console.log('\n' + passed + ' passed, ' + failed + ' failed');
-    const code = failed > 0 ? 1 : 0;
-    try { proc.kill('SIGTERM'); } catch { /* ignore */ }
-    setTimeout(() => process.exit(code), 500);
-  } catch (e) {
-    console.error('Unexpected error:', e);
-    try { proc && proc.kill('SIGKILL'); } catch { /* ignore */ }
-    process.exit(2);
+    process.exitCode = failed > 0 ? 1 : 0;
+  } finally {
+    await mcp.stopAll();
+    server.close();
+    settings.close();
+    fs.rmSync(TMP, { recursive: true, force: true });
   }
 }
 
