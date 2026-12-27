@@ -16,7 +16,7 @@ Only the card you searched changes; every other project card keeps its own list.
 
 ## Behavior
 
-- **What is searched** — the chat title, every stored message of the chat, and the composer draft. A chat appears once even when all three match.
+- **What is searched** — the chat title, every stored message of the chat, and the composer draft. A chat appears once even when all three match. The title takes priority. If only the draft and a message match, the row shows the draft.
 - **Highlighted hits** — the term is emphasised inside the title and inside the snippet, so the reason a row matched is visible without reading the whole line. Every matching occurrence is marked, not just the first.
 - **Match label** — a message match shows a `TEXT` badge and a preview of the matching message; a draft match shows a `DRAFT` badge and the start of the draft. A title match carries no badge: the emphasised title says it matched on its own.
 - **Result rows stay the card's rows** — same height, tap target, running dot, draft marker, cost and delete button as a normal row, with a thin accent rail at the leading edge so a list of hits reads as hits at a glance. The matching preview is one ellipsized line beneath the title, not a wrapping two-line block, so results never grow taller than normal rows. The full snippet remains in the row's accessible label.

@@ -643,8 +643,8 @@ function tailEstimate(current) {
 // searchChats(d, projectDir, query, options, helpers) -> [{ ...chatSummary, matchField, snippet }]
 //
 // Drop-in for chatdb.searchChats(): same arguments after the handle, same result
-// shape, same ordering, same `matchField` precedence (title, then message, then
-// draft).
+// shape, same ordering, same `matchField` precedence (title, then draft, then
+// message).
 //
 // `helpers` carries what belongs to the caller — `listColumns` (the chat-list
 // projection) and `rowToChatSummary` (row -> card mapping) — so a search result
@@ -724,8 +724,15 @@ function searchChats(d, projectDir, query, options = {}, helpers = {}) {
       chat.snippet = snippet(chat.title, term).slice(0, SNIPPET_MAX);
       return chat;
     }
+    // A precomputed message hit must not outrank a matching draft.
+    if (row.draft_hit === 1) {
+      chat.matchField = 'draft';
+      const hit = draftStmt.get(DRAFT_SNIPPET_CHARS, projectDir, row.id);
+      chat.snippet = snippet(hit ? hit.head : '', term).slice(0, SNIPPET_MAX);
+      return chat;
+    }
     let matchSeq = row.match_seq;
-    if (matchSeq === undefined && row.draft_hit !== 1) {
+    if (matchSeq === undefined) {
       const hit = seqStmt.get(projectDir, row.id, params.like);
       matchSeq = hit ? hit.match_seq : null;
     }
@@ -733,12 +740,6 @@ function searchChats(d, projectDir, query, options = {}, helpers = {}) {
       chat.matchField = 'message';
       const hit = bodyStmt.get(projectDir, row.id, matchSeq);
       chat.snippet = snippet(hit ? hit.content : '', term).slice(0, SNIPPET_MAX);
-      return chat;
-    }
-    if (row.draft_hit === 1) {
-      chat.matchField = 'draft';
-      const hit = draftStmt.get(DRAFT_SNIPPET_CHARS, projectDir, row.id);
-      chat.snippet = snippet(hit ? hit.head : '', term).slice(0, SNIPPET_MAX);
       return chat;
     }
     // Unreachable: the predicate requires one of the three. Keep a title-shaped

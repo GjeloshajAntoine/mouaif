@@ -336,6 +336,12 @@ function main() {
   assert.equal(freshHits.length, 1, 'a row written after install is searchable with no backfill');
   assert.equal(freshHits[0].id, fresh.id, 'and it is the new chat');
 
+  // A draft and a sent message share the term, but not the preview. Index
+  // coverage must not change the badge or replace the draft with sent text.
+  const draft = 'unsent PLATYPUSQUARTZ follow-up';
+  chats.updateChat(PROJECT, fresh.id, { draft });
+  assert.deepEqual(shape(ask('PLATYPUSQUARTZ')), [[fresh.id, 'draft', draft]]);
+
   // ---- 4. backfill covers the tail, and changes no answer -------------------
 
   const filled = elapsed(() => search.backfill(d, { maxMs: 60000, maxRows: 100000 }));
@@ -348,6 +354,7 @@ function main() {
     'kumquat',            // title + draft + many messages, one row per chat
     'KUMQUAT',            // case-insensitive
     'KumQuat',
+    'PLATYPUSQUARTZ',     // draft and message in the same chat
     'ZEBRAFISHQUARTZ',    // rare, and the only match sits behind the bulk
     'pipeline',
     'src/pipeline.js',    // punctuation inside the term
