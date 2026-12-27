@@ -18,9 +18,9 @@ import { fetchJson, activeProject } from '../api.js';
 import { sectionIcon } from './settingsProjectUi.js';
 import { settingsLink, backHref, backTarget } from './settings/projectNavigation.js';
 import {
-  LEGACY_SET_ID, MAX_DESCRIPTION_CHARS, MAX_SETS, MAX_SET_NAME, changedTools, diffStats, diffWords, differsFromBuiltIn,
+  MAX_DESCRIPTION_CHARS, MAX_SETS, MAX_SET_NAME, changedTools, diffStats, diffWords, differsFromBuiltIn,
   effectiveEntry, exportText, fieldList, fieldProblem, initialSelection, newSetId, newSetTools, normalizeWording,
-  parseImport, renameProblems, searchTools, selectionAfterDelete, uniqueSetName, wordingChanges, wordingFromResolved
+  parseImport, renameProblems, searchTools, selectionAfterDelete, uniqueSetName, wordingChanges, wordingFromProjectResponse
 } from './settings/toolOverrides.js';
 
 const BUILTIN = '';
@@ -362,10 +362,12 @@ function CompareSelect({ id, label, value, sets, active, exclude, onChange }) {
 export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' } = {}) {
   const dir = projectDir || activeProject() || '';
   const context = { projectDir: dir, from, chatId };
-  const [tools, setTools] = useState(null);
+  // Only enable editing for the project whose settings and catalog loaded.
+  const [catalog, setCatalog] = useState(null);
+  const tools = catalog?.dir === dir ? catalog.tools : null;
   const [saved, setSaved] = useState({ active: BUILTIN, sets: {} });
   const [draft, setDraft] = useState({ active: BUILTIN, sets: {} });
-  const [legacy, setLegacy] = useState(false);
+  const [legacy, setLegacy] = useState(''); // 'pending' | 'dismissed' until a flat map is migrated
 
   // Selected wording: '' = Built-in, or a set id.
   const [selected, setSelected] = useState(BUILTIN);
@@ -400,23 +402,24 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      setCatalog(null);
       if (!dir) { setStatus('No project selected.'); setStatusState('error'); return; }
       setStatus('Loading…'); setStatusState('');
       try {
-        const q = '?projectDir=' + encodeURIComponent(dir);
-        const [settings, catalog] = await Promise.all([
-        fetchJson('/api/settings/project' + q),
-        fetchJson('/api/tools/list?projectDir=' + encodeURIComponent(dir))
+        const [settings, list] = await Promise.all([
+          fetchJson('/api/settings/project?projectDir=' + encodeURIComponent(dir)),
+          fetchJson('/api/tools/list?projectDir=' + encodeURIComponent(dir))
         ]);
         if (cancelled) return;
-        if (settings.status !== 200 || catalog.status !== 200) throw new Error('HTTP ' + (settings.status !== 200 ? settings.status : catalog.status));
-        const loaded = wordingFromResolved(settings.body && settings.body.resolved);
-        setSaved(loaded.legacy ? { active: BUILTIN, sets: {} } : loaded.wording);
+        if (settings.status !== 200 || list.status !== 200) throw new Error('HTTP ' + (settings.status !== 200 ? settings.status : list.status));
+        const loaded = wordingFromProjectResponse(settings.body);
+        if (!Array.isArray(list.body?.tools)) throw new Error('Invalid tool list.');
+        setSaved(loaded.wording);
         setDraft(loaded.wording);
-        setLegacy(loaded.legacy);
+        setLegacy(loaded.legacy ? 'pending' : '');
         setSelected(initialSelection(loaded.wording));
         setModeTab('edit');
-        setTools((catalog.body.tools || []).filter((t) => t && t.name));
+        setCatalog({ dir, tools: list.body.tools.filter((t) => t && t.name) });
         setStatus(''); setStatusState('');
         if (loaded.legacy) {
           setNote('Your earlier wording is now the set “Custom”. Save to keep it that way.');
@@ -442,7 +445,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   const rowMode = comparing ? 'compare' : currentSet ? 'set' : 'builtin';
 
   const changes = useMemo(() => wordingChanges(draft, saved), [draft, saved]);
-  const dirtyCount = changes.count + (legacy ? 1 : 0);
+  const dirtyCount = changes.count + (legacy === 'pending' ? 1 : 0);
   const dirtyTools = useMemo(() => {
     const was = saved.sets[effectiveSelected];
     if (!currentSet || !was) return new Set();
@@ -471,7 +474,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   function say(text, state = 'success') { setNote(text); setNoteState(state); }
 
   async function save() {
-    if (!dirtyCount || problems.length || saving) return;
+    if (!tools || !dirtyCount || problems.length || saving) return;
     const payload = normalizeWording(draft);
     setStatus('Saving…'); setStatusState('busy');
     try {
@@ -485,7 +488,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
       if (r.status !== 200) throw new Error('HTTP ' + r.status);
       if (alive.current) {
         setSaved(payload);
-        setLegacy(false);
+        setLegacy('');
         setNote('');
         setStatus('Saved — chats use ' + (payload.active ? '“' + payload.sets[payload.active].name + '”' : 'Built-in') + ' from their next message.');
         setStatusState('success');
@@ -501,7 +504,9 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   async function discard() {
     if (!await confirmAction('Discard changes', 'Discard all unsaved tool wording changes?')) return;
     setDraft(saved);
-    setLegacy(false);
+    // Discard the pending migration, not the existing wording. A later
+    // edit/import must still preserve Custom and clear the flat map on save.
+    if (legacy) setLegacy('dismissed');
     if (effectiveSelected && !saved.sets[effectiveSelected]) setSelected(initialSelection(saved));
     setGeneration((g) => g + 1);
     setStatus(''); setStatusState('');
@@ -754,14 +759,13 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
   const back = backTarget(context);
 
   const saveSummary = [];
-  if (legacy) saveSummary.push('move earlier wording into “Custom”');
+  if (legacy) saveSummary.push('migrate earlier wording to sets');
   for (const c of changes.sets) {
-    if (legacy && c.id === LEGACY_SET_ID && c.kind === 'new') continue;
     if (c.kind === 'new') saveSummary.push('new set “' + c.name + '”');
     else if (c.kind === 'deleted') saveSummary.push('delete “' + c.name + '”');
     else saveSummary.push('“' + c.name + '”' + (c.tools.length ? ': ' + c.tools.length + ' tool' + (c.tools.length === 1 ? '' : 's') : '') + (c.renamed ? ' (renamed)' : ''));
   }
-  if (changes.active && !(legacy && draft.active === LEGACY_SET_ID)) {
+  if (changes.active) {
     saveSummary.push('active: ' + (draft.active ? '“' + labelOf(draft.active) + '”' : 'Built-in'));
   }
 
@@ -775,6 +779,7 @@ export function ToolOverridesPageView({ projectDir = '', from = '', chatId = '' 
       h('a', { href: backHref(context), class: 'view-back', 'aria-label': back.label, onClick: guardLeave }, h(Icon, { name: 'back', size: 20 })),
       h('h2', { class: 'view-title' }, 'Tool wording')
     ),
+    !tools ? h('p', { class: 'status hint', 'data-state': statusState, role: 'status' }, status) :
     h('section', { class: 'settings-project tool-ov-page' },
 
       // ---- Wording Sets Deck ----

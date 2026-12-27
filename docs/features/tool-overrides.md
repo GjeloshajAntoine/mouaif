@@ -57,7 +57,11 @@ Nothing is saved as you type. Creating, editing, renaming, deleting, importing a
 
 1. Paste a set's JSON, or choose a `.json` file.
 2. Optionally give it a name.
-3. Tap **Import as new set**. The import always becomes a new set; no existing set is changed.
+3. Tap **Import as new set**, review the draft, then tap **Save**. This adds a set without changing your other sets or the default for chats. To switch to it, choose **Make default** and save.
+
+A named empty set such as `{ "name": "Inherited", "tools": {} }` imports with Built-in wording for every tool. A bare empty map or a file containing only unusable entries is rejected.
+
+If the project settings cannot be loaded, the page shows an error instead of offering to save over your existing wording. Reload the page before editing.
 
 **More → Copy JSON** and **Download** export the picked set:
 

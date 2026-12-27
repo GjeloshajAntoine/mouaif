@@ -280,8 +280,9 @@ export function bootTheme() {
 // refreshTheme() — fetch the themes and apply the active one, script included.
 export async function refreshTheme() {
   const r = await fetchJson('/api/themes');
-  if (r.status !== 200) return themeState.value;
-  const next = { loaded: true, active: r.body.active || '', themes: Array.isArray(r.body.themes) ? r.body.themes : [] };
+  if (r.status !== 200) throw new Error('HTTP ' + r.status);
+  if (!Array.isArray(r.body?.themes)) throw new Error('Invalid theme list.');
+  const next = { loaded: true, active: r.body.active || '', themes: r.body.themes };
   themeState.value = next;
   if (safeMode) {
     paintStyles(findBuiltin(DEFAULT_THEME_ID));
@@ -302,6 +303,7 @@ export function restoreTheme() {
 // previewTheme(draft) — show a theme's tokens and CSS without running any
 // script (the editor's live preview).
 export function previewTheme(draft) {
+  if (safeMode) return;
   applyTheme({ ...draft, version: 'preview:' + Date.now(), hasJs: false }, { script: false });
 }
 
@@ -327,11 +329,21 @@ async function call(url, method, body) {
   return r.body;
 }
 
+// Once a write succeeds it must not be retried just because the list is
+// stale. Notify other tabs even if this tab cannot refresh.
+async function refreshAfterWrite() {
+  announce();
+  try {
+    await refreshTheme();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function setActiveTheme(id) {
   await call('/api/themes/active', 'PUT', { id });
-  const state = await refreshTheme();
-  announce();
-  return state;
+  return refreshAfterWrite();
 }
 
 export async function loadThemeSource(id) {
@@ -344,13 +356,11 @@ export async function saveTheme(id, theme) {
   const body = id
     ? await call('/api/themes/' + encodeURIComponent(id), 'PUT', theme)
     : await call('/api/themes', 'POST', theme);
-  await refreshTheme();
-  announce();
-  return body.theme;
+  return { theme: body.theme, refreshed: await refreshAfterWrite() };
 }
 
 export async function deleteTheme(id) {
   await call('/api/themes/' + encodeURIComponent(id), 'DELETE');
-  await refreshTheme();
-  announce();
+  // The caller returns to the picker, which also loads the list on mount.
+  await refreshAfterWrite();
 }

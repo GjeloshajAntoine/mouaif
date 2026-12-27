@@ -33,7 +33,7 @@ In Inspector, a blue tint marks visible panels and selected Styles tabs. Solid b
 - Tap a card to use that theme. The change applies and saves immediately.
 - **Customize** on a built-in theme opens the editor on a copy of it.
 - **New theme** starts from the default palette.
-- **Import file** reads a `.mouaif-theme.json` file and opens it in the editor. It is not switched on, so you can read its script first.
+- **Import file** saves a `.mouaif-theme.json` file as a new theme and opens it in the editor. It is not switched on, so you can read its script first. If the import succeeds but the list cannot refresh, reload **Themes** to find the saved copy. Importing again would create another copy.
 
 ### The editor
 
@@ -81,11 +81,11 @@ A script runs inside mouaif with the same access as the app itself, including yo
 ### When a script breaks something
 
 - An error thrown by `setup()`, by the module itself, or later from the theme's code (timers, listeners) shows a **Theme script failed** notice on the Themes page, with a link to the script. Anything the failed `setup()` registered through `ctx` is removed.
-- If a script makes the app unusable, open the app with `?safe` before the `#`, for example `http://127.0.0.1:5732/?safe#/settings/themes`. Safe mode loads with the default look and runs no theme CSS or script, so you can fix or delete the theme. Remove `?safe` to leave it.
+- If a script makes the app unusable, open the app with `?safe` before the `#`, for example `http://127.0.0.1:5732/?safe#/settings/themes`. Safe mode keeps the default look and runs no custom CSS or script. You can edit and save a theme without previewing it, or delete it. Remove `?safe` to leave safe mode.
 
 ### Theme files
 
-A theme file is JSON:
+A theme file is JSON. It needs `mouaifTheme: 1` and a nonblank name. The other fields are optional: `base` defaults to `dark`, `vars` to an empty object, and `css` and `js` to empty strings. When present, `base` must be `dark` or `light`, `vars` must map token names to strings, and `css` and `js` must be strings. Import reports invalid fields instead of silently clearing them.
 
 ```json
 {

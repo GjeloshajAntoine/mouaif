@@ -217,19 +217,27 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
     if (!draft.name.trim()) { setStatus({ text: 'Give the theme a name.', kind: 'error' }); return; }
     setBusy(true);
     setStatus({ text: 'Saving…', kind: 'busy' });
+    let result;
     try {
-      const theme = await saveTheme(id, draft);
-      setSaved(JSON.stringify(draft));
-      if (use) await setActiveTheme(theme.id);
-      const live = use || isActive;
-      setStatus({ text: live ? 'Saved and in use.' : 'Saved.', kind: 'success' });
-      // saveTheme() re-applies the active theme; keep previewing the draft
-      // when it is not the one in use (the effect above covers the other case).
-      if (!live) previewTheme({ id: theme.id, name: draft.name, base: draft.base, vars: draft.vars, css: draft.css });
-      if (isNew) nav('settings/themes/' + encodeURIComponent(theme.id));
+      result = await saveTheme(id, draft);
     } catch (e) {
       setStatus({ text: 'Save failed: ' + e.message, kind: 'error' });
+      setBusy(false);
+      return;
     }
+    setSaved(JSON.stringify(draft));
+    const { theme } = result;
+    try {
+      const refreshed = use ? await setActiveTheme(theme.id) : result.refreshed;
+      const live = use || isActive;
+      const text = !refreshed ? 'Saved. Could not refresh themes. Reload to see changes.' : live ? 'Saved and in use.' : 'Saved.';
+      setStatus({ text, kind: 'success' });
+      // Refresh reapplies the active theme. Only preview inactive drafts.
+      if (!live && !safeMode) previewTheme({ id: theme.id, name: draft.name, base: draft.base, vars: draft.vars, css: draft.css });
+    } catch (e) {
+      setStatus({ text: 'Saved, but could not apply the theme: ' + e.message, kind: 'error' });
+    }
+    if (isNew) nav('settings/themes/' + encodeURIComponent(theme.id));
     setBusy(false);
   }
 

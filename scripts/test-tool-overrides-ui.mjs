@@ -8,7 +8,7 @@ import vm from 'node:vm';
 const read = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
 const context = vm.createContext({});
 vm.runInContext(read('frontend/src/components/settings/toolOverrides.js').replace(/^export /gm, '')
-  + '\n;globalThis.__m = { normalizeOverrides, parseImport, mergeOverrides, exportText, fieldList, fieldProblem, isCustomized, searchTools, overridesFromResolved, diffWords, diffStats, changedTools, renameProblems, normalizeWording, wordingFromResolved, newSetId, uniqueSetName, snapshotBuiltIn, effectiveEntry, differsFromBuiltIn, wordingChanges, initialSelection, selectionAfterDelete, newSetTools };',
+  + '\n;globalThis.__m = { normalizeOverrides, parseImport, mergeOverrides, exportText, fieldList, fieldProblem, isCustomized, searchTools, overridesFromResolved, diffWords, diffStats, changedTools, renameProblems, normalizeWording, wordingFromProjectResponse, newSetId, uniqueSetName, snapshotBuiltIn, effectiveEntry, differsFromBuiltIn, wordingChanges, initialSelection, selectionAfterDelete, newSetTools };',
 context);
 // Values built inside the vm come from another realm; compare through JSON.
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -83,11 +83,19 @@ assert.deepEqual(plain(m.searchTools([{ name: 'read_file', description: 'Read a 
   assert.deepEqual(plain(m.normalizeWording({ active: 'gone', sets: { a: { name: ' A ', tools: { shell: { description: ' x ' } } }, b: 'junk', c: { tools: {} } } })),
     { active: '', sets: { a: { name: 'A', tools: { shell: { description: 'x' } } }, c: { name: 'c', tools: {} } } },
     'names are trimmed, a nameless set is named by its id, junk is dropped, an unknown active is Built-in');
-  assert.deepEqual(plain(m.wordingFromResolved({ toolWording: { active: '', sets: {} }, toolOverrides: { shell: { description: 'Old' } } })),
-    { wording: { active: 'custom', sets: { custom: { name: 'Custom', tools: { shell: { description: 'Old' } } } } }, legacy: true },
+  const toolOverrides = { shell: { description: 'Old' } };
+  assert.deepEqual(plain(m.wordingFromProjectResponse({ project: { toolWording: { active: '', sets: {} }, toolOverrides } })),
+    { wording: { active: 'custom', sets: { custom: { name: 'Custom', tools: toolOverrides } } }, legacy: true },
     'legacy flat wording becomes the active set "Custom"');
-  assert.equal(m.wordingFromResolved({ toolWording: { active: 'a', sets: { a: { name: 'A', tools: {} } } }, toolOverrides: { shell: { description: 'Old' } } }).legacy, false,
+  const toolWording = { active: 'a', sets: { a: { name: 'A', tools: {} } } };
+  assert.equal(m.wordingFromProjectResponse({ project: { toolWording, toolOverrides } }).legacy, false,
     'once sets exist the flat map is ignored');
+  assert.deepEqual(plain(m.wordingFromProjectResponse({ project: {} })), { wording: { active: '', sets: {} }, legacy: false });
+  for (const body of [null, { resolved: {} }, { project: [] }, { project: { toolWording: { sets: [] } } },
+    { project: { toolWording: { active: 'missing', sets: {} } } },
+    { project: { toolWording: { sets: { bad: { tools: [] } } } } }, { project: { toolOverrides: [] } }]) {
+    assert.throws(() => m.wordingFromProjectResponse(body), /Invalid/);
+  }
   assert.equal(m.newSetId('Terse & Short!', {}), 'terse-short');
   assert.equal(m.newSetId('Terse', { terse: {}, 'terse-2': {} }), 'terse-3');
   assert.equal(m.newSetId('***', {}), 'set');
@@ -121,6 +129,11 @@ assert.deepEqual(plain(m.searchTools([{ name: 'read_file', description: 'Read a 
   assert.equal(set.name, 'Terse', 'an exported set re-imports with its name');
   assert.deepEqual(plain(set.overrides), { shell: { description: 'Run' } });
   assert.equal(m.parseImport('{"shell":{"description":"Run"}}').name, '', 'a bare map has no name');
+  assert.deepEqual(plain(m.parseImport(m.exportText({ name: 'Inherited', tools: {} }))),
+    { name: 'Inherited', overrides: {}, tools: 0, skipped: 0, error: '' });
+  for (const bad of ['{}', '[]', '{"tools":{}}', '{"name":"Bad","tools":{"shell":{}}}']) {
+    assert.match(m.parseImport(bad).error, /No usable/);
+  }
 }
 
 // ---- one selection, copies ------------------------------------------------

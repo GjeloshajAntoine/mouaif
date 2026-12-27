@@ -27,8 +27,8 @@ export function SettingsThemesView() {
     if (busy || id === active) return;
     setBusy(true);
     try {
-      await setActiveTheme(id);
-      setStatus({ text: '', kind: '' });
+      const refreshed = await setActiveTheme(id);
+      setStatus(refreshed ? { text: '', kind: '' } : { text: 'Theme selected. Reload to see the change.', kind: 'success' });
     } catch (e) {
       setStatus({ text: 'Could not switch theme: ' + e.message, kind: 'error' });
     }
@@ -38,16 +38,24 @@ export function SettingsThemesView() {
   async function onImport(event) {
     const file = event.currentTarget.files && event.currentTarget.files[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (!file || busy) return;
+    setBusy(true);
+    let saved;
     try {
-      const theme = parseThemeFile(await file.text());
-      const saved = await saveTheme('', theme);
-      // Open the import in the editor instead of switching to it: a theme
-      // file can carry a script, and the user should see it before it runs.
-      nav('settings/themes/' + encodeURIComponent(saved.id));
+      saved = await saveTheme('', parseThemeFile(await file.text()));
     } catch (e) {
       setStatus({ text: 'Import failed: ' + e.message, kind: 'error' });
+      return;
+    } finally {
+      setBusy(false);
     }
+    if (!saved.refreshed) {
+      setStatus({ text: 'Imported “' + saved.theme.name + '”. Could not refresh the theme list. Reload instead of importing again.', kind: 'success' });
+      return;
+    }
+    // Open the import in the editor instead of switching to it: a theme
+    // file can carry a script, and the user should see it before it runs.
+    nav('settings/themes/' + encodeURIComponent(saved.theme.id));
   }
 
   const errorTheme = error && state.themes.find((t) => t.id === error.themeId);
@@ -99,7 +107,7 @@ export function SettingsThemesView() {
           : h('p', { class: 'hint hint--compact' }, state.loaded ? 'No custom themes yet. Customize a built-in one, start from scratch, or import a theme file.' : 'Loading…'),
         h('div', { class: 'settings-themes__actions' },
           h('a', { class: 'btn btn--primary', href: '#/settings/themes/new' }, 'New theme'),
-          h('button', { type: 'button', class: 'btn', onClick: () => fileInput.current && fileInput.current.click() }, 'Import file'),
+          h('button', { type: 'button', class: 'btn', disabled: busy, onClick: () => fileInput.current && fileInput.current.click() }, 'Import file'),
           h('input', { ref: fileInput, type: 'file', accept: '.json,application/json', hidden: true, onChange: onImport })
         )
       ),

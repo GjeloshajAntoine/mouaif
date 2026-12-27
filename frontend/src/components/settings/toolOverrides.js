@@ -100,7 +100,8 @@ export function parseImport(text) {
   const overrides = normalizeOverrides(data);
   const total = Object.keys(data).length;
   const tools = Object.keys(overrides).length;
-  if (!tools) return { overrides, name, tools, skipped: total, error: 'No usable tool entries found.' };
+  // A named export can intentionally inherit everything from Built-in.
+  if (!tools && (!name || total)) return { overrides, name, tools, skipped: total, error: 'No usable tool entries found.' };
   return { overrides, name, tools, skipped: total - tools, error: '' };
 }
 
@@ -268,20 +269,37 @@ export function normalizeWording(raw) {
     const name = typeof set.name === 'string' && set.name.trim() ? set.name.trim().slice(0, MAX_SET_NAME) : id;
     sets[id] = { name, tools: normalizeOverrides(set.tools) };
   }
-  const active = isPlain(raw) && typeof raw.active === 'string' && sets[raw.active] ? raw.active : '';
+  const active = isPlain(raw) && typeof raw.active === 'string' && Object.hasOwn(sets, raw.active) ? raw.active : '';
   return { active, sets };
 }
 
 // LEGACY_SET_ID — the set a project's flat `toolOverrides` becomes.
 export const LEGACY_SET_ID = 'custom';
 
-// wordingFromResolved(resolved) -> { wording, legacy }. A project with no sets
-// but a flat `toolOverrides` map is shown as one active set called "Custom";
-// `legacy` tells the page to drop the flat map when it saves.
-export function wordingFromResolved(resolved) {
-  const wording = normalizeWording(resolved && resolved.toolWording);
+// GET /api/settings/project returns raw project settings, not `resolved`.
+// A PUT replaces all sets, so never normalize an absent or malformed payload
+// into a fresh draft. An empty project object is valid.
+export function wordingFromProjectResponse(body) {
+  if (!isPlain(body?.project)) throw new Error('Invalid project settings response.');
+  const { toolWording, toolOverrides } = body.project;
+  if (toolWording !== undefined) {
+    if (!isPlain(toolWording) || !isPlain(toolWording.sets)
+      || (toolWording.active !== undefined && typeof toolWording.active !== 'string')
+      || (toolWording.active && !Object.hasOwn(toolWording.sets, toolWording.active))) {
+      throw new Error('Invalid project tool wording.');
+    }
+    for (const [id, set] of Object.entries(toolWording.sets)) {
+      if (!id || id === '__proto__' || !isPlain(set) || !isPlain(set.tools)
+        || (set.name !== undefined && typeof set.name !== 'string')) {
+        throw new Error('Invalid project wording set.');
+      }
+    }
+  }
+  const wording = normalizeWording(toolWording);
   if (Object.keys(wording.sets).length) return { wording, legacy: false };
-  const flat = normalizeOverrides(resolved && resolved.toolOverrides);
+  // Migrate the flat map to an active Custom set on the next save.
+  if (toolOverrides !== undefined && !isPlain(toolOverrides)) throw new Error('Invalid legacy tool wording.');
+  const flat = normalizeOverrides(toolOverrides);
   if (!Object.keys(flat).length) return { wording, legacy: false };
   return { wording: { active: LEGACY_SET_ID, sets: { [LEGACY_SET_ID]: { name: 'Custom', tools: flat } } }, legacy: true };
 }

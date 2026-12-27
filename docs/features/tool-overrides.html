@@ -60,7 +60,9 @@
 <ul><li><p><strong>Save</strong> writes everything at once.</p></li><li><p><strong>Discard</strong> asks first, then goes back to what was last saved.</p></li><li><p><strong>Revert unsaved</strong> in a row undoes only that tool&#39;s unsaved changes in the set.</p></li><li><p>Save stays off while a field name breaks the rules below, and the bar names the set.</p></li><li><p>Leaving the page with unsaved changes asks you to confirm.</p></li></ul>
 <h3 id="import-export">Import &amp; export</h3>
 <p><strong>Import</strong> in the set deck opens a box in place of the workspace card:</p>
-<ol><li><p>Paste a set&#39;s JSON, or choose a <code>.json</code> file.</p></li><li><p>Optionally give it a name.</p></li><li><p>Tap <strong>Import as new set</strong>. The import always becomes a new set; no existing set is changed.</p>
+<ol><li><p>Paste a set&#39;s JSON, or choose a <code>.json</code> file.</p></li><li><p>Optionally give it a name.</p></li><li><p>Tap <strong>Import as new set</strong>, review the draft, then tap <strong>Save</strong>. This adds a set without changing your other sets or the default for chats. To switch to it, choose <strong>Make default</strong> and save.</p>
+<p>A named empty set such as <code>{ &quot;name&quot;: &quot;Inherited&quot;, &quot;tools&quot;: {} }</code> imports with Built-in wording for every tool. A bare empty map or a file containing only unusable entries is rejected.</p>
+<p>If the project settings cannot be loaded, the page shows an error instead of offering to save over your existing wording. Reload the page before editing.</p>
 <p><strong>More → Copy JSON</strong> and <strong>Download</strong> export the picked set:</p></li></ol>
 <pre><code class="language-json">{
   &quot;name&quot;: &quot;Terse&quot;,

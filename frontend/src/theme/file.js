@@ -33,11 +33,13 @@ export function parseThemeFile(text) {
   try { data = JSON.parse(text); } catch { throw new Error('not a JSON file'); }
   if (!data || typeof data !== 'object' || data.mouaifTheme !== FORMAT) throw new Error('not a mouaif theme file');
   if (typeof data.name !== 'string' || !data.name.trim()) throw new Error('the theme has no name');
-  return {
-    name: data.name.trim(),
-    base: data.base === 'light' ? 'light' : 'dark',
-    vars: data.vars && typeof data.vars === 'object' && !Array.isArray(data.vars) ? data.vars : {},
-    css: typeof data.css === 'string' ? data.css : '',
-    js: typeof data.js === 'string' ? data.js : ''
-  };
+  const { base = 'dark', vars = {}, css = '', js = '' } = data;
+  if (base !== 'dark' && base !== 'light') throw new Error('base must be dark or light');
+  if (!vars || typeof vars !== 'object' || Array.isArray(vars)) throw new Error('vars must be an object');
+  for (const [key, value] of Object.entries(vars)) {
+    if (typeof value !== 'string') throw new Error('vars: token ' + key + ' must be a string');
+  }
+  if (typeof css !== 'string') throw new Error('css must be a string');
+  if (typeof js !== 'string') throw new Error('js must be a string');
+  return { name: data.name.trim(), base, vars, css, js };
 }
