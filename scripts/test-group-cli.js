@@ -137,6 +137,14 @@ async function main() {
   assert.equal(budgeted.results[1].result.error.code, 'ETIMEDOUT');
   assert.ok(budgeted.results[1].result.error.message.includes('budget'));
   assert.equal(budgeted.results[1].result.error.message.includes('was not started'), true, 'the skipped entry says so');
+  // A per-entry timeout cannot exceed the batch budget the gate clamped.
+  const startedAtEntry = Date.now();
+  const clampedEntry = await groupCli.runGroupCli({
+    projectDir, toolTimeoutMs: 100, args: { commands: [{ cmd: 'sleep 2', timeoutMs: 2000 }] }
+  });
+  assert.equal(clampedEntry.results[0].ok, false);
+  assert.equal(clampedEntry.results[0].result.code, 'ETIMEDOUT');
+  assert.ok(Date.now() - startedAtEntry < 1500, 'entry timeout was clamped to the batch budget');
 
   // A batch entry that is started in the background must not count against
   // the synchronous budget.
@@ -190,7 +198,9 @@ async function main() {
   settings.setProject(projectDir, { chats: [{ id: chatId, title: 'batch cli', trace: false }], tools: {} });
   let call = 0;
   const authorize = (args) => authz.authorize({
-    projectDir, chatId, callId: 'cli-' + ++call, tool: 'group_cli', args, summary: args && args.commands && args.commands[0] && args.commands[0].cmd
+    projectDir, chatId, callId: 'cli-' + ++call, tool: 'group_cli', args,
+    shell: args && args.shell,
+    summary: args && args.commands && args.commands[0] && args.commands[0].cmd
   });
   assert.ok(authz.TOOL_FAMILIES.mouaif.includes('group_cli'), 'group_cli is a mouaif family leaf');
   assert.equal(authz.configToolName('group_cli'), 'mouaif');
@@ -207,6 +217,19 @@ async function main() {
   assert.equal(asked.decision, 'prompt', 'one unlisted command must not approve the whole batch');
   authz.recordDecision(projectDir, chatId, 'cli-' + call, 'allow-once');
   await asked.wait;
+
+  // An entry without its own interpreter inherits the batch interpreter, so
+  // the allowlist must cover that interpreter too (not treat it as default).
+  settings.setProject(projectDir, { tools: { mouaif: { mode: 'allowlist', allowlist: ['^echo ok$'] } } });
+  const inheritedShell = await authorize({ shell: '/bin/sh', commands: [{ cmd: 'echo ok', shell: '' }] });
+  assert.equal(inheritedShell.decision, 'prompt', 'empty entry shell inherits the batch interpreter');
+  authz.recordDecision(projectDir, chatId, 'cli-' + call, 'deny');
+  await inheritedShell.wait.catch(() => {});
+  const defaultShell = await authorize({ shell: '', commands: [{ cmd: 'echo ok', shell: '   ' }] });
+  assert.equal(defaultShell.decision, 'allow', 'blank shells use the default interpreter');
+  settings.setProject(projectDir, { tools: { mouaif: { mode: 'allowlist', allowlist: ['^echo ok$', '^/bin/sh$'] } } });
+  const listedShell = await authorize({ shell: '/bin/sh', commands: [{ cmd: 'echo ok', shell: '' }] });
+  assert.equal(listedShell.decision, 'allow', 'an allowlisted batch interpreter is allowed once');
 
   // ---- 8. The multi-turn dispatcher, against a local SSE fixture ---------
   settings.setProject(projectDir, { tools: { mouaif: { mode: 'allow' } } });

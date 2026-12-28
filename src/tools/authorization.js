@@ -1074,7 +1074,9 @@ async function answeredWithoutPrompt(session, config, check) {
         ? (item && (typeof item.cmd === 'string' ? item.cmd : item.command))
         : (item && (item.path || item.file));
       if (typeof target !== 'string' || !target) return false;
-      const itemShell = batchKey === 'commands' && item && typeof item.shell === 'string' ? item.shell : check.shell;
+      const rawEntryShell = batchKey === 'commands' && item && typeof item.shell === 'string'
+        ? item.shell.trim() : '';
+      const itemShell = batchKey === 'commands' ? (rawEntryShell || check.shell) : check.shell;
       const matches = batchKey === 'commands'
         ? await matchesShellAllowlist(target, itemShell, config.allowlist)
         : await matchesAllowlist(target, config.allowlist);

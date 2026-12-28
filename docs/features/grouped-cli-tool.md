@@ -63,8 +63,8 @@ Background commands are exempt from the batch time budget, and the synchronous e
 | `commands` | Required. 1–50 entries, run in order. |
 | `commands[].cmd` | The command. `command` is accepted as a synonym. |
 | `commands[].label` | Optional short name, echoed in the result and shown on the card. |
-| `commands[].shell` | Optional interpreter for this entry, same values as the shell tool's `shell`. |
-| `commands[].timeoutMs` | Optional per-entry timeout, 1 ms – 10 min. |
+| `commands[].shell` | Optional interpreter for this entry, same values as the shell tool's `shell`. An empty or omitted value inherits the batch `shell`. |
+| `commands[].timeoutMs` | Optional per-entry timeout, 1 ms – 10 min, clamped to the remaining batch time budget. |
 | `commands[].async` | Start this entry in the background. |
 | `timeoutMs` | Optional whole-batch time budget for the synchronous entries. A clamped default applies (5 min), and the project's shell timeout ceiling caps it. |
 | `shell` | Optional interpreter for every entry that does not name its own. |
@@ -92,7 +92,7 @@ So the ordinary family rules apply: `tools.mouaif: { "mode": "off" }` hides the 
 Two details are specific to a batch:
 
 - **The approval card lists every command**, numbered, with `[background]` on the entries that will be detached — the user is approving all of them, not just the first.
-- **An `allowlist` must match every command.** One listed command never vouches for the rest of the batch (the same rule grouped file edits use for paths).
+- **An `allowlist` must match every command and its effective interpreter.** One listed command never vouches for the rest of the batch (the same rule grouped file edits use for paths). An entry without its own `shell` runs with the batch `shell`, so that interpreter must match the allowlist too.
 
 Note that a `mouaif` family `allow` — including one earned by choosing **Always allow** on any mouaif call — also lets the assistant run a command batch without asking. Turn the batch tool off on its own with a `tools.group_cli` leaf override if you want the family open and command batches gated.
 

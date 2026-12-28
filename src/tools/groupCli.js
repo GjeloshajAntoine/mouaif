@@ -441,7 +441,8 @@ async function runGroupCli(opts) {
       continue;
     }
 
-    const timeoutMs = entryTimeout(entry, Math.min(DEFAULT_ENTRY_TIMEOUT_MS, budgetMs));
+    const remaining = Math.max(1, budgetMs - spent);
+    const timeoutMs = Math.min(entryTimeout(entry, Math.min(DEFAULT_ENTRY_TIMEOUT_MS, remaining)), remaining);
     const out = await shell.runShell({
       projectDir: root,
       cmd,
