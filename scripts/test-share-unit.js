@@ -43,6 +43,27 @@ async function main() {
     assert.throws(() => ai.providerFor({ ...model, borrowed: null }), { code: 'EPROVIDER_DISABLED' });
   });
 
+  await test('the adding side checks the wire history, including calls from an older host', () => {
+    const { buildUpstreamRequest } = require('../src/ai-stream.js');
+    const model = { provider: 'openai-compatible', id: 'mock' };
+    const build = messages => buildUpstreamRequest(model, messages, [], {}, () => ({ body: {} }));
+    const rounds = (name, output) => Array.from({ length: 8 }, (_, i) => {
+      const id = 'call_' + i;
+      const args = { cmd: i % 2 ? 'echo a' : 'echo b' };
+      return [
+        { role: 'assistant', tool_calls: [{ id, function: { name, arguments: JSON.stringify(args, null, i % 3) } }] },
+        { role: 'tool', tool_call_id: id, content: JSON.stringify(output(i)) }
+      ];
+    }).flat();
+    const repeated = rounds('shell', i => ({ stdout: 'unchanged', durationMs: i }));
+    assert.throws(() => build(repeated), { code: 'ELOOP' });
+    assert.doesNotThrow(() => build(rounds('shell', i => ({ stdout: String(i) }))));
+    assert.doesNotThrow(() => build(rounds('subagent_status', () => ({ runs: [] }))));
+    assert.throws(() => build(rounds('subagent_status', () => ({ error: { code: 'EPOLL_LIMIT' } }))), { code: 'ELOOP' });
+    repeated.splice(8, 0, { role: 'user', content: 'Please check again' });
+    assert.doesNotThrow(() => build(repeated));
+  });
+
   await test('frames round-trip with type, id and payload', () => {
     const f = mux.encodeFrame(mux.T.REQ, 7, { k: 'http', path: '/x' });
     const d = mux.decodeFrame(f);

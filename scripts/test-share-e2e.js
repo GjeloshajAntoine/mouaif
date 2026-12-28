@@ -362,6 +362,24 @@ async function main(tmp) {
     assert.ok(row.totalCost.total > 0);
     ok('usage and cost of borrowed calls are recorded on the adding mouaif and shown on both sides');
 
+    // Alternating denials return before the single-call guard. Reissuing
+    // them must not keep billing the adding mouaif indefinitely.
+    const looping = await call(B, asBob, 'POST', S('/api/chats'), { projectDir });
+    const loopUrl = S('/api/chats/' + looping.body.chat.id + '/messages/stream');
+    const alternating = Array.from({ length: 10 }, (_, i) => ({ tool: 'shell', args: { cmd: i % 2 ? 'echo b' : 'echo a' } }));
+    worker.postMessage({ type: 'steps', steps: alternating });
+    providerRequests.length = 0;
+    const loop = await call(B, asBob, 'POST', loopUrl,
+    { projectDir, modelId: 'mock', providerId: 'openai-compatible', content: 'Alternating calls' });
+    assert.equal(providerRequests.length, 8, 'four cycles, no ninth billed request');
+    assert.match(loop.text, /event: error\s+data: .*ELOOP/);
+    assert.doesNotMatch(loop.text, /event: done/);
+    worker.postMessage({ type: 'steps', steps: [{ text: 'Recovered' }] });
+    const resumed = await call(B, asBob, 'POST', loopUrl,
+    { projectDir, modelId: 'mock', providerId: 'openai-compatible', content: 'Answer without tools' });
+    assert.match(resumed.text, /Recovered/);
+    ok('alternating refused tools stop a shared turn without blocking the next message');
+
     // Retry after a provider error, as the chat's Retry button sends it: the
     // same content and the same clientId. Through a share it stores and sends
     // exactly what the same Retry stores on an unshared chat (src/chatdb.js

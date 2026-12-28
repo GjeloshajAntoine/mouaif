@@ -134,6 +134,23 @@ async function main() {
       JSON.stringify(roundUsages[0] && roundUsages[0].data));
   }
 
+  // The model ignores the per-call refusal. Stop before buying another
+  // round, but keep the costs of every round that already streamed.
+  {
+    const script = Array.from({ length: 10 }, (_, i) => [
+      { choices: [{ delta: { tool_calls: [{ index: 0, id: 'repeat_' + i, function: { name: 'shell', arguments: '{"cmd":"echo hi"}' } }] } }] },
+      { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+      usage(100 + i, 2, { cost: 0.001 })
+    ]);
+    script.push([delta('unexpected fallback'), stop()]);
+    const { server, port, requests } = await serve(script);
+    const { result, events } = await run(port);
+    server.close();
+    check('ignored repeated-call refusals stop the turn', !result.ok && result.error?.code === 'ELOOP' && requests() === 7, String(requests()));
+    check('only the first three identical commands executed', events.filter(e => e.name === 'tool_result' && e.data.ok).length === 3);
+    check('loop stop retains billed usage and cost', result.usage.completionTokens === 14 && Math.abs(result.providerCost - 0.007) < 1e-9);
+  }
+
   // 5) Zero-usage intermediate chunks (some gateways send usage: {prompt:0, completion:0}
   //    until the final chunk) must not clobber the real final numbers.
   {

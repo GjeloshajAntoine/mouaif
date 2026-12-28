@@ -9,6 +9,7 @@
 // src/ai-endpoints.js; the public facade is src/ai.js.
 
 const { providerFor, requireApiKey, fetchWithAuth, createParser, parseMiniMaxTextToolCalls, isOpenRouterAnthropicModel } = require('./ai-endpoints.js');
+const { isDeepStrictEqual } = require('node:util');
 const { supportsOpenAIToolLoop, isOpenAIShaped } = require('./providerShapes.js');
 const { projectModelRecord, firstStringValue: firstStringArgument } = require('./util.js');
 const toolFeedback = require('./toolFeedback.js');
@@ -313,15 +314,11 @@ async function runSingleToolCall(c, cx) {
   const pushToolMessage = (name, content) => {
     if (convo) convo.push({ role: 'tool', tool_call_id: c.id || undefined, name, content });
   };
-  // Identical-call circuit breaker. A model retrying the exact same
-  // call with the exact same arguments (typically after a tool
-  // error) never converges — enforce that the returned result is
-  // identical, so nothing was learned from the retry. Refuse it
-  // with an explanatory tool error so the model is forced to vary
-  // the command or answer in plain text. Counts per consecutive
-  // identical call; any different call resets the streak.
+  // Refuse the fourth identical call, but give the model a chance to
+  // recover. Keep the refusal stable so repeated refusals also trip the
+  // turn-level guard instead of looking like a different result each time.
   const callKey = c.name + '\n' + (c.arguments || '');
-  const polling = ['subagent_status', 'subagent_messages', 'subagent_group_status', 'subagent_read'].includes(c.name) && !args.message;
+  const polling = POLL_TOOLS.has(c.name) && !args.message;
   if (!polling && callKey === cx.getLastToolCallKey()) {
     cx.setRepeatedToolCallCount(cx.getRepeatedToolCallCount() + 1);
   } else {
@@ -333,7 +330,7 @@ async function runSingleToolCall(c, cx) {
     const r = {
       error: {
         code: 'ELOOP',
-        message: 'You have called ' + c.name + ' with identical arguments ' + (cx.getRepeatedToolCallCount() + 1) + ' times in a row with identical results. The call was refused. Do not retry it — change the command/arguments or answer the user in plain text instead.'
+        message: 'Repeated ' + c.name + ' call with identical arguments refused. Do not retry it — change the arguments or answer the user in plain text.'
       }
     };
     exec = { ok: false, content: JSON.stringify(r), result: r };
@@ -871,12 +868,59 @@ function addReasoningDetails(list, chunks) {
   }
 }
 
+const POLL_TOOLS = new Set(['subagent_status', 'subagent_messages', 'subagent_group_status', 'subagent_read']);
+
+// Check only the current turn's completed tool rounds. The other end of a
+// share can also run this on the wire history, even with an older host.
+// Compare model-visible results, not provider call IDs or token counts.
+function toolLoopError(messages) {
+  const rounds = [];
+  let end = messages.length;
+  const copies = 4;
+  const maxPeriod = 4;
+  while (rounds.length < copies * maxPeriod) {
+    let start = end;
+    while (start && messages[start - 1]?.role === 'tool') start--;
+    const assistant = messages[start - 1];
+    const calls = assistant?.tool_calls;
+    if (start === end || assistant?.role !== 'assistant' || !Array.isArray(calls) || calls.length !== end - start) break;
+    const results = new Map();
+    for (let j = start; j < end; j++) results.set(messages[j].tool_call_id, messages[j].content);
+    const round = [];
+    for (const call of calls) {
+      const name = call?.function?.name;
+      let content = results.get(call?.id);
+      if (!name || typeof content !== 'string') return null;
+      // Successful subagent observations have their own polling budget.
+      if (POLL_TOOLS.has(name) && !content.startsWith('{"error":') && !content.startsWith('{"ok":false')) return null;
+      // Older hosts include a changing retry count in each refusal.
+      if (content.startsWith('{"error":{"code":"ELOOP",')) content = 'ELOOP';
+      if (name === 'shell') content = content.replace(/"durationMs":\d+/, '"durationMs":0');
+      let args = call.function.arguments;
+      try { args = JSON.parse(args); } catch { /* compare malformed arguments as sent */ }
+      round.push([name, args, content]);
+    }
+    rounds.push(round);
+    end = start - 1;
+    // A different result breaks the match; a user message or image ends the scan.
+    if (rounds.length % copies === 0) {
+      const period = rounds.length / copies;
+      if (rounds.every((key, j) => isDeepStrictEqual(key, rounds[j % period]))) {
+        return { code: 'ELOOP', message: 'Stopped after the same tool calls returned unchanged results four times. Review the last tool results and try a different approach.' };
+      }
+    }
+  }
+  return null;
+}
+
 // buildUpstreamRequest(model, messages, specs, requestOpts) — the provider
 // request for one turn: the provider's buildRequest, plus the OpenAI tool
 // list for the providers that take it in the body. Shared by the local path
 // and by the adding mouaif serving a borrowed call (src/share.js), so both
 // build exactly the same request.
 function buildUpstreamRequest(model, messages, specs, requestOpts, build) {
+  const loop = toolLoopError(messages);
+  if (loop) throw Object.assign(new Error(loop.message), { code: loop.code });
   if (model.provider !== 'codex' && require('./chatAudio').hasAudio(messages)) {
     throw Object.assign(new Error(require('./chatAudio').unsupported), { code: 'EUNSUPPORTED_AUDIO' });
   }
@@ -1670,7 +1714,10 @@ async function streamChatInScope(opts) {
   // `req` is then filled from the response head: the parsing below only
   // needs its responseFormat / expectsImage.
   let req = null;
-  if (!model.borrowed) {
+  if (model.borrowed) {
+    const error = toolLoopError(convoMessages);
+    if (error) return { ok: false, error };
+  } else {
     try { req = buildUpstreamRequest(requestModel, convoMessages, specs, { promptCacheKey: promptCacheKeyFor(opts), flatTools }, build); }
     catch (e) { return { ok: false, error: { code: e.code || 'EBADINPUT', message: e.message } }; }
   }

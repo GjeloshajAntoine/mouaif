@@ -68,6 +68,7 @@ A chat of a shared project, used from the mouaif it was added on, never needs a 
 4. The sharing machine parses the stream with the same parser it uses for its own providers.
 
 - Cancelling a run, or the 3-minute idle timeout, cancels the provider call on the adding side. If the connection drops, both sides stop.
+- Both machines check for [repeated tool calls](shell-tool.md#behavior). If the same short sequence keeps returning unchanged results, the turn stops with `ELOOP` before another provider call. You can send a new message in the same chat.
 - If the adding mouaif has several connections of one provider, the chat uses the one picked for its model.
 - A model the adding mouaif does not offer is refused with `EMODEL_NOT_OFFERED`. So the connection cannot be used to sign arbitrary requests with its credentials.
 - The adding mouaif records each call's tokens and cost. The sharing machine prices the chat with the same pricing the adding mouaif sent back, so both sides show the same cost.
