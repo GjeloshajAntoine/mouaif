@@ -169,7 +169,26 @@ function main() {
       else if (!want.equals(have)) drift.push('stale docs/' + dest);
     }
 
-    // Committed generated pages that the build no longer produces.
+    // Committed generated files that the build no longer produces. Only check
+    // for a committed file: a missing expected output is reported above.
+    // Other root files are source docs, not generated output.
+    for (const rel of ROOT_FILES) {
+      if (!generatedRel.has(rel) && fs.existsSync(path.join(DOCS_DIR, rel))) {
+        drift.push('orphan docs/' + rel);
+      }
+    }
+
+    // Write mode replaces all of assets/, so every committed file in that
+    // tree is generated, including files in nested directories.
+    const committedAssetsDir = path.join(DOCS_DIR, ASSETS_DIR);
+    if (fs.existsSync(committedAssetsDir)) {
+      for (const rel of walkFiles(committedAssetsDir, '')) {
+        const dest = ASSETS_DIR + '/' + rel;
+        if (!generatedRel.has(dest)) drift.push('orphan docs/' + dest);
+      }
+    }
+
+    // Feature Markdown and images are sources, not generated pages.
     const committedFeatures = fs
       .readdirSync(path.join(DOCS_DIR, FEATURES_DIR))
       .filter((f) => f.endsWith('.html'));
