@@ -59,6 +59,40 @@ function brokenLocalLinks(root) {
   return bad;
 }
 
+// A local href/src file can exist while its #fragment points at nothing:
+// checking only the path would pass a dead in-page or cross-page anchor.
+function brokenLocalFragments(root) {
+  const bad = [];
+  const idsByFile = new Map();
+  const idsOf = (file) => {
+    if (!idsByFile.has(file)) {
+      const html = fs.readFileSync(file, 'utf8');
+      idsByFile.set(file, new Set(
+        [...html.matchAll(/\b(?:id|name)="([^"]+)"/g)].map((m) => m[1])
+      ));
+    }
+    return idsByFile.get(file);
+  };
+  for (const file of htmlFiles(root)) {
+    const html = fs.readFileSync(file, 'utf8');
+    for (const m of html.matchAll(/href="([^"]*)"/g)) {
+      const href = m[1];
+      if (!href.includes('#') || /^(https?:|mailto:|data:|\/\/)/.test(href)) continue;
+      const hash = href.slice(href.indexOf('#') + 1);
+      if (!hash) continue;
+      const beforeHash = href.slice(0, href.indexOf('#')).split('?')[0];
+      const target = beforeHash ? path.resolve(path.dirname(file), beforeHash) : file;
+      if (!fs.existsSync(target) || !/\.html$/.test(target)) continue;
+      let fragment;
+      try { fragment = decodeURIComponent(hash); } catch { fragment = hash; }
+      if (!idsOf(target).has(fragment)) {
+        bad.push(path.relative(root, file) + ' -> ' + href);
+      }
+    }
+  }
+  return bad;
+}
+
 const pub = build([]);
 const internal = build(['--with-internal']);
 
@@ -79,6 +113,16 @@ try {
   check('internal build: every relative href/src resolves', () => {
     const bad = brokenLocalLinks(internal.out);
     assert.deepStrictEqual(bad.slice(0, 10), [], bad.length + ' broken link(s)');
+  });
+
+  check('public build: every local #fragment resolves', () => {
+    const bad = brokenLocalFragments(pub.out);
+    assert.deepStrictEqual(bad.slice(0, 10), [], bad.length + ' broken fragment(s)');
+  });
+
+  check('internal build: every local #fragment resolves', () => {
+    const bad = brokenLocalFragments(internal.out);
+    assert.deepStrictEqual(bad.slice(0, 10), [], bad.length + ' broken fragment(s)');
   });
 
   check('public build: writes no maintainer pages', () => {
