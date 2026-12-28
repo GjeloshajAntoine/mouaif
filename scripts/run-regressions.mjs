@@ -32,7 +32,9 @@ async function worker() {
       await run(process.execPath, [script], {
         cwd: new URL('../', import.meta.url),
         env: { ...process.env, MOUAIF_TEST: '1', MOUAIF_HOME: home },
-        timeout: 90000
+        timeout: 90000,
+        // Default 1 MiB truncates a passing verbose test into a false FAIL.
+        maxBuffer: 16 * 1024 * 1024
       });
       passed++;
     } catch (error) {

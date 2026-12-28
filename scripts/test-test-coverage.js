@@ -54,6 +54,14 @@ const CHROME_TESTS = new Set([
 const MANUAL_TESTS = new Set([
   'test-mcp-ui.mjs',
   'test-dictation-ui.mjs',
+  'test-flush-scroll-ui.mjs',
+  'test-hidden-content-ui.mjs',
+  'test-mcp-store-ui.mjs',
+]);
+
+// Tests that need a Docker compose stack (manual / CI job with Docker).
+const DOCKER_TESTS = new Set([
+  'test-race.js',              // `npm run test:race` (two servers sharing one home)
 ]);
 
 // Browser-build tests that need `npm run build:web` first — they are wired
@@ -67,7 +75,7 @@ const BROWSER_BUILD_TESTS = new Set([
   'test-chat-reentry-ui.mjs',
 ]);
 
-const EXEMPT = new Set([...HELPERS, ...CHROME_TESTS, ...MANUAL_TESTS]);
+const EXEMPT = new Set([...HELPERS, ...CHROME_TESTS, ...MANUAL_TESTS, ...DOCKER_TESTS]);
 
 let pass = 0;
 let fail = 0;
@@ -90,11 +98,26 @@ function testFilesOnDisk() {
     .sort();
 }
 
-// Every scripts/test-* reference in any npm script value.
-function testFilesReferenced() {
+// Every scripts/test-* reference in any npm script value (including syntax
+// checks — used for the dangling-reference check).
+function allTestReferences() {
   const referenced = new Set();
   for (const script of Object.values(PKG.scripts || {})) {
     for (const m of String(script).matchAll(/scripts\/(test-[\w.-]+\.(?:js|mjs|cjs))/g)) {
+      referenced.add(m[1]);
+    }
+  }
+  return referenced;
+}
+
+// Every behavioral reference: `node --check` / `node -c` only proves a file
+// parses, so those references do not count as wiring a test into any script.
+function testFilesReferenced() {
+  const referenced = new Set();
+  for (const script of Object.values(PKG.scripts || {})) {
+    const withoutSyntax = String(script)
+      .replace(/node\s+(?:--check|-c)\s+scripts\/test-[\w.-]+\.(?:js|mjs|cjs)/g, '');
+    for (const m of withoutSyntax.matchAll(/scripts\/(test-[\w.-]+\.(?:js|mjs|cjs))/g)) {
       referenced.add(m[1]);
     }
   }
@@ -106,7 +129,7 @@ function testFilesReferenced() {
 function danglingReferences() {
   const onDisk = new Set(fs.readdirSync(SCRIPTS_DIR));
   const dangling = [];
-  for (const ref of testFilesReferenced()) {
+  for (const ref of allTestReferences()) {
     if (!onDisk.has(ref)) dangling.push(ref);
   }
   return dangling.sort();
@@ -132,7 +155,7 @@ check('every test file on disk is referenced in package.json (or exempt)', () =>
   const referenced = testFilesReferenced();
   const orphaned = onDisk.filter((f) => !referenced.has(f));
   assert.deepEqual(orphaned, [],
-    orphaned.length + ' test file(s) not wired into any npm script:\n  ' + orphaned.join('\n  ')
+    orphaned.length + ' test file(s) not executed by any npm script:\n  ' + orphaned.join('\n  ')
     + '\n\nAdd them to the "test" script (or a test:* group) in package.json,'
     + '\nor add them to EXEMPT in scripts/test-test-coverage.js with a reason.');
 });
