@@ -87,6 +87,65 @@ async function main() {
       JSON.stringify(events.map((e) => e.data)));
   }
 
+  // CRLF is one line ending, not a bare CR followed by an LF. The old
+  // `(?:\r\n|\r|\n){2}` expression could backtrack into that latter reading,
+  // so these assertions pin the two confirmed framing failures directly.
+  {
+    const events = await collect(chunks('event: custom\r\ndata: one\r\n\r\n'));
+    check('CRLF preserves a named event',
+      events.length === 1 && events[0].eventName === 'custom' && events[0].data === 'one',
+      JSON.stringify(events));
+  }
+
+  {
+    const events = await collect(chunks('data: one\r\ndata: two\r\n\r\n'));
+    check('CRLF preserves multiline data in one event',
+      events.length === 1 && events[0].data === 'one\ntwo', JSON.stringify(events));
+  }
+
+  // The same blank-line rule applies when adjacent lines use different
+  // endings. Check every two-chunk split, including splits inside CRLF and
+  // inside the blank-line separator itself.
+  {
+    const wire = 'event: custom\r\ndata: one\ndata: two\rdata: three\r\n\r\n' +
+      ': heartbeat\n\r\nevent: next\rdata: four\n\n' +
+      'data: five\r\n\r\ndata: six';
+    const expected = [
+      { eventName: 'custom', data: 'one\ntwo\nthree' },
+      { eventName: 'next', data: 'four' },
+      { eventName: 'message', data: 'five' },
+      { eventName: 'message', data: 'six' }
+    ];
+    let splitsPass = true;
+    let splitDetail = '';
+    for (let cut = 0; cut <= wire.length; cut++) {
+      const events = await collect(chunks(wire.slice(0, cut), wire.slice(cut)));
+      try { assert.deepEqual(events, expected); }
+      catch { splitsPass = false; splitDetail = 'cut ' + cut + ': ' + JSON.stringify(events); break; }
+    }
+    check('mixed-ending frames survive every chunk split', splitsPass, splitDetail);
+  }
+
+  // A separator ending in CR cannot be dispatched until the next chunk
+  // reveals whether that CR is bare or the first half of CRLF.
+  for (const [label, first, second] of [
+    ['CRLF', 'event: custom\r\ndata: one\r\n\r', '\ndata: two\r\n\r\n'],
+    ['LF then CRLF', 'data: one\n\r', '\ndata: two\n\n'],
+    ['CR then CRLF', 'data: one\r', '\r\ndata: two\r\r']
+  ]) {
+    const events = await collect(chunks(first, second));
+    check(`${label} separator split before its final LF is not dispatched early`,
+      events.length === 2 && events[0].data === 'one' && events[1].data === 'two',
+      JSON.stringify(events));
+  }
+
+  {
+    const events = await collect(chunks('event: custom\r\ndata: one\r\ndata: two\r\n\r', '\n'));
+    check('a split CRLFCRLF separator keeps its event name and multiline data',
+      events.length === 1 && events[0].eventName === 'custom' && events[0].data === 'one\ntwo',
+      JSON.stringify(events));
+  }
+
   // Heartbeats are comments and must not become events.
   {
     const events = await collect(chunks(': heartbeat\n\n', `data: ${PAYLOAD_A}\n\n`));

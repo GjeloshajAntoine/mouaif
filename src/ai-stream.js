@@ -37,28 +37,33 @@ async function* readSSE(stream, onChunk) {
   // and an old-style proxy can emit CR-only. Splitting on `\n\n` alone
   // would glue such frames into one giant frame with literal `\r` inside
   // the JSON, so every chunk would fail JSON.parse and stream as
-  // `passthrough` (no visible text). The separator pattern below matches
-  // all three (CRLF first, so it is never read as two CR/LF breaks), and
-  // each frame's line endings are normalized to LF so parseSSEFrame's
-  // `\n`-based field splitting sees a clean frame.
-  const FRAME_SEP = /(?:\r\n|\r|\n){2}/;
+  // `passthrough` (no visible text).
+  //
+  // CRLF must stay atomic: `(?:\r\n|\r|\n){2}` can backtrack and read the
+  // CR and LF of one CRLF as two line endings, splitting a frame at every
+  // CRLF. The negative lookahead makes a bare CR win only when it is not
+  // followed by LF. A match ending in CR at the current buffer boundary is
+  // ambiguous until the next chunk arrives, so leave it buffered; at EOF it
+  // is a complete bare-CR line ending and the normalized tail is flushed.
+  const FRAME_SEP = /(?:\r\n|\r(?!\n)|\n){2}/;
+  const normalizeLineEndings = (text) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   for await (const chunk of stream) {
     if (onChunk) onChunk();
     buf += decoder.decode(chunk, { stream: true });
-    let idx;
-    while ((idx = buf.search(FRAME_SEP)) !== -1) {
-      const frame = buf.slice(0, idx).replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-      // Consume the separator (2 or 4 chars: "\n\n" / "\r\n\r\n" / "\r\r")
-      // — a plain slice by fixed length would leave a stray "\r" behind.
-      const sep = buf.slice(idx, idx + 4).match(FRAME_SEP)[0];
-      buf = buf.slice(idx + sep.length);
+    let match;
+    while ((match = FRAME_SEP.exec(buf)) !== null) {
+      if (match.index + match[0].length === buf.length && buf.endsWith('\r')) break;
+      const frame = normalizeLineEndings(buf.slice(0, match.index));
+      // Consume exactly the separator that matched (2-4 chars), including
+      // mixed forms such as "\n\r\n"; never rematch a fixed-width slice.
+      buf = buf.slice(match.index + match[0].length);
       const ev = parseSSEFrame(frame);
       if (ev) yield ev;
     }
   }
   // Tail without trailing blank line.
   if (buf.trim()) {
-    const ev = parseSSEFrame(buf);
+    const ev = parseSSEFrame(normalizeLineEndings(buf));
     if (ev) yield ev;
   }
 }
