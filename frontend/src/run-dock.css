@@ -83,6 +83,26 @@
   .run-dock__btn { flex: 1 1 auto; padding-inline: 8px; }
 }
 
+/* A bar and the panel it opens. The panel hangs from its bar as one card, and
+   the bar (title and Close) stays put while that panel scrolls. */
+.dock-section { display: flex; flex-direction: column; flex: 0 0 auto; padding-top: 4px; }
+.dock-section > .run-dock, .dock-section > .run-dock ~ * { margin-top: 0; }
+.dock-section--open > .run-dock {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.dock-section--open > .run-dock ~ * {
+  border-top: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.dock-section--open > .run-dock ~ :not(:last-child) { border-end-start-radius: 0; border-end-end-radius: 0; }
+/* With the keyboard up the scroller is too short to give a bar away. */
+@media (min-height: 500px) {
+  .dock-section--open > .run-dock { position: sticky; top: 0; z-index: 1; }
+}
+.run-dock__btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+
 /* The list of a recurring task's runs, opened from the bar's Runs button.
    Every run stays in the chat; a tap scrolls to where it begins. */
 .run-dock--idle { --run-color: var(--muted); }

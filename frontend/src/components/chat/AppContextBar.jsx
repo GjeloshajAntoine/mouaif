@@ -7,7 +7,7 @@
 // Clear all. Reloaded when a view changes its context (in this page or any
 // other), after a prompt carries it, and when the page comes back
 // (docs/features/live-events.md).
-import { h, Fragment } from 'preact';
+import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
 import { APP_CONTEXT_CHANGED } from './extensionEvents.js';
@@ -44,8 +44,7 @@ export function AppContextBar({ projectDir, chatId }) {
   };
   const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel', role: 'group', 'aria-label': 'App context' },
     h('div', { class: 'webhook-panel__section' },
-      h('div', { class: 'webhook-panel__label' }, 'What extension views give the model'),
-      h('div', { class: 'webhook-panel__hint' }, 'New or changed context goes with your next prompt, labelled as data from the view. Clearing it stops it from being sent again; the model keeps what it already received.'),
+      h('div', { class: 'webhook-panel__hint' }, 'Sent to the model with your next prompt.'),
       entries.map((e) => h('div', { key: e.key, class: 'app-context__entry' },
         h('div', { class: 'app-context__head' },
           h('strong', null, e.title),
@@ -53,13 +52,14 @@ export function AppContextBar({ projectDir, chatId }) {
         h('pre', { class: 'hooks-panel__code' }, [e.text, e.json ? 'data: ' + e.json : ''].filter(Boolean).join('\n')),
         h('div', { class: 'webhook-panel__row' },
           h('button', { class: 'run-dock__btn', type: 'button', onClick: () => clear(e.key) }, 'Clear')))),
-      h('div', { class: 'webhook-panel__row' },
-        h('button', { class: 'run-dock__btn run-dock__btn--danger', type: 'button', onClick: () => clear('') }, 'Clear all')))) : null;
-  return h(Fragment, null, panel,
+      entries.length > 1 ? h('div', { class: 'webhook-panel__row' },
+        h('button', { class: 'run-dock__btn run-dock__btn--danger', type: 'button', onClick: () => clear('') }, 'Clear all')) : null)) : null;
+  return h('div', { class: 'dock-section' + (open ? ' dock-section--open' : '') },
     h('div', { class: 'run-dock webhook-dock app-context-bar', role: 'group', 'aria-label': 'App context' },
       h('span', { class: 'webhook-dock__icon' }, h(PuzzleIcon, { size: 16 })),
       h('div', { class: 'run-dock__text' },
         h('div', { class: 'run-dock__goal' }, h('strong', null, 'App context'), ' · ', entries.map((e) => e.title).join(', ')),
         h('div', { class: 'run-dock__meta' }, pending ? pending + ' going with your next prompt' : 'sent; nothing new for the next prompt')),
-      h('button', { class: 'run-dock__btn', type: 'button', 'aria-expanded': open ? 'true' : 'false', onClick: () => setOpen((v) => !v) }, open ? 'Close' : 'View')));
+      h('button', { class: 'run-dock__btn', type: 'button', 'aria-expanded': open ? 'true' : 'false', onClick: () => setOpen((v) => !v) }, open ? 'Close' : 'View')),
+    panel);
 }

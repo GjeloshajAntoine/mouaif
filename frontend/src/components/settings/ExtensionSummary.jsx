@@ -5,7 +5,7 @@
 // every hook verbatim, and where its UI appears. Data comes from the server's
 // `summary` (src/extensions.js).
 import { h } from 'preact';
-import { EVENT_LABELS, matchSummary } from './hookText.js';
+import { HookListens } from './hookText.js';
 import { handlerText } from './ProjectHooksReview.jsx';
 
 export const SLOT_LABELS = {
@@ -48,8 +48,7 @@ export function ExtensionSummary({ summary }) {
       ? h('ul', { class: 'hook-list ext-summary__hooks' }, summary.hooks.map((hook) => h('li', { key: hook.id, class: 'hook-card' },
         h('div', { class: 'hook-card__title' }, hook.name || hook.id),
         h('div', { class: 'hook-card__meta' },
-          h('span', { class: 'hook-chip' }, EVENT_LABELS[hook.event] || hook.event),
-          h('span', null, matchSummary(hook)),
+          h(HookListens, { hook }),
           hook.handler.kind === 'http' ? h('span', { class: 'hook-chip hook-chip--warn' }, 'sends data to a URL') : null,
           hook.handler.kind === 'mcp' ? h('span', { class: 'hook-chip' }, 'calls its server') : null),
         h('pre', { class: 'hooks-panel__code' }, hook.handler.kind === 'mcp' ? 'tools/call ' + hook.handler.tool : handlerText(hook)))))

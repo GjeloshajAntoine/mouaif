@@ -42,13 +42,15 @@ With `GET`, the data goes in the query string: `curl 'https://…/hook/<uuid>?ev
 
 While the chat has a webhook, a bar above the composer shows the method, how many calls came in and when the last one arrived. **Copy** copies the link. **Calls** opens a panel with:
 
-- **Link**: the full link, **Copy link** and **Copy curl** (a ready-to-paste test call for the method).
-- **Method**: POST, GET or Both. The change applies to the next call.
+- **Link**: the full link and **Copy link**.
 - **Pause / Resume**: while paused, calls get `409` and nothing runs. Calls that were already waiting run when you resume.
 - **Prompt**: see the prompt in full or edit it. The change applies from the next call.
-- **New link**: makes a new UUID. The old link stops working at once. Tap twice to confirm.
+- **More**: the settings you rarely need, listed under the next four points.
+- **Method**: POST, GET or Both. The change applies to the next call.
+- **Copy test command**: a ready-to-paste `curl` call for the method.
+- **Replace link**: makes a new UUID. The old link stops working at once. Tap twice to confirm.
 - **Delete**: removes the webhook and its call history. Turns it already started stay in the chat. Tap twice to confirm.
-- **Calls**: newest first, each with its run number, method, time and status (`waiting`, `started` or `failed`). Tap a call to see its query, body and headers. **Open turn** scrolls the chat to the turn it started, and **Copy data** copies the data.
+- **Calls received**: newest first, each with its run number, method, time and status (`waiting`, `started` or `failed`). Tap a call to see its query, body and headers. **Open turn** scrolls the chat to the turn it started, and **Copy data** copies the data.
 
 ### In the chat
 
@@ -75,7 +77,7 @@ A chat with a webhook shows a link icon in its row. The card's filter has a **We
 | Status | When |
 | --- | --- |
 | `202` `{ ok, id, status: "queued" }` | The call was recorded and will run. |
-| `404` | Unknown link, a link replaced by **New link**, or a deleted chat. |
+| `404` | Unknown link, a link replaced by **Replace link**, or a deleted chat. |
 | `405` + `Allow` | The method is not accepted. |
 | `409` `EPAUSED` | The webhook is paused. |
 | `413` | The body is over 256 KB. |
@@ -83,7 +85,7 @@ A chat with a webhook shows a link icon in its row. The card's filter has a **We
 
 ## Security
 
-The link is public on purpose: an outside service has no mouaif session. The random UUID in the path is the credential, so treat the link like a password. Share it only with the service that calls it, and use **New link** if it leaks. The endpoint sits outside `/api/`, so the session and access gates don't apply to it. It can only queue a turn in the chat that owns the token. It cannot read anything back: the response says only that the call was queued.
+The link is public on purpose: an outside service has no mouaif session. The random UUID in the path is the credential, so treat the link like a password. Share it only with the service that calls it, and use **Replace link** if it leaks. The endpoint sits outside `/api/`, so the session and access gates don't apply to it. It can only queue a turn in the chat that owns the token. It cannot read anything back: the response says only that the call was queued.
 
 mouaif listens on loopback unless you configure a remote host. To receive calls from the internet, mouaif must be reachable there (for example through the same reverse proxy or tunnel you use for the app). Set `MOUAIF_PUBLIC_ORIGIN` so the tools can return the full link. Otherwise the bar builds it from the address your browser uses.
 

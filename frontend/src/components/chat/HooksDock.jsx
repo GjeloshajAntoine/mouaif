@@ -11,10 +11,10 @@
 // page comes back (docs/features/live-events.md), and at once when the
 // model's hook tools finish (CHAT_HOOKS_CHANGED). The hook editor is the Settings one, loaded on
 // first use so the chat bundle does not carry it.
-import { h, Fragment } from 'preact';
+import { h } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
-import { EVENT_LABELS, matchSummary, RunRow } from '../settings/hookText.js';
+import { HookListens, listensText, RunRow } from '../settings/hookText.js';
 import { handlerText } from '../settings/ProjectHooksReview.jsx';
 import { subscribeChanges } from '../../liveEvents.js';
 import { revealDockPanel } from './revealDockPanel.js';
@@ -39,6 +39,7 @@ export function HooksDock({ projectDir, chatId }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [armed, setArmed] = useState('');
+  const [more, setMore] = useState(''); // id of the hook whose rare actions show
   const [editing, setEditing] = useState(null); // { id, hook, isNew }
   const [Editor, setEditor] = useState(null);
   const [refresh, setRefresh] = useState(0);
@@ -51,7 +52,7 @@ export function HooksDock({ projectDir, chatId }) {
   }, []);
 
   useEffect(() => {
-    setList([]); setRuns([]); setOpen(false); setError(''); setArmed(''); setEditing(null);
+    setList([]); setRuns([]); setOpen(false); setError(''); setArmed(''); setMore(''); setEditing(null);
   }, [projectDir, chatId]);
 
   useEffect(() => {
@@ -115,7 +116,7 @@ export function HooksDock({ projectDir, chatId }) {
   };
 
   const paused = list.filter((x) => x.status === 'paused').length;
-  const names = list.map((x) => x.hook.name || x.hook.id).join(', ');
+  const listens = [...new Set(list.map((x) => listensText(x.hook)))].join(' · ');
 
   const editor = (key, initial, isNew, id) => (Editor
     ? h(Editor, { key, initial, isNew, projectDir, onSave: saveEdit, onCancel: () => setEditing(null),
@@ -130,11 +131,10 @@ export function HooksDock({ projectDir, chatId }) {
       h('div', { class: 'hook-card__main' },
         h('div', { class: 'hook-card__title' }, hook.name || id),
         h('div', { class: 'hook-card__meta' },
-          h('span', { class: 'hook-chip' }, EVENT_LABELS[hook.event] || hook.event),
-          h('span', null, matchSummary(hook)),
+          h(HookListens, { hook }),
           isPaused ? h('span', { class: 'hook-chip hook-chip--warn' }, 'paused') : null,
           hook.failClosed ? h('span', { class: 'hook-chip hook-chip--warn' }, 'blocks on failure') : null,
-          h('span', { class: 'hook-chip' }, x.createdBy === 'model' ? 'added by the model' : 'added by you')),
+          x.createdBy === 'model' ? h('span', { class: 'hook-chip' }, 'added by the model') : null),
         hook.note ? h('div', { class: 'hook-card__note' }, hook.note) : null,
         h('pre', { class: 'hooks-panel__code' }, handlerText(hook))),
       editing && !editing.isNew && editing.id === id
@@ -143,42 +143,43 @@ export function HooksDock({ projectDir, chatId }) {
           h('button', { class: 'run-dock__btn' + (isPaused ? ' run-dock__btn--primary' : ''), type: 'button', disabled: busy,
             onClick: () => act('PUT', hookPath(id), { status: isPaused ? 'active' : 'paused' }) }, isPaused ? 'Resume' : 'Pause'),
           h('button', { class: 'run-dock__btn', type: 'button', disabled: busy, onClick: () => setEditing({ id, hook, isNew: false }) }, 'Edit'),
+          h('button', { class: 'run-dock__btn', type: 'button', 'aria-expanded': more === id ? 'true' : 'false',
+            onClick: () => { setMore(more === id ? '' : id); setArmed(''); } }, 'More')),
+      more === id && !(editing && editing.id === id) ? h('div', { class: 'webhook-panel__row' },
           h('button', { class: 'run-dock__btn' + (armed === 'promote-' + id ? ' run-dock__btn--primary is-armed' : ''), type: 'button', disabled: busy,
             onClick: twoTap('promote-' + id, () => act('POST', hookPath(id) + '/promote', { scope: 'app' })),
             'aria-label': armed === 'promote-' + id ? 'Tap again: this hook will run in every chat' : 'Make this hook app-wide' },
-          armed === 'promote-' + id ? 'Tap: all chats' : 'All chats'),
+          armed === 'promote-' + id ? 'Tap again to move' : 'Move to all chats'),
           h('button', { class: 'run-dock__btn' + (armed === 'project-' + id ? ' run-dock__btn--primary is-armed' : ''), type: 'button', disabled: busy,
             onClick: twoTap('project-' + id, () => act('POST', hookPath(id) + '/promote', { scope: 'project' })),
             'aria-label': armed === 'project-' + id ? 'Tap again: this hook will run in every chat of this project' : 'Move this hook to the project' },
-          armed === 'project-' + id ? 'Tap: project' : 'Project'),
+          armed === 'project-' + id ? 'Tap again to move' : 'Move to project'),
           h('button', { class: 'run-dock__btn run-dock__btn--danger' + (armed === 'delete-' + id ? ' is-armed' : ''), type: 'button', disabled: busy,
             onClick: twoTap('delete-' + id, () => act('DELETE', hookPath(id))),
             'aria-label': armed === 'delete-' + id ? 'Tap again to delete the hook' : 'Delete the hook' },
-          armed === 'delete-' + id ? 'Tap to delete' : 'Delete')));
+          armed === 'delete-' + id ? 'Tap again to delete' : 'Delete')) : null);
   }));
 
   const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel hooks-panel', role: 'group', 'aria-label': 'This chat’s hooks' },
     h('div', { class: 'webhook-panel__section' },
-      h('div', { class: 'webhook-panel__label' }, 'Hooks in this chat'),
-      h('div', { class: 'webhook-panel__hint' }, 'They run after the app’s hooks (Settings → Extensions → Hooks), only in this chat.'),
       !hooksOn ? h('div', { class: 'webhook-panel__hint webhook-panel__hint--error' }, 'Hooks are paused app-wide in Settings → Extensions → Hooks; none run.') : null,
       items,
       editing && editing.isNew
         ? h('div', { class: 'hook-card hook-card--new' }, h('div', { class: 'hook-card__title' }, 'New hook for this chat'), editor('new', BLANK, true, ''))
         : h('div', { class: 'webhook-panel__row' },
-          h('button', { class: 'run-dock__btn', type: 'button', disabled: busy, onClick: () => setEditing({ id: '', hook: BLANK, isNew: true }) }, 'New hook for this chat')),
+          h('button', { class: 'run-dock__btn', type: 'button', disabled: busy, onClick: () => setEditing({ id: '', hook: BLANK, isNew: true }) }, 'New hook')),
       error ? h('div', { class: 'webhook-panel__hint webhook-panel__hint--error', role: 'alert' }, error) : null),
-    h('div', { class: 'webhook-panel__section' },
-      h('div', { class: 'webhook-panel__label' }, 'Recent runs in this chat'),
-      runs.length ? h('ul', { class: 'hook-runs hooks-panel__runs' }, runs.map((run) => h(RunRow, { key: run.id, run })))
-        : h('div', { class: 'webhook-panel__hint' }, 'No hook has run in this chat yet.'))) : null;
+    runs.length ? h('div', { class: 'webhook-panel__section' },
+      h('div', { class: 'webhook-panel__label' }, 'Recent runs'),
+      h('ul', { class: 'hook-runs hooks-panel__runs' }, runs.map((run) => h(RunRow, { key: run.id, run })))) : null) : null;
 
-  return h(Fragment, null, panel,
+  return h('div', { class: 'dock-section' + (open ? ' dock-section--open' : '') },
     h('div', { class: 'run-dock webhook-dock hooks-dock' + (paused === list.length ? ' webhook-dock--paused' : ''), role: 'group', 'aria-label': 'Hooks' },
       h('span', { class: 'webhook-dock__icon' }, h(HookIcon, { size: 16 })),
       h('div', { class: 'run-dock__text' },
         h('div', { class: 'run-dock__goal' }, h('strong', null, 'Hooks'), ' · ', list.length + ' in this chat' + (paused ? ' · ' + paused + ' paused' : '')),
-        h('div', { class: 'run-dock__meta', title: names }, names)),
+        h('div', { class: 'run-dock__meta', title: listens }, 'Listens on: ' + listens)),
       h('button', { class: 'run-dock__btn', type: 'button', 'aria-expanded': open ? 'true' : 'false',
-        onClick: () => { setOpen((v) => !v); setRefresh((n) => n + 1); }, 'aria-label': 'Show this chat’s hooks' }, open ? 'Close' : 'Show')));
+        onClick: () => { setOpen((v) => !v); setRefresh((n) => n + 1); }, 'aria-label': (open ? 'Close' : 'Show') + ' this chat’s hooks' }, open ? 'Close' : 'Show')),
+    panel);
 }

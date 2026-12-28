@@ -15,6 +15,9 @@
 @media (max-width: 420px) {
   .webhook-dock .run-dock__text { flex-basis: calc(100% - 28px); }
 }
+/* A lone button sits beside the text at every width. */
+.webhook-dock:not(:has(.run-dock__btn ~ .run-dock__btn)) { flex-wrap: nowrap; }
+.webhook-dock:not(:has(.run-dock__btn ~ .run-dock__btn)) .run-dock__btn { flex: 0 0 auto; }
 
 .webhook-panel {
   flex: 0 0 auto;
@@ -62,6 +65,8 @@
 }
 .webhook-panel__hint { margin-top: 6px; font-size: 0.72rem; color: var(--muted); overflow-wrap: anywhere; }
 .webhook-panel__hint--error { color: var(--danger); }
+/* The sentence that opens a panel, clear of the card or link under it. */
+.webhook-panel__hint:first-child { margin-bottom: 8px; }
 
 /* POST / GET / Both: one segmented control, each segment a 44px target. */
 .webhook-panel__seg {

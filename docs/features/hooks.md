@@ -201,7 +201,7 @@ The fingerprint can only follow paths written out in the hook. A path built at r
 
 A project hook always runs in the project folder, even when the chat's working folder is somewhere else, because that is where the reviewed files are. To act on the chat's folder, use `MOUAIF_WORKING_DIR`, which every command hook gets: `cd "$MOUAIF_WORKING_DIR" && git status`.
 
-Project hooks are not written through the settings screens or `update_settings`. Edit the file, or add one through the model's `hook_create` or the chat hooks panel's **Project** button. A hook added that way is trusted along with the others only if the project's hooks were already trusted. Otherwise all of them wait for your review.
+Project hooks are not written through the settings screens or `update_settings`. Edit the file, or add one through the model's `hook_create` or the chat hooks panel's **More → Move to project** button. A hook added that way is trusted along with the others only if the project's hooks were already trusted. Otherwise all of them wait for your review.
 
 Every write of hooks goes through the content write path (`src/content/service.js`). The trust rule above is the project hook type's `afterWrite` step, so it applies to any write of the list, not only to `hook_create`. The policy table refuses `hooks` in every settings patch, and a hook list write must name `hook_create` or the hooks route. `hook_create` and `PUT /api/hooks` return a `changes` list (see [Content registry](./content-registry.md)).
 
@@ -209,19 +209,20 @@ Every write of hooks goes through the content write path (`src/content/service.j
 
 A chat can carry up to 20 hooks of its own, with the same shape as the ones in Settings. They run only in that chat, after the app's hooks, and for its subagents' tool calls when the hook includes subagents. **Run hooks** in Settings pauses them too.
 
-While a chat has hooks, a **Hooks · N in this chat** bar sits above the composer. **Show** opens a panel listing each hook: when it runs, what it matches, its command or script in full, and whether you or the model added it. Each hook has these buttons:
+While a chat has hooks, a **Hooks · N in this chat** bar sits above the composer and names what they listen on, such as *Before a tool runs (Shell tools)*. **Show** opens a panel listing each hook: when it runs, what it matches, its command or script in full, and whether the model added it. Each hook has these buttons:
 
 - **Pause** / **Resume**,
 - **Edit**, which opens the same editor as Settings,
-- **All chats** (tap twice), which moves the hook into **Settings → Extensions → Hooks** so it runs in every chat,
-- **Project** (tap twice), which moves it into the project's settings (see [Project hooks](#project-hooks)),
+- **More**, which shows the three actions below,
+- **Move to all chats** (tap twice), which moves the hook into **Settings → Extensions → Hooks** so it runs in every chat,
+- **Move to project** (tap twice), which moves it into the project's settings (see [Project hooks](#project-hooks)),
 - **Delete** (tap twice).
 
-In a project shared from another mouaif, **All chats** and **Project** are refused (403, `Hooks cannot be changed through a shared project` or `App settings are not available through a shared project`) and the hook stays in the chat: a remote caller cannot add hooks that run on the sharing machine, whatever the share's access. Both hook types set `writers.share: false` in the content registry, and the write path refuses any hook write made while serving a shared project's caller.
+In a project shared from another mouaif, **Move to all chats** and **Move to project** are refused (403, `Hooks cannot be changed through a shared project` or `App settings are not available through a shared project`) and the hook stays in the chat: a remote caller cannot add hooks that run on the sharing machine, whatever the share's access. Both hook types set `writers.share: false` in the content registry, and the write path refuses any hook write made while serving a shared project's caller.
 
-**New hook for this chat** adds another one. The panel also lists the latest hook runs in this chat.
+**New hook** adds another one. Once hooks have run in this chat, the panel also lists the latest runs.
 
-When several panels are open, scroll the area above the message box to reach the other controls or **Close**. The conversation scrolls separately, and the message box stays visible.
+The panel opens under its bar, and the bar with **Close** stays in view while you scroll that panel. When several panels are open, scroll the area above the message box to reach the others. The conversation scrolls separately, and the message box stays visible.
 
 Deleting the chat deletes its hooks. Forking or duplicating a chat does not copy them.
 

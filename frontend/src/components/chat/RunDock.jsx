@@ -140,10 +140,11 @@ export function RunDock({ projectDir, chatId, onJumpToSeq }) {
   const promptButton = prompt !== null ? h('button', { class: 'run-dock__btn', type: 'button', onClick: togglePrompt, 'aria-expanded': promptOpen ? 'true' : 'false',
     'aria-label': 'Show or edit the recurring task prompt' }, 'Prompt') : null;
   if (!showDock) {
-    return h(Fragment, null, panel,
+    return h('div', { class: 'dock-section' + (panel ? ' dock-section--open' : '') },
       h('div', { class: 'run-dock run-dock--idle', role: 'group', 'aria-label': 'Scheduled runs' },
         h('div', { class: 'run-dock__text' }, h('div', { class: 'run-dock__goal' }, runsLabel(scheduledRuns), ' in this chat')),
-        runsButton));
+        runsButton),
+      panel);
   }
 
   const act = async (action) => {
@@ -168,7 +169,7 @@ export function RunDock({ projectDir, chatId, onJumpToSeq }) {
 
   const recurring = run.kind === 'recurring';
   const head = recurring ? recurringHead(run, nowMs) : { strong: STATUS_TEXT[run.status] || run.status, rest: run.goal };
-  return h(Fragment, null, promptPanel, panel, h('div', { class: 'run-dock run-dock--' + run.status + (active && run.waiting ? ' run-dock--waiting' : ''), role: 'group', 'aria-label': recurring ? 'Recurring task' : 'Long-running run' },
+  return h('div', { class: 'dock-section' + (promptPanel || panel ? ' dock-section--open' : '') }, h('div', { class: 'run-dock run-dock--' + run.status + (active && run.waiting ? ' run-dock--waiting' : ''), role: 'group', 'aria-label': recurring ? 'Recurring task' : 'Long-running run' },
     h('span', { class: 'run-dock__dot', 'aria-hidden': 'true' }),
     h('div', { class: 'run-dock__text' },
       h('div', { class: 'run-dock__goal', title: run.goal }, h('strong', null, head.strong), head.rest ? ' · ' + head.rest : ''),
@@ -187,5 +188,5 @@ export function RunDock({ projectDir, chatId, onJumpToSeq }) {
       ? h('button', { class: 'run-dock__btn run-dock__btn--danger' + (confirmStop ? ' is-armed' : ''), type: 'button', disabled: busy, onClick: onStop,
         'aria-label': confirmStop ? 'Tap again to stop the run' : 'Stop the run' }, confirmStop ? 'Tap to stop' : 'Stop')
       : h('button', { class: 'run-dock__btn', type: 'button', onClick: dismiss, 'aria-label': 'Dismiss' }, 'Dismiss')
-  ));
+  ), promptPanel, panel);
 }

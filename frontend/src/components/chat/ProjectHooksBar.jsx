@@ -9,7 +9,7 @@
 // the hook list changes, when a turn ends (the model may have edited a hook
 // or extension file), and when the page comes back
 // (docs/features/live-events.md).
-import { h, Fragment } from 'preact';
+import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
 import { ProjectHooksReview, useProjectHooks } from '../settings/ProjectHooksReview.jsx';
@@ -92,13 +92,13 @@ export function ProjectHooksBar({ projectDir }) {
 
   const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel hooks-panel', role: 'group', 'aria-label': 'Project hooks and extensions' },
     hooksPending ? h('div', { class: 'webhook-panel__section' },
-      h('div', { class: 'webhook-panel__label' }, 'Hooks this project defines'),
+      h('div', { class: 'webhook-panel__label' }, 'Hooks in this project'),
       h(ProjectHooksReview, { projectDir, state, onState: (next) => { setState(next); refresh(); } })) : null,
     extPending.length ? h('div', { class: 'webhook-panel__section' },
-      h('div', { class: 'webhook-panel__label' }, 'Extensions this project ships'),
+      h('div', { class: 'webhook-panel__label' }, 'Extensions in this project'),
       extPending.map((ext) => h(ExtensionReview, { key: ext.id, ext, projectDir, onDone: refresh }))) : null) : null;
 
-  return h(Fragment, null, panel,
+  return h('div', { class: 'dock-section' + (open ? ' dock-section--open' : '') },
     h('div', { class: 'run-dock webhook-dock webhook-dock--paused project-hooks-bar', role: 'group', 'aria-label': 'Project hooks and extensions' },
       h('span', { class: 'webhook-dock__icon' },
         h('svg', { viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
@@ -109,5 +109,6 @@ export function ProjectHooksBar({ projectDir }) {
       h('button', { class: 'run-dock__btn run-dock__btn--primary', type: 'button', 'aria-expanded': open ? 'true' : 'false',
         onClick: () => setOpen((v) => !v) }, open ? 'Close' : 'Review'),
       !open ? h('button', { class: 'run-dock__btn', type: 'button',
-        onClick: () => { dismissed.add(key); setHidden((n) => n + 1); } }, 'Not now') : null));
+        onClick: () => { dismissed.add(key); setHidden((n) => n + 1); } }, 'Not now') : null),
+    panel);
 }

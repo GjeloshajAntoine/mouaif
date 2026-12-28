@@ -143,7 +143,7 @@ try {
     await open('chat/visual-test' + project, '.hooks-dock button');
     await run(`document.querySelector('.hooks-dock button').click()`);
     await until(`!!document.querySelector('.hooks-panel')`);
-    await run(`[...document.querySelectorAll('.hooks-panel button')].find(e => e.textContent === 'New hook for this chat').click()`);
+    await run(`[...document.querySelectorAll('.hooks-panel button')].find(e => e.textContent === 'New hook').click()`);
     await until(`!!document.querySelector('.hooks-panel .seg--fill')`);
     assert.ok(await run(`(() => {
       const rail = document.querySelector('.hooks-panel .seg--fill');

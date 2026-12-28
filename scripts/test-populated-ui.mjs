@@ -88,7 +88,12 @@ try {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
-  for (const [width, font] of [[360, 16], [430, 16], [360, 20], [1024, 16]]) {
+  // `node scripts/test-populated-ui.mjs 360-16` checks one layout, so the
+  // four can be split over separate runs.
+  const only = process.argv.slice(2);
+  const layouts = [[360, 16], [430, 16], [360, 20], [1024, 16]].filter(l => !only.length || only.includes(l.join('-')));
+  assert.ok(layouts.length, 'unknown layout ' + only);
+  for (const [width, font] of layouts) {
     const mobile = width < 720;
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 800, mobile, deviceScaleFactor: 1 });
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: mobile });
@@ -277,9 +282,31 @@ try {
       const top = ${one(panel)}.getBoundingClientRect().top, box = ${stack}.getBoundingClientRect();
       return top >= box.top - 1 && top + 44 <= box.bottom;
       })()`);
+      // The toggle (Close) sits above its panel and stays there while the
+      // panel scrolls; it used to open far below, out of view.
+      const pinned = `(() => {
+      const bar = ${one(toggle)}.closest('.run-dock').getBoundingClientRect(), box = ${stack}.getBoundingClientRect();
+      const b = ${one(toggle)}.getBoundingClientRect();
+      return bar.top >= box.top - 1 && bar.bottom <= box.bottom && ${one(toggle)}.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+      })()`;
+      await until(pinned);
+      assert.ok(await run(`${one(toggle)}.closest('.run-dock').getBoundingClientRect().bottom <= ${one(panel)}.getBoundingClientRect().top + 1`), toggle + ' is above its panel');
+      await run(`${stack}.scrollTop += ${one(panel)}.offsetHeight / 2`);
+      assert.ok(await run(pinned), toggle + ' leaves view while its panel scrolls: ' + await run(`JSON.stringify([${stack}, ${one(toggle)}.closest('.run-dock'), ${one(toggle)}, ${one(panel)}].map(e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom, e.scrollTop]; }))`));
     }
     await fits('.chat-view__dock-panels, .webhook-panel, .hooks-panel .hook-card');
     await targets('.hooks-panel .run-dock__btn');
+    // Rare actions stay behind More; what the hook does is always in view.
+    const labels = `[...document.querySelectorAll('.hooks-panel .hook-card:first-child .run-dock__btn')].map(e => e.textContent).join()`;
+    assert.equal(await run(labels), 'Pause,Edit,More');
+    await press('.hooks-panel .hook-card:first-child [aria-expanded]');
+    await until(labels + ` === 'Pause,Edit,More,Move to all chats,Move to project,Delete'`);
+    await fits('.hooks-panel .hook-card');
+    assert.deepEqual(await run(`[...${one(chatPanel)}.querySelectorAll('.hook-card:first-child :is(.hook-chip, .hooks-panel__code)')].map(e => e.textContent)`),
+      ['Turn finished', 'added by the model', 'node scripts/review.js']);
+    assert.deepEqual(await run(`[...${one(chatPanel)}.querySelectorAll('.hook-card:last-child .hook-chip')].map(e => e.textContent)`),
+      ['Before a tool runs', 'Shell tools', '/git push.*--force/', 'paused', 'added by the model'], 'filters are highlighted');
+    assert.equal(await run(`${one('.hooks-dock .run-dock__meta')}.textContent`), 'Listens on: Turn finished · Before a tool runs (Shell tools, /git push.*--force/)');
     await press('.hooks-panel .hook-card:first-child button:nth-child(2)');
     await visible('.hooks-panel .hook-edit');
     assert.ok(await run(`${stack}.scrollHeight > ${stack}.clientHeight &&

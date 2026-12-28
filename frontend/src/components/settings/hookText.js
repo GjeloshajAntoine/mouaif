@@ -23,20 +23,38 @@ export const DECISION_LABELS = { continue: 'ran', block: 'blocked', ask: 'asked'
 // Tool families, as the authorization gates group them (src/hooks.js FAMILIES).
 export const FAMILY_LABELS = { shell: 'Shell', file: 'Files', subagent: 'Subagents', chats: 'Chat tools', mouaif: 'mouaif app', mcp: 'MCP servers' };
 
-export function matchSummary(hook) {
+// The hook's own filters, one entry each; empty when it takes every one.
+function matchBits(hook) {
   const m = hook.match || {};
   const bits = [];
   if (m.tool) bits.push(m.tool.join(', '));
   if (m.family) bits.push(m.family.map((x) => FAMILY_LABELS[x] || x).join(', ') + ' tools');
   if (m.argText) bits.push('/' + m.argText + '/');
   if (m.origin) bits.push('from ' + m.origin.map((o) => ORIGIN_LABELS[o] || o).join(', '));
-  if (bits.length) return bits.join(' · ');
+  return bits;
+}
+
+function everyText(hook) {
   if (hook.event === 'prompt.submit') return 'every prompt';
   if (hook.event === 'attention') return 'every notification';
   if (hook.event === 'subagent.end') return 'every subagent';
   if (hook.event === 'chat.create' || hook.event === 'chat.delete') return 'every chat';
   if (hook.event === 'model.change') return 'every model switch';
   return TOOL_EVENTS.includes(hook.event) ? 'every tool' : 'every turn';
+}
+
+// What a hook listens on, in one line: "Before a tool runs (Shell tools, /push/)".
+export function listensText(hook) {
+  const bits = matchBits(hook);
+  return (EVENT_LABELS[hook.event] || hook.event) + (bits.length ? ' (' + bits.join(', ') + ')' : '');
+}
+
+// The same as chips, the event first; every hook card starts with them.
+export function HookListens({ hook }) {
+  const bits = matchBits(hook);
+  return [h('span', { key: 'event', class: 'hook-chip' }, EVENT_LABELS[hook.event] || hook.event)].concat(bits.length
+    ? bits.map((text) => h('span', { key: text, class: 'hook-chip hook-chip--match' }, text))
+    : h('span', { key: 'every' }, everyText(hook)));
 }
 
 export function handlerSummary(hook) {

@@ -8,7 +8,7 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
-import { EVENT_LABELS, matchSummary } from './hookText.js';
+import { HookListens } from './hookText.js';
 
 export function handlerText(hook) {
   const handler = hook.handler || {};
@@ -58,8 +58,7 @@ export function ProjectHooksReview({ projectDir, state, onState }) {
     h('ul', { class: 'hook-list project-hooks__list' }, state.hooks.map((hook) => h('li', { key: hook.id, class: 'hook-card' + (hook.enabled ? '' : ' hook-card--off') },
       h('div', { class: 'hook-card__title' }, hook.name || hook.id),
       h('div', { class: 'hook-card__meta' },
-        h('span', { class: 'hook-chip' }, EVENT_LABELS[hook.event] || hook.event),
-        h('span', null, matchSummary(hook)),
+        h(HookListens, { hook }),
         hook.handler.kind === 'http' ? h('span', { class: 'hook-chip hook-chip--warn' }, 'sends data to a URL') : null,
         hook.createdBy === 'model' ? h('span', { class: 'hook-chip' }, 'added by the model') : null,
         hook.enabled ? null : h('span', { class: 'hook-chip hook-chip--warn' }, 'switched off in the file')),

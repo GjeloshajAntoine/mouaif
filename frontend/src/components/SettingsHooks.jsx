@@ -14,7 +14,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { fetchJson, activeProject } from '../api.js';
 import './settings/hooks.css';
 import { ProjectHooksReview, useProjectHooks, trustLabel } from './settings/ProjectHooksReview.jsx';
-import { EVENT_LABELS, TOOL_EVENTS, BLOCKING_EVENTS, ORIGIN_LABELS, FAMILY_LABELS, matchSummary, handlerSummary, RunRow } from './settings/hookText.js';
+import { EVENT_LABELS, TOOL_EVENTS, BLOCKING_EVENTS, ORIGIN_LABELS, FAMILY_LABELS, HookListens, handlerSummary, RunRow } from './settings/hookText.js';
 
 
 // Starting points for "New hook". Each is a complete, working hook.
@@ -417,8 +417,7 @@ export function SettingsHooksView() {
               h('div', { class: 'hook-card__main' },
                 h('div', { class: 'hook-card__title' }, hook.name || hook.id),
                 h('div', { class: 'hook-card__meta' },
-                  h('span', { class: 'hook-chip' }, EVENT_LABELS[hook.event] || hook.event),
-                  h('span', null, matchSummary(hook)),
+                  h(HookListens, { hook }),
                   hook.failClosed ? h('span', { class: 'hook-chip hook-chip--warn' }, 'blocks on failure') : null,
                   hook.createdBy === 'model' ? h('span', { class: 'hook-chip' }, 'added by the model') : null),
                 hook.note ? h('div', { class: 'hook-card__note' }, hook.note) : null,

@@ -36,6 +36,7 @@ export function WebhookDock({ projectDir, chatId, onJumpToSeq }) {
   const [armed, setArmed] = useState('');
   const [draft, setDraft] = useState(null);
   const [promptOpen, setPromptOpen] = useState(false);
+  const [more, setMore] = useState(false); // method, test command, replace, delete
   const [refresh, setRefresh] = useState(0);
 
   const base = '/api/chats/' + encodeURIComponent(chatId) + '/webhook';
@@ -50,7 +51,7 @@ export function WebhookDock({ projectDir, chatId, onJumpToSeq }) {
     setOpen(false);
     setExpanded('');
     setDraft(null);
-    setPromptOpen(false);
+    setPromptOpen(false); setMore(false);
     setError('');
     setArmed('');
   }, [projectDir, chatId]);
@@ -118,28 +119,17 @@ export function WebhookDock({ projectDir, chatId, onJumpToSeq }) {
   const jump = (seq) => { setOpen(false); if (onJumpToSeq) onJumpToSeq(seq); };
 
   const linkSection = h('div', { class: 'webhook-panel__section' },
-    h('div', { class: 'webhook-panel__label' }, 'Link · accepts ' + methodLabel(webhook.method)),
+    h('div', { class: 'webhook-panel__hint' }, 'Each call starts a turn here. Keep the link private.'),
     h('code', { class: 'webhook-panel__url', 'data-testid': 'webhook-url' }, url),
     h('div', { class: 'webhook-panel__row' },
       h('button', { class: 'run-dock__btn run-dock__btn--primary', type: 'button', onClick: () => copy('link', url) }, copied === 'link' ? 'Copied' : 'Copy link'),
-      h('button', { class: 'run-dock__btn', type: 'button', onClick: () => copy('curl', curlExample(webhook, url)) }, copied === 'curl' ? 'Copied' : 'Copy curl')),
-    copied === 'failed' ? h('div', { class: 'webhook-panel__hint' }, 'Could not copy; select the link above instead.') : null,
-    h('div', { class: 'webhook-panel__label' }, 'Method'),
-    h('div', { class: 'webhook-panel__seg', role: 'radiogroup', 'aria-label': 'Accepted method' },
-      WEBHOOK_METHODS.map((m) => h('button', { key: m, type: 'button', role: 'radio', 'aria-checked': webhook.method === m ? 'true' : 'false',
-        class: 'webhook-panel__seg-btn' + (webhook.method === m ? ' is-on' : ''), disabled: busy,
-        onClick: () => { if (webhook.method !== m) send('PUT', { method: m }); } }, m === 'ANY' ? 'Both' : m))),
-    h('div', { class: 'webhook-panel__row' },
       h('button', { class: 'run-dock__btn' + (paused ? ' run-dock__btn--primary' : ''), type: 'button', disabled: busy,
         onClick: () => send('PUT', { status: paused ? 'active' : 'paused' }) }, paused ? 'Resume' : 'Pause'),
       h('button', { class: 'run-dock__btn', type: 'button', 'aria-expanded': promptOpen ? 'true' : 'false',
         onClick: () => { setPromptOpen((v) => !v); setDraft(null); } }, 'Prompt'),
-      h('button', { class: 'run-dock__btn' + (armed === 'rotate' ? ' run-dock__btn--danger is-armed' : ''), type: 'button', disabled: busy,
-        onClick: twoTap('rotate', () => send('PUT', { rotate: true })),
-        'aria-label': armed === 'rotate' ? 'Tap again: the current link stops working' : 'Make a new link' }, armed === 'rotate' ? 'Tap: old link dies' : 'New link'),
-      h('button', { class: 'run-dock__btn run-dock__btn--danger' + (armed === 'delete' ? ' is-armed' : ''), type: 'button', disabled: busy,
-        onClick: twoTap('delete', () => send('DELETE')),
-        'aria-label': armed === 'delete' ? 'Tap again to delete the webhook' : 'Delete the webhook' }, armed === 'delete' ? 'Tap to delete' : 'Delete')),
+      h('button', { class: 'run-dock__btn', type: 'button', 'aria-expanded': more ? 'true' : 'false',
+        onClick: () => { setMore((v) => !v); setArmed(''); } }, 'More')),
+    copied === 'failed' ? h('div', { class: 'webhook-panel__hint' }, 'Could not copy; select the link above instead.') : null,
     promptOpen ? (draft === null
       ? h(Fragment, null,
         h('pre', { class: 'run-prompt__text' }, webhook.prompt),
@@ -152,10 +142,24 @@ export function WebhookDock({ projectDir, chatId, onJumpToSeq }) {
         h('div', { class: 'webhook-panel__row' },
           h('button', { class: 'run-dock__btn', type: 'button', disabled: busy, onClick: () => setDraft(null) }, 'Cancel'),
           h('button', { class: 'run-dock__btn run-dock__btn--primary', type: 'button', disabled: busy || !draft.trim(), onClick: savePrompt }, 'Save')))) : null,
+    more ? h(Fragment, null,
+      h('div', { class: 'webhook-panel__label' }, 'Method'),
+      h('div', { class: 'webhook-panel__seg', role: 'radiogroup', 'aria-label': 'Accepted method' },
+        WEBHOOK_METHODS.map((m) => h('button', { key: m, type: 'button', role: 'radio', 'aria-checked': webhook.method === m ? 'true' : 'false',
+          class: 'webhook-panel__seg-btn' + (webhook.method === m ? ' is-on' : ''), disabled: busy,
+          onClick: () => { if (webhook.method !== m) send('PUT', { method: m }); } }, m === 'ANY' ? 'Both' : m))),
+      h('div', { class: 'webhook-panel__row' },
+        h('button', { class: 'run-dock__btn', type: 'button', onClick: () => copy('curl', curlExample(webhook, url)) }, copied === 'curl' ? 'Copied' : 'Copy test command'),
+        h('button', { class: 'run-dock__btn' + (armed === 'rotate' ? ' run-dock__btn--danger is-armed' : ''), type: 'button', disabled: busy,
+          onClick: twoTap('rotate', () => send('PUT', { rotate: true })),
+          'aria-label': armed === 'rotate' ? 'Tap again: the current link stops working' : 'Replace the link with a new one' }, armed === 'rotate' ? 'Tap again: old link stops' : 'Replace link'),
+        h('button', { class: 'run-dock__btn run-dock__btn--danger' + (armed === 'delete' ? ' is-armed' : ''), type: 'button', disabled: busy,
+          onClick: twoTap('delete', () => send('DELETE')),
+          'aria-label': armed === 'delete' ? 'Tap again to delete the webhook' : 'Delete the webhook' }, armed === 'delete' ? 'Tap again to delete' : 'Delete'))) : null,
     error ? h('div', { class: 'webhook-panel__hint webhook-panel__hint--error', role: 'alert' }, error) : null);
 
   const callsSection = h('div', { class: 'webhook-panel__section' },
-    h('div', { class: 'webhook-panel__label' }, 'Calls'),
+    h('div', { class: 'webhook-panel__label' }, 'Calls received'),
     events.length ? h('ul', { class: 'webhook-calls' }, events.map((e) => {
       const isOpen = expanded === e.id;
       const sections = isOpen ? eventSections(e) : [];
@@ -176,18 +180,20 @@ export function WebhookDock({ projectDir, chatId, onJumpToSeq }) {
             e.seq != null ? h('button', { class: 'run-dock__btn run-dock__btn--primary', type: 'button', onClick: () => jump(e.seq) }, 'Open turn') : null,
             h('button', { class: 'run-dock__btn', type: 'button', onClick: () => copy('data-' + e.id, sections.map((s) => s.label + '\n' + s.text).join('\n\n')) },
               copied === 'data-' + e.id ? 'Copied' : 'Copy data'))) : null);
-    })) : h('div', { class: 'webhook-panel__hint' }, 'No calls yet. Each call to the link starts a turn here.'));
+    })) : h('div', { class: 'webhook-panel__hint' }, 'None yet.'));
 
   const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel', role: 'group', 'aria-label': 'Webhook' }, linkSection, callsSection) : null;
 
-  return h(Fragment, null, panel,
+  return h('div', { class: 'dock-section' + (open ? ' dock-section--open' : '') },
     h('div', { class: 'run-dock webhook-dock' + (paused ? ' webhook-dock--paused' : ''), role: 'group', 'aria-label': 'Webhook' },
       h('span', { class: 'webhook-dock__icon' }, h(WebhookIcon, { size: 16 })),
       h('div', { class: 'run-dock__text' },
         h('div', { class: 'run-dock__goal' }, h('strong', null, paused ? 'Webhook paused' : 'Webhook'), ' · ', webhookLine(webhook)),
         h('div', { class: 'run-dock__meta webhook-dock__url', title: url }, url)),
-      h('button', { class: 'run-dock__btn run-dock__btn--primary', type: 'button', onClick: () => copy('link', url),
-        'aria-label': 'Copy the webhook link' }, copied === 'link' ? 'Copied' : 'Copy'),
+      // The open panel has its own Copy link.
+      !open ? h('button', { class: 'run-dock__btn run-dock__btn--primary', type: 'button', onClick: () => copy('link', url),
+        'aria-label': 'Copy the webhook link' }, copied === 'link' ? 'Copied' : 'Copy') : null,
       h('button', { class: 'run-dock__btn', type: 'button', 'aria-expanded': open ? 'true' : 'false',
-        onClick: () => { setOpen((v) => !v); setRefresh((n) => n + 1); }, 'aria-label': 'Show the webhook link and its calls' }, open ? 'Close' : 'Calls')));
+        onClick: () => { setOpen((v) => !v); setRefresh((n) => n + 1); }, 'aria-label': (open ? 'Close' : 'Show') + ' the webhook link and its calls' }, open ? 'Close' : 'Calls')),
+    panel);
 }

@@ -1,6 +1,8 @@
-// Stable mount ref: panels open above their button. Reveal the beginning
-// even if other docks fill the scroller, without moving the transcript or
-// resetting the user's position when the panel's data refreshes.
+// Stable mount ref: a panel opens under its bar, inside their .dock-section.
+// Bring the bar to the top of the shared scroller so its title and Close are
+// in view with the panel, without moving the transcript or resetting the
+// user's position when the panel's data refreshes.
 export function revealDockPanel(panel) {
-  if (panel) panel.parentElement.scrollTop = panel.offsetTop;
+  const section = panel && panel.closest('.dock-section');
+  if (section) section.parentElement.scrollTop = section.offsetTop;
 }

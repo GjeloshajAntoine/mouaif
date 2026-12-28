@@ -124,7 +124,7 @@ export function populateReviewTab() {
       method: 'POST', path: '/hook/' + long, prompt: long, callCount: 0
     } });
     if (path === '/api/chats/review1/hooks') return Response.json({ hooks: ['active', 'paused'].map(status => ({
-      status, createdBy: 'model', hook: { id: status, name: long, event: 'turn.end', note: 'Review the checkout summary on every turn.',
+      status, createdBy: 'model', hook: { id: status, name: long, ...(status === 'active' ? { event: 'turn.end' } : { event: 'tool.before', match: { family: ['shell'], argText: 'git push.*--force' } }), note: 'Review the checkout summary on every turn.',
         handler: { kind: 'command', command: 'node scripts/review.js' } }
     })) });
     const responses = {
