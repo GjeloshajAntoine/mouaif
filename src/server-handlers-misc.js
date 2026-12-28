@@ -264,6 +264,7 @@ async function handleMcp(req, res, parsed, sessionToken = '') {
         chatId: body.chatId,
         callId: body.callId,
         tool,
+        args: body.args,
         summary: firstStringValue(body.args),
         flow: 'retry'
       });

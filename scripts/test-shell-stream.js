@@ -119,7 +119,33 @@ server.listen(0, '127.0.0.1', () => {
         projectDir: projDir, chatId, callId: 'direct_gate_test', cmd: 'echo hi'
       });
       check('ask-mode gate is JSON 409 EAUTH_REQUIRED', denied.status === 409 && String(denied.ct).includes('json') && denied.body.code === 'EAUTH_REQUIRED', denied.status + ' ' + denied.ct);
-    } catch (e) {
+
+      // A one-time approval belongs to the exact command that was shown on
+      // the card. Reusing its callId with another command must not execute.
+      const retryId = 'direct_retry_binding_test';
+      const retryBody = cmd => ({ projectDir: projDir, chatId, callId: retryId, cmd });
+      const first = await req('POST', '/api/tools/shell', retryBody('echo safe'));
+      check('retry initially asks for approval', first.status === 409 && first.body.code === 'EAUTH_REQUIRED', first.status + ' ' + JSON.stringify(first.body));
+      const decision = await req('POST', '/api/tools/authorization/decision', {
+        projectDir: projDir, chatId, callId: retryId, decision: 'allow-once'
+      });
+      check('retry approval is recorded', decision.status === 200, decision.status + ' ' + JSON.stringify(decision.body));
+      const changed = await req('POST', '/api/tools/shell', retryBody('echo changed'));
+      check('changed retry command asks again', changed.status === 409 && changed.body.code === 'EAUTH_REQUIRED', changed.status + ' ' + JSON.stringify(changed.body));
+      const pending = await req('GET', '/api/tools/authorization/pending?projectDir=' + encodeURIComponent(projDir) + '&chatId=' + encodeURIComponent(chatId));
+      const changedPrompt = pending.body.pending && pending.body.pending.find(p => p.callId === retryId);
+      check('changed retry prompt carries actual shell args', !!changedPrompt && changedPrompt.cmd === 'echo changed'
+      && changedPrompt.args && changedPrompt.args.cmd === 'echo changed'
+      && changedPrompt.details && changedPrompt.details.args && changedPrompt.details.args.cmd === 'echo changed',
+      JSON.stringify(changedPrompt));
+      await req('POST', '/api/tools/authorization/cancel', { projectDir: projDir, chatId });
+      const original = await reqShellStream(retryBody('echo safe'));
+      const originalResult = original.frames.find(frame => frame.type === 'result');
+      check('changed retry does not consume original approval', original.status === 200 && originalResult && originalResult.result.stdout.trim() === 'safe', original.status + ' ' + JSON.stringify(original.frames));
+      const spent = await req('POST', '/api/tools/shell', retryBody('echo safe'));
+      check('matching retry approval remains single-use', spent.status === 409 && spent.body.code === 'EAUTH_REQUIRED', spent.status + ' ' + JSON.stringify(spent.body));
+      await req('POST', '/api/tools/authorization/cancel', { projectDir: projDir, chatId });
+      } catch (e) {
       failed++;
       console.log('FAIL  unexpected error  ' + (e && e.stack || e));
     } finally {

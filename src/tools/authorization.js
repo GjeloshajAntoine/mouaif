@@ -1,6 +1,7 @@
 'use strict';
 
 const { Worker } = require('node:worker_threads');
+const { createHash } = require('node:crypto');
 const settings = require('../settings.js');
 const contentStores = require('../content/stores/index.js');
 const trace = require('../trace.js');
@@ -957,6 +958,36 @@ function clampTimeout(requested, config) {
   return Math.max(1, Math.min(config.maxTimeoutMs, value));
 }
 
+// Canonical JSON for security-sensitive comparisons. Object key insertion
+// order is not meaningful in tool arguments, while array order is. JSON-only
+// tool input keeps this small; unsupported values retain a type tag rather
+// than silently collapsing into another value (JSON.stringify alone turns
+// undefined and functions into the same missing object property).
+function canonicalJson(value, seen = new Set()) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(value) : JSON.stringify(String(value));
+  if (typeof value === 'undefined') return '"[undefined]"';
+  if (typeof value === 'bigint') return '"[bigint:' + value.toString() + ']"';
+  if (typeof value === 'function' || typeof value === 'symbol') return JSON.stringify('[' + typeof value + ']');
+  if (value && typeof value === 'object') {
+    // Tool arguments arrive as JSON, but in-process callers can supply class
+    // instances or cycles. Refuse those instead of recursing forever or
+    // comparing mutable object identities as though they were stable payloads.
+    const prototype = Object.getPrototypeOf(value);
+    if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) {
+    throw typedError('EBADINPUT', 'tool arguments must be JSON values');
+    }
+    if (seen.has(value)) throw typedError('EBADINPUT', 'tool arguments must not contain cycles');
+    seen.add(value);
+    const encoded = Array.isArray(value)
+      ? '[' + value.map((item) => canonicalJson(item, seen)).join(',') + ']'
+      : '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + canonicalJson(value[key], seen)).join(',') + '}';
+    seen.delete(value);
+    return encoded;
+  }
+  return JSON.stringify(String(value));
+}
+
 // The parts of a call the gate judges it by, kept on a parked prompt so it can
 // be judged again when a grant or a permission changes (settleAnsweredPrompts).
 function gateCheck(input) {
@@ -984,6 +1015,34 @@ function gateCheck(input) {
     summary: input.summary,
     shell: input.shell
   };
+}
+
+// Bind a one-time retry allowance to the exact security-relevant payload that
+// was approved. Only the digest is retained, not another copy of tool args.
+// Summaries and subagent grant metadata are deliberately excluded: summaries
+// can contain display-derived key ordering, while args and the normalized
+// execution fields are what the endpoints actually pass to the tool.
+function retryFingerprint(input) {
+  return createHash('sha256').update(canonicalJson({
+    tool: input.tool,
+    args: input.args,
+    cmd: input.cmd,
+    shell: typeof input.shell === 'string' ? input.shell : '',
+    path: input.path,
+    query: input.query,
+    url: input.url,
+    viewport: input.viewport,
+    previewMode: input.previewMode,
+    timeoutMs: input.timeoutMs,
+    workspaceChatId: input.workspaceChatId
+  })).digest('hex');
+}
+
+function setRetryAllowance(session, callId, pending) {
+  session.allowedCallIds.set(callId, {
+    tool: pending.tool,
+    fingerprint: pending.fingerprint
+  });
 }
 
 // answeredWithoutPrompt(session, config, check) -> Promise<boolean>
@@ -1062,7 +1121,7 @@ async function settleAnsweredPrompts(scope) {
         appendAudit(session.projectDir, session.chatId, pending.tool, callId, 'disabled');
         pending.reject(typedError('ETOOL_DISABLED', pending.tool + ' is disabled'));
       } else {
-        if (pending.flow === 'retry') session.allowedCallIds.set(callId, pending.tool);
+        if (pending.flow === 'retry') setRetryAllowance(session, callId, pending);
         appendAudit(session.projectDir, session.chatId, pending.tool, callId, 'allow-auto');
         pending.resolve({ decision: 'allow' });
       }
@@ -1084,6 +1143,12 @@ async function authorize(input) {
   if (!projectDir || !chatId || !tool || !callId) {
     throw typedError('EBADINPUT', 'projectDir, chatId, tool, and callId are required');
   }
+  let fingerprint;
+  try { fingerprint = retryFingerprint(input); }
+  catch (error) {
+    if (error.code === 'EBADINPUT') throw error;
+    throw typedError('EBADINPUT', 'tool arguments must be JSON values');
+  }
   // A shared project used from another mouaif (src/share-gate.js): the
   // share's own limits come before the project's tool settings. The gate is
   // per caller — the same project used directly on this machine is unchanged.
@@ -1093,18 +1158,33 @@ async function authorize(input) {
   if (!config.enabled || config.mode === 'off' || input.agentMode === 'off') throw typedError('ETOOL_DISABLED', tool + ' is disabled');
 
   const session = getSession(projectDir, chatId);
+  const check = gateCheck(input);
   if (!BINARY_MODE_TOOLS.has(tool)) {
     if (session.deniedCallIds.has(callId)) throw typedError('EDENIED', 'user denied');
-    if (session.allowedCallIds.get(callId) === tool) {
-      session.allowedCallIds.delete(callId);
-      return { decision: 'allow', timeoutMs: clampTimeout(input.timeoutMs, config) };
+    const allowance = session.allowedCallIds.get(callId);
+    if (allowance && allowance.tool === tool && allowance.fingerprint === fingerprint) {
+    session.allowedCallIds.delete(callId);
+    // If a changed payload parked a replacement card under this callId,
+    // consuming the original grant retires that stale card as well.
+    const stale = session.pending.get(callId);
+    if (stale && stale.flow === 'retry' && stale.fingerprint !== fingerprint) {
+      session.pending.delete(callId);
+      stale.reject(typedError('EDENIED', 'authorization request was superseded by the approved retry'));
+    }
+    return { decision: 'allow', timeoutMs: clampTimeout(input.timeoutMs, config) };
     }
   }
-  const check = gateCheck(input);
   if (await answeredWithoutPrompt(session, config, check)) return { decision: 'allow', timeoutMs: clampTimeout(input.timeoutMs, config) };
 
   const existing = session.pending.get(callId);
-  if (existing) return existing.publicResult;
+  if (existing) {
+    // A direct caller can reuse a callId with different arguments. Never show
+    // or settle a card for the old payload: replace retry prompts when their
+    // fingerprint changes, rejecting the obsolete wait so no runner hangs.
+    if (existing.flow !== 'retry' || existing.fingerprint === fingerprint) return existing.publicResult;
+    session.pending.delete(callId);
+    existing.reject(typedError('EDENIED', 'authorization request was superseded by changed arguments'));
+  }
 
   let resolveWait;
   let rejectWait;
@@ -1123,6 +1203,7 @@ async function authorize(input) {
     reject: (value) => { cleanupAbort(); rejectWait(value); },
     publicResult,
     check,
+    fingerprint,
     grantScope: check.grantScopes[0] || null,
     request: {
       chatId,
@@ -1210,7 +1291,7 @@ function recordDecision(projectDir, chatId, callId, decision, payload) {
     }
     session.grants.add(pending.tool);
   }
-  if (decision === 'allow-once' && pending.flow === 'retry' && !binary) session.allowedCallIds.set(callId, pending.tool);
+  if (decision === 'allow-once' && pending.flow === 'retry' && !binary) setRetryAllowance(session, callId, pending);
   if (decision === 'deny' && !binary) session.deniedCallIds.add(callId);
 
   appendAudit(projectDir, chatId, pending.tool, callId, decision);

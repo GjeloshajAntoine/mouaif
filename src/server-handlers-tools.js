@@ -613,9 +613,15 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     // itself (defense-in-depth), so the pre-check is dropped entirely.
 
     let authorization;
+    const authorizationArgs = {
+    cmd,
+    ...(shellOverride ? { shell: shellOverride } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {})
+    };
     try {
     authorization = await require('./tools/authorization.js').authorize({
-      projectDir, chatId, callId, tool: 'shell', cmd, shell: shellOverride, summary: cmd, timeoutMs, flow: 'retry'
+    projectDir, chatId, callId, tool: 'shell', cmd, shell: shellOverride, summary: cmd, timeoutMs, flow: 'retry',
+    args: authorizationArgs
     });
     } catch (e) {
     const status = e.code === 'ETOOL_DISABLED' || e.code === 'EDENIED' ? 403 : 400;
@@ -631,7 +637,8 @@ async function handleTools(req, res, parsed, sessionToken = '') {
       autoReview = await shellReview.startReview({ projectDir, chatId, callId, cmd, cwd: reviewCwd });
       if (autoReview && autoReview.autoAllowed) {
         authorization = await require('./tools/authorization.js').authorize({
-        projectDir, chatId, callId, tool: 'shell', cmd, shell: shellOverride, summary: cmd, timeoutMs, flow: 'retry'
+        projectDir, chatId, callId, tool: 'shell', cmd, shell: shellOverride, summary: cmd, timeoutMs, flow: 'retry',
+        args: authorizationArgs
         });
       }
       }
@@ -968,7 +975,9 @@ async function handleTools(req, res, parsed, sessionToken = '') {
     let authorization;
     try {
       authorization = await require('./tools/authorization.js').authorize({
-        projectDir, chatId, callId, tool: 'webpreview', url, summary: url, flow: 'retry'
+      projectDir, chatId, callId, tool: 'webpreview', url, summary: url, flow: 'retry',
+      viewport, previewMode: mode,
+      args: { url, ...(viewport ? { viewport } : {}), ...(mode ? { mode } : {}) }
       });
     } catch (e) {
       const status = e.code === 'ETOOL_DISABLED' || e.code === 'EDENIED' ? 403 : 400;

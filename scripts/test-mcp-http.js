@@ -90,6 +90,29 @@ async function main() {
     r = await approvedCall({ ...call, callId: 'initial' });
     check('POST /api/mcp/call ok', r.status === 200 && r.body.ok === true && r.body.content[0].text === '42', JSON.stringify(r.body));
 
+    // A retry allowance covers the exact arguments shown on its card. Changed
+    // args prompt again, without running or consuming the original allowance.
+    const boundCall = { ...call, callId: 'argument-bound' };
+    r = await fetchJson('POST', `${base}/api/mcp/call`, boundCall);
+    check('MCP retry binding initially asks', r.status === 409 && r.body.code === 'EAUTH_REQUIRED');
+    let pending = authz.listPending(PROJECT_DIR, chat.id).find(p => p.callId === boundCall.callId);
+    check('MCP approval details include actual args', !!pending && pending.args && pending.args.a === 7 && pending.args.b === 35
+    && pending.details && pending.details.args && pending.details.args.a === 7 && pending.details.args.b === 35,
+    JSON.stringify(pending));
+    authz.recordDecision(PROJECT_DIR, chat.id, boundCall.callId, 'allow-once');
+    const changedCall = { ...boundCall, args: { a: 100, b: 23 } };
+    r = await fetchJson('POST', `${base}/api/mcp/call`, changedCall);
+    check('changed MCP args prompt instead of executing', r.status === 409 && r.body.code === 'EAUTH_REQUIRED', JSON.stringify(r));
+    pending = authz.listPending(PROJECT_DIR, chat.id).find(p => p.callId === boundCall.callId);
+    check('changed MCP prompt describes changed args', !!pending && pending.args.a === 100 && pending.args.b === 23
+    && pending.details.args.a === 100 && pending.details.args.b === 23, JSON.stringify(pending));
+    authz.cancelSession(PROJECT_DIR, chat.id);
+    r = await fetchJson('POST', `${base}/api/mcp/call`, { ...boundCall, args: { b: 35, a: 7 } });
+    check('key-reordered original MCP retry executes once', r.status === 200 && r.body.ok === true && r.body.content[0].text === '42', JSON.stringify(r));
+    r = await fetchJson('POST', `${base}/api/mcp/call`, boundCall);
+    check('matching MCP retry grant is single-use', r.status === 409 && r.body.code === 'EAUTH_REQUIRED', JSON.stringify(r));
+    authz.cancelSession(PROJECT_DIR, chat.id);
+
     // 7) Force refresh tools
     r = await fetchJson('GET', `${base}/api/mcp/servers/${encodeURIComponent(id)}/tools?${qp}`);
     check('GET /tools forces re-discovery', r.status === 200 && r.body.tools.length === 2);

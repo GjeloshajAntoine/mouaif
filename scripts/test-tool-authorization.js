@@ -62,6 +62,60 @@ async function main() {
   await asked.wait;
   assert.equal(resumed, true);
 
+  // Retry grants belong to the exact payload that was approved. A different
+  // command must ask again without spending the original one-time grant.
+  const retryCall = (callId, cmd, shell) => authz.authorize({
+    projectDir, chatId: 'a1b2c3d4', callId, tool: 'shell', flow: 'retry',
+    args: { cmd, ...(shell ? { shell } : {}) }, cmd, shell, summary: cmd
+  });
+  const retryAsk = await retryCall('call_retry_bound', 'echo safe');
+  assert.equal(retryAsk.decision, 'prompt');
+  authz.recordDecision(projectDir, 'a1b2c3d4', 'call_retry_bound', 'allow-once');
+  await retryAsk.wait;
+  const changedRetry = await retryCall('call_retry_bound', 'echo dangerous');
+  assert.equal(changedRetry.decision, 'prompt', 'changed retry arguments must prompt again');
+  assert.equal(authz.listPending(projectDir, 'a1b2c3d4')[0].args.cmd, 'echo dangerous',
+    'the replacement prompt describes the changed arguments');
+  authz.cancelSession(projectDir, 'a1b2c3d4');
+  await assert.rejects(changedRetry.wait, { code: 'EDENIED' });
+  const originalRetry = await retryCall('call_retry_bound', 'echo safe');
+  assert.equal(originalRetry.decision, 'allow', 'a mismatched retry does not consume the original grant');
+  const spentRetry = await retryCall('call_retry_bound', 'echo safe');
+  assert.equal(spentRetry.decision, 'prompt', 'a matching retry grant is single-use');
+  authz.cancelSession(projectDir, 'a1b2c3d4');
+  await assert.rejects(spentRetry.wait, { code: 'EDENIED' });
+
+  const reorderedAsk = await authz.authorize({
+    projectDir, chatId: 'a1b2c3d4', callId: 'call_retry_order', tool: 'shell', flow: 'retry',
+    args: { cmd: 'echo stable', options: { first: 1, second: 2 } }, cmd: 'echo stable', summary: 'echo stable'
+  });
+  authz.recordDecision(projectDir, 'a1b2c3d4', 'call_retry_order', 'allow-once');
+  await reorderedAsk.wait;
+  const reorderedRetry = await authz.authorize({
+    projectDir, chatId: 'a1b2c3d4', callId: 'call_retry_order', tool: 'shell', flow: 'retry',
+    args: { options: { second: 2, first: 1 }, cmd: 'echo stable' }, cmd: 'echo stable', summary: 'echo stable'
+  });
+  assert.equal(reorderedRetry.decision, 'allow', 'object key order does not change the retry fingerprint');
+  const reorderedSpent = await authz.authorize({
+    projectDir, chatId: 'a1b2c3d4', callId: 'call_retry_order', tool: 'shell', flow: 'retry',
+    args: { cmd: 'echo stable', options: { first: 1, second: 2 } }, cmd: 'echo stable', summary: 'echo stable'
+  });
+  authz.cancelSession(projectDir, 'a1b2c3d4');
+  await assert.rejects(reorderedSpent.wait, { code: 'EDENIED' });
+
+  const cyclic = { cmd: 'echo cycle' };
+  cyclic.self = cyclic;
+  await assert.rejects(
+    authz.authorize({ projectDir, chatId: 'a1b2c3d4', callId: 'call_retry_cycle', tool: 'shell', flow: 'retry', args: cyclic }),
+    { code: 'EBADINPUT', message: 'tool arguments must not contain cycles' },
+    'cyclic in-process input is rejected before it can recurse or consume a grant'
+  );
+  await assert.rejects(
+    authz.authorize({ projectDir, chatId: 'a1b2c3d4', callId: 'call_retry_class', tool: 'shell', flow: 'retry', args: new Date(0) }),
+    { code: 'EBADINPUT', message: 'tool arguments must be JSON values' },
+    'non-JSON class instances are rejected explicitly'
+  );
+
   const denied = await authz.authorize({
     projectDir, chatId: 'a1b2c3d4', callId: 'call_deny', tool: 'shell', cmd: 'echo no'
   });
