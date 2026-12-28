@@ -22,7 +22,7 @@ See [docs/features/cloud-providers.md](./cloud-providers.md) for the four OpenAI
 
 ## Usage
 
-In Settings → Providers, OAuth sign-in selects the account just authenticated, including when other accounts are already saved. When adding a provider, finishing sign-in saves it. When editing one, tap **Save** to keep the selection. Browser callbacks notify the originating window with a same-origin, state-bound completion message so reauthorizing an existing account also completes immediately.
+In Settings → Providers, OAuth sign-in selects the account just authenticated, including when other accounts are already saved. When adding a provider, finishing sign-in saves it. When editing one, tap **Save** to keep the selection. Browser callbacks notify the originating window with a same-origin, state-bound completion message so reauthorizing an existing account also completes immediately. Pending sign-in state is one-shot and expires after 10 minutes; starting a new sign-in replaces older pending flows for that provider, and a callback is rejected if the account changed while its token exchange was running.
 
 For official ChatGPT, first-time local sign-in dynamically registers an issued client for the selected account and persistent host, then reuses that issued client on later sign-ins. A temporary `127.0.0.1` listener handles `/auth/callback`; this is separate from OpenRouter's callback routes. Remote VMs require authenticated, passphrase-protected export/import and destination host-ID replacement, not a loopback URL on the browser machine. The user must grant `chatgpt.tokens.use.direct`; a validated ID token alone is not plan consent. See [OpenAI Codex](./codex.md).
 

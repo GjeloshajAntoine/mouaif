@@ -43,7 +43,13 @@ const stub = (() => {
     SERVICE_PREFIX: 'mouaif',
     AI_TO_AUTH_PROVIDER: Object.freeze({ 'openrouter': 'openrouter' }),
     authProviderFor: (model) => model && model.provider,
-    setToken: async (provider, account, blob) => { tokens.set(provider + '/' + account, blob); return { provider, account }; },
+    setToken: async (provider, account, blob, expected = undefined) => {
+    const key = provider + '/' + account;
+    const current = tokens.get(key) || null;
+    if (expected !== undefined && current !== expected) return false;
+    tokens.set(key, blob);
+    return { provider, account };
+  },
     getToken: (provider, account) => tokens.get(provider + '/' + account) || null,
     deleteToken: (provider, account) => { tokens.delete(provider + '/' + account); return { provider, account, deleted: true }; },
     listAccounts: () => {
@@ -187,6 +193,24 @@ async function main() {
     assert.equal(signIn.status, 200, 'same-origin sign-in POST with session cookie is allowed');
     const signInBody = await signIn.json();
     assert.match(signInBody.authorizeUrl, /^https:\/\/openrouter\.ai\/auth/, 'authorize URL points at the IdP');
+
+    // --- 7. A stale callback cannot overwrite an account that changed while its exchange was in flight. ---
+    stub._tokens.set('openrouter/mock-account', JSON.stringify({ accessToken: 'OLDER' }));
+    stub.registerExchange('openrouter', async () => {
+      stub._tokens.set('openrouter/mock-account', JSON.stringify({ accessToken: 'NEWER' }));
+      return { accessToken: 'STALE', refreshToken: null, expiresAt: null, account: 'mock-account' };
+    });
+    stub.recordPending('openrouter', {
+      state: 'openrouter:stale', codeVerifier: 'verifier4',
+      redirectUri: 'http://127.0.0.1:' + port + '/oauth/callback?provider=openrouter',
+      scopes: 'openrouter'
+    });
+    const stale = await get(port,
+      '/oauth/callback?provider=openrouter&state=openrouter%3Astale&code=stale-code');
+    assert.equal(stale.status, 409, 'stale callback rejected');
+    assert.match(await stale.text(), /changed during sign-in/);
+    assert.equal(JSON.parse(stub._tokens.get('openrouter/mock-account')).accessToken, 'NEWER',
+      'newer token survived the stale callback');
 
     console.log('oauth callback redirect flow: assertions passed');
   } finally {

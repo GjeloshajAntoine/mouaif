@@ -697,6 +697,9 @@ async function finishOAuth({ provider, state, code, errorParam, format }) {
   if (!exchange) {
     return { status: 501, error: 'Sign-in for ' + provider + ' is not configured in this build.', code: 'ENOEXCHANGE' };
   }
+  // Capture pre-exchange tokens so the write below can compare-and-swap; a
+  // sign-out or newer sign-in during the exchange must not be overwritten.
+  const before = existingProviderTokens(provider);
   let out;
   try {
     out = await exchange({ pending, code });
@@ -714,10 +717,30 @@ async function finishOAuth({ provider, state, code, errorParam, format }) {
       scope: out.scope || pending.scopes || null
     });
     const account = out.account || pending.accountHint || 'default';
-    await auth.setToken(provider, account, blob);
+    // The exchange may take seconds; reject if the token changed meanwhile.
+    const expected = before && Object.prototype.hasOwnProperty.call(before, account)
+      ? before[account] : (before ? null : undefined);
+    const saved = expected === undefined
+      ? await auth.setToken(provider, account, blob)
+      : await auth.setToken(provider, account, blob, expected);
+    if (saved === false) {
+      return { status: 409, error: 'The account changed during sign-in. Start the sign-in again.', code: 'EAUTH_CHANGED' };
+    }
     return { status: 200, account };
   } catch (e) {
     return { status: 500, error: e.message, code: e.code || 'ECREDENTIALS' };
+  }
+}
+
+function existingProviderTokens(provider) {
+  try {
+    const accounts = auth.listAccounts();
+    const list = accounts && Array.isArray(accounts[provider]) ? accounts[provider] : [];
+    const snapshot = {};
+    for (const account of list) snapshot[account] = auth.getToken(provider, account);
+    return snapshot;
+  } catch {
+    return null;
   }
 }
 

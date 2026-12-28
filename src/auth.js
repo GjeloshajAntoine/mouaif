@@ -243,13 +243,14 @@ function tokenForModel(model) {
 // code can land across processes (CLI + server). SQLite is the right
 // home; we use the same app_kv table with a 'auth_pending' key.
 
-function readPending() {
-  const app = settings.getApp();
-  return Array.isArray(app.authPending) ? app.authPending : [];
-}
+// Pending OAuth state is short-lived: the sign-in endpoint advertises a
+// 10-minute expiry, so a stale callback cannot complete long after the flow.
+const PENDING_TTL_MS = 10 * 60 * 1000;
 
-function writePending(list) {
-  settings.setApp({ authPending: list });
+function pendingExpired(rec, now) {
+  if (!rec) return true;
+  const created = typeof rec.createdAt === 'number' ? rec.createdAt : Date.parse(rec.createdAt);
+  return !Number.isFinite(created) || now - created >= PENDING_TTL_MS;
 }
 
 function recordPending(provider, rec) {
@@ -263,22 +264,47 @@ function recordPending(provider, rec) {
     e.code = 'EBADINPUT';
     throw e;
   }
-  const list = readPending().filter(p => !(p.provider === provider && p.state === rec.state));
-  list.push(Object.assign({ provider, createdAt: new Date().toISOString() }, rec));
-  writePending(list);
+  const now = Date.now();
+  // A new sign-in supersedes older pending flows for this provider, so a
+  // stale callback state is rejected instead of overwriting the new token.
+  settings.updateApp((current) => {
+    const list = Array.isArray(current.authPending) ? current.authPending : [];
+    const next = list.filter((p) => p && p.provider !== provider && !pendingExpired(p, now));
+    next.push(Object.assign({ provider, createdAt: new Date(now).toISOString() }, rec));
+    return { ...current, authPending: next };
+  });
 }
 
 function consumePending(provider, state) {
-  const list = readPending();
-  const idx = list.findIndex(p => p.provider === provider && p.state === state);
-  if (idx === -1) return null;
-  const [rec] = list.splice(idx, 1);
-  writePending(list);
-  return rec;
+  const now = Date.now();
+  let found = null;
+  // Read-modify-write under settings' write lock so two concurrent callbacks
+  // cannot both consume the same state.
+  settings.updateApp((current) => {
+    const list = Array.isArray(current.authPending) ? current.authPending : [];
+    const next = [];
+    let changed = false;
+    for (const rec of list) {
+      if (pendingExpired(rec, now)) { changed = true; continue; }
+      if (!found && rec.provider === provider && rec.state === state) {
+        found = rec;
+        changed = true;
+        continue;
+      }
+      next.push(rec);
+    }
+    if (!changed) return current;
+    return { ...current, authPending: next };
+  });
+  return found;
 }
 
 function clearPending(provider, state) {
-  writePending(readPending().filter(p => !(p.provider === provider && p.state === state)));
+  settings.updateApp((current) => {
+    const list = Array.isArray(current.authPending) ? current.authPending : [];
+    const next = list.filter((p) => p && !(p.provider === provider && p.state === state));
+    return next.length === list.length ? current : { ...current, authPending: next };
+  });
 }
 
 module.exports = {
