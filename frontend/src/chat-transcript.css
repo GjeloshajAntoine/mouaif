@@ -606,7 +606,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  /* Share short screens with the docks using the viewport, not the virtual
+     spacer's full history height, as the basis for shrinking. */
+  flex: 1 1 25%;
   min-height: 0;
 }
 

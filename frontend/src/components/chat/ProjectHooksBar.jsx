@@ -16,6 +16,7 @@ import { ProjectHooksReview, useProjectHooks } from '../settings/ProjectHooksRev
 import { ExtensionSummary } from '../settings/ExtensionSummary.jsx';
 import { HOOK_ICON_PATH } from './hookEvents.js';
 import { subscribeChanges } from '../../liveEvents.js';
+import { revealDockPanel } from './revealDockPanel.js';
 import '../settings/hooks.css';
 
 const dismissed = new Set();
@@ -89,7 +90,7 @@ export function ProjectHooksBar({ projectDir }) {
   const changed = (hooksPending && state.changed) || extPending.some((x) => x.changed);
   const refresh = () => setTick((n) => n + 1);
 
-  const panel = open ? h('div', { class: 'webhook-panel hooks-panel', role: 'group', 'aria-label': 'Project hooks and extensions' },
+  const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel hooks-panel', role: 'group', 'aria-label': 'Project hooks and extensions' },
     hooksPending ? h('div', { class: 'webhook-panel__section' },
       h('div', { class: 'webhook-panel__label' }, 'Hooks this project defines'),
       h(ProjectHooksReview, { projectDir, state, onState: (next) => { setState(next); refresh(); } })) : null,

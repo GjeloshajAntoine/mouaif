@@ -12,6 +12,7 @@ import { h, Fragment } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { fetchJson } from '../../api.js';
 import { subscribeChanges } from '../../liveEvents.js';
+import { revealDockPanel } from './revealDockPanel.js';
 import { webhookUrl, curlExample, webhookLine, eventWhen, eventSections, copyText, methodLabel,
   WEBHOOK_METHODS, WEBHOOK_PROMPT_MAX, EVENT_STATUS_TEXT, WEBHOOK_ICON_PATH } from './webhookDock.js';
 
@@ -177,7 +178,7 @@ export function WebhookDock({ projectDir, chatId, onJumpToSeq }) {
               copied === 'data-' + e.id ? 'Copied' : 'Copy data'))) : null);
     })) : h('div', { class: 'webhook-panel__hint' }, 'No calls yet. Each call to the link starts a turn here.'));
 
-  const panel = open ? h('div', { class: 'webhook-panel', role: 'group', 'aria-label': 'Webhook' }, linkSection, callsSection) : null;
+  const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel', role: 'group', 'aria-label': 'Webhook' }, linkSection, callsSection) : null;
 
   return h(Fragment, null, panel,
     h('div', { class: 'run-dock webhook-dock' + (paused ? ' webhook-dock--paused' : ''), role: 'group', 'aria-label': 'Webhook' },

@@ -17,6 +17,7 @@ import { fetchJson } from '../../api.js';
 import { EVENT_LABELS, matchSummary, RunRow } from '../settings/hookText.js';
 import { handlerText } from '../settings/ProjectHooksReview.jsx';
 import { subscribeChanges } from '../../liveEvents.js';
+import { revealDockPanel } from './revealDockPanel.js';
 import '../settings/hooks.css';
 import { CHAT_HOOKS_CHANGED, HOOK_ICON_PATH } from './hookEvents.js';
 
@@ -156,7 +157,7 @@ export function HooksDock({ projectDir, chatId }) {
           armed === 'delete-' + id ? 'Tap to delete' : 'Delete')));
   }));
 
-  const panel = open ? h('div', { class: 'webhook-panel hooks-panel', role: 'group', 'aria-label': 'This chat’s hooks' },
+  const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel hooks-panel', role: 'group', 'aria-label': 'This chat’s hooks' },
     h('div', { class: 'webhook-panel__section' },
       h('div', { class: 'webhook-panel__label' }, 'Hooks in this chat'),
       h('div', { class: 'webhook-panel__hint' }, 'They run after the app’s hooks (Settings → Extensions → Hooks), only in this chat.'),

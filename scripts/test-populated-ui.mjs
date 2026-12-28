@@ -256,6 +256,41 @@ try {
       await press(close);
       await until(`!document.querySelector('[role="dialog"]')`);
     }
+    // A schedule, webhook and open hooks used to push Close and the
+    // composer below the viewport. The panels share one scroll region.
+    await open('chats', '.project-card__chat-title--draft');
+    await open('chat/review1' + project, '.hooks-dock');
+    const stack = one('.chat-view__dock-panels');
+    const hooks = '.hooks-dock button';
+    const chatPanel = '.hooks-panel[aria-label^="This chat"]';
+    for (const [toggle, panel] of [
+      ['.run-dock--running [aria-label^="Show or edit"]', '.run-prompt'],
+      ['.run-dock--running [aria-label^="Show the scheduled"]', '.run-list'],
+      ['.webhook-dock[aria-label="Webhook"] [aria-expanded]', '.webhook-panel[aria-label="Webhook"]'],
+      ['.project-hooks-bar [aria-expanded]', '.webhook-panel[aria-label^="Project hooks"]'],
+      ['.app-context-bar [aria-expanded]', '.webhook-panel[aria-label="App context"]'],
+      [hooks, chatPanel]
+    ]) {
+      await press(toggle);
+      await visible(panel);
+      await until(`(() => {
+      const top = ${one(panel)}.getBoundingClientRect().top, box = ${stack}.getBoundingClientRect();
+      return top >= box.top - 1 && top + 44 <= box.bottom;
+      })()`);
+    }
+    await fits('.chat-view__dock-panels, .webhook-panel, .hooks-panel .hook-card');
+    await targets('.hooks-panel .run-dock__btn');
+    await press('.hooks-panel .hook-card:first-child button:nth-child(2)');
+    await visible('.hooks-panel .hook-edit');
+    assert.ok(await run(`${stack}.scrollHeight > ${stack}.clientHeight &&
+      ${one('.chat-view__transcript')}.clientHeight > 100 &&
+      ${one('.chat-view__status-row')}.getBoundingClientRect().bottom <= innerHeight + 1`), 'chat and composer stay in view');
+    await press('.hooks-panel .hook-edit__bar button:nth-child(3)');
+    await until(`!document.querySelector('.hooks-panel .hook-edit')`);
+    await press(hooks);
+    await until(`!${one(chatPanel)}`);
+    await run(`${stack}.scrollTop = ${stack}.scrollHeight`);
+    await until(`${one('.app-context-bar button')}.getBoundingClientRect().bottom <= ${one('.chat-view__mic-btn')}.getBoundingClientRect().top`);
     for (const page of ['dictation', 'live-voice']) {
       await open('settings/' + page, '.dictation__target');
       await until(`document.querySelector('.dictation__target').textContent.includes('MobileAccessibility')`);

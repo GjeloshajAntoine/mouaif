@@ -10,6 +10,20 @@
   position: relative;
 }
 
+/* One scroll budget for all the bars and their expanded panels. Keep the
+   composer and status outside it, and leave room for the conversation. */
+.chat-view__dock-panels {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 50%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chat-view__dock-panels > * { flex-shrink: 0; }
+
 .chat-view__head {
 display: flex;
 flex-wrap: wrap;

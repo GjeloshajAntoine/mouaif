@@ -645,6 +645,7 @@ h(ChatScrollNav, {
 // on a single screen, so it changes nothing there; on a half-folded
 // foldable (fold.css) it becomes the pane below or beside the hinge.
 h('div', { class: 'chat-view__dock' },
+h('div', { class: 'chat-view__dock-panels' },
 h(WebpreviewDock, {
 preview: webPreviewPayload,
 onOpen: () => setWebPreviewOpen(true),
@@ -671,7 +672,8 @@ h(ProjectHooksBar, { projectDir }),
 h(ExtensionDocks, { projectDir, chatId,
   onAuthorize: (request, signal) => authorizationCard({ ...request, signal }, projectDir, chatId, refs) }),
 // Context extension views gave the model, and whether it is sent yet.
-h(AppContextBar, { projectDir, chatId }),
+h(AppContextBar, { projectDir, chatId })
+),
 h('div', { class: 'chat-view__composer-row' },
 h('div', { class: 'chat-view__composer-tool' },
 h(FileToolbar, {

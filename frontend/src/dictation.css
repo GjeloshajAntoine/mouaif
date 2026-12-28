@@ -442,9 +442,10 @@
   flex: 0 0 auto;
   transition: background 80ms ease;
 }
-/* The button floats over the transcript's bottom-right corner. Leave room under
-   the last row so that, scrolled to the end, it never covers Copy. */
-.chat-view:has(.chat-view__mic-btn) .chat-view__transcript { padding-bottom: calc(var(--tap-sm) + 4px); }
+/* Leave room for the floating mic under the last message or, with dock
+   controls present, under the last action (e.g. Close) instead. */
+.chat-view:has(.chat-view__mic-btn):not(:has(.chat-view__dock-panels .run-dock)) .chat-view__transcript,
+.chat-view:has(.chat-view__mic-btn) .chat-view__dock-panels:has(.run-dock) { padding-bottom: calc(var(--tap-sm) + 4px); }
 /* Waiting: the model is being resolved or the take is being transcribed, so
    the button holds a spinner instead of its glyph and does not look pressable.
    Muted on purpose — this is work in progress, not a state the user has to

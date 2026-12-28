@@ -13,6 +13,7 @@ import { fetchJson } from '../../api.js';
 import { APP_CONTEXT_CHANGED } from './extensionEvents.js';
 import { PuzzleIcon } from './ExtensionDocks.jsx';
 import { subscribeChanges } from '../../liveEvents.js';
+import { revealDockPanel } from './revealDockPanel.js';
 import './extension-ui.css';
 
 export function AppContextBar({ projectDir, chatId }) {
@@ -41,7 +42,7 @@ export function AppContextBar({ projectDir, chatId }) {
     await fetchJson(base + (key ? '&key=' + encodeURIComponent(key) : ''), { method: 'DELETE' }).catch(() => {});
     setTick((n) => n + 1);
   };
-  const panel = open ? h('div', { class: 'webhook-panel', role: 'group', 'aria-label': 'App context' },
+  const panel = open ? h('div', { ref: revealDockPanel, class: 'webhook-panel', role: 'group', 'aria-label': 'App context' },
     h('div', { class: 'webhook-panel__section' },
       h('div', { class: 'webhook-panel__label' }, 'What extension views give the model'),
       h('div', { class: 'webhook-panel__hint' }, 'New or changed context goes with your next prompt, labelled as data from the view. Clearing it stops it from being sent again; the model keeps what it already received.'),

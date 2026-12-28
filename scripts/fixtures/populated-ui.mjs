@@ -107,6 +107,26 @@ export function populateReviewTab() {
       const list = url.searchParams.get('projectDir') === project.path ? chats : [];
       return Response.json({ chats: list, total: list.length });
     }
+    if (path === '/api/chats/review1') return Response.json({ chat: chats[1] });
+    if (path === '/api/chats/review1/messages') return Response.json({ messages: messages.map((m, seq) => ({ ...m, seq, ts: Date.now() })), nextSeq: messages.length, base: 0 });
+    if (path === '/api/hooks/project' && location.hash.startsWith('#/chat/review1?')) return Response.json({
+      hash: 'review', trusted: false, hooks: [{ id: 'check', event: 'turn.end', handler: { kind: 'command', command: 'node check.js' } }]
+    });
+    if (path === '/api/extensions/context' && url.searchParams.get('chatId') === 'review1') return Response.json({
+      entries: [{ key: 'summary', title: 'Review', text: long }]
+    });
+    if (path === '/api/chats/review1/runs') return Response.json({ runs: [{ seq: 0, run: 1, ts: Date.now() }] });
+    if (path === '/api/chats/review1/run') return Response.json({ scheduledRuns: 1, run: {
+      kind: 'recurring', status: 'running', goal: long, turnsUsed: 0,
+      schedule: { text: 'Every 15m', nextAt: new Date(Date.now() + 360000).toISOString(), prompt: long }
+    } });
+    if (path === '/api/chats/review1/webhook') return Response.json({ webhook: {
+      method: 'POST', path: '/hook/' + long, prompt: long, callCount: 0
+    } });
+    if (path === '/api/chats/review1/hooks') return Response.json({ hooks: ['active', 'paused'].map(status => ({
+      status, createdBy: 'model', hook: { id: status, name: long, event: 'turn.end', note: 'Review the checkout summary on every turn.',
+        handler: { kind: 'command', command: 'node scripts/review.js' } }
+    })) });
     const responses = {
       '/api/projects/registered': { projects }, '/api/actions': { actions }, '/api/agents': { agents },
       ['/api/agents/' + long]: { agent: agents[0] }, '/api/prompts': { prompts }, '/api/mcp/servers': { servers },

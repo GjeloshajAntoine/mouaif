@@ -221,6 +221,8 @@ In a project shared from another mouaif, **All chats** and **Project** are refus
 
 **New hook for this chat** adds another one. The panel also lists the latest hook runs in this chat.
 
+When several panels are open, scroll the area above the message box to reach the other controls or **Close**. The conversation scrolls separately, and the message box stays visible.
+
 Deleting the chat deletes its hooks. Forking or duplicating a chat does not copy them.
 
 ### Hooks the model adds

@@ -21,12 +21,9 @@
   align-self: center;
   width: 100%;
   max-width: var(--read-max, 44rem);
-  max-height: 60dvh;
   margin: 4px auto 0;
   padding: 4px 10px 10px;
   box-sizing: border-box;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);
