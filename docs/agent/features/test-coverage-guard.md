@@ -4,7 +4,7 @@
 
 ## Implementation notes
 
-`scripts/test-test-coverage.js` (no API, no fixtures) inspects `package.json` and `scripts/`. It runs first in the `test` script, so an orphaned test fails the suite in under a second instead of silently never running. It checks seven things:
+`scripts/test-test-coverage.js` (no API, no fixtures) inspects `package.json` and `scripts/`. It runs first in the `test` script, so an orphaned test fails the suite in under a second instead of silently never running. It checks eight things:
 
 | Check | What it catches |
 |-------|-----------------|
@@ -14,7 +14,8 @@
 | `test` script exists | Accidental deletion of the main test entry |
 | `test` script runs ≥ 100 test files | Mass removal of tests from the suite |
 | Helper fixture servers are not run directly as tests | Fixture servers (`test-mcp-server.js`, …) executed as standalone tests |
-| `BROKEN_TESTS` entries still exist on disk | Broken tests removed without updating the tracking list |
+| Manual fixtures stay out of automatic test scripts | Browser harnesses hanging in CI |
+| MCP lifecycle checks run in the default suite | Dropping HTTP/on-demand approval coverage |
 
 The failure message names the offending files and the two ways to resolve them: wire the file into an npm script, or add it to `EXEMPT` with a reason.
 
@@ -42,11 +43,7 @@ const CHROME_TESTS = new Set([
 
 const MANUAL_TESTS = new Set([
   'test-mcp-ui.mjs',           // browser harness, prints URL for a human
-]);
-
-const BROKEN_TESTS = new Set([
-  'test-mcp-http.js',          // 3 failures: known bugs, tracked for fixing
-  'test-mcp-ondemand.js',      // EMCP_NOSESSION: known bug, tracked for fixing
+  'test-dictation-ui.mjs',
 ]);
 ```
 
@@ -54,7 +51,7 @@ const BROKEN_TESTS = new Set([
 
 | Script | Purpose |
 |--------|---------|
-| `npm test` | Runs the guard first, then all CI-safe tests (194 files) |
+| `npm test` | Runs the guard first, then the default behavioral suite |
 | `npm run test:browser-build` | Tests that need the web bundle (`frontend/dist`) built first |
 | `npm run test:chrome` | Tests that need the debug Chrome on `:9222` |
 
