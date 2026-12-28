@@ -498,23 +498,16 @@ body::after {
     css: `
 html, body { background: radial-gradient(120% 90% at 50% 45%, #082608 0%, var(--bg) 72%); }
 .app__shell, .app__main--flush { background: transparent; }
-/* Phosphor bloom: a tight halo thickens each stroke so the scanlines below
-   cross the glyphs without cutting them apart, and a wider one glows. */
 body { text-shadow: 0 0 1px rgba(140, 255, 150, 0.6), 0 0 6px rgba(92, 255, 122, 0.3); }
 .btn--primary, .app__tab.is-active .app__tab-icon, .seg__item--on .seg__pill, .theme-card.is-selected {
   box-shadow: 0 0 6px rgba(92, 255, 122, 0.55), 0 0 18px rgba(92, 255, 122, 0.25);
 }
-/* Your messages glow as an outlined phosphor block instead of a solid one:
-   dark text on solid green is what the scanlines hurt most. */
 .chat-msg--user .chat-msg__body {
   background: rgba(92, 255, 122, 0.09);
   color: var(--fg);
   border: 1px solid rgba(92, 255, 122, 0.55);
   box-shadow: 0 0 10px rgba(92, 255, 122, 0.2), inset 0 0 14px rgba(92, 255, 122, 0.1);
 }
-/* Scanlines and a tube vignette over the whole screen, with a faint
-   flicker. The lines are fine (one dark pixel in three) and half-dark, so
-   they read as a screen texture and the text stays legible. */
 body::after {
   content: '';
   position: fixed;
@@ -526,7 +519,6 @@ body::after {
     repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0.34) 0 1px, rgba(0, 0, 0, 0) 1px 3px);
   animation: mouaif-crt-flicker 0.16s steps(2) infinite;
 }
-/* A bright band rolling down the tube. */
 body::before {
   content: '';
   position: fixed;
@@ -553,7 +545,7 @@ body::before {
   body::before { display: none; }
 }
 `
-  }
+  },
 ];
 
 export function findBuiltin(id) {
