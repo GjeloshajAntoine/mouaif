@@ -22,6 +22,8 @@ The navigation regression test renders the real tool catalog alongside the agent
 
 The **Custom actions** editor returns to the list; the list returns to project settings with the chat and origin intact. **Add project** returns to the list it was opened from (Chats or Settings → Projects) on both Back and registration, even after browsing folders.
 
+Creating a theme replaces the transient **New theme** entry with the saved editor, and deleting one returns to the theme list without leaving the deleted editor in Back history. System Back therefore does not reopen a blank creation form or a deleted theme.
+
 Two examples, both from a phone:
 
 1. **Chat → project settings → File tool options → back → back** returns to the chat. The header gear on a chat opens `#/settings/project?projectDir=…&chatId=…`; that `chatId` rides through every sub-page, so the second Back knows which chat to reopen.

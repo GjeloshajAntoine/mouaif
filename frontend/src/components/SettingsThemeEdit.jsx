@@ -8,7 +8,7 @@ import { h, Fragment } from 'preact';
 import { Icon } from './Icon.jsx';
 import { confirmAction } from './ActionConfirmation.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { nav } from '../router.js';
+import { back, replace } from '../router.js';
 import { COLOR_TOKENS, DEFAULT_THEME_ID, findBuiltin } from '../theme/builtin.js';
 import { SCRIPT_EXAMPLES, SCRIPT_TEMPLATE } from '../theme/examples.js';
 import { downloadThemeFile } from '../theme/file.js';
@@ -237,7 +237,9 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
     } catch (e) {
       setStatus({ text: 'Saved, but could not apply the theme: ' + e.message, kind: 'error' });
     }
-    if (isNew) nav('settings/themes/' + encodeURIComponent(theme.id));
+    // The saved editor takes over the transient New entry, so Back cannot
+    // reopen a blank form that would create a duplicate.
+    if (isNew) replace('settings/themes/' + encodeURIComponent(theme.id));
     setBusy(false);
   }
 
@@ -246,7 +248,9 @@ export function SettingsThemeEditView({ id = '', from = '' }) {
     setBusy(true);
     try {
       await deleteTheme(id);
-      nav('settings/themes');
+      // Return to an earlier picker when there is one; a deep-linked editor
+      // is replaced instead of leaving the deleted theme in Back history.
+      back('settings/themes');
     } catch (e) {
       setStatus({ text: 'Delete failed: ' + e.message, kind: 'error' });
       setBusy(false);

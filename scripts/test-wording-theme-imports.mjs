@@ -28,13 +28,16 @@ async function request(url, { method = 'GET', body } = {}) {
 }
 
 // Run the initial hooks, then render the same page after each event.
-async function mount(name, props, { fetch = request, safe = false } = {}) {
-  const hooks = [], effects = [], routes = [], styles = {};
+async function mount(name, props = {}, { fetch = request, safe = false } = {}) {
+  const hooks = [], effects = [], routes = [], navigations = [], styles = {};
   let first = true, cursor, nodes;
   const ctx = vm.createContext({
     h, Fragment, fetch, Blob, URLSearchParams, queueMicrotask,
     Icon: 'icon', ThemeCard: 'card', SCRIPT_EXAMPLES: [], SCRIPT_TEMPLATE: '', sectionIcon() {},
-    nav: route => routes.push(route), signal: value => ({ value }),
+    nav: route => routes.push(route),
+    replace: route => navigations.push({ method: 'replace', route }),
+    back: route => navigations.push({ method: 'back', route }),
+    signal: value => ({ value }),
     backTarget: () => ({}), backHref() {}, settingsLink() {}, confirmAction: async () => true,
     useMemo: fn => fn(), useEffect(fn) { if (first) effects.push(fn); },
     useRef(initial) { return hooks[cursor++] ??= { current: initial }; },
@@ -72,7 +75,7 @@ async function mount(name, props, { fetch = request, safe = false } = {}) {
   const find = match => nodes.find(node => match(node.props, node.type))?.props;
   const button = text => find((p, type) => type === 'button' && p.children === text);
   return {
-    find, button, ctx, styles, routes, render,
+    find, button, ctx, styles, routes, navigations, render,
     async click(text) {
       const control = button(text);
       assert.ok(control && !control.disabled, text);
@@ -179,6 +182,23 @@ try {
     assert.equal(painted() === 'direct', !safe, 'runtime preview guard');
   }
   console.log('PASS normal and safe mode inactive theme save and preview');
+
+  const created = await mount('SettingsThemeEdit');
+  await created.click('Save');
+  const createdId = themes.list().themes.at(-1).id;
+  assert.deepEqual(created.navigations, [
+    { method: 'replace', route: 'settings/themes/' + encodeURIComponent(createdId) }
+  ], 'creating replaces New with the saved editor instead of pushing it');
+  assert.deepEqual(created.routes, [], 'creation does not push a history entry');
+
+  const removed = await mount('SettingsThemeEdit', { id: createdId });
+  await removed.click('Delete');
+  assert.equal(themes.get(createdId), null);
+  assert.deepEqual(removed.navigations, [
+    { method: 'back', route: 'settings/themes' }
+  ], 'deleting returns without pushing the deleted editor back into history');
+  assert.deepEqual(removed.routes, [], 'deletion does not push a history entry');
+  console.log('PASS theme create replaces New and delete uses Back navigation');
 } finally {
   settings.close();
   fs.rmSync(path.dirname(home), { recursive: true, force: true });

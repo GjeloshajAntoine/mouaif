@@ -61,6 +61,16 @@ An MCP editor is reachable from the app-wide list (`#/settings/mcp`, no `project
 
 Older links that predate `scope` still resolve: an empty scope is inferred from `projectDir`, and an empty `projectDir` is no longer emitted as `?projectDir=` by `agentQuery` (which also fixes the `#/settings/agents/new?&edit=1` href).
 
+### Mutation history
+
+`SettingsThemeEdit.jsx` uses `replace()` when a new theme becomes its saved
+editor, so the transient New entry cannot be reopened by system Back. Deletion
+uses `back('settings/themes')`, which pops to an earlier list or replaces a
+deep-linked editor rather than pushing the list after the deleted editor.
+`scripts/test-wording-theme-imports.mjs` exercises the real save/delete
+handlers and asserts those navigation methods; `scripts/test-nav-history.mjs`
+covers the underlying router behavior.
+
 ### Tests
 
 `scripts/test-settings-back.mjs` renders the real pages with their imports stripped (the same VM harness as `scripts/test-project-settings-render.mjs`), asserts the Back href and label each one emits, and checks that every link the builder can produce parses to a real route rather than the chat-list fallback.
