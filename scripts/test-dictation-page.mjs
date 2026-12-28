@@ -837,4 +837,179 @@ for (const { providers, provider, label } of [
   );
 }
 
-console.log('PASS dictation page: cold paint, catalog load, preselect rules, project-less and empty states');
+// ---- Composer mic startup cannot outlive its mount ---------------------
+//
+// Drive the real MicButton (and the real recorder helpers) in the same kind of
+// VM harness as the page. These cases need no browser: the model catalog and
+// getUserMedia are deferred explicitly, then unmount cleanup runs before they
+// answer. A late model answer must not open the mic; a late stream must have
+// its tracks stopped without constructing or starting a recorder.
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+async function flushMic() {
+  for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+const MIC_MODEL = { id: 'whisper-1', provider: 'openai-compatible', kind: 'openai-compatible' };
+const MIC_CATALOG = { models: [MIC_MODEL], kinds: KINDS, total: 1, providers: ['openai-compatible'], liveFailures: [] };
+
+function fakeMicMedia() {
+  const media = { gumCalls: 0, recorders: [], starts: 0, stops: 0, trackStops: 0, timeslices: [] };
+  class Recorder {
+    constructor(stream, options = {}) {
+      this.stream = stream;
+      this.mimeType = options.mimeType || 'audio/webm';
+      this.state = 'inactive';
+      media.recorders.push(this);
+    }
+    static isTypeSupported() { return true; }
+    start(timeslice) {
+      this.state = 'recording';
+      media.starts += 1;
+      media.timeslices.push(timeslice);
+    }
+    stop() {
+      if (this.state === 'inactive') return;
+      this.state = 'inactive';
+      media.stops += 1;
+      // No audio is needed for these lifecycle cases. Reporting onstop still
+      // exercises the component's real one-request and live-rotator tear-down.
+      if (this.onstop) this.onstop();
+    }
+  }
+  const stream = { getTracks: () => [{ stop() { media.trackStops += 1; } }] };
+  media.stream = stream;
+  media.win = {
+    MediaRecorder: Recorder,
+    navigator: { mediaDevices: { getUserMedia: async () => { media.gumCalls += 1; return stream; } } }
+  };
+  return media;
+}
+
+function createMicHarness(media, options = {}) {
+  const states = [];
+  const refs = [];
+  const cleanups = [];
+  const statusWrites = [];
+  let cursor = 0;
+  let first = true;
+  let pendingEffects = [];
+  const context = vm.createContext({
+    window: media.win,
+    fetchJson: async (url) => {
+      assert.equal(new URL(url, 'http://fixture').pathname, '/api/settings');
+      return { status: 200, body: { app: { dictation: {
+        modelId: MIC_MODEL.id, providerId: MIC_MODEL.provider, live: options.live !== false
+      } } } };
+    },
+    formatCost: (value) => String(value),
+    ...dictation,
+    // Only the async catalog boundary is replaced; model selection, recorder
+    // rotation, and all other dictation helpers remain the shipped functions.
+    loadDictationModels: () => options.catalog ? options.catalog() : Promise.resolve(MIC_CATALOG),
+    setTimeout, clearTimeout, setInterval, clearInterval, Blob, console,
+    useState: (initial) => {
+      const i = cursor++;
+      if (first) states[i] = typeof initial === 'function' ? initial() : initial;
+      return [states[i], (value) => { states[i] = typeof value === 'function' ? value(states[i]) : value; }];
+    },
+    useRef: (initial) => {
+      const i = cursor++;
+      if (!refs[i]) refs[i] = { current: initial === undefined ? null : initial };
+      return refs[i];
+    },
+    useEffect: (effect) => { pendingEffects.push(effect); },
+    h: (tag, attrs, ...children) => ({ tag, attrs: attrs || {}, children: children.flat() })
+  });
+  vm.runInContext(asScript('components/chat/MicButton.jsx'), context);
+
+  function render() {
+    cursor = 0;
+    pendingEffects = [];
+    const node = context.MicButton({
+      projectDir: '/fixture/project',
+      onStatus: (text, state) => statusWrites.push({ text, state })
+    });
+    first = false;
+    return node;
+  }
+  function mount() {
+    const node = render();
+    for (const effect of pendingEffects) {
+      const cleanup = effect();
+      if (typeof cleanup === 'function') cleanups.push(cleanup);
+    }
+    pendingEffects = [];
+    return node;
+  }
+  function unmount() {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+  }
+  return { render, mount, unmount, statusWrites };
+}
+
+// Unmount while resolveModel() is waiting for its catalog. Resolving it later
+// must not reach getUserMedia or write a stale status into the departed chat.
+{
+  const catalogGate = deferred();
+  const media = fakeMicMedia();
+  const mic = createMicHarness(media, { catalog: () => catalogGate.promise });
+  mic.mount().attrs.onClick();
+  await flushMic();
+  assert.equal(media.gumCalls, 0, 'the microphone waits for model resolution');
+  assert.equal(mic.render().attrs.disabled, true, 'resolving still prevents a double tap');
+  mic.unmount();
+  catalogGate.resolve(MIC_CATALOG);
+  await flushMic();
+  assert.equal(media.gumCalls, 0, 'a late model answer cannot open the microphone after unmount');
+  assert.equal(media.recorders.length, 0, 'no recorder is constructed after unmount');
+  assert.equal(media.starts, 0, 'no recorder starts after unmount');
+  assert.equal(media.trackStops, 0, 'no stream existed to release in this case');
+  assert.equal(mic.statusWrites.length, 0, 'a stale start does not report into the departed chat');
+}
+
+// Unmount after the model resolves but while getUserMedia() is pending. The
+// stream arrives after cleanup, so this start must stop its tracks itself.
+{
+  const micGate = deferred();
+  const media = fakeMicMedia();
+  media.win.navigator.mediaDevices.getUserMedia = () => { media.gumCalls += 1; return micGate.promise; };
+  const mic = createMicHarness(media);
+  mic.mount().attrs.onClick();
+  await flushMic();
+  assert.equal(media.gumCalls, 1, 'the real start path reached getUserMedia');
+  mic.unmount();
+  assert.equal(media.trackStops, 0, 'the stream has not arrived yet');
+  micGate.resolve(media.stream);
+  await flushMic();
+  assert.equal(media.trackStops, 1, 'the late stream tracks are stopped immediately');
+  assert.equal(media.recorders.length, 0, 'the late stream is never given to a recorder');
+  assert.equal(media.starts, 0, 'the late stream never starts recording');
+  assert.equal(mic.statusWrites.length, 0, 'the abandoned start stays silent');
+}
+
+// Counter-checks: a current generation still records and a second tap stops
+// both the one-request arm and the live segment-rotator arm normally.
+for (const live of [false, true]) {
+  const media = fakeMicMedia();
+  const mic = createMicHarness(media, { live });
+  let button = mic.mount();
+  button.attrs.onClick();
+  await flushMic();
+  button = mic.render();
+  assert.equal(button.attrs['aria-pressed'], 'true', 'a mounted start records (live=' + live + ')');
+  assert.equal(media.starts, 1, 'exactly one recorder starts (live=' + live + ')');
+  button.attrs.onClick();
+  await flushMic();
+  assert.equal(mic.render().attrs['aria-pressed'], 'false', 'the second tap stops (live=' + live + ')');
+  assert.equal(media.stops, 1, 'the active recorder is stopped once (live=' + live + ')');
+  assert.equal(media.trackStops, 1, 'stopping releases the microphone (live=' + live + ')');
+  assert.ok(media.timeslices.every((arg) => !arg), 'live recording still uses complete segments');
+  mic.unmount();
+}
+
+console.log('PASS dictation page + composer mic lifecycle: cold paint, catalog, preselect, deferred-start unmount, record/stop');

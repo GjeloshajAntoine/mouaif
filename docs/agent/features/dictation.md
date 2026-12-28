@@ -725,7 +725,13 @@ previous one, so the last thing the user changed is what survives.
   are not.
 - **Dictation is not a security boundary or a background service.** It records
   only while the button says it is recording, and it stops the microphone on
-  unmount.
+  unmount. `MicButton.jsx` gives each start a generation and tracks mounted
+  state. Cleanup invalidates pending starts before stopping the active take;
+  late model answers are ignored, late `getUserMedia` streams have their tracks
+  stopped directly, and stale recorder events cannot update the departed chat.
+  `scripts/test-dictation-page.mjs` drives the real component with deferred
+  model/microphone promises and checks both unmount points plus normal
+  one-request and live record/stop behavior.
 - **The Dictation page works without an active project** — it adopts the first
   registered project (and names it in the Model group's title) so the model
   picker is not empty after a cold start or a PWA launch. With no registered

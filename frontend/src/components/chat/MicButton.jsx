@@ -142,6 +142,10 @@ const [resolveDelayMs, setResolveDelayMs] = useState(0);
 const lastNoteRef = useRef('');
 const recorderRef = useRef(null);
 const streamRef = useRef(null);
+// Each start owns a generation. Unmount invalidates it, so a resolve or
+// microphone request that answers late cannot begin recording after cleanup.
+const startGenerationRef = useRef(0);
+const mountedRef = useRef(true);
 const chunksRef = useRef([]);
 const stopTimerRef = useRef(null);
 const startedAtRef = useRef(0);
@@ -210,12 +214,20 @@ setStatus(message || '');
 setStatusState(state || '');
 }
 
-  function releaseMic() {
-    const stream = streamRef.current;
-    streamRef.current = null;
+  function stopStream(stream) {
     if (stream && typeof stream.getTracks === 'function') {
       for (const track of stream.getTracks()) { try { track.stop(); } catch { /* already stopped */ } }
     }
+  }
+
+  function releaseMic() {
+    const stream = streamRef.current;
+    streamRef.current = null;
+    stopStream(stream);
+  }
+
+  function startIsCurrent(generation) {
+    return mountedRef.current && startGenerationRef.current === generation;
   }
 
   function clearStopTimer() {
@@ -391,7 +403,13 @@ say(failed ? 'Transcription failed' : 'Nothing was recognised — try again a li
   // browser's recording indicator lit forever. The rotator is stopped first —
   // it owns the recorder that is running — and the stream is released once both
   // arms have let go of it.
-  useEffect(() => () => {
+  useEffect(() => {
+  mountedRef.current = true;
+  return () => {
+  // Invalidate startup before tearing down the current take. A start awaiting
+  // either the model or getUserMedia must not recreate what cleanup released.
+  mountedRef.current = false;
+  startGenerationRef.current += 1;
   recordingRef.current = false;
   clearStopTimer();
   const segments = segmentsRef.current;
@@ -402,6 +420,7 @@ say(failed ? 'Transcription failed' : 'Nothing was recognised — try again a li
   try { recorder.stop(); } catch { /* already stopped */ }
   }
   releaseMic();
+  };
   }, []);
 
   // The 1 Hz tick. Only the rendered minutes/seconds matter, so the timer writes
@@ -509,6 +528,8 @@ setSending(false);
   say('This browser cannot record audio.', 'error');
   return;
   }
+  const generation = ++startGenerationRef.current;
+  setResolving(true);
   // The model is resolved *before* the microphone opens: a take the app cannot
 // transcribe is a take the user should not be asked to record. The resolve is
 // held across the two reads so a double tap cannot start two recorders while
@@ -525,15 +546,16 @@ setSending(false);
 // opens, and the button stays a microphone: a transcription's spinner is not
 // what this wait is. The wording is then replaced by "Recording — …", or by the
 // reason when nothing is configured, so it never lingers over a finished take.
-setResolving(true);
 let resolved = null;
 try {
 resolved = await resolveModel();
 } catch (e) {
+if (!startIsCurrent(generation)) return;
 setResolving(false);
 say((e && e.message) || 'Could not load the dictation model list.', 'error');
 return;
 }
+if (!startIsCurrent(generation)) return;
 setResolving(false);
 if (!resolved) {
 say(NO_MODEL_MESSAGE, 'error');
@@ -544,12 +566,18 @@ savedHintsRef.current = { language: resolved.language || '', prompt: resolved.pr
 
   let stream;
     try {
-      stream = await win.navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (e) {
-      say(e && e.name === 'NotAllowedError'
-        ? 'Microphone permission was refused.'
-        : 'Could not open the microphone.', 'error');
+    stream = await win.navigator.mediaDevices.getUserMedia({ audio: true });
+    if (!startIsCurrent(generation)) {
+      // Release only this start's late stream, never a newer take's stream.
+      stopStream(stream);
       return;
+    }
+    } catch (e) {
+    if (!startIsCurrent(generation)) return;
+    say(e && e.name === 'NotAllowedError'
+      ? 'Microphone permission was refused.'
+      : 'Could not open the microphone.', 'error');
+    return;
     }
     streamRef.current = stream;
     const mime = pickRecorderMime(win.MediaRecorder, win);
