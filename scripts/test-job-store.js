@@ -52,6 +52,15 @@ assert.deepEqual(second.list(other).map((job) => job.jobId), [foreign.jobId], 't
 assert.equal(second.get(other, foreign.jobId).state, 'lost');
 assert.deepEqual(second.list(nested), []);
 
+// Project listing/lookup treat wildcard characters literally and exact-match the project.
+const neighbor = second.create({ projectDir: root + 'x', chatId: 'chat-a' }, { workingDir: root + 'x' });
+assert.equal(second.listByProject(root + 'x').some((job) => job.jobId === neighbor.jobId), true);
+assert.equal(second.listByProject(root + '%').some((job) => job.jobId === neighbor.jobId), false, '% is not a wildcard');
+assert.equal(second.listByProject(root + '_').some((job) => job.jobId === neighbor.jobId), false, '_ is not a wildcard');
+assert.throws(() => second.getByProject(root + '%', neighbor.jobId), { code: 'ENOTARGET' });
+assert.throws(() => second.getByProject(root + '_', neighbor.jobId), { code: 'ENOTARGET' });
+assert.equal(second.getByProject(root + 'x', neighbor.jobId).jobId, neighbor.jobId);
+
 // A job started after the restart is live and listed beside recovered ones.
 const fresh = second.create(scope, { workingDir: root });
 assert.equal(second.list(scope).length, 3);

@@ -90,15 +90,17 @@ function createJobStore({ getDb = () => require('../settings.js').getDb(), now =
     listByProject(projectDir) {
       return guard((handle) => {
         const prefix = JSON.stringify([projectDir]).slice(0, -1) + ',';
-        return handle.prepare('SELECT * FROM background_job WHERE scope LIKE ? ORDER BY started_at DESC LIMIT 50')
-          .all(prefix + '%').map(rowToJob);
+        // Exact prefix comparison: LIKE would treat `%`, `_` and case as
+        // wildcards and could return another project's jobs.
+        return handle.prepare('SELECT * FROM background_job WHERE substr(scope, 1, length(?)) = ? ORDER BY started_at DESC LIMIT 50')
+          .all(prefix, prefix).map(rowToJob);
       }, []);
     },
     getByProject(projectDir, jobId) {
       return guard((handle) => {
         const prefix = JSON.stringify([projectDir]).slice(0, -1) + ',';
-        const row = handle.prepare('SELECT * FROM background_job WHERE job_id = ? AND scope LIKE ?')
-          .get(jobId, prefix + '%');
+        const row = handle.prepare('SELECT * FROM background_job WHERE job_id = ? AND substr(scope, 1, length(?)) = ?')
+          .get(jobId, prefix, prefix);
         return row ? rowToJob(row) : null;
       }, null);
     }
