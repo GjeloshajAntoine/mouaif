@@ -35,7 +35,7 @@ What is my default prompt size, and switch this project to agentFiles off.
 | `read_artifact` | Read a text artifact a page at a time. `offset` and `limit` move through it. |
 | `save_artifact` | Create or replace an artifact from `content`, or copy a file with `path`. An app linking it reloads. |
 | `delete_artifact` | Delete an artifact. |
-| `export_artifact` | Write a copy of an artifact to a new file in the working folder. Always asks first and never replaces a file. |
+| `export_artifact` | Copy an artifact (`name`) or a current-chat image (`imageRef` from `list_chat_attachments`) to a new `path` in the working folder. Always asks first and never replaces a file. |
 | `show_chat_app` | Show an interactive single-file HTML or browser-JS app in the current chat, one mode per call: `source` + `filename` creates one, `path` + `source` updates one in place, `path` alone reopens one, `path` + `relink` swaps linked artifacts, `message` sends text to the mounted app, `request` only prepares an unsent development draft. Requires explicit approval, auto-expands or reloads in its tool card, does not register a project MCP server; the app can message the agent via `window.mouaifApp.sendMessage`. See [On-the-fly MCP Apps](./on-the-fly-mcp-apps.md). |
 | `get_settings` | Read settings. `scope` (required) is `app` or `project`; `keys` narrows the result. |
 | `update_settings` | Merge `patch` into the chosen `scope` (required, `app` or `project`); `unset` removes keys (project scope). The result's `changes` lists each value, and each item added, changed or removed, with its old and new value (see [Content registry](./content-registry.md)). Expanding the chat card shows that list as settings rows: the setting's name, App or Project, an on/off value drawn as a switch and anything else as old → new, and an Open link to its settings page. The raw result is folded underneath. |
@@ -65,7 +65,15 @@ What is my default prompt size, and switch this project to agentFiles off.
 
 See [Chat model tools](./chat-model-tools.md) for model search options and the search → create/update → start workflow. A background start uses the target chat's normal permissions, cancellation, live replay, and transcript persistence; a busy chat rejects the start without appending a message.
 
-`list_chat_attachments` scans a bounded message page, not the entire transcript. Set `limit` to 1–200 messages per page. When `nextBeforeSeq` is a number, pass it as `beforeSeq` on the next call; keep paging even if a page contains no images. `nextBeforeSeq: null` means no older messages remain. Draft images are included on every page, and image bytes are never returned. Each entry has an `imageRef` for explicit selection in `subagent.images`. Message entries also carry `messageSeq`; draft references identify the image contents so reordering does not select a different image. References resolve only within the current chat, and removed/replaced images fail rather than falling back to another attachment.
+`list_chat_attachments` scans a bounded message page, not the entire transcript. Set `limit` to 1–200 messages per page. When `nextBeforeSeq` is a number, pass it as `beforeSeq` on the next call; keep paging even if a page contains no images. `nextBeforeSeq: null` means no older messages remain. Draft images are included on every page, and image bytes are never returned. Each entry has an `imageRef` for `export_artifact` or `subagent.images`. Message entries also carry `messageSeq`; draft references identify the image contents so reordering does not select a different image. References resolve only within the current chat, and removed/replaced images fail rather than falling back to another attachment.
+
+To use a screenshot in code, ask the agent to save it as a file. For example, if `list_chat_attachments` lists the screenshot as `message:12:0`, the agent can request:
+
+```js
+export_artifact({ imageRef: 'message:12:0', path: 'assets/screenshot.png' })
+```
+
+Check the image and destination before approving. The export copies the original bytes without converting the format or creating an intermediate artifact. Use a matching file extension.
 
 Successful changes to the mounted chat refresh its title, model picker, prompt, and composer draft/images without reopening it. This includes tools called inside subagents: nested live results refresh immediately, and settled direct-dispatch or recovered results replay successful mutations even if the agent later failed. Nested call IDs deduplicate the live and settled copies. The same refresh applies when following a turn from another tab or recovering a dropped stream. A late refresh cannot overwrite a different chat or text/images the user edited while the request was pending.
 

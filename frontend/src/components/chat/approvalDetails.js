@@ -43,6 +43,7 @@ export function approvalTitle(request) {
   if (request.details?.cliAccess) return 'Use your terminal';
   if (request.tool === 'task') return ({ list: 'List tasks', create: 'Create task', update_progress: 'Update task', complete: 'Complete task' })[args.action] || 'Manage task';
   if (request.tool === 'subagent_group_update') return ({ approve: 'Approve group decision', reject: 'Reject group decision', arbitrate: 'Arbitrate group conflict', cancel: 'Cancel worker group' })[args.action] || 'Update worker group';
+  if (request.tool === 'export_artifact' && args.imageRef !== undefined) return 'Export chat image';
   if (request.tool === 'subagent_read' && !args.name) return 'List shared notes';
   if (request.tool === 'subagent_status' && !args.callId) return 'Check all workers';
   if (request.tool === 'subagent_group_status' && !args.groupId) return 'Check worker groups';
@@ -95,6 +96,10 @@ export function approvalText(request) {
         ? p + '\n- ' + String(x.oldText || '') + '\n+ ' + String(x.newText || '')
         : p;
     }).join('\n'));
+  } else if (tool === 'export_artifact' && args.imageRef !== undefined) {
+    const image = request.images?.[0];
+    lines.push((image?.name || args.imageRef) + (image?.missing ? ' (missing)' : '') + ' → ' + args.path);
+    if (image?.name) lines.push(args.imageRef);
   } else if (tool === 'delete_chat') {
     const t = details.targetChat;
     lines.push('Delete "' + (t ? t.title + '" (' + t.id + ')' : (args.chatId || 'chat') + '"') + ' permanently');

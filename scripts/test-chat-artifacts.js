@@ -151,6 +151,40 @@ function persistCall(chatId, callId, args, result) {
         fs.rmSync(path.join(projectDir, 'out'), { recursive: true });
       });
 
+      await check('export: only a selected current-chat image becomes a file', async () => {
+        const source = chats.createChat(projectDir, { title: 'Images' }).id;
+        const data = PNG.toString('base64');
+        const image = { type: 'image', name: 'photo.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,' + data };
+        chats.updateChat(projectDir, source, { draftAttachments: [image] });
+        const malformed = { ...image, dataUrl: 'data:image/png;base64,???' };
+        messages.appendMessage(projectDir, source, { role: 'user', content: 'Use this', attachments: [image, malformed] });
+        messages.appendMessage(projectDir, source, { role: 'tool', phase: 'result', name: 'subagent', toolCallId: 'generate', ok: true,
+          content: JSON.stringify({ content: [{ type: 'image', mimeType: 'image/png', data }] }) });
+        const inventory = (await tool('list_chat_attachments', {}, source)).result;
+        const save = (args, id = source) => tool('export_artifact', { path: 'unused.png', ...args }, id);
+        for (const kind of ['drafts', 'messages', 'generated']) {
+          const { imageRef } = inventory[kind][0];
+          const args = { imageRef, path: 'copies/' + kind + '.png' };
+          const exported = await save(args);
+          assert.equal(exported.ok, true, exported.content);
+          assert.equal(exported.result.image.imageRef, imageRef);
+          assert.ok(!exported.content.includes(data));
+          assert.deepEqual(fs.readFileSync(path.join(projectDir, args.path)), PNG);
+          assert.equal((await save(args)).result.code, 'EEXIST');
+        }
+        const imageRef = inventory.messages[0].imageRef;
+        assert.equal((await save({ imageRef }, other)).result.code, 'ENOTFOUND');
+        assert.equal((await save({ imageRef, path: '../escape.png' })).result.code, 'EOUTSIDE_PROJECT');
+        assert.equal((await save({ imageRef, name: 'photo.png' })).result.code, 'EBADINPUT');
+        assert.equal((await save({})).result.code, 'EBADINPUT');
+        assert.equal((await save({ imageRef: image.dataUrl })).result.code, 'EBADINPUT');
+        assert.equal((await save({ imageRef: inventory.messages[1].imageRef })).result.code, 'EBADINPUT');
+        chats.updateChat(projectDir, source, { draftAttachments: [] });
+        assert.equal((await save({ imageRef: inventory.drafts[0].imageRef })).result.code, 'ENOTFOUND');
+        assert.ok(!fs.existsSync(path.join(projectDir, 'unused.png')));
+        assert.deepEqual(artifacts.list(projectDir, source), []);
+      });
+
       await check('file tools: artifact: paths read, list and search from any working folder', async () => {
         // The chat works in another folder, as a worktree does. The artifact stays the chat's.
         const working = path.join(projectDir, 'elsewhere');
@@ -513,6 +547,11 @@ function persistCall(chatId, callId, args, result) {
           assert.equal(opened.status, 200, opened.text);
           script.push({ id: 'turn-save', name: 'save_artifact', args: { name: 'new.json', content: '{"v":2}' } });
           script.push({ id: 'turn-export', name: 'export_artifact', args: { name: 'new.json', path: 'exported.json' } });
+          const photo = messages.appendMessage(projectDir, turnChat, { role: 'user', content: 'Save this image', attachments: [
+          { type: 'image', name: 'original.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,' + PNG.toString('base64') }
+          ] });
+          const imageRef = 'message:' + photo.seq + ':0';
+          script.push({ id: 'turn-export-photo', name: 'export_artifact', args: { imageRef, path: 'exported.png' } });
           script.push({ id: 'turn-relink', name: 'show_chat_app', args: { path: 'artifact:view.html', relink: { 'old.json': 'new.json' } } });
           // The stream has to carry the chat as far as the file tools and image parts.
           script.push({ id: 'turn-read-file', name: 'read_file', args: { path: 'artifact:pic.png' } });
@@ -522,7 +561,7 @@ function persistCall(chatId, callId, args, result) {
           const approved = [];
           const approver = setInterval(() => {
             for (const request of authz.listPending(projectDir, turnChat)) {
-              approved.push(request.tool);
+              approved.push(request);
               authz.recordDecision(projectDir, turnChat, request.callId, 'allow-once');
             }
           }, 50);
@@ -531,7 +570,7 @@ function persistCall(chatId, callId, args, result) {
           const output = await response.text();
           clearInterval(approver);
           assert.equal(response.status, 200, output.slice(0, 300));
-          assert.ok(seen.length >= 7, 'six tool rounds and an answer: ' + seen.length);
+          assert.ok(seen.length >= 8, 'seven tool rounds and an answer: ' + seen.length);
           // A picture read by a tool reaches the model as an image, from either tool.
           const pictureIn = id => {
             const rounds = seen[seen.length - 1].messages;
@@ -554,11 +593,13 @@ function persistCall(chatId, callId, args, result) {
           const names = seen[0].tools.map(item => item.function.name);
           for (const name of ['list_artifacts', 'read_artifact', 'save_artifact', 'delete_artifact', 'export_artifact']) assert.ok(names.includes(name), name + ' is offered');
           // Only the export writes to the project, and the family's Allow does not cover it.
-          assert.deepEqual(approved, ['export_artifact'], 'allow means no card for data and links');
+          assert.deepEqual(approved.map(request => request.tool), ['export_artifact', 'export_artifact'], 'both exports need approval even on Allow');
+          assert.deepEqual(approved[1].images, [{ imageRef, name: 'original.png', mimeType: 'image/png' }]);
+          assert.deepEqual(fs.readFileSync(path.join(projectDir, 'exported.png')), PNG);
           assert.equal(artifacts.readText(projectDir, turnChat, 'new.json').text, '{"v":2}', 'the agent saved it');
           assert.ok(artifacts.readText(projectDir, turnChat, app.artifact.name).text.includes('artifact:new.json'), 'the agent relinked it');
           const results = messages.listMessages(projectDir, turnChat).filter(row => row.role === 'tool' && row.phase === 'result');
-          assert.deepEqual(results.map(row => row.ok), [true, true, true, true, true, true, true], 'the opened app and all six tool calls are persisted as successes');
+          assert.deepEqual(results.map(row => row.ok), Array(8).fill(true), 'the opened app and all seven tool calls are persisted as successes');
           assert.equal(fs.readFileSync(path.join(projectDir, 'exported.json'), 'utf8'), '{"v":2}', 'the approved export reached the project');
           fs.rmSync(path.join(projectDir, 'exported.json'));
         } finally {

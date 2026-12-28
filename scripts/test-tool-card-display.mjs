@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { formatReadableToolResult, formatResultSummary } from '../frontend/src/components/chat/tools.js';
+import { formatReadableToolResult, formatResultSummary, formatToolArgs } from '../frontend/src/components/chat/tools.js';
 import { approvalTitle, approvalText, permissionExplanation } from '../frontend/src/components/chat/approvalDetails.js';
 import { TOOL_CASES } from './chat-view-mockup/fixtures.js';
 for (const test of TOOL_CASES) {
@@ -10,6 +10,12 @@ for (const test of TOOL_CASES) {
 assert.equal(formatResultSummary('attach_chat_image', { target: 'draft', attached: { name: 'shot.png', mimeType: 'image/png' } }), 'shot.png');
 assert.equal(formatResultSummary('list_chat_attachments', { drafts: [{}], messages: [], generated: [{}, {}] }), '3 images');
 assert.equal(formatResultSummary('list_chat_attachments', { drafts: [{}], messages: [], generated: [] }), '1 image');
+const exportArgs = { imageRef: 'message:12:0', path: 'assets/logo.png' };
+const imageExport = { tool: 'export_artifact', details: { args: exportArgs }, images: [{ name: 'shot.png', imageRef: exportArgs.imageRef }] };
+assert.equal(approvalTitle(imageExport), 'Export chat image');
+assert.equal(approvalText(imageExport), 'shot.png → assets/logo.png\nmessage:12:0');
+assert.equal(formatToolArgs(exportArgs, 'export_artifact'), 'message:12:0 → assets/logo.png');
+assert.equal(formatToolArgs({ name: 'logo.png', path: 'copy.png' }, 'export_artifact'), 'logo.png → copy.png');
 assert.equal(formatResultSummary('show_chat_app', { path: 'app.html', updated: true }), 'updated');
 assert.equal(approvalTitle({ tool: 'show_chat_app', details: { args: { path: 'app.html', source: '<!doctype html>' } } }), 'Update Chat App');
 assert.equal(approvalTitle({ tool: 'create_mcp_app', details: { args: { path: 'app.html', source: '<!doctype html>' } } }), 'Update Chat App');

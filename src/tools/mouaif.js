@@ -181,6 +181,7 @@ const PARAMETERS = {
           description: 'Also return recent messages (default false).'
         },
         messageLimit: { type: 'number', description: 'Messages per page (default 10, max 50).' },
+        imageRef: { type: 'string', description: 'Instead of name, an imageRef from list_chat_attachments in this chat. Not a path or base64.' },
         path: {
           type: 'string',
           description: 'Image path relative to the calling chat’s working folder, or artifact:<name> for one of its artifacts.'
@@ -944,7 +945,12 @@ function runArtifacts(args, opts) {
     const fs = require('fs');
     const relPath = trimString(args.path, 4096);
     if (!relPath) throw typedError('EBADINPUT', 'path is required');
-    const { artifact, bytes } = artifacts.readBytes(projectDir, chatId, args.name);
+    if ((args.name !== undefined) === (args.imageRef !== undefined)) {
+      throw typedError('EBADINPUT', 'Provide exactly one of name or imageRef');
+    }
+    const { bytes, ...source } = args.imageRef !== undefined
+      ? require('../chatImages.js').readChatImageBytes(projectDir, chatId, args.imageRef)
+      : artifacts.readBytes(projectDir, chatId, args.name);
     const file = workingFile(projectDir, chatId, relPath, opts);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     // `wx`: a copy never replaces a file that is already there.
@@ -953,7 +959,7 @@ function runArtifacts(args, opts) {
       if (e.code === 'EEXIST') throw typedError('EEXIST', 'A file already exists at ' + relPath + '; choose another path');
       throw e;
     }
-    return ok({ ok: true, chatId, artifact, path: relPath, absolutePath: file, bytes: bytes.length });
+    return ok({ ok: true, chatId, ...source, path: relPath, absolutePath: file, bytes: bytes.length });
   }
   const hasContent = typeof args.content === 'string';
   const hasPath = typeof args.path === 'string' && !!args.path.trim();

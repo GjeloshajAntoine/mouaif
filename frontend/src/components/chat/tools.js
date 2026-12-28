@@ -264,7 +264,7 @@ export function formatToolArgs(args, toolName) {
   if (name === 'attach_chat_image') return args.path || '';
   if (name === 'list_chat_attachments') return args.chatId || '';
   if (name === 'read_artifact' || name === 'save_artifact' || name === 'delete_artifact') return args.name || '';
-  if (name === 'export_artifact') return [args.name, args.path].filter(Boolean).join(' → ');
+  if (name === 'export_artifact') return [args.imageRef || args.name, args.path].filter(Boolean).join(' → ');
   if (name === 'show_chat_app' || name === 'create_mcp_app') return args.message ? [args.name, args.message].filter(Boolean).join(': ') : (args.name || args.filename || args.path || '');
   if (name === 'subagent_status') return args.callId || 'all workers';
   if (name === 'subagent_messages' || name === 'subagent_stop') return args.callId || '';

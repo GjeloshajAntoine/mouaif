@@ -546,11 +546,17 @@ async function runSingleToolCall(c, cx) {
             : 'Read your terminal output';
         }
       }
-      // A copy of an artifact is a new file in the project: this tool's family
-      // Allow must not stand in for the file tools' own permission.
+      // Exporting an artifact or attachment creates a file in the project:
+      // family Allow must not stand in for the file tools' own permission.
+      let authImages;
       if (c.name === 'export_artifact') {
         forcePrompt = true;
-        summary = 'Write a copy of artifact ' + (args && args.name) + ' to ' + (args && args.path);
+        if (typeof args?.imageRef === 'string') {
+          authImages = require('./chatImages.js').describeChatImages(opts?.projectDir, opts?.chatId, [args.imageRef]);
+          summary = 'Write a copy of chat image ' + (authImages[0]?.name || args.imageRef) + ' to ' + args.path;
+        } else {
+          summary = 'Write a copy of artifact ' + (args && args.name) + ' to ' + (args && args.path);
+        }
       }
       // hook_create always reaches the user, even for Allow and session
       // grants: a hook persists and runs code on later turns. A malformed
@@ -570,7 +576,6 @@ async function runSingleToolCall(c, cx) {
       }
       // A delegation that shares chat images names them on the approval
       // card (metadata only), so the user sees what leaves the chat.
-      let authImages;
       if (c.name === 'subagent' && args && Array.isArray(args.images) && args.images.length) {
       try { authImages = require('./chatImages.js').describeChatImages(opts && opts.projectDir, opts && opts.chatId, args.images); }
       catch { authImages = undefined; }

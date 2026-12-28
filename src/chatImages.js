@@ -140,6 +140,18 @@ function resolveChatImages(projectDir, chatId, refs) {
   return out;
 }
 
+// Keep the bytes separate from metadata sent back to the model.
+function readChatImageBytes(projectDir, chatId, imageRef) {
+  const [image] = resolveChatImages(projectDir, chatId, [imageRef]);
+  const data = image.dataUrl.slice(image.dataUrl.indexOf(',') + 1);
+  // Buffer.from alone silently ignores malformed base64. Allow omitted padding.
+  const remainder = data.length % 4;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data) || remainder === 1 || (remainder && data.endsWith('='))) {
+    throw err('EBADINPUT', 'Invalid image data for ' + imageRef);
+  }
+  return { image: imageMetadata(image, imageRef), bytes: Buffer.from(data, 'base64') };
+}
+
 // describeChatImages(projectDir, chatId, refs) -> Array<{ imageRef, name?, mimeType?, missing? }>
 //
 // Pixel-free summary for the authorization card, so the user sees what a
@@ -162,6 +174,6 @@ function describeChatImages(projectDir, chatId, refs) {
 }
 
 module.exports = {
-  draftImageRef, imageMetadata, resolveChatImages, describeChatImages,
+  draftImageRef, imageMetadata, resolveChatImages, describeChatImages, readChatImageBytes,
   generatedImageBlocks, generatedImageRefs, listGeneratedImages
 };
