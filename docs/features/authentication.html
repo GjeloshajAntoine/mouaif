@@ -74,6 +74,7 @@ npx mouaif serve --auth --user alice</code></pre>
 <h3 id="passkeys">Passkeys</h3>
 <p>After setting a password, choose <strong>Add a passkey</strong> to sign in with your device&#39;s fingerprint, face, or PIN instead. Passkeys need a secure address: HTTPS for other devices, while <code>localhost</code> works on the computer that runs mouaif. On a plain <code>http://</code> network address, the app says so and only password sign-in is offered.</p>
 <p>Password sign-in keeps working after you add a passkey, and removing a passkey does not change the password.</p>
+<p>If the server cannot be reached, the access page shows the error instead of a blank screen. <strong>Try again</strong> retries the status request; failed sign-in and setup requests also re-enable their controls so you can retry.</p>
 <h2 id="manage-access-in-the-app">Manage access in the app</h2>
 <p>Open <strong>Settings → Access &amp; passkeys</strong> to:</p>
 <ul><li><p>change the password;</p></li><li><p>add or remove passkeys;</p></li><li><p>review and revoke signed-in sessions.</p>

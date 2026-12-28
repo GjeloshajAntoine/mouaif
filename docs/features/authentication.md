@@ -77,6 +77,8 @@ After setting a password, choose **Add a passkey** to sign in with your device's
 
 Password sign-in keeps working after you add a passkey, and removing a passkey does not change the password.
 
+If the server cannot be reached, the access page shows the error instead of a blank screen. **Try again** retries the status request; failed sign-in and setup requests also re-enable their controls so you can retry.
+
 ## Manage access in the app
 
 Open **Settings → Access & passkeys** to:

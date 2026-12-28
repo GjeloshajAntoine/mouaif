@@ -101,12 +101,15 @@ function LoginView({ status, onAuthenticated, onSetup }) {
 
   async function login(event) {
     event.preventDefault(); setBusy(true); setMessage('');
-    const result = await fetchJson('/api/access/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password })
-    });
-    setBusy(false);
-    if (result.status === 200) onAuthenticated();
-    else setMessage(result.body.error || 'Sign-in failed');
+    try {
+      const result = await fetchJson('/api/access/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password })
+      });
+      if (result.status === 200) onAuthenticated();
+      else setMessage(result.body.error || 'Sign-in failed');
+    } catch (error) {
+      setMessage('Sign-in failed: ' + (error.message || 'check your connection and try again'));
+    } finally { setBusy(false); }
   }
 
   async function passkey() {
@@ -143,23 +146,31 @@ function SetupView({ initialCode = '', status, onAuthenticated, onCancel }) {
 
   async function verify(value = code) {
     setBusy(true); setMessage('');
-    const result = await fetchJson('/api/access/setup/verify', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: value })
-    });
-    setBusy(false); setReady(result.status === 200 && result.body.valid);
-    if (result.status !== 200) setMessage('That setup code is invalid or expired. Generate a new one in the CLI.');
+    try {
+      const result = await fetchJson('/api/access/setup/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: value })
+      });
+      setReady(result.status === 200 && result.body.valid);
+      if (result.status !== 200) setMessage('That setup code is invalid or expired. Generate a new one in the CLI.');
+    } catch (error) {
+      setReady(false);
+      setMessage('Could not check the setup code: ' + (error.message || 'check your connection and try again'));
+    } finally { setBusy(false); }
   }
 
   async function save(event) {
     event.preventDefault();
     if (password !== confirm) { setMessage('Passwords do not match'); return; }
     setBusy(true); setMessage('');
-    const result = await fetchJson('/api/access/setup', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, username, password })
-    });
-    setBusy(false);
-    if (result.status === 200) { setComplete(true); setMessage('Password saved. Add a passkey now, or continue.'); }
-    else setMessage(result.body.error || 'Setup failed');
+    try {
+      const result = await fetchJson('/api/access/setup', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, username, password })
+      });
+      if (result.status === 200) { setComplete(true); setMessage('Password saved. Add a passkey now, or continue.'); }
+      else setMessage(result.body.error || 'Setup failed');
+    } catch (error) {
+      setMessage('Setup failed: ' + (error.message || 'check your connection and try again'));
+    } finally { setBusy(false); }
   }
 
   async function addPasskey() {
@@ -199,17 +210,27 @@ function SetupView({ initialCode = '', status, onAuthenticated, onCancel }) {
 
 export function AccessGate({ children }) {
   const [status, setStatus] = useState(null);
+  const [statusError, setStatusError] = useState('');
   const [setup, setSetup] = useState(window.location.hash.startsWith('#/setup'));
   const params = new URLSearchParams((window.location.hash.split('?')[1] || ''));
   const initialCode = params.get('code') || '';
 
   async function load() {
-    const result = await fetchJson('/api/access/status');
-    if (result.status === 200) setStatus(result.body);
+    try {
+      const result = await fetchJson('/api/access/status');
+      if (result.status === 200) { setStatus(result.body); setStatusError(''); }
+      else setStatusError('Could not load access status (HTTP ' + result.status + '). Try again.');
+    } catch (error) {
+      setStatusError('Could not load access status. ' + (error.message || 'Check your connection and try again.'));
+    }
   }
   useEffect(() => { load(); }, []);
   // Keep the page visually empty while the server verifies the session.
   // Protected UI is mounted only after access status has been confirmed.
+  if (statusError) return h(AuthFrame, { title: 'Access unavailable', sub: 'mouaif could not check this browser’s access.' },
+    h('p', { class: 'status', 'data-state': 'error', role: 'alert' }, statusError),
+    h('button', { class: 'btn btn--primary', type: 'button', onClick: load }, 'Try again')
+  );
   if (!status) return null;
   if (!status.enabled) return children;
   if (setup || !status.configured) return h(SetupView, { initialCode, status, onAuthenticated: () => { window.location.hash = '#/projects'; load(); }, onCancel: () => setSetup(false) });
