@@ -70,6 +70,12 @@ try {
     const usage = await slot('usage');
     const title = await slot('title');
     const head = await box('.chat-view__head');
+    const picker = await slot('model');
+    const thinking = await slot('thinking');
+    assert.equal(picker.top, thinking.top, 'default controls share a line');
+    assert.equal(thinking.left - picker.right, 4, 'compact gap between controls');
+    assert.equal(usage.top - title.bottom, 2, 'compact gap above usage');
+    assert.equal(picker.top - usage.bottom, 2, 'compact gap below usage');
     await drag('model', { x: title.right - 12, y: usage.y + 6 });
     assert.deepEqual(await top(), ['title', 'usage', 'model', 'settings', 'tools']);
     await checkSpacing(head, title);
@@ -88,6 +94,16 @@ try {
     await checkSpacing(head, title);
     await drag('title', { x: 2, y: 380 });
     assert.deepEqual(await top(), saved, 'outside drop cancels');
+    // Both pickers fit beside the title even at 360px. The old 96px
+    // bases forced Thinking onto another line before either label shrank.
+    await drag('thinking', { x: gear.right - 2, y: gear.y + 2 });
+    assert.deepEqual(await top(), ['title', 'usage', 'model', 'thinking', 'settings', 'tools']);
+    const compactModel = await slot('model');
+    const compactThinking = await slot('thinking');
+    assert.equal(compactModel.top, title.top);
+    assert.equal(compactThinking.top, title.top, 'no extra line in a crowded top row');
+    assert.ok(compactModel.right <= compactThinking.left && compactThinking.right <= gear.left,
+    'controls stay clear of each other and the icon rail');
     await run(`document.querySelector('.chat-header-tray__btn').click()`);
     assert.deepEqual(await top(), ['title', 'usage', 'settings', 'tools']);
     await run(`document.querySelector('.chat-header-tray__btn--done').click()`);

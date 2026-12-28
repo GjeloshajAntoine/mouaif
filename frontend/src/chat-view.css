@@ -26,9 +26,8 @@ margin-top: -4px;
    head can re-enter WebKit's backdrop composition when it is nudged toward
    the status-bar strip, making the title and controls look soft again. */
 background: var(--bg);
-/* Keep the header compact; the shell owns the space above it. The 4px row
-  gap plus the 20px usage row keeps the three visual lines evenly spaced. */
-gap: 4px 4px;
+/* The 44px targets already leave space around the compact controls. */
+gap: 2px 4px;
 /* No bottom padding in a chat: the transcript below already opens with its own
    top gap, and the model row is the last thing in this head, so the 4px was a
    second gap on top of that one — pure dead height above the first message. */
@@ -227,7 +226,13 @@ padding: 0.5rem;
 @media (hover: hover) {
   .chat-view__name:hover { color: var(--accent); }
 }
-.chat-view__meta { color: var(--muted); font-size: 0.62rem; overflow-wrap: anywhere; }
+.chat-view__meta {
+  color: var(--muted);
+  font-size: 0.62rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* Chat switcher trigger: the entire title area is clickable */
 .chat-view__chat-switcher-trigger {
@@ -1025,13 +1030,9 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 }
 
 .chat-view__head-col--title {
-  flex: 1 1 96px;
-  min-width: 0;
   display: flex;
   flex-direction: column;
-  /* Same 4px step as the head's own row gap, so title, usage and model read
-     as three evenly spaced lines instead of two touching ones. */
-  gap: 4px;
+  gap: 2px;
 }
 
 .chat-view__head-col--title > .chat-view__head-slot {
@@ -1050,7 +1051,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
 .chat-view__head-row--model {
   flex-wrap: wrap;
   justify-content: flex-start;
-  gap: 4px 6px;
+  gap: 2px 4px;
 }
 
 .chat-view__head-slot {
@@ -1073,8 +1074,11 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
   user-select: none;
 }
 
+/* Flex decides line breaks before shrinking. Start with compact widths so
+   a title and picker can share a phone row with Thinking, then grow. */
+.chat-view__head-col--title,
 .chat-view__head-slot--title {
-  flex: 1 1 96px;
+  flex: 1 1 4rem;
   min-width: 0;
 }
 
@@ -1100,7 +1104,7 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
    Share the available width with the title or with extra second-row pills. */
 .chat-view__head-row--top > .chat-view__head-slot--model,
 .chat-view__head-row--model:has(> :nth-child(3)) > .chat-view__head-slot--model {
-  flex: 1 1 6rem;
+  flex: 1 1 4rem;
 }
 
 .chat-view__model-slot {
@@ -1159,7 +1163,6 @@ animation: mp-sheet-in var(--dur) var(--ease-out);
      editing, so their tap targets never read as one block. */
   gap: 4px;
 }
-.chat-view__head-slot--usage { min-height: 1.25rem; }
 .chat-view__head-slot--model,
 .chat-view__head-slot--thinking,
 .chat-view__head-slot--trace { min-height: var(--tap); }
