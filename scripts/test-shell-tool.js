@@ -62,6 +62,23 @@ async function main() {
   const r4 = await shell.runShell({ projectDir: process.cwd(), cmd: failCmd });
   check('runShell surfaces non-zero exit', r4.ok === false && r4.exitCode === 3, JSON.stringify(r4));
 
+  // Cancelling must clean up the timeout and abort listener once the child
+  // closes, even though the call already resolved with EABORTED.
+  const abortListeners = new Set();
+  const fakeSignal = {
+    aborted: false,
+    addEventListener(type, fn) { if (type === 'abort') abortListeners.add(fn); },
+    removeEventListener(type, fn) { if (type === 'abort') abortListeners.delete(fn); }
+  };
+  const slowCmd = process.platform === 'win32' ? 'ping -n 6 127.0.0.1 > nul' : 'sleep 5';
+  const slow = shell.runShell({ projectDir: process.cwd(), cmd: slowCmd, timeoutMs: 60000, signal: fakeSignal });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  for (const fn of [...abortListeners]) fn();
+  const aborted = await slow;
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  check('runShell abort returns EABORTED', aborted.ok === false && aborted.code === 'EABORTED', JSON.stringify(aborted));
+  check('runShell removes the abort listener after the cancelled child closes', abortListeners.size === 0, String(abortListeners.size));
+
   // Truncation.
   const s = shell.truncate('x'.repeat(1000), 100);
   check('truncate caps output', s.length < 1000 && /truncated/.test(s), String(s.length));

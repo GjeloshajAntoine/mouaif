@@ -334,21 +334,28 @@ async function runShell(opts) {
     let killGrace = null;
     let timer = null;
     const abortHandler = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (signal) signal.removeEventListener('abort', abortHandler);
       killTree('SIGTERM');
       killGrace = setTimeout(() => killTree('SIGKILL'), KILL_GRACE_MS);
       killGrace.unref && killGrace.unref();
-      if (!settled) {
-        settled = true;
-        resolve({
-          ok: false,
-          error: 'aborted',
-          code: 'EABORTED',
-          stdout: truncate(outText, maxChars),
-          stderr: truncate(errText, maxChars),
-          identity,
-          durationMs: Date.now() - startedAt
-        });
-      }
+      resolve({
+        ok: false,
+        error: 'aborted',
+        code: 'EABORTED',
+        stdout: truncate(outText, maxChars),
+        stderr: truncate(errText, maxChars),
+        identity,
+        durationMs: Date.now() - startedAt
+      });
+    };
+    const cleanup = () => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (killGrace) { clearTimeout(killGrace); killGrace = null; }
+      if (signal) signal.removeEventListener('abort', abortHandler);
+      liveChildren.delete(child);
     };
 
     const appendCapped = (existing, decoder, chunk, stream) => {
@@ -368,17 +375,18 @@ async function runShell(opts) {
 
     timer = setTimeout(() => {
     // Timed out: SIGTERM, then SIGKILL after the grace window.
+    timer = null;
+    if (settled) return;
+    if (signal) signal.removeEventListener('abort', abortHandler);
+    settled = true;
     killTree('SIGTERM');
     killGrace = setTimeout(() => {
       killTree('SIGKILL');
     }, KILL_GRACE_MS);
     killGrace.unref && killGrace.unref();
-    if (!settled) {
-      settled = true;
-      // Note: the child may still be alive (waiting out the SIGKILL
-      // grace window). Keep it in liveChildren so the exit hook can
-      // reap it; its late 'close' is a no-op because `settled` is true.
-      resolve({
+    // Keep the child in liveChildren until its close/error so the exit hook
+    // can still reap it; cleanup runs on close even though this resolved.
+    resolve({
       ok: false,
       error: 'timed out',
       code: 'ETIMEDOUT',
@@ -386,8 +394,7 @@ async function runShell(opts) {
       stderr: truncate(errText, maxChars),
       identity,
       durationMs: Date.now() - startedAt
-      });
-    }
+    });
     }, timeoutMs);
     timer.unref && timer.unref();
     if (signal) {
@@ -396,22 +403,16 @@ async function runShell(opts) {
     }
 
     child.on('error', (e) => {
+    cleanup();
     if (settled) return;
     settled = true;
-    clearTimeout(timer);
-    if (killGrace) clearTimeout(killGrace);
-    if (signal) signal.removeEventListener('abort', abortHandler);
-    liveChildren.delete(child);
     resolve({ ok: false, error: e.message, code: 'ESPAWN', durationMs: Date.now() - startedAt });
     });
 
     child.on('close', (exitCode) => {
+    cleanup();
     if (settled) return;
     settled = true;
-    clearTimeout(timer);
-    if (killGrace) clearTimeout(killGrace);
-    if (signal) signal.removeEventListener('abort', abortHandler);
-    liveChildren.delete(child);
     resolve({
       ok: exitCode === 0,
       stdout: truncate(outText, maxChars),

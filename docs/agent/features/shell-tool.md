@@ -54,6 +54,7 @@ The model learns which shell will run its commands from three redundant sources,
 - The Settings → Project view (`frontend/src/components/SettingsProject.jsx`) shows the Off/Ask/Allow segments and PUTs `tools.shell: { mode, allowlist }` on the project file.
 - Mobile-first layout: the `tool_call` and `tool_result` blocks render as monospaced cards with a 13 px monospace font and a minimum 44 px tap target for expansion. Long stdout is collapsed by default with an expand action.
 - The `process.on('exit')` and `process.on('SIGINT')` handlers in the existing server do not need changes; child processes are tracked in a `Set` and reaped on parent exit so a server shutdown does not leak zombie children.
+- Cancellation and timeout cleanup share `cleanup()` on the child's `close`/`error`: it clears the timeout and SIGKILL grace timer, removes the abort listener and removes the child from `liveChildren` even when the call already resolved `EABORTED` or `ETIMEDOUT`. `scripts/test-shell-tool.js` aborts a running command and asserts the listener is removed after its child closes.
 
 ## Decisions
 
